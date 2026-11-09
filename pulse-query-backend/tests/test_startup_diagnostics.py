@@ -162,6 +162,7 @@ async def test_validate_postgres_connection_failure(monkeypatch: pytest.MonkeyPa
 
   dummy_engine = MagicMock()
   dummy_engine.connect.return_value = _FailingContext()
+  dummy_engine.dispose = AsyncMock()
 
   import app.database.postgres as pg_mod
 
@@ -170,6 +171,7 @@ async def test_validate_postgres_connection_failure(monkeypatch: pytest.MonkeyPa
   res = await validate_postgres_connection(raise_on_error=False)
   assert res["status"] == "error"
   assert "Connection refused" in str(res["error"])
+  dummy_engine.dispose.assert_awaited()
 
   with pytest.raises(DatabaseConfigurationError):
     await validate_postgres_connection(raise_on_error=True)

@@ -204,8 +204,11 @@ def test_alembic_sqlite_upgrade_commits_all_migrations(
     user_cols = {row[1] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
     assert {"id", "email", "hashed_password", "is_active", "is_admin", "role", "language_preference"}.issubset(user_cols)
 
+    msg_cols = {row[1] for row in conn.execute("PRAGMA table_info(messages)").fetchall()}
+    assert "status" in msg_cols
+
     version_rows = conn.execute("SELECT version_num FROM alembic_version").fetchall()
-    assert version_rows == [("014",)]
+    assert version_rows == [("015",)]
 
   # 2. Run upgrade("head") again when `alembic_version` already exists (exercises false branch in do_run_migrations)
   command.upgrade(alembic_cfg, "head")
@@ -213,7 +216,7 @@ def test_alembic_sqlite_upgrade_commits_all_migrations(
   # 3. Exercise `downgrade` across all revisions (`head` -> `base`) using op.drop_column mock on SQLite
   with patch("alembic.op.drop_column") as mock_drop_col:
     command.downgrade(alembic_cfg, "base")
-    assert mock_drop_col.call_count >= 3
+    assert mock_drop_col.call_count >= 4
 
   # 4. Exercise `alembic/env.py` offline mode and `config.config_file_name is None` branch
   env_path = BACKEND_ROOT / "alembic" / "env.py"
@@ -234,7 +237,8 @@ def test_alembic_sqlite_upgrade_commits_all_migrations(
     mock_ctx_configure.assert_called_once()
     mock_ctx_run.assert_called_once()
 
-  # 5. Exercise `002_add_templates.py` postgresql dialect branch and `012_migrate_visit_id_to_visit_type.py` data branches
+  # 5. Exercise `002_add_templates.py` postgresql dialect branch, `012_migrate_visit_id_to_visit_type.py` data branches,
+  #    and `015_add_message_status.py` missing-column branch
   from alembic.script import ScriptDirectory
 
   script_dir = ScriptDirectory.from_config(alembic_cfg)
@@ -251,6 +255,17 @@ def test_alembic_sqlite_upgrade_commits_all_migrations(
   ):
     mod_002.upgrade()
     mock_exec_002.assert_called_with("CREATE OR REPLACE VIEW templates AS SELECT * FROM widget_templates")
+
+  mod_015 = script_dir.get_revision("015").module
+  mock_insp_015 = MagicMock()
+  mock_insp_015.get_columns.return_value = [{"name": "id"}, {"name": "content"}]
+  with (
+    patch("alembic.op.get_bind", return_value=pg_bind, create=True),
+    patch("sqlalchemy.inspect", return_value=mock_insp_015),
+    patch("alembic.op.add_column", create=True) as mock_add_col_015,
+  ):
+    mod_015.upgrade()
+    mock_add_col_015.assert_called_once()
 
   mod_012 = script_dir.get_revision("012").module
 
@@ -271,3 +286,22 @@ def test_alembic_sqlite_upgrade_commits_all_migrations(
   err_bind.execute.side_effect = RuntimeError("db unavailable")
   with patch("alembic.op.get_bind", return_value=err_bind):
     mod_012.upgrade()
+
+
+def test_ensure_schema_columns_reconciles_missing_columns() -> None:
+  """Verifies `ensure_schema_columns` adds missing evolutionary columns and skips missing tables or existing columns."""
+  from sqlalchemy import create_engine, text
+
+  sync_engine = create_engine("sqlite:///:memory:")
+  with sync_engine.begin() as conn:
+    # 1. Empty database (none of the target tables exist yet) -> adds nothing
+    assert postgres.ensure_schema_columns(conn) == []
+
+    # 2. Legacy `messages` table without `status` column -> adds `messages.status`
+    conn.execute(text("CREATE TABLE messages (id TEXT PRIMARY KEY, content TEXT NOT NULL)"))
+    added_first = postgres.ensure_schema_columns(conn)
+    assert added_first == ["messages.status"]
+
+    # 3. Second invocation is idempotent -> adds nothing
+    added_second = postgres.ensure_schema_columns(conn)
+    assert added_second == []

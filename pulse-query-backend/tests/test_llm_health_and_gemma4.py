@@ -280,8 +280,64 @@ def test_gemma4_sql_provider_all_modes_and_helpers() -> None:
   assert "GROUP BY Hospital_Service" in synthesize_schema_aware_duckdb_sql("How many patients per service?")
   assert "COUNT(*) AS total_records" in synthesize_schema_aware_duckdb_sql("Count total records")
   assert "avg_length_of_stay" in synthesize_schema_aware_duckdb_sql("Show average length of stay")
+  assert "min_los_days" in synthesize_schema_aware_duckdb_sql(
+    "Show average length of stay",
+    "Table: hospital_data [hospital_data]\n- Clinical_Service (VARCHAR)\n- Location (VARCHAR)\n- LOS_Days (DOUBLE)",
+  )
   assert "Synthetic_hospital_data_transfers" in synthesize_schema_aware_duckdb_sql("Show transfers", "transfers")
+  assert "FROM patients LIMIT 25;" in synthesize_schema_aware_duckdb_sql(
+    "Show records from patients",
+    "Table: patients [patients]",
+  )
   assert synthesize_schema_aware_duckdb_sql("General summary") == "SELECT * FROM hospital_data LIMIT 25;"
+
+  schema_ctx = (
+    "Table: hospital_data [hospital_data]\n- Patient_ID (VARCHAR)\n- Age (INTEGER)\n"
+    "Table: patients [patients]\n- patient_id (VARCHAR)\n- age (DOUBLE)\n- sex (VARCHAR)\n- hba1c (DOUBLE)\n- time_in_range (DOUBLE)\n"
+  )
+  q1_sql = synthesize_schema_aware_duckdb_sql("How many tables do I have?", schema_ctx, model_name="gemma:2b")
+  assert "information_schema.tables" in q1_sql
+  assert "SELECT COUNT(*) AS total_records FROM hospital_data;" not in q1_sql
+
+  list_tables_sql = synthesize_schema_aware_duckdb_sql("List tables in the database", schema_ctx, model_name="gemma:2b")
+  assert "information_schema.tables" in list_tables_sql
+  assert "table_type" in list_tables_sql
+
+  q2_prompt = (
+    "Generate a Table 1 summary of overall participant count, mean age, percent female, "
+    "mean HbA1c, and mean Time in Range from the patients table."
+  )
+  q2_sql = synthesize_schema_aware_duckdb_sql(q2_prompt, schema_ctx, model_name="gemma:2b")
+  assert "FROM patients;" in q2_sql
+  assert "participant_count" in q2_sql
+  assert "mean_age" in q2_sql
+  assert "percent_female" in q2_sql
+  assert "mean_hba1c" in q2_sql
+  assert "mean_time_in_range" in q2_sql
+  assert q1_sql != q2_sql
+
+  import duckdb
+  from app.database.duckdb_init import initialize_duckdb_Functions
+
+  mem_conn = duckdb.connect(":memory:")
+  try:
+    mem_conn.execute(
+      "CREATE TABLE hospital_data AS SELECT 'PAT-1' AS Patient_ID, 45 AS Age, 'Cardiology' AS Department, "
+      "DATE '2025-01-01' AS Admission_Date, DATE '2025-01-05' AS Discharge_Date "
+      "UNION ALL SELECT 'PAT-2', 62, 'Neurology', DATE '2025-02-01', DATE '2025-02-04'"
+    )
+    initialize_duckdb_Functions(mem_conn)
+    q1_rows = mem_conn.execute(q1_sql).fetchall()
+    q2_rows = mem_conn.execute(q2_sql).fetchall()
+    assert len(q1_rows) == 1
+    assert int(q1_rows[0][0]) >= 2
+    assert "patients" in str(q1_rows[0][1])
+    assert len(q2_rows) == 1
+    assert len(q2_rows[0]) == 5
+    assert int(q2_rows[0][0]) == 2
+    assert q1_rows != q2_rows
+  finally:
+    mem_conn.close()
 
   # 4. Dynamic module loaders when installed vs not installed
   with patch("app.services.llm.gemma4_sql_provider.importlib.import_module", side_effect=ImportError("no pkg")):

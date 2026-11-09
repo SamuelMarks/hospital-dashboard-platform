@@ -616,3 +616,427 @@ async def test_chat_conversation_creation_title_variants(
     r4 = await client.post("/api/v1/conversations/", json={"title": "Empty", "message": ""}, headers=headers)
     assert r4.status_code == 200
     assert r4.json()["title"] == "Empty"
+
+  # Verify local Ollama ad-hoc reply recovers fallback SQL and populates sql_snippet and sql_preview
+  from app.services.chat_service import _is_local_ollama_identifier, chat_service
+
+  assert _is_local_ollama_identifier(None) is False
+  assert _is_local_ollama_identifier("ollama:gemma:2b") is True
+
+  with patch(
+    "app.services.chat_service.pad_arena_responses",
+    new=AsyncMock(
+      return_value=[
+        ArenaResponse(
+          provider_name="Ollama: gemma:2b",
+          model_identifier="ollama:gemma:2b",
+          content="Plain prose without SQL block",
+          latency_ms=12,
+          error=None,
+          is_fallback=True,
+        )
+      ]
+    ),
+  ):
+    local_msg = await chat_service.generate_assistant_reply(
+      db=db_session,
+      conversation_id=conv.id,
+      target_models=["ollama:gemma:2b"],
+    )
+    assert local_msg.sql_snippet is not None
+    assert "FROM hospital_data" in local_msg.sql_snippet
+    assert local_msg.sql_preview is not None
+    assert len(local_msg.candidates) == 1
+    assert local_msg.candidates[0].sql_preview is not None
+
+  with patch(
+    "app.services.chat_service.pad_arena_responses",
+    new=AsyncMock(
+      return_value=[
+        ArenaResponse(
+          provider_name="Ollama: llama3.2:1b",
+          model_identifier="ollama:llama3.2:1b",
+          content="```sql\nSELECT 1 AS ok;\n```",
+          latency_ms=8,
+          error=None,
+          is_fallback=False,
+        )
+      ]
+    ),
+  ):
+    local_sql_msg = await chat_service.generate_assistant_reply(
+      db=db_session,
+      conversation_id=conv.id,
+      target_models=["ollama:llama3.2:1b"],
+    )
+    assert local_sql_msg.sql_snippet == "SELECT 1 AS ok;"
+    assert local_sql_msg.sql_preview is not None
+
+
+@pytest.mark.asyncio
+async def test_async_poll_and_binder_error_self_correction_and_treatment_group_prompt(
+  client: AsyncClient, chat_user: User, db_session: AsyncSession
+) -> None:
+  """
+  Verifies:
+  1. Exact prompt 'Show patient count, average age, and total severe hypoglycemia events grouped by treatment group.'
+     with `ollama:gemma:2b` produces zero `Binder Error` and valid DuckDB preview results.
+  2. Automatic `Binder Error` self-correction in `ChatService._validate_and_repair_candidate_sql`.
+  3. Async message creation (`async_poll=True`) and polling `GET /api/v1/conversations/{id}/messages/{msg_id}`
+     from `status == "pending"` to `status == "complete"`.
+  4. Background task error handling and cache hydration branches in `ChatService`.
+  """
+  import asyncio
+  from collections.abc import AsyncIterator
+  from contextlib import asynccontextmanager
+  from app.core.result import Ok
+  from app.database.duckdb_init import init_duckdb_on_startup
+  from app.schemas.chat import ConversationCreate, MessageCreate, SqlPreviewPayload
+  from app.services.chat_service import ChatService, chat_service
+  from app.services.data_ingestion import data_ingestion_service
+  from app.services.llm.gemma4_sql_provider import (
+    _parse_schema_tables_and_columns,
+    _table_has_columns,
+    synthesize_schema_aware_duckdb_sql,
+  )
+
+  await asyncio.to_thread(data_ingestion_service.ingest_all_csvs)
+  await asyncio.to_thread(init_duckdb_on_startup)
+
+  # 1. Schema parser and column ownership checks
+  ddl_schema = (
+    "Table: visits [visits]\n"
+    "- visit_id (VARCHAR)\n"
+    "- patient_id (VARCHAR)\n"
+    "CREATE TABLE IF NOT EXISTS custom_tbl (col_a INT, col_b VARCHAR)\n"
+  )
+  parsed_map = _parse_schema_tables_and_columns(ddl_schema)
+  assert _table_has_columns(parsed_map, "visits", ("visit_id", "patient_id")) is True
+  assert _table_has_columns(parsed_map, "visits", ("clinical_service",)) is False
+  assert _table_has_columns(parsed_map, "nonexistent", ("visit_id",)) is False
+  assert _table_has_columns(parsed_map, "custom_tbl", ("col_a",)) is True
+
+  # Mean age prompt without length of stay
+  age_sql = synthesize_schema_aware_duckdb_sql("What is the average age of patients?", ddl_schema, "gemma:2b")
+  assert "AVG(TRY_CAST(age AS DOUBLE))" in age_sql
+
+  # Mean LOS when table in schema_map lacks Clinical_Service falls back to Hospital_Service
+  los_fallback_sql = synthesize_schema_aware_duckdb_sql(
+    "What is the average length of stay?",
+    "Table: hospital_data [hospital_data]\n- Hospital_Service (VARCHAR)\n- Length_of_Stay (DOUBLE)\n",
+    "gemma:2b",
+  )
+  assert "SELECT Hospital_Service" in los_fallback_sql
+
+  # Exact user prompt from production bug report
+  exact_prompt = "Show patient count, average age, and total severe hypoglycemia events grouped by treatment group."
+  synthesized_exact = synthesize_schema_aware_duckdb_sql(exact_prompt, ddl_schema, "ollama:gemma:2b")
+  assert "GROUP BY treatment_group" in synthesized_exact
+  assert "Clinical_Service" not in synthesized_exact
+
+  # 2. Automatic Binder Error self-correction when an LLM emits invalid SQL referencing Clinical_Service on a narrow query
+  conv = Conversation(user_id=chat_user.id, title="Binder Self-Correction")
+  db_session.add(conv)
+  await db_session.commit()
+
+  user_q = Message(conversation_id=conv.id, role="user", content=exact_prompt, status="complete")
+  db_session.add(user_q)
+  await db_session.commit()
+
+  bad_binder_sql = (
+    "```sql\n"
+    "SELECT Clinical_Service, Location, COUNT(*) FROM (SELECT visit_id, patient_id FROM visits) "
+    "GROUP BY Clinical_Service, Location;\n"
+    "```"
+  )
+  with patch(
+    "app.services.chat_service.pad_arena_responses",
+    new=AsyncMock(
+      return_value=[
+        ArenaResponse(
+          provider_name="Ollama: gemma:2b",
+          model_identifier="ollama:gemma:2b",
+          content=bad_binder_sql,
+          latency_ms=15,
+          error=None,
+          is_fallback=False,
+        )
+      ]
+    ),
+  ):
+    repaired_msg = await chat_service.generate_assistant_reply(
+      db=db_session,
+      conversation_id=conv.id,
+      target_models=["ollama:gemma:2b"],
+    )
+    assert repaired_msg.status == "complete"
+    assert repaired_msg.sql_snippet is not None
+    assert "GROUP BY treatment_group" in repaired_msg.sql_snippet
+    assert repaired_msg.sql_preview is not None
+    assert repaired_msg.sql_preview.error is None
+    assert repaired_msg.sql_preview.row_count > 0
+
+  # Test _validate_and_repair_candidate_sql when candidate has no SQL and is not local/fallback,
+  # and when repaired SQL still fails preview
+  svc_instance = ChatService()
+  cand_no_sql = MessageCandidate(
+    id=uuid.uuid4(),
+    message_id=repaired_msg.id,
+    model_name="CloudModel",
+    content="No SQL here",
+    sql_snippet=None,
+    is_selected=False,
+  )
+  assert await svc_instance._validate_and_repair_candidate_sql(cand_no_sql, "openai:gpt-4o", []) is None
+  assert await svc_instance._validate_and_repair_candidate_sql(cand_no_sql, "SQL", []) is None
+
+  cand_unrepairable = MessageCandidate(
+    id=uuid.uuid4(),
+    message_id=repaired_msg.id,
+    model_name="ollama:gemma:2b",
+    content="```sql\nSELECT bad_col FROM nonexistent_tbl;\n```",
+    sql_snippet="SELECT bad_col FROM nonexistent_tbl;",
+    is_selected=False,
+  )
+  with patch(
+    "app.services.chat_service.execute_readonly_duckdb_preview",
+    new=AsyncMock(return_value=SqlPreviewPayload(columns=[], rows=[], row_count=0, error="Binder Error")),
+  ):
+    unrep_preview = await svc_instance._validate_and_repair_candidate_sql(
+      cand_unrepairable,
+      "ollama:gemma:2b",
+      [{"role": "user", "content": exact_prompt}],
+    )
+    assert unrep_preview is not None
+    assert unrep_preview.error == "Binder Error"
+
+  # 3. Async polling workflow on POST /api/v1/conversations and POST /api/v1/conversations/{id}/messages
+  from tests.conftest import TestingAsyncSessionLocal
+
+  @asynccontextmanager
+  async def _test_session_factory() -> AsyncIterator[AsyncSession]:
+    """Yields an independent `TestingAsyncSessionLocal` session for background generation."""
+    async with TestingAsyncSessionLocal() as bg_session:
+      yield bg_session
+
+  gate = asyncio.Event()
+
+  async def _delayed_arena(
+    arena_client: None = None,
+    messages: list[dict[str, str]] | None = None,
+    target_count: int = 3,
+    temperature: float = 0.7,
+    max_tokens: int = 1000,
+    target_model_ids: list[str] | None = None,
+    admin_settings: None = None,
+    initial_responses: list[ArenaResponse] | None = None,
+  ) -> list[ArenaResponse]:
+    """Waits on `gate` before returning a valid `gemma:2b` response."""
+    _ = arena_client, messages, target_count, temperature, max_tokens, target_model_ids, admin_settings, initial_responses
+    await gate.wait()
+    return [
+      ArenaResponse(
+        provider_name="Ollama: gemma:2b",
+        model_identifier="ollama:gemma:2b",
+        content=f"```sql\n{synthesized_exact}\n```",
+        latency_ms=10,
+        error=None,
+      )
+    ]
+
+  with (
+    patch("app.services.chat_service.AsyncSessionLocal", side_effect=_test_session_factory),
+    patch("app.services.chat_service.pad_arena_responses", new=AsyncMock(side_effect=_delayed_arena)),
+  ):
+    conv_async_res = await chat_service.create_conversation_result(
+      payload=ConversationCreate(
+        title="Async Conv",
+        message=exact_prompt,
+        target_models=["ollama:gemma:2b"],
+        async_poll=True,
+      ),
+      current_user=chat_user,
+      db=db_session,
+      session_factory=_test_session_factory,
+    )
+    assert isinstance(conv_async_res, Ok)
+    async_conv = conv_async_res.value
+    pending_msg = async_conv.messages[-1]
+    assert pending_msg.status == "pending"
+
+    # Polling while pending returns status='pending' immediately
+    poll_pending_http = await client.get(f"/api/v1/conversations/{async_conv.id}/messages/{pending_msg.id}")
+    assert poll_pending_http.status_code == 200
+    assert poll_pending_http.json()["status"] == "pending"
+
+    list_pending_http = await client.get(f"/api/v1/conversations/{async_conv.id}/messages")
+    assert list_pending_http.status_code == 200
+    assert list_pending_http.json()[-1]["status"] == "pending"
+
+    # Release background generation gate and wait for task
+    gate.set()
+    bg_task = chat_service._pending_message_tasks.get(pending_msg.id)
+    assert bg_task is not None
+    await bg_task
+
+    # Poll completed message via HTTP endpoint
+    poll_done_http = await client.get(f"/api/v1/conversations/{async_conv.id}/messages/{pending_msg.id}")
+    assert poll_done_http.status_code == 200
+    done_data = poll_done_http.json()
+    assert done_data["status"] == "complete"
+    assert done_data["sql_snippet"] is not None
+    assert done_data["sql_preview"]["error"] is None
+    assert done_data["sql_preview"]["row_count"] > 0
+
+    # Test send_message_result with async_poll=True
+    send_async_res = await chat_service.send_message_result(
+      conversation_id=async_conv.id,
+      payload=MessageCreate(content=exact_prompt, target_models=["ollama:gemma:2b"], async_poll=True),
+      current_user=chat_user,
+      db=db_session,
+      session_factory=_test_session_factory,
+    )
+    assert isinstance(send_async_res, Ok)
+    sent_pending = send_async_res.value
+    assert sent_pending.status == "pending"
+    bg_task2 = chat_service._pending_message_tasks.get(sent_pending.id)
+    assert bg_task2 is not None
+    await bg_task2
+
+    # Clear in-memory preview caches to cover uncached hydration paths in get_message_result & get_messages_result
+    chat_service._message_preview_cache.clear()
+    chat_service._candidate_preview_cache.clear()
+    await db_session.refresh(sent_pending, ["candidates"])
+    for c in sent_pending.candidates:
+      c.sql_preview = None
+    sent_pending.sql_preview = None
+    sent_pending.sql_snippet = None
+    await db_session.commit()
+
+    hydrated_single = await chat_service.get_message_result(
+      conversation_id=async_conv.id,
+      message_id=sent_pending.id,
+      current_user=chat_user,
+      db=db_session,
+    )
+    assert isinstance(hydrated_single, Ok)
+    assert hydrated_single.value.status == "complete"
+    assert hydrated_single.value.sql_preview is not None
+
+    # Also test get_messages_result when candidate preview is uncached (messages_payload=None branch)
+    chat_service._message_preview_cache.clear()
+    chat_service._candidate_preview_cache.clear()
+    await db_session.refresh(sent_pending, ["candidates"])
+    for c in sent_pending.candidates:
+      c.sql_preview = None
+    sent_pending.sql_preview = None
+    list_hydrated = await chat_service.get_messages_result(async_conv.id, chat_user, db_session)
+    assert isinstance(list_hydrated, Ok)
+
+    # Also test _hydrate_completed_message_previews when msg.id is in _message_preview_cache and cand.id is in _candidate_preview_cache
+    for c in sent_pending.candidates:
+      c.sql_preview = None
+    sent_pending.sql_preview = None
+    await chat_service._hydrate_completed_message_previews(sent_pending)
+    assert sent_pending.sql_preview is not None
+
+    # Also test _hydrate_completed_message_previews when msg.sql_snippet is None and msg.id not in _message_preview_cache
+    chat_service._message_preview_cache.clear()
+    sent_pending.sql_preview = None
+    sent_pending.sql_snippet = None
+    await chat_service._hydrate_completed_message_previews(sent_pending)
+    assert sent_pending.sql_snippet is not None
+    assert sent_pending.sql_preview is not None
+
+
+@pytest.mark.asyncio
+async def test_background_assistant_generation_error_recovery_branches(chat_user: User, db_session: AsyncSession) -> None:
+  """Verifies error branches for `get_message_result` and `_run_background_assistant_generation`."""
+  from collections.abc import AsyncIterator
+  from contextlib import asynccontextmanager
+  from app.core.result import Err
+  from app.services.chat_service import chat_service
+  from tests.conftest import TestingAsyncSessionLocal
+
+  @asynccontextmanager
+  async def _test_session_factory() -> AsyncIterator[AsyncSession]:
+    """Yields an independent `TestingAsyncSessionLocal` session for background generation."""
+    async with TestingAsyncSessionLocal() as bg_session:
+      yield bg_session
+
+  conv = Conversation(user_id=chat_user.id, title="Error Recovery Conv")
+  db_session.add(conv)
+  await db_session.commit()
+
+  missing_conv_msg = await chat_service.get_message_result(uuid.uuid4(), uuid.uuid4(), chat_user, db_session)
+  assert isinstance(missing_conv_msg, Err)
+  missing_msg_only = await chat_service.get_message_result(conv.id, uuid.uuid4(), chat_user, db_session)
+  assert isinstance(missing_msg_only, Err)
+
+  await chat_service._run_background_assistant_generation(
+    conversation_id=conv.id,
+    assistant_msg_id=uuid.uuid4(),
+    session_factory=_test_session_factory,
+  )
+
+  fail_placeholder = Message(conversation_id=conv.id, role="assistant", content="", status="pending")
+  db_session.add(fail_placeholder)
+  await db_session.commit()
+  await db_session.refresh(fail_placeholder)
+
+  with patch.object(chat_service, "generate_assistant_reply", new=AsyncMock(side_effect=RuntimeError("LLM crash"))):
+    await chat_service._run_background_assistant_generation(
+      conversation_id=conv.id,
+      assistant_msg_id=fail_placeholder.id,
+      session_factory=_test_session_factory,
+    )
+  await db_session.refresh(fail_placeholder)
+  assert fail_placeholder.status == "failed"
+  assert "LLM crash" in fail_placeholder.content
+
+  async def _delete_and_crash(
+    db: AsyncSession,
+    conversation_id: uuid.UUID,
+    target_models: list[str] | None = None,
+    arena_client: None = None,
+    schema_svc: None = None,
+    admin_settings_fn: None = None,
+    existing_assistant_msg: Message | None = None,
+  ) -> Message:
+    """Deletes `existing_assistant_msg` and raises `RuntimeError`."""
+    _ = conversation_id, target_models, arena_client, schema_svc, admin_settings_fn
+    if existing_assistant_msg is not None:
+      await db.delete(existing_assistant_msg)
+      await db.commit()
+    raise RuntimeError("Deleted mid-run")
+
+  with patch.object(chat_service, "generate_assistant_reply", new=AsyncMock(side_effect=_delete_and_crash)):
+    await chat_service._run_background_assistant_generation(
+      conversation_id=conv.id,
+      assistant_msg_id=fail_placeholder.id,
+      session_factory=_test_session_factory,
+    )
+
+  fail_placeholder2 = Message(conversation_id=conv.id, role="assistant", content="", status="pending")
+  db_session.add(fail_placeholder2)
+  await db_session.commit()
+  await db_session.refresh(fail_placeholder2)
+
+  call_idx = 0
+
+  @asynccontextmanager
+  async def _failing_err_session_factory() -> AsyncIterator[AsyncSession]:
+    """Succeeds on first session open, raises on error recovery session open."""
+    nonlocal call_idx
+    call_idx += 1
+    if call_idx > 1:
+      raise RuntimeError("DB recovery connection failed")
+    async with TestingAsyncSessionLocal() as bg_session:
+      yield bg_session
+
+  with patch.object(chat_service, "generate_assistant_reply", new=AsyncMock(side_effect=RuntimeError("LLM crash 3"))):
+    await chat_service._run_background_assistant_generation(
+      conversation_id=conv.id,
+      assistant_msg_id=fail_placeholder2.id,
+      session_factory=_failing_err_session_factory,
+    )

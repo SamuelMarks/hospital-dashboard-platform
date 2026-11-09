@@ -25,10 +25,13 @@ import kotlinx.serialization.Serializable
 /**
  * Payload for sending a message from the User. Role is implicitly 'user'.
  *
- * @property content * @param targetModels
+ * @property content User message text.
+ * @property targetModels Optional list of model IDs to query.
+ * @property asyncPoll Whether to return a pending assistant message immediately and poll for completion.
  */
 @Serializable
 data class MessageCreate(
     @SerialName(value = "content") @Required val content: kotlin.String,
-    @SerialName(value = "target_models") val targetModels: kotlin.collections.List<kotlin.String>? = null
+    @SerialName(value = "target_models") val targetModels: kotlin.collections.List<kotlin.String>? = null,
+    @SerialName(value = "async_poll") val asyncPoll: kotlin.Boolean? = null
 )

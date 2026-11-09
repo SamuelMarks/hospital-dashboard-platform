@@ -155,14 +155,21 @@ class ReadOnlyDuckDBCursorProxy:
   Read-only cursor wrapper enforcing AST-level read-only validation before delegating to a DuckDB cursor.
   """
 
-  def __init__(self, inner: duckdb.DuckDBPyConnection) -> None:
+  def __init__(
+    self,
+    inner: duckdb.DuckDBPyConnection | DuckDBCursorProtocol,
+    release_fn: Callable[[], None] | None = None,
+  ) -> None:
     """
     Initializes the read-only cursor proxy around `inner`.
 
     Args:
-        inner (duckdb.DuckDBPyConnection): Underlying DuckDB cursor or connection.
+        inner (duckdb.DuckDBPyConnection | DuckDBCursorProtocol): Underlying DuckDB cursor or connection.
+        release_fn (Callable[[], None] | None): Optional cleanup callback invoked once when `.close()` is called.
     """
     self._inner = inner
+    self._release_fn = release_fn
+    self._closed = False
 
   @property
   def description(self) -> Sequence[Sequence[str | int | None]] | None:
@@ -217,8 +224,14 @@ class ReadOnlyDuckDBCursorProxy:
     return self._inner.fetchmany(size)
 
   def close(self) -> None:
-    """Closes the underlying cursor."""
-    self._inner.close()
+    """Closes the underlying cursor and invokes `release_fn` if present (idempotent)."""
+    if not self._closed:
+      self._closed = True
+      try:
+        self._inner.close()
+      finally:
+        if self._release_fn is not None:
+          self._release_fn()
 
 
 class ReadOnlyDuckDBConnectionProxy:
@@ -248,7 +261,8 @@ class ReadOnlyDuckDBConnectionProxy:
     Returns:
         ReadOnlyDuckDBCursorProxy: Sandboxed read-only cursor proxy.
     """
-    return ReadOnlyDuckDBCursorProxy(self._inner.cursor())
+    raw_cur = self._inner.cursor()
+    return ReadOnlyDuckDBCursorProxy(raw_cur)
 
   def execute(self, query: str) -> ReadOnlyDuckDBCursorProxy:
     """
@@ -323,6 +337,40 @@ def register_duckdb_udfs(
       )
     except (duckdb.Error, RuntimeError, TypeError) as exc:
       logger.debug(f"Skipping DuckDB UDF registration on connection: {exc}")
+
+
+def attach_jaeb_readonly(
+  conn: duckdb.DuckDBPyConnection | DuckDBConnectionProtocol,
+  jaeb_path: str | None = None,
+  db_path: str | None = None,
+) -> bool:
+  """
+  Attaches the external Jaeb T1D `.duckdb` database file as `jaeb (READ_ONLY)` and configures
+  `SET search_path = 'main,jaeb';` on `conn` before external filesystem access is disabled.
+
+  Args:
+      conn (duckdb.DuckDBPyConnection | DuckDBConnectionProtocol): Active DuckDB connection.
+      jaeb_path (str | None): Optional explicit Jaeb `.duckdb` file path; resolved via
+          `settings.resolve_jaeb_duckdb_path()` when `None`.
+      db_path (str | None): Optional primary database path to avoid self-attaching the same file.
+
+  Returns:
+      bool: `True` if the Jaeb database was attached (or already attached), `False` otherwise.
+  """
+  resolved = jaeb_path if jaeb_path is not None else settings.resolve_jaeb_duckdb_path()
+  if not resolved or not os.path.isfile(resolved) or os.path.getsize(resolved) <= 0:
+    return False
+  target_abs = os.path.abspath(resolved)
+  if db_path and db_path != ":memory:" and os.path.abspath(db_path) == target_abs:
+    return False
+  escaped = target_abs.replace("'", "''")
+  try:
+    conn.execute(f"ATTACH IF NOT EXISTS '{escaped}' AS jaeb (READ_ONLY);")
+    conn.execute("SET search_path = 'main,jaeb,jaeb.main';")
+    return True
+  except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as exc:
+    logger.debug(f"Skipping Jaeb DuckDB read-only attach for {target_abs}: {exc}")
+    return False
 
 
 async def run_in_duckdb_thread(func: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
@@ -511,12 +559,17 @@ class DuckDBManager:
             except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError):
               tables_map[table_name] = -1
 
+          resolved_jaeb = settings.resolve_jaeb_duckdb_path()
+          jaeb_attached = attach_jaeb_readonly(conn, jaeb_path=resolved_jaeb, db_path=self.db_path)
+
           diagnostics_registry.duckdb_status = DuckDBDiagnosticState(
             status="ready",
             path=self.db_path,
             tables=tables_map,
             total_tables=len(tables_map),
             error=None,
+            jaeb_duckdb_path=resolved_jaeb,
+            jaeb_attached=jaeb_attached,
           )
           if not tables_map:
             diagnostics_registry.add_warning(
@@ -676,8 +729,11 @@ class DuckDBManager:
 
     for attempt in range(max_retries):
       try:
+        resolved_jaeb = settings.resolve_jaeb_duckdb_path()
         if self.db_path == ":memory:":
-          raw_conn = duckdb.connect(database=":memory:", read_only=False, config={"enable_external_access": "false"})
+          raw_conn = duckdb.connect(database=":memory:", read_only=False)
+          attach_jaeb_readonly(raw_conn, jaeb_path=resolved_jaeb, db_path=self.db_path)
+          raw_conn.execute("SET enable_external_access = false;")
           register_duckdb_udfs(raw_conn)
           mem_proxy: DuckDBReadableConnectionProtocol = ReadOnlyDuckDBConnectionProxy(raw_conn)
           return Ok(
@@ -685,7 +741,9 @@ class DuckDBManager:
             if use_pool and self.pool_size > 0
             else mem_proxy
           )
-        conn = duckdb.connect(database=self.db_path, read_only=True, config={"enable_external_access": "false"})
+        conn = duckdb.connect(database=self.db_path, read_only=True)
+        attach_jaeb_readonly(conn, jaeb_path=resolved_jaeb, db_path=self.db_path)
+        conn.execute("SET enable_external_access = false;")
         register_duckdb_udfs(conn)
         return Ok(
           PooledReadOnlyDuckDBConnectionProxy(conn, self._release_readonly_connection)
@@ -788,6 +846,54 @@ class DuckDBManager:
     """
     return await run_in_duckdb_thread(self.get_readonly_connection_result, max_retries)
 
+  def get_readonly_cursor(
+    self,
+    max_retries: int = 3,
+    use_pool: bool = False,
+  ) -> ReadOnlyDuckDBCursorProxy:
+    """
+    Opens a read-only DuckDB connection (with attached `jaeb` clinical tables when present)
+    and returns a `ReadOnlyDuckDBCursorProxy` that enforces both DuckDB `read_only=True` and
+    `ensure_readonly_sql` AST inspection, automatically closing the underlying connection when
+    the cursor is closed.
+
+    Args:
+        max_retries (int): Maximum retry attempts for transient file lock contention.
+        use_pool (bool): If True, checks out a pooled read-only connection and returns it on close.
+
+    Returns:
+        ReadOnlyDuckDBCursorProxy: Sandboxed read-only DuckDB cursor proxy.
+    """
+    conn = self.get_readonly_connection(max_retries=max_retries, use_pool=use_pool)
+    raw_cursor = conn.cursor()
+    inner_target = raw_cursor._inner if isinstance(raw_cursor, ReadOnlyDuckDBCursorProxy) else raw_cursor
+    if settings.resolve_jaeb_duckdb_path():
+      inner_target.execute("SET search_path = 'main,jaeb,jaeb.main';")
+    return ReadOnlyDuckDBCursorProxy(inner_target, release_fn=conn.close)
+
+  @contextlib.contextmanager
+  def readonly_cursor_scope(
+    self,
+    max_retries: int = 3,
+    use_pool: bool = False,
+  ) -> Generator[ReadOnlyDuckDBCursorProxy, None, None]:
+    """
+    Context manager yielding a `ReadOnlyDuckDBCursorProxy` and guaranteeing that both the cursor
+    and the underlying read-only DuckDB connection are closed upon exit.
+
+    Args:
+        max_retries (int): Maximum retry attempts for transient file lock contention.
+        use_pool (bool): If True, uses a pooled read-only connection.
+
+    Yields:
+        ReadOnlyDuckDBCursorProxy: Active sandboxed read-only DuckDB cursor.
+    """
+    cursor = self.get_readonly_cursor(max_retries=max_retries, use_pool=use_pool)
+    try:
+      yield cursor
+    finally:
+      cursor.close()
+
 
 # Global instance configured with settings parameters
 duckdb_manager = DuckDBManager(settings.DUCKDB_PATH)
@@ -822,3 +928,16 @@ def get_readonly_olap_db() -> Generator[DuckDBReadableConnectionProtocol, None, 
     yield conn
   finally:
     conn.close()
+
+
+def get_readonly_olap_cursor() -> Generator[DuckDBCursorProtocol, None, None]:
+  """
+  FastAPI Dependency.
+  Yields a sandboxed read-only DuckDB cursor with access to both hospital analytics tables (`main`)
+  and Jaeb clinical tables (`jaeb` from `/mnt/data/t1d`), closing both cursor and connection after the request.
+
+  Yields:
+      DuckDBCursorProtocol: Active Read-Only DuckDB cursor proxy.
+  """
+  with duckdb_manager.readonly_cursor_scope() as cursor:
+    yield cursor

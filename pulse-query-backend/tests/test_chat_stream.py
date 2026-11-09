@@ -359,3 +359,35 @@ async def test_stream_conversation_events_emits_error_frame_on_exception(
     )
   ]
   assert any('"event": "error"' in f and "stream interrupted" in f for f in frames)
+
+  class ProseOnlyOllamaArenaClient(LLMArenaClient):
+    """Test double whose `stream_tokens` yields plain text without a SQL block."""
+
+    async def stream_tokens(
+      self,
+      messages: list[dict[str, str]],
+      model_id: str | None = None,
+      temperature: float = 0.7,
+      max_tokens: int = 1000,
+      admin_settings: AdminSettingsResponse | None = None,
+    ) -> AsyncGenerator[str, None]:
+      """Yield prose without SQL fence."""
+      _ = (messages, model_id, temperature, max_tokens, admin_settings)
+      yield "Summary without SQL fence"
+
+  prose_frames = [
+    frame
+    async for frame in chat_service.stream_conversation_events(
+      conversation_id=conv.id,
+      messages_payload=[{"role": "user", "content": "How many patients per service?"}],
+      admin_settings=None,
+      db=db_session,
+      model_id="ollama:gemma:2b",
+      arena_client=ProseOnlyOllamaArenaClient(),
+    )
+  ]
+  done_frames = [json.loads(f[len("data:") :].strip()) for f in prose_frames if '"event": "done"' in f]
+  assert len(done_frames) == 1
+  assert done_frames[0]["sql_snippet"] is not None
+  assert "FROM hospital_data" in done_frames[0]["sql_snippet"]
+  assert done_frames[0]["sql_preview"] is not None

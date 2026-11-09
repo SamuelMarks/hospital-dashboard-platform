@@ -4,6 +4,7 @@
 
 import { Component, input, computed, SecurityContext, inject } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { highlightSqlHtml } from '../../../chat/conversation/sql-snippet.component';
 
 /**
  * Parses lightweight Markdown syntax into HTML and sanitizes the output via Angular's `DomSanitizer`.
@@ -16,8 +17,8 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
     `
       :host {
         display: block;
-        height: 100%;
         width: 100%;
+        max-width: 100%;
         overflow: auto;
         padding: 16px;
         color: var(--sys-text-primary);
@@ -28,6 +29,41 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
         width: 100%;
         max-width: 100%;
         overflow-x: auto;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+      }
+      .md-code-block {
+        margin: 8px 0;
+        padding: 12px;
+        border-radius: 6px;
+        background-color: #282c34;
+        color: #abb2bf;
+        font-family: 'Consolas', monospace;
+        font-size: 13px;
+        line-height: 1.5;
+        white-space: pre;
+        overflow-x: auto;
+        overflow-y: auto;
+        max-height: 260px;
+        max-width: 100%;
+        border: 1px solid var(--sys-surface-border, rgba(128, 128, 128, 0.25));
+      }
+      .md-code-block .keyword {
+        color: #c678dd;
+        font-weight: bold;
+      }
+      .md-code-block .function {
+        color: #61afef;
+      }
+      .md-code-block .string {
+        color: #98c379;
+      }
+      .md-code-block .number {
+        color: #d19a66;
+      }
+      .md-code-block .comment {
+        color: #9da5b4;
+        font-style: italic;
       }
       .md-table-wrapper {
         width: 100%;
@@ -78,20 +114,41 @@ export class VizMarkdownComponent {
   });
 
   /**
-   * Converts basic Markdown formatting (headings, bold, italics, inline code, lists, blockquotes, and pipe tables) into HTML.
+   * Converts basic Markdown formatting (fenced code blocks, headings, bold, italics, inline code, lists, blockquotes, and pipe tables) into HTML.
    *
-   * Protects inline `` `code` `` spans before applying non-greedy bold (`**...**`) and italic (`*...*`)
-   * formatting so SQL expressions like `` `SELECT * FROM t WHERE a * b > 1` `` are not corrupted.
+   * Protects fenced ` ```sql ... ``` ` blocks and inline `` `code` `` spans before applying non-greedy bold (`**...**`) and italic (`*...*`)
+   * formatting so SQL expressions like `` `SELECT * FROM t WHERE a * b > 1` `` or `--` comments are not corrupted.
    *
    * @param text - Raw Markdown string to convert.
    * @returns Unsanitized HTML string produced from the Markdown input.
    */
   private parseMarkdown(text: string): string {
-    const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const codeTokens: string[] = [];
+    const withFencedPlaceholders = text.replace(
+      /```([a-zA-Z0-9_-]*)\s*\n?([\s\S]*?)```/g,
+      (_match, lang: string, rawBlock: string) => {
+        const idx = codeTokens.length;
+        const normalizedLang = (lang || '').trim().toLowerCase();
+        const isSql =
+          normalizedLang === 'sql' ||
+          normalizedLang === 'duckdb' ||
+          (!normalizedLang && /^\s*(?:--|\/\*|SELECT\b|WITH\b|PRAGMA\b|EXPLAIN\b)/i.test(rawBlock));
+        const bodyHtml = isSql
+          ? highlightSqlHtml(rawBlock.trim())
+          : rawBlock.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        codeTokens.push(`<pre class="md-code-block"><code>${bodyHtml}</code></pre>`);
+        return `\uE000CODE_${idx}\uE000`;
+      },
+    );
+
+    const escaped = withFencedPlaceholders.replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const withCodePlaceholders = escaped.replace(/`([^`\n]+?)`/g, (_match, codeBody: string) => {
       const idx = codeTokens.length;
-      codeTokens.push(`<code>${codeBody}</code>`);
+      const isInlineSql = /^\s*(?:SELECT|WITH|PRAGMA|EXPLAIN)\b/i.test(codeBody);
+      const innerHtml = isInlineSql
+        ? highlightSqlHtml(codeBody.replace(/&lt;/g, '<').replace(/&amp;/g, '&'))
+        : codeBody;
+      codeTokens.push(`<code class="md-inline-code">${innerHtml}</code>`);
       return `\uE000CODE_${idx}\uE000`;
     });
 

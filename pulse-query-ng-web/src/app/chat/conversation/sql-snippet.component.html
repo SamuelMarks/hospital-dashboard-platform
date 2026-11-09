@@ -63,5 +63,12 @@
       </button>
     </div>
   </div>
-  <div class="code-block" [innerHTML]="highlightedSql()"></div>
+  <div
+    class="code-block"
+    tabindex="0"
+    role="region"
+    i18n-aria-label
+    aria-label="SQL code snippet"
+    [innerHTML]="highlightedSql()"
+  ></div>
 </div>

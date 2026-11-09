@@ -43,6 +43,72 @@ from app.services.llm.swarm_registry import build_raw_swarm_configs
 
 logger = logging.getLogger(__name__)
 
+_LOCAL_OLLAMA_MAX_SYSTEM_CHARS: int = 1200
+_LOCAL_OLLAMA_MAX_TOKENS: int = 512
+
+_FALLBACK_OLLAMA_PRIORITY: tuple[str, ...] = (
+  "llama3.2:1b",
+  "phi4-mini",
+  "qwen2.5-coder:1.5b",
+  "qwen2.5:0.5b",
+  "qwen2.5:1.5b",
+  "gemma:2b",
+  "llama3.2:3b",
+  "qwen2.5:3b",
+)
+
+
+def _fallback_ollama_sort_key(tag: str) -> tuple[int, int, str]:
+  """
+  Computes a deterministic sort key ordering lightweight CPU-safe Ollama fallback tags
+  (`llama3.2:1b`, `phi4-mini`, `qwen2.5-coder:1.5b`, etc.) ahead of larger models.
+
+  Args:
+      tag (str): Candidate Ollama model tag.
+
+  Returns:
+      tuple[int, int, str]: Sort key `(tier, priority_index, normalized_tag)`.
+  """
+  norm = normalize_ollama_tag_key(tag)
+  if norm in _FALLBACK_OLLAMA_PRIORITY:
+    return (0, _FALLBACK_OLLAMA_PRIORITY.index(norm), norm)
+  return (1, 0, norm)
+
+
+def _compact_messages_for_local_ollama(messages: list[dict[str, str]]) -> list[dict[str, str]]:
+  """
+  Compacts overly long system schema prompts so local CPU Ollama runners (`gemma:2b`, `llama3.2:1b`, `phi4-mini`)
+  do not exceed the 2048-token KV cache window on CPU-only nodes, while preserving explicit
+  table-to-column ownership for `patients`, `visits`, and `hospital_data`.
+
+  Args:
+      messages (list[dict[str, str]]): OpenAI-formatted conversation messages.
+
+  Returns:
+      list[dict[str, str]]: Conversation messages with oversized system prompts bounded.
+  """
+  compacted: list[dict[str, str]] = []
+  for msg in messages:
+    role = msg.get("role", "")
+    content = msg.get("content", "")
+    if role == "system" and len(content) > _LOCAL_OLLAMA_MAX_SYSTEM_CHARS:
+      compacted.append(
+        {
+          **msg,
+          "content": (
+            f"{content[:_LOCAL_OLLAMA_MAX_SYSTEM_CHARS]}\n"
+            "-- [Schema compacted for local CPU context window; primary tables: "
+            "hospital_data(patient_id, visit_id, Clinical_Service, Hospital_Service, Location, LOS_Days, Length_of_Stay, age, sex, treatment_group, severe_hypoglycemia_events, dka_events, hba1c, time_in_range), "
+            "patients(patient_id, age, sex, gender, treatment_group, severe_hypoglycemia_events, dka_events, hba1c, time_in_range, Clinical_Service, Location, LOS_Days), "
+            "visits(visit_id, patient_id, admission_date, discharge_date, insurance_provider, Clinical_Service, Location, LOS_Days, age, treatment_group, severe_hypoglycemia_events), "
+            "Synthetic_hospital_data_transfers]"
+          ),
+        }
+      )
+    else:
+      compacted.append(msg)
+  return compacted
+
 
 @runtime_checkable
 class CompletionDeltaProtocol(Protocol):
@@ -617,10 +683,12 @@ class LLMArenaClient:
     max_tokens: int,
     stop: list[str] | None,
     admin_settings: AdminSettingsResponse | None,
+    allow_gemma4_fallback: bool = False,
   ) -> str | None:
     """
-    Attempts a single fallback completion using the primary discovered lightweight Ollama model
-    when a requested local Ollama model fails (e.g. `Connection error.` or unpulled heavy tag).
+    Attempts fallback completions across discovered lightweight Ollama models
+    (`llama3.2:1b`, `phi4-mini`, `qwen2.5-coder:1.5b`, etc.) when a requested local Ollama
+    model fails, and optionally falls back to `Gemma4SqlProvider` in-process synthesis.
 
     Args:
         client (LLMProviderClientProtocol | AnyLLM | Gemma4SqlProvider): Active provider client.
@@ -630,40 +698,49 @@ class LLMArenaClient:
         max_tokens (int): Maximum completion tokens.
         stop (list[str] | None): Optional stop sequences.
         admin_settings (AdminSettingsResponse | None): Optional admin settings containing `ollama_api_base`.
+        allow_gemma4_fallback (bool): Whether to fall back to `Gemma4SqlProvider` when all Ollama candidates fail.
 
     Returns:
-        str | None: Trimmed completion content from the fallback model, or `None` if unavailable/failed.
+        str | None: Trimmed completion content from a fallback model, or `None` if unavailable/failed.
     """
     ollama_base = admin_settings.ollama_api_base if admin_settings else None
     disc_res = await self.discover_ollama_models_result(ollama_api_base=ollama_base)
-    if not isinstance(disc_res, Ok) or not disc_res.value:
-      return None
+    candidate_tags: list[str] = []
+    if isinstance(disc_res, Ok) and disc_res.value:
+      for candidate in disc_res.value:
+        cand_tag = candidate.id.removeprefix("ollama:").removeprefix("ollama/")
+        if (
+          cand_tag != failed_model_name
+          and normalize_ollama_tag_key(cand_tag) != normalize_ollama_tag_key(failed_model_name)
+          and cand_tag not in candidate_tags
+        ):
+          candidate_tags.append(cand_tag)
+      candidate_tags.sort(key=_fallback_ollama_sort_key)
 
-    fallback_tag: str | None = None
-    for candidate in disc_res.value:
-      cand_tag = candidate.id.removeprefix("ollama:").removeprefix("ollama/")
-      if cand_tag != failed_model_name or normalize_ollama_tag_key(cand_tag) != normalize_ollama_tag_key(
-        failed_model_name
-      ):
-        fallback_tag = cand_tag
-        break
+    compacted_messages = _compact_messages_for_local_ollama(messages)
+    bounded_max_tokens = min(max_tokens, _LOCAL_OLLAMA_MAX_TOKENS)
 
-    if not fallback_tag:
-      return None
+    if candidate_tags:
+      await asyncio.sleep(0.25)
 
-    try:
-      fallback_resp = await run_in_threadpool(
-        client.completion,
-        model=fallback_tag,
-        messages=messages,
-        temperature=temperature,
-        max_tokens=max_tokens,
-        stop=stop,
-      )
-      extracted_fb = _extract_completion_content(fallback_resp)
-      return extracted_fb.value if isinstance(extracted_fb, Ok) else None
-    except Exception as fallback_exc:
-      logger.warning(f"Lightweight Ollama fallback '{fallback_tag}' also failed: {fallback_exc}")
+    for fallback_tag in candidate_tags:
+      try:
+        fallback_resp = await run_in_threadpool(
+          client.completion,
+          model=fallback_tag,
+          messages=compacted_messages,
+          temperature=temperature,
+          max_tokens=bounded_max_tokens,
+          stop=stop,
+        )
+        extracted_fb = _extract_completion_content(fallback_resp)
+        if isinstance(extracted_fb, Ok):
+          return extracted_fb.value
+      except Exception as fallback_exc:
+        logger.warning(f"Lightweight Ollama fallback '{fallback_tag}' also failed: {fallback_exc}")
+
+    if allow_gemma4_fallback:
+      return Gemma4SqlProvider(model_name=failed_model_name).generate_sql_response(messages)
     return None
 
   async def _execute_provider_completion(
@@ -696,6 +773,8 @@ class LLMArenaClient:
     provider = str(combatant["provider"])
     is_local_ollama = provider == "ollama" or (bool(combatant.get("is_local")) and provider in {"ollama", "openai"})
     target_model_name = resolve_ollama_model_alias(raw_target_model_name) if is_local_ollama else raw_target_model_name
+    effective_messages = _compact_messages_for_local_ollama(messages) if is_local_ollama else messages
+    effective_max_tokens = min(max_tokens, _LOCAL_OLLAMA_MAX_TOKENS) if is_local_ollama else max_tokens
 
     start_time = time.time()
 
@@ -725,9 +804,9 @@ class LLMArenaClient:
         response = await run_in_threadpool(
           client.completion,
           model=target_model_name,
-          messages=messages,
+          messages=effective_messages,
           temperature=temperature,
-          max_tokens=max_tokens,
+          max_tokens=effective_max_tokens,
           stop=stop,
           api_key=override_key,
         )
@@ -735,9 +814,9 @@ class LLMArenaClient:
         response = await run_in_threadpool(
           client.completion,
           model=target_model_name,
-          messages=messages,
+          messages=effective_messages,
           temperature=temperature,
-          max_tokens=max_tokens,
+          max_tokens=effective_max_tokens,
           stop=stop,
         )
 
@@ -764,9 +843,9 @@ class LLMArenaClient:
         fb_content = await self._try_lightweight_ollama_fallback(
           client=client,
           failed_model_name=raw_target_model_name,
-          messages=messages,
+          messages=effective_messages,
           temperature=temperature,
-          max_tokens=max_tokens,
+          max_tokens=effective_max_tokens,
           stop=stop,
           admin_settings=admin_settings,
         )
@@ -781,6 +860,16 @@ class LLMArenaClient:
 
       duration_ms = int((time.time() - start_time) * 1000)
       classified = classify_llm_error(provider=provider, model=target_model_name, raw_error=e)
+      if classified.code == ErrorCode.LLM_LOCAL_PROCESS_CRASHED:
+        crash_content = Gemma4SqlProvider(model_name=target_model_name).generate_sql_response(messages)
+        return ArenaResponse(
+          provider_name=name,
+          model_identifier=model_id,
+          content=crash_content,
+          latency_ms=duration_ms,
+          error=None,
+          is_fallback=True,
+        )
       remediation = str(classified.details.get("remediation") or "").strip()
       err_str = f"{classified.message} | Remediation: {remediation}" if remediation else classified.message
       return ArenaResponse(
@@ -1110,24 +1199,33 @@ class LLMArenaClient:
         yield word + (" " if i < len(words) - 1 else "")
       return
 
+    is_local_ollama = combatant["provider"] == "ollama" or (
+      bool(combatant.get("is_local")) and combatant["provider"] in {"ollama", "openai"}
+    )
+    effective_messages = _compact_messages_for_local_ollama(messages) if is_local_ollama else messages
+    effective_max_tokens = min(max_tokens, _LOCAL_OLLAMA_MAX_TOKENS) if is_local_ollama else max_tokens
+    target_model = (
+      resolve_ollama_model_alias(str(combatant["model_name"])) if is_local_ollama else str(combatant["model_name"])
+    )
+
     try:
       if admin_settings and admin_settings.api_keys and combatant["provider"] in admin_settings.api_keys:
         stream_result = await run_in_threadpool(
           client.completion,
-          model=combatant["model_name"],
-          messages=messages,
+          model=target_model,
+          messages=effective_messages,
           temperature=temperature,
-          max_tokens=max_tokens,
+          max_tokens=effective_max_tokens,
           stream=True,
           api_key=admin_settings.api_keys[combatant["provider"]],
         )
       else:
         stream_result = await run_in_threadpool(
           client.completion,
-          model=combatant["model_name"],
-          messages=messages,
+          model=target_model,
+          messages=effective_messages,
           temperature=temperature,
-          max_tokens=max_tokens,
+          max_tokens=effective_max_tokens,
           stream=True,
         )
       async for token in self._stream_from_live_result(stream_result):
@@ -1135,8 +1233,21 @@ class LLMArenaClient:
 
     except Exception as e:
       logger.warning(f"Streaming failed, falling back to standard generation: {e}")
-      res = await self._generate_single(combatant, messages, temperature, max_tokens, None, admin_settings)
-      fallback_text = build_streaming_error_fallback_sql() if res.error else res.content
+      res = await self._generate_single(
+        combatant, effective_messages, temperature, effective_max_tokens, None, admin_settings
+      )
+      if res.error:
+        classified_stream_err = classify_llm_error(
+          provider=str(combatant["provider"]),
+          model=target_model,
+          raw_error=res.error,
+        )
+        if classified_stream_err.code == ErrorCode.LLM_LOCAL_PROCESS_CRASHED:
+          fallback_text = Gemma4SqlProvider(model_name=target_model).generate_sql_response(messages)
+        else:
+          fallback_text = build_streaming_error_fallback_sql()
+      else:
+        fallback_text = res.content
       for word in fallback_text.split(" "):
         yield word + " "
 

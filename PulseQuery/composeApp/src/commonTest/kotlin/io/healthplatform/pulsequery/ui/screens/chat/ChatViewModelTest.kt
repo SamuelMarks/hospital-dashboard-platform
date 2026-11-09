@@ -565,5 +565,147 @@ class ChatViewModelTest {
         awaitIdle()
         assertEquals(2, vmNoSql.state.value.availableModels.size)
         assertEquals("SQL", vmNoSql.state.value.availableModels[0].id)
+
+        // Hydrate sqlPreview payloads from MessageResponse and MessageCandidateResponse
+        val previewPayload = io.healthplatform.pulsequery.api.models.SqlPreviewPayload(
+            columns = listOf("model"),
+            data = listOf(kotlinx.serialization.json.buildJsonObject { put("model", kotlinx.serialization.json.JsonPrimitive("gemma:2b")) }),
+            rowCount = 1,
+            executionMs = 2,
+            error = null
+        )
+        assertEquals(1, previewPayload.rowCount)
+        assertEquals(2, previewPayload.executionMs)
+        val msgWithPreview = io.healthplatform.pulsequery.api.models.MessageResponse(
+            id = "msg-preview-1",
+            conversationId = "c-1",
+            role = "assistant",
+            content = "Active model: gemma:2b",
+            createdAt = Instant.parse("2026-01-01T00:00:00Z"),
+            sqlSnippet = "SELECT 'gemma:2b' AS model;",
+            sqlPreview = previewPayload,
+            candidates = listOf(
+                io.healthplatform.pulsequery.api.models.MessageCandidateResponse(
+                    id = "cand-preview-1",
+                    modelName = "gemma:2b",
+                    content = "SELECT 'gemma:2b' AS model;",
+                    isSelected = true,
+                    sqlSnippet = "SELECT 'gemma:2b' AS model;",
+                    sqlPreview = previewPayload
+                )
+            )
+        )
+        val msgWithoutCandidates = msgWithPreview.copy(
+            id = "msg-preview-2",
+            sqlPreview = null,
+            candidates = null
+        )
+        val merged = mergeMessageSqlPreviews(emptyMap(), listOf(msgWithPreview, msgWithoutCandidates))
+        assertEquals(listOf("model"), merged["msg-preview-1"]?.columns)
+        assertEquals(listOf("model"), merged["cand-preview-1"]?.columns)
+    }
+
+    @Test
+    fun testAsyncPollingFromPendingToComplete() = kotlinx.coroutines.runBlocking {
+        val pendingMsgJson = """
+            {
+                "id": "m-pending",
+                "conversation_id": "c-1",
+                "role": "assistant",
+                "status": "pending",
+                "content": "",
+                "created_at": "2026-01-01T00:00:00Z",
+                "candidates": []
+            }
+        """.trimIndent()
+        val completeMsgJson = """
+            {
+                "id": "m-pending",
+                "conversation_id": "c-1",
+                "role": "assistant",
+                "status": "complete",
+                "content": "Completed SQL",
+                "sql_snippet": "SELECT treatment_group, COUNT(DISTINCT patient_id) AS patient_count FROM patients GROUP BY treatment_group;",
+                "created_at": "2026-01-01T00:00:00Z",
+                "candidates": []
+            }
+        """.trimIndent()
+
+        var pollCalls = 0
+        val engine = createUnconfinedMockEngine { req ->
+            when {
+                req.method == HttpMethod.Post && req.url.encodedPath.trimEnd('/').endsWith("/conversations") -> respond(
+                    content = """{"id":"c-1","user_id":"u-1","title":"New","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z","messages":[$pendingMsgJson]}""",
+                    status = HttpStatusCode.Created,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+                req.method == HttpMethod.Post && req.url.encodedPath.endsWith("/messages") -> {
+                    pollCalls = 0
+                    respond(
+                        content = pendingMsgJson,
+                        status = HttpStatusCode.Created,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                req.url.encodedPath.endsWith("/messages") -> {
+                    pollCalls += 1
+                    val msgItem = if (pollCalls >= 2) completeMsgJson else pendingMsgJson
+                    respond(
+                        content = "[$msgItem]",
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
+                else -> respond(
+                    content = "[$conv1Json]",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            }
+        }
+        val client = createClient(engine)
+        val vm = ChatViewModel(
+            scope = this,
+            chatApi = ChatApi(baseUrl = "http://localhost", httpClient = client),
+            tokenProvider = { null },
+            pollIntervalMs = 0L
+        )
+
+        // 1. New conversation with pending message polls until complete
+        vm.updateInputText("Show patient count, average age, and total severe hypoglycemia events grouped by treatment group.")
+        vm.sendMessage()
+        awaitIdle()
+        vm.state.first { !it.isLoading }
+        assertEquals("complete", vm.state.value.messages.last().status)
+        assertEquals("Completed SQL", vm.state.value.messages.last().content)
+
+        // 2. Existing conversation with pending message polls until complete (with positive pollIntervalMs)
+        val vmWithDelay = ChatViewModel(
+            scope = this,
+            chatApi = ChatApi(baseUrl = "http://localhost", httpClient = client),
+            tokenProvider = { null },
+            pollIntervalMs = 1L
+        )
+        vmWithDelay.selectConversation(
+            ConversationResponse(
+                id = "c-1",
+                userId = "u-1",
+                createdAt = Instant.parse("2026-01-01T00:00:00Z"),
+                updatedAt = Instant.parse("2026-01-01T00:00:00Z"),
+                title = "ICU"
+            )
+        )
+        awaitIdle()
+        vmWithDelay.updateInputText("Follow up pending")
+        vmWithDelay.sendMessage()
+        awaitIdle()
+        vmWithDelay.state.first { !it.isLoading }
+        assertEquals("complete", vmWithDelay.state.value.messages.last().status)
+
+        // 3. Direct pollPendingMessagesForConversation edge cases: maxPolls=0, conversation mismatch, and null activeConversation
+        vm.pollPendingMessagesForConversation("c-1", maxPolls = 0)
+        vm.pollPendingMessagesForConversation("other-conv", maxPolls = 2)
+        vm.selectConversation(null)
+        vm.pollPendingMessagesForConversation("c-1", maxPolls = 2)
     }
 }

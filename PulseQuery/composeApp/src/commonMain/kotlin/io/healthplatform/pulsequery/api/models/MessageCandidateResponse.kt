@@ -25,9 +25,13 @@ import kotlinx.serialization.Serializable
 /**
  * DTO for a single Arena Candidate.
  *
- * @property id * @param modelName
- * @property content * @param isSelected
- * @property sqlSnippet * @param sqlHash
+ * @property id Unique candidate UUID.
+ * @property modelName Model display name.
+ * @property content Candidate markdown content.
+ * @property isSelected Whether this candidate was voted as best.
+ * @property sqlSnippet Optional extracted SQL snippet.
+ * @property sqlHash Optional normalized SQL hash.
+ * @property sqlPreview Optional inline DuckDB execution preview.
  */
 @Serializable
 data class MessageCandidateResponse(
@@ -36,5 +40,6 @@ data class MessageCandidateResponse(
     @SerialName(value = "content") @Required val content: kotlin.String,
     @SerialName(value = "is_selected") @Required val isSelected: kotlin.Boolean,
     @SerialName(value = "sql_snippet") val sqlSnippet: kotlin.String? = null,
-    @SerialName(value = "sql_hash") val sqlHash: kotlin.String? = null
+    @SerialName(value = "sql_hash") val sqlHash: kotlin.String? = null,
+    @SerialName(value = "sql_preview") val sqlPreview: SqlPreviewPayload? = null
 )

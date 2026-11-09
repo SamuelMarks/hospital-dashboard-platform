@@ -8,6 +8,8 @@
  * Do not edit the class manually.
  */
 
+import { SqlPreviewPayload } from './sql-preview-payload';
+
 /**
  * DTO for a single Arena Candidate.
  */
@@ -24,4 +26,6 @@ export interface MessageCandidateResponse {
   sql_hash?: string | null;
   /** Property `is_selected`. */
   is_selected: boolean;
+  /** Property `sql_preview`. */
+  sql_preview?: SqlPreviewPayload | null;
 }

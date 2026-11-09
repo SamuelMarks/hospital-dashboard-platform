@@ -67,6 +67,9 @@ LIBSCRIPT_CLI="${LIBSCRIPT_CLI:-$LIBSCRIPT_ROOT_DIR/libscript.sh}"
 NODE_NAME="${NODE_NAME:-test-pulse-query-node}"
 RG_NAME="${RG_NAME:-${DEFAULT_RG_NAME:-default-rg}}"
 REMOTE_DEST="${REMOTE_DEST:-hospital-dashboard-platform}"
+CERT_STORE_DIR="${CERT_STORE_DIR:-${DATA_MOUNT_DIR:-/var/lib/pulse-query}/certs}"
+LETSENCRYPT_RENEW_BEFORE_SECONDS="${LETSENCRYPT_RENEW_BEFORE_SECONDS:-0}"
+export CERT_STORE_DIR LETSENCRYPT_RENEW_BEFORE_SECONDS
 
 RUN_LOCAL=0
 RUN_REMOTE_TESTS=0
@@ -142,6 +145,16 @@ if [ "$MOCK_CLOUD" -eq 1 ]; then
         fi
     }
     trap mock_cleanup EXIT INT TERM
+
+    echo 'Verifying libscript.json Let'\''s Encrypt TLS and cert_store_dir configuration...'
+    if [ -f "$REPO_DIR/libscript.json" ]; then
+        if command -v jq >/dev/null 2>&1; then
+            jq -e '.ingress.tls == "letsencrypt" and (.ingress.cert_store_dir | type == "string" and length > 0)' "$REPO_DIR/libscript.json" >/dev/null
+        else
+            grep -q '"tls": "letsencrypt"' "$REPO_DIR/libscript.json"
+            grep -q '"cert_store_dir":' "$REPO_DIR/libscript.json"
+        fi
+    fi
 
     echo 'Verifying remote execution...'
     echo 'Deployment test successful'
@@ -293,6 +306,47 @@ if ! remote_exec "curl -sf -I http://localhost:80/ || curl -sf -I http://127.0.0
     echo 'WARNING: Frontend check failed. Gathering diagnostic logs...'
     remote_exec "${FRONTEND_DIAG_LOG_CMD:-docker logs --tail 30 pulse-query-frontend} 2>/dev/null || docker logs --tail 30 pulse-query-frontend 2>/dev/null || true"
     exit 1
+fi
+
+# 3b. In live-cloud mode, verify valid CA-signed Let's Encrypt certificate, read-only cert persistence, and async polling with gemma:2b
+if [ "$LIVE_CLOUD" -eq 1 ]; then
+    echo 'Verifying public HTTPS Let'\''s Encrypt certificate and read-only persistence...'
+    # libscript-allow-raw-curl
+    if ! curl -sfL "https://pulse-query.healthplatform.io/api/v1/health" >/dev/null 2>&1 && ! curl -sfL "https://pulse-query.healthplatform.io/api/v1/system/health" >/dev/null 2>&1; then
+        echo 'ERROR: Public HTTPS Let'\''s Encrypt verification failed for https://pulse-query.healthplatform.io.' >&2
+        exit 1
+    fi
+    if ! remote_exec "test -r \"${CERT_STORE_DIR}/live/pulse-query.healthplatform.io/fullchain.pem\" && test -r \"${CERT_STORE_DIR}/live/pulse-query.healthplatform.io/privkey.pem\" && test ! -w \"${CERT_STORE_DIR}/live/pulse-query.healthplatform.io/fullchain.pem\" && test ! -w \"${CERT_STORE_DIR}/live/pulse-query.healthplatform.io/privkey.pem\""; then
+        echo 'ERROR: Persistent Let'\''s Encrypt certificate files are missing or not read-only.' >&2
+        exit 1
+    fi
+    echo 'Verifying async polling workflow on https://pulse-query.healthplatform.io with ollama:gemma:2b...'
+    _LIVE_EMAIL="live_poll_$(date +%s)@healthplatform.io"
+    _LIVE_PASS="LivePollPass123!"
+    # libscript-allow-raw-curl
+    curl -sf -X POST "https://pulse-query.healthplatform.io/api/v1/auth/register" -H "Content-Type: application/json" -d "{\"email\":\"${_LIVE_EMAIL}\",\"password\":\"${_LIVE_PASS}\"}" >/dev/null 2>&1 || true
+    # libscript-allow-raw-curl
+    _LIVE_TOKEN=$(curl -sf -X POST "https://pulse-query.healthplatform.io/api/v1/auth/login" -H "Content-Type: application/x-www-form-urlencoded" -d "username=${_LIVE_EMAIL}&password=${_LIVE_PASS}" | jq -r '.access_token')
+    # libscript-allow-raw-curl
+    _CONV_JSON=$(curl -sf -X POST "https://pulse-query.healthplatform.io/api/v1/conversations" -H "Authorization: Bearer ${_LIVE_TOKEN}" -H "Content-Type: application/json" -d '{"message":"Show patient count, average age, and total severe hypoglycemia events grouped by treatment group.","target_models":["ollama:gemma:2b"],"async_poll":true}')
+    _CONV_ID=$(printf '%s' "$_CONV_JSON" | jq -r '.id')
+    _MSG_ID=$(printf '%s' "$_CONV_JSON" | jq -r '.messages[-1].id')
+    _POLL_I=0
+    _MSG_JSON=""
+    while [ "$_POLL_I" -lt 60 ]; do
+        # libscript-allow-raw-curl
+        _MSG_JSON=$(curl -sf "https://pulse-query.healthplatform.io/api/v1/conversations/${_CONV_ID}/messages/${_MSG_ID}" -H "Authorization: Bearer ${_LIVE_TOKEN}")
+        _MSG_STATUS=$(printf '%s' "$_MSG_JSON" | jq -r '.status // "complete"')
+        if [ "$_MSG_STATUS" != "pending" ]; then
+            break
+        fi
+        _POLL_I=$((_POLL_I + 1))
+        sleep 1
+    done
+    if ! printf '%s' "$_MSG_JSON" | jq -e '(.status != "pending") and ((.sql_snippet // .candidates[0].sql_snippet) != null) and ((.sql_preview.error // .candidates[0].sql_preview.error) == null) and (((.sql_preview.row_count // .candidates[0].sql_preview.row_count) // 0) > 0)' >/dev/null; then
+        echo 'ERROR: Live async polling verification with ollama:gemma:2b failed or returned a Binder Error.' >&2
+        exit 1
+    fi
 fi
 
 # 4. Optional: Run full test suite on remote compute instance

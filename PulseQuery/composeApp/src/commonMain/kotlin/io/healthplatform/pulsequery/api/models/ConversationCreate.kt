@@ -24,11 +24,15 @@ import kotlinx.serialization.Serializable
 /**
  * Payload for starting a new conversation. If 'message' is provided, the conversation is initialized with it.
  *
- * @property title * @param message
- * @property targetModels */
+ * @property title Optional conversation title.
+ * @property message Initial message to kickstart the chat.
+ * @property targetModels Optional list of model IDs to query.
+ * @property asyncPoll Whether to return a pending assistant message immediately and poll for completion.
+ */
 @Serializable
 data class ConversationCreate(
     @SerialName(value = "title") val title: kotlin.String? = null,
     @SerialName(value = "message") val message: kotlin.String? = null,
-    @SerialName(value = "target_models") val targetModels: kotlin.collections.List<kotlin.String>? = null
+    @SerialName(value = "target_models") val targetModels: kotlin.collections.List<kotlin.String>? = null,
+    @SerialName(value = "async_poll") val asyncPoll: kotlin.Boolean? = null
 )

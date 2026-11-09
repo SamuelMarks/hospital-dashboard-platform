@@ -14,10 +14,11 @@ Ensure `libscript` is cloned locally (default: `~/repos/libscript` on POSIX or `
 
 ## 1. Declarative Stack Orchestration (`libscript.json` & `.env`)
 
-All host, OS, service account (`SERVICE_USER`), filesystem path (`DATA_MOUNT_DIR`, `DUCKDB_PATH`), and cloud defaults (`CLOUD_PROVIDER`, `LOCATION`, `RG_NAME`, `VM_OS_IMAGE`) are centralized in `.env`. The `libscript.json` manifest at the repository root declares the full 5-tier application stack referencing `.env`:
+All host, OS, service account (`SERVICE_USER`), filesystem path (`DATA_MOUNT_DIR`, `DUCKDB_PATH`, `POSTGRES_DATA_DIR`, `PGDATA`, `VALKEY_DATA_DIR`, `REDIS_DATA_DIR`), and cloud defaults (`CLOUD_PROVIDER`, `LOCATION`, `RG_NAME`, `VM_OS_IMAGE`, `VM_SIZE=Standard_D8s_v7`) are centralized in `.env`. The `libscript.json` manifest at the repository root declares the full 5-tier application stack referencing `.env`:
 
-- **Dependencies (`deps` & `dependencies`)**: `python 3.12`, `nodejs 22`, `postgres 18`, `duckdb latest`, `nginx latest`, `ollama latest`, and `uv latest`.
-- **Databases (`databases`)**: Automatically provisioned via `_lib/databases/provision_db.sh` (`.cmd`), initializing the `pulse_query_db` PostgreSQL database and `${DUCKDB_PATH}` analytical store and emitting connection strings to `.env.libscript`.
+- **Dependencies (`deps` & `dependencies`)**: `python 3.12`, `nodejs 22`, `postgres 18`, `valkey latest`, `duckdb latest`, `nginx latest`, `ollama latest`, and `uv latest`.
+- **Persistent Storage (`/mnt/data`)**: A 100 GB `ext4` data disk (`data-disk`) mounted at `/mnt/data` (`"delete_on_termination": false`, `"retain_on_deprovision": true`) stores `hospital_analytics.duckdb`, PostgreSQL cluster data (`/mnt/data/postgres` with `0700` `postgres:postgres`), Valkey/Redis persistence (`/mnt/data/valkey` with `0750` `valkey:valkey`/`redis:redis`), and Ollama models (`/mnt/data/ollama_models` with `02775` `ollama:ollama`), and is retained (`--delete-option Detach`) across VM deprovisioning.
+- **Databases (`databases`)**: Automatically provisioned via `_lib/databases/provision_db.sh` (`.cmd`), initializing the `pulse_query_db` PostgreSQL database (`/mnt/data/postgres`), Valkey/Redis cache (`/mnt/data/valkey`), and `${DUCKDB_PATH}` analytical store and emitting connection strings to `.env.libscript`.
 - **Frontends (`frontends`)**: Built and staged via `_lib/app-servers/provision_frontend.sh` (`.cmd`), supporting both the Angular 22 SPA (`pulse-query-ng-web/dist/pulse-query-ng-web/browser`) and the Kotlin Multiplatform (KMP) Web WasmJS/JS bundle (`PulseQuery`).
 - **Services (`services`)**: Managed via `_lib/init-systems/daemonize.sh` (`.cmd`) across `${INIT_SYSTEM}`, macOS `launchd`, Windows background runners, and POSIX container fallbacks under `${SERVICE_USER}`.
 - **Ingress (`ingress`)**: Applied via `_lib/networking/netctl/cli.sh apply libscript.json` (`.cmd`), emitting Nginx/Caddy/Apache configuration with SPA `try_files $uri $uri/ /index.html` fallback, WebAssembly (`application/wasm wasm;`) MIME types, and WebSocket `Upgrade` headers for `/api` and `/ws`.
@@ -171,7 +172,7 @@ Trigger a state snapshot from the running compute node to your cloud storage buc
 
 ## 5. Deprovisioning (With Data & IP Retention)
 
-To tear down the compute VM while preserving persistent disks and static IP allocations so billing for compute stops without losing data or DNS mappings:
+To tear down the compute VM while preserving persistent disks (`--delete-option Detach` on Azure, `"delete_on_termination": false` and `"retain_on_deprovision": true` in `libscript.json`) and static IP allocations so billing for compute stops without losing `/mnt/data` (`hospital_analytics.duckdb`, `/mnt/data/postgres`, `/mnt/data/valkey`, `/mnt/data/ollama_models`) or DNS mappings:
 
 **Standard Teardown:**
 
@@ -249,19 +250,24 @@ test.cmd --live-cloud
 
 ### Reference: Environment Variables (`.env`)
 
-| Variable             | Source / Default                   | Description                                           |
-| -------------------- | ---------------------------------- | ----------------------------------------------------- |
-| `SERVICE_USER`       | `.env`                             | Service account user owning application & data files. |
-| `DATA_MOUNT_DIR`     | `.env`                             | Persistent data directory path on the host.           |
-| `DUCKDB_PATH`        | `.env`                             | Path to the DuckDB analytical database file.          |
-| `LIBSCRIPT_ROOT_DIR` | `$HOME/repos/libscript`            | Path to the Libscript root repository.                |
-| `LIBSCRIPT_CLI`      | `$LIBSCRIPT_ROOT_DIR/libscript.sh` | Path to Libscript executable wrapper.                 |
-| `CLOUD_PROVIDER`     | `.env` (`$DEFAULT_CLOUD_PROVIDER`) | Active cloud provider (`$SUPPORTED_CLOUD_PROVIDERS`). |
-| `PROVIDER`           | _(alias for `CLOUD_PROVIDER`)_     | Fallback provider variable if `CLOUD_PROVIDER` unset. |
-| `NODE_NAME`          | `.env`                             | Compute instance / VM name.                           |
-| `RG_NAME`            | `.env`                             | Resource group, VPC, or project name.                 |
-| `LOCATION`           | `.env` (`$DEFAULT_CLOUD_LOCATION`) | Target cloud region or zone.                          |
-| `REMOTE_DEST`        | `.env`                             | Target remote destination directory.                  |
+| Variable             | Source / Default                   | Description                                                  |
+| -------------------- | ---------------------------------- | ------------------------------------------------------------ |
+| `SERVICE_USER`       | `.env`                             | Service account user owning application & data files.        |
+| `VM_SIZE`            | `.env` (`Standard_D8s_v7`)         | Cloud VM instance size (`Standard_D8s_v7` by default).       |
+| `DATA_MOUNT_DIR`     | `.env` (`/mnt/data`)               | Persistent 100 GB data directory path on the host.           |
+| `DUCKDB_PATH`        | `.env`                             | Path to the DuckDB analytical database file on `/mnt/data`.  |
+| `POSTGRES_DATA_DIR`  | `.env` (`/mnt/data/postgres`)      | Persistent PostgreSQL cluster data directory on `/mnt/data`. |
+| `PGDATA`             | `.env` (`/mnt/data/postgres`)      | PostgreSQL `PGDATA` path pointing to `/mnt/data/postgres`.   |
+| `VALKEY_DATA_DIR`    | `.env` (`/mnt/data/valkey`)        | Persistent Valkey data directory on `/mnt/data`.             |
+| `REDIS_DATA_DIR`     | `.env` (`/mnt/data/valkey`)        | Persistent Redis-compatible data directory on `/mnt/data`.   |
+| `LIBSCRIPT_ROOT_DIR` | `$HOME/repos/libscript`            | Path to the Libscript root repository.                       |
+| `LIBSCRIPT_CLI`      | `$LIBSCRIPT_ROOT_DIR/libscript.sh` | Path to Libscript executable wrapper.                        |
+| `CLOUD_PROVIDER`     | `.env` (`$DEFAULT_CLOUD_PROVIDER`) | Active cloud provider (`$SUPPORTED_CLOUD_PROVIDERS`).        |
+| `PROVIDER`           | _(alias for `CLOUD_PROVIDER`)_     | Fallback provider variable if `CLOUD_PROVIDER` unset.        |
+| `NODE_NAME`          | `.env`                             | Compute instance / VM name.                                  |
+| `RG_NAME`            | `.env`                             | Resource group, VPC, or project name.                        |
+| `LOCATION`           | `.env` (`$DEFAULT_CLOUD_LOCATION`) | Target cloud region or zone.                                 |
+| `REMOTE_DEST`        | `.env`                             | Target remote destination directory.                         |
 
 ### Reference: Exit Codes
 

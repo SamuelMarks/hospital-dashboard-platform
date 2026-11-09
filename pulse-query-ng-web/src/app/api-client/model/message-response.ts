@@ -8,6 +8,7 @@
  * Do not edit the class manually.
  */
 import { MessageCandidateResponse } from './message-candidate-response';
+import { SqlPreviewPayload } from './sql-preview-payload';
 
 /**
  * API Response model for a persisted Message.
@@ -21,8 +22,12 @@ export interface MessageResponse {
   conversation_id: string;
   /** Property `role`. */
   role: string;
+  /** Lifecycle status of assistant message generation ('pending', 'complete', 'failed'). */
+  status?: 'pending' | 'complete' | 'failed';
   /** Property `sql_snippet`. */
   sql_snippet?: string | null;
+  /** Property `sql_preview`. */
+  sql_preview?: SqlPreviewPayload | null;
   /** Property `created_at`. */
   created_at: string;
   /** Property `candidates`. */

@@ -215,7 +215,7 @@ describe('ConversationComponent', () => {
     it('cleanContent: should return content if no sql_snippet', () => {
       expect(component.cleanContent(createMockMessage({ content: 'hi' }))).toBe('hi');
     });
-    it('cleanContent: should strip sql block if sql_snippet exists', () => {
+    it('cleanContent: should strip sql block if sql_snippet exists and fall back when only SQL block was in content', () => {
       expect(
         component.cleanContent(
           createMockMessage({
@@ -226,6 +226,17 @@ describe('ConversationComponent', () => {
           }),
         ),
       ).toBe('test  end');
+
+      expect(
+        component.cleanContent(
+          createMockMessage({
+            content: `\`\`\`sql
+SELECT 'gemma:2b' AS model;
+\`\`\``,
+            sql_snippet: "SELECT 'gemma:2b' AS model;",
+          }),
+        ),
+      ).toContain('Generated SQL query and inline result preview:');
     });
     it('cleanContentSimple: should strip sql block and handle empty', () => {
       expect(
@@ -234,6 +245,69 @@ describe('ConversationComponent', () => {
 \`\`\``),
       ).toBe('test');
       expect(component.cleanContentSimple(null)).toBe('');
+    });
+
+    it('hydrateMessageSqlPreviews: seeds candidateResults and candidateErrors from msg.sql_preview and cand.sql_preview', () => {
+      const msgWithPreview = createMockMessage({
+        id: 'm-prev-1',
+        role: 'assistant',
+        sql_snippet: "SELECT 'gemma:2b' AS model;",
+        sql_preview: {
+          columns: ['model'],
+          data: [{ model: 'gemma:2b' }],
+          row_count: 1,
+          execution_ms: 1,
+          error: null,
+        },
+        candidates: [
+          createMockCandidate({
+            id: 'c-prev-err',
+            sql_snippet: 'SELECT bad',
+            sql_preview: {
+              columns: [],
+              data: [],
+              row_count: 0,
+              execution_ms: 1,
+              error: 'Table not found',
+            },
+          }),
+        ],
+      });
+      messagesSig.set([msgWithPreview]);
+      fixture.detectChanges();
+
+      expect(component.candidateResult('m-prev-1')).toEqual({
+        columns: ['model'],
+        data: [{ model: 'gemma:2b' }],
+      });
+      expect(component.candidateError('c-prev-err')).toBe('Table not found');
+
+      // Calling again when already populated does not overwrite
+      component.hydrateMessageSqlPreviews([msgWithPreview]);
+      expect(component.candidateResult('m-prev-1')?.columns).toEqual(['model']);
+
+      // Candidate without sql_preview but with sql_snippet auto-executes unless direct SQL or loading
+      const msgAutoCand = createMockMessage({
+        id: 'm-auto-cand',
+        role: 'assistant',
+        candidates: [
+          createMockCandidate({
+            id: 'c-auto-run',
+            model_name: 'gemma:2b',
+            sql_snippet: "SELECT 'gemma:2b' AS model;",
+          }),
+          createMockCandidate({
+            id: 'c-direct-sql',
+            model_name: 'SQL [no model]',
+            sql_snippet: 'SELECT 1',
+          }),
+        ],
+      });
+      component.hydrateMessageSqlPreviews([msgAutoCand]);
+      expect(mockArenaSql.execute).toHaveBeenCalledWith({
+        sql: "SELECT 'gemma:2b' AS model;",
+        max_rows: 200,
+      });
     });
   });
 

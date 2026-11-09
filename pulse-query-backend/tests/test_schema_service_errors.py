@@ -2,9 +2,12 @@
 Tests for schema service error handling.
 """
 
+from pathlib import Path
+import pytest
+
 from app.database.duckdb import DuckDBFetchableProtocol
 from app.schemas.json_types import SqlScalar
-from app.services.schema import SchemaService
+from app.services.schema import SchemaService, _prioritize_hospital_tables
 
 
 class _FailingConn:
@@ -215,3 +218,60 @@ async def test_schema_service_injected_conn_and_async_helpers() -> None:
   assert len(json_res) == 1
   assert json_res[0]["table_name"] == "patients"
   assert injected_conn.closed is False
+
+
+def test_prioritize_hospital_tables_filters_foreign_tables() -> None:
+  """Verifies `_prioritize_hospital_tables` orders canonical hospital tables first, retains `jaeb.*` tables, and drops foreign tables like `gdietdata_master14`."""
+  assert _prioritize_hospital_tables([]) == []
+  assert _prioritize_hospital_tables([("custom_table",)]) == [("custom_table",)]
+  assert _prioritize_hospital_tables([("patients",)]) == [("patients",)]
+  prioritized = _prioritize_hospital_tables(
+    [
+      ("gdietdata_master14",),
+      ("jaeb.cgm_readings",),
+      ("patients",),
+      ("Synthetic_hospital_data_transfers",),
+      ("hospital_data",),
+    ]
+  )
+  assert prioritized == [
+    ("hospital_data",),
+    ("Synthetic_hospital_data_transfers",),
+    ("patients",),
+    ("jaeb.cgm_readings",),
+  ]
+
+
+def test_schema_service_with_attached_jaeb_tables(
+  tmp_path: Path,
+  monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  """Verifies `SchemaService` lists and describes both `main` hospital tables and `jaeb.*` tables."""
+  import duckdb
+
+  from app.core.config import settings
+  from app.database.duckdb import DuckDBManager
+
+  hosp_path = str(tmp_path / "hosp.duckdb")
+  jaeb_path = str(tmp_path / "jaeb_t1d.duckdb")
+
+  c1 = duckdb.connect(hosp_path)
+  c1.execute("CREATE TABLE hospital_data (id INT, unit VARCHAR);")
+  c1.close()
+
+  c2 = duckdb.connect(jaeb_path)
+  c2.execute("CREATE TABLE cgm_readings (pt_id INT, glucose DOUBLE);")
+  c2.close()
+
+  monkeypatch.setattr(settings, "JAEB_DUCKDB_PATH", jaeb_path)
+  mgr = DuckDBManager(hosp_path)
+  svc = SchemaService(manager=mgr)
+
+  ctx = svc.get_schema_context_string()
+  assert "Table: hospital_data [hospital_data]" in ctx
+  assert "Table: jaeb.cgm_readings [jaeb.cgm_readings]" in ctx
+  assert "- glucose (DOUBLE)" in ctx
+
+  schema_json = svc.get_schema_json()
+  table_names = [t["table_name"] for t in schema_json]
+  assert table_names == ["hospital_data", "jaeb.cgm_readings"]

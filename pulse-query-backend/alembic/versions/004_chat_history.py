@@ -62,6 +62,7 @@ def upgrade() -> None:
     sa.Column("conversation_id", postgresql.UUID(as_uuid=True), nullable=False),
     sa.Column("role", sa.String(), nullable=False),
     sa.Column("content", sa.Text(), nullable=False),
+    sa.Column("status", sa.String(length=32), server_default="complete", nullable=False),
     sa.Column("sql_snippet", sa.Text(), nullable=True),
     sa.Column(
       "created_at",

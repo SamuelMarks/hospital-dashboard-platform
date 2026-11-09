@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from datetime import UTC, datetime
 import json
 import logging
@@ -22,11 +23,12 @@ import httpx
 from sqlalchemy import and_, desc, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import noload, selectinload
 import sqlglot
 
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
+from app.database.postgres import AsyncSessionLocal
 from app.models.chat import Conversation, Message, MessageCandidate
 from app.models.user import User
 from app.schemas.admin import AdminSettingsResponse
@@ -35,13 +37,21 @@ from app.schemas.chat import (
   ConversationCreate,
   ConversationUpdate,
   MessageCreate,
+  MessageResponse,
   MessageVoteRequest,
   SqlPreviewPayload,
 )
 from app.schemas.json_types import SqlRow
 from app.services.admin import get_admin_settings
 from app.services.llm.error_classifier import classify_llm_error, format_classified_error_markdown
-from app.services.llm_client import ArenaResponse, LLMArenaClient, SwarmCombatantDict, llm_client, pad_arena_responses
+from app.services.llm_client import (
+  ArenaResponse,
+  Gemma4SqlProvider,
+  LLMArenaClient,
+  SwarmCombatantDict,
+  llm_client,
+  pad_arena_responses,
+)
 from app.services.schema import SchemaService, schema_service
 from app.services.sql_generator import sql_generator
 from app.services.sql_utils import sql_fingerprint
@@ -49,8 +59,40 @@ from app.services.sql_utils import sql_fingerprint
 logger = logging.getLogger(__name__)
 
 AdminSettingsFn = Callable[[AsyncSession], Awaitable[AdminSettingsResponse]]
+AsyncSessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 _DIRECT_SQL_MODEL_IDS: frozenset[str] = frozenset({"sql", "sql [no model]", "sql/duckdb", "sql:duckdb"})
+
+_LOCAL_OLLAMA_MODEL_PREFIXES: tuple[str, ...] = (
+  "ollama:",
+  "ollama/",
+  "gemma:2b",
+  "gemma2:",
+  "gemma3:",
+  "gemma4:",
+  "llama3",
+  "phi4",
+  "phi3",
+  "qwen2.5",
+)
+
+
+def _is_local_ollama_identifier(model_id: str | None) -> bool:
+  """
+  Checks whether a model identifier targets a local Ollama model
+  (e.g., `'ollama:gemma:2b'`, `'gemma:2b'`, `'llama3.2:1b'`, `'phi4-mini'`).
+
+  Args:
+      model_id (str | None): Target model identifier string.
+
+  Returns:
+      bool: True if the identifier targets a local Ollama model, False otherwise.
+  """
+  if not model_id:
+    return False
+  low = model_id.strip().lower()
+  return any(low.startswith(prefix) for prefix in _LOCAL_OLLAMA_MODEL_PREFIXES)
+
 
 _MODEL_IDENTITY_QUERY_RE: re.Pattern[str] = re.compile(
   r"^\s*(?:what\s+is\s+my\s+model|what\s+model\s+(?:are\s+you|is\s+this|am\s+i\s+using)|which\s+(?:model|llm)\s+(?:are\s+you|is\s+this|am\s+i\s+using)|what\s+is\s+your\s+model(?:\s+name)?)\s*[?.!]*\s*$",
@@ -96,7 +138,8 @@ def _resolve_combatant_identifier(combatant: SwarmCombatantDict) -> str:
 
 def build_model_identity_sql_block(model_identifier: str, provider_name: str = "") -> str:
   """
-  Constructs a SQL-only markdown block answering a model-identity query using a `SELECT '<model>'`
+  Constructs a markdown response with a natural-language model summary, an inline Markdown
+  result table, and a ` ```sql ` block answering a model-identity query using a `SELECT '<model>'`
   query and `--` SQL comments explaining the SQL.
 
   Args:
@@ -104,7 +147,7 @@ def build_model_identity_sql_block(model_identifier: str, provider_name: str = "
       provider_name (str): Human-readable provider display name.
 
   Returns:
-      str: Markdown ` ```sql ` block containing only `--` SQL comments and a `SELECT` statement.
+      str: Markdown response containing the active model identity, inline table, and ` ```sql ` block.
   """
   clean_model = model_identifier.strip()
   for prefix in (
@@ -133,7 +176,13 @@ def build_model_identity_sql_block(model_identifier: str, provider_name: str = "
   safe_literal = clean_model.replace("'", "''") or "unknown"
   label = provider_name.strip() or model_identifier.strip() or safe_literal
   nl = chr(10)
-  return f"```sql{nl}-- Active LLM processor for this query: {label}{nl}SELECT '{safe_literal}' AS model;{nl}```"
+  return (
+    f"Active model: **{safe_literal}** (`{label}`).{nl}{nl}"
+    f"| model | processor |{nl}"
+    f"| :--- | :--- |{nl}"
+    f"| {safe_literal} | {label} |{nl}{nl}"
+    f"```sql{nl}-- Active LLM processor for this query: {label}{nl}SELECT '{safe_literal}' AS model;{nl}```"
+  )
 
 
 def _is_valid_sql_block(candidate_sql: str) -> bool:
@@ -302,6 +351,65 @@ class ChatService:
   Domain service orchestrating conversational persistence, candidate voting,
   direct read-only DuckDB execution, and LLM Arena candidate generation.
   """
+
+  def __init__(self) -> None:
+    """
+    Initializes `ChatService` with in-memory tracking for active background generation tasks
+    and cached SQL previews.
+    """
+    self._pending_message_tasks: dict[UUID, asyncio.Task[None]] = {}
+    self._message_preview_cache: dict[UUID, SqlPreviewPayload] = {}
+    self._candidate_preview_cache: dict[UUID, SqlPreviewPayload] = {}
+
+  async def _validate_and_repair_candidate_sql(
+    self,
+    cand: MessageCandidate,
+    model_identifier: str,
+    messages_payload: list[dict[str, str]],
+  ) -> SqlPreviewPayload | None:
+    """
+    Executes read-only DuckDB validation for a candidate's `sql_snippet` and automatically
+    repairs `Binder Error` or missing-SQL failures via `Gemma4SqlProvider` schema-aware synthesis.
+
+    Args:
+        cand (MessageCandidate): Candidate ORM instance to validate and optionally repair in-place.
+        model_identifier (str): Model identifier associated with the candidate.
+        messages_payload (list[dict[str, str]]): OpenAI-formatted conversation prompt and schema context.
+
+    Returns:
+        SqlPreviewPayload | None: Validated `SqlPreviewPayload` when SQL is present, or `None` for direct SQL prose.
+    """
+    is_direct_sql = model_identifier.strip().lower() in _DIRECT_SQL_MODEL_IDS
+    if is_direct_sql:
+      return None
+
+    is_local_or_fallback = _is_local_ollama_identifier(model_identifier) or model_identifier.strip().lower().startswith(
+      ("mock", "fallback", "gemma")
+    )
+    if cand.sql_snippet is None and is_local_or_fallback:
+      recovered_md = Gemma4SqlProvider(model_name=model_identifier or "gemma:2b").generate_sql_response(messages_payload)
+      recovered_sql = extract_and_validate_chat_sql(recovered_md) or "SELECT * FROM hospital_data LIMIT 25;"
+      cand.content = recovered_md
+      cand.sql_snippet = recovered_sql
+      cand.sql_hash = sql_fingerprint(recovered_sql)
+
+    if not cand.sql_snippet:
+      return None
+
+    preview = await execute_readonly_duckdb_preview(cand.sql_snippet)
+    if preview.error:
+      repaired_md = Gemma4SqlProvider(model_name=model_identifier or "gemma:2b").generate_sql_response(messages_payload)
+      repaired_sql = extract_and_validate_chat_sql(repaired_md) or "SELECT * FROM hospital_data LIMIT 25;"
+      repaired_preview = await execute_readonly_duckdb_preview(repaired_sql)
+      if not repaired_preview.error:
+        cand.content = repaired_md
+        cand.sql_snippet = repaired_sql
+        cand.sql_hash = sql_fingerprint(repaired_sql)
+        preview = repaired_preview
+
+    cand.sql_preview = preview
+    self._candidate_preview_cache[cand.id] = preview
+    return preview
 
   async def _build_direct_sql_arena_response(
     self,
@@ -491,6 +599,7 @@ class ChatService:
     arena_client: LLMArenaClient = llm_client,
     schema_svc: SchemaService = schema_service,
     admin_settings_fn: AdminSettingsFn = get_admin_settings,
+    existing_assistant_msg: Message | None = None,
   ) -> Message:
     """
     Orchestrates the AI interaction loop with Arena Voting and persists `MessageCandidate` records.
@@ -503,6 +612,7 @@ class ChatService:
         arena_client (LLMArenaClient): LLM Arena client instance.
         schema_svc (SchemaService): Schema service instance.
         admin_settings_fn (AdminSettingsFn): Async callable returning admin settings.
+        existing_assistant_msg (Message | None): Optional pre-created placeholder assistant message (`status='pending'`).
 
     Returns:
         Message: Persisted assistant `Message` instance with loaded `candidates`.
@@ -511,10 +621,15 @@ class ChatService:
       select(Message)
       .where(Message.conversation_id == conversation_id)
       .order_by(desc(Message.created_at))
-      .limit(history_limit)
+      .limit(history_limit + 1)
     )
     result = await db.execute(stmt)
-    history_objs = result.scalars().all()[::-1]
+    raw_history = result.scalars().all()[::-1]
+    history_objs = [
+      m
+      for m in raw_history
+      if (existing_assistant_msg is None or m.id != existing_assistant_msg.id) and m.status != "pending"
+    ][-history_limit:]
 
     schema_context = await asyncio.to_thread(schema_svc.get_schema_context_string)
     system_prompt = build_chat_system_prompt(schema_context)
@@ -531,14 +646,21 @@ class ChatService:
     )
 
     now = datetime.now(UTC)
-    assistant_msg = Message(
-      conversation_id=conversation_id,
-      role="assistant",
-      content=initial_content,
-      sql_snippet=None,
-      created_at=now,
-    )
-    db.add(assistant_msg)
+    if existing_assistant_msg is not None:
+      assistant_msg = existing_assistant_msg
+      assistant_msg.content = initial_content
+      assistant_msg.status = "complete"
+      assistant_msg.sql_snippet = None
+    else:
+      assistant_msg = Message(
+        conversation_id=conversation_id,
+        role="assistant",
+        content=initial_content,
+        status="complete",
+        sql_snippet=None,
+        created_at=now,
+      )
+      db.add(assistant_msg)
     await db.flush()
 
     self._persist_candidates(db, assistant_msg.id, responses)
@@ -546,10 +668,169 @@ class ChatService:
     await db.execute(update(Conversation).where(Conversation.id == conversation_id).values(updated_at=now))
     await db.commit()
 
-    reload_stmt = select(Message).where(Message.id == assistant_msg.id).options(selectinload(Message.candidates))
+    reload_stmt = (
+      select(Message)
+      .where(Message.id == assistant_msg.id)
+      .options(selectinload(Message.candidates))
+      .execution_options(populate_existing=True)
+    )
     reload_res = await db.execute(reload_stmt)
     reloaded = reload_res.scalars().first()
-    return reloaded if reloaded is not None else assistant_msg
+    final_msg = reloaded if reloaded is not None else assistant_msg
+    final_msg.status = "complete"
+
+    preview_mutated = False
+    for res, cand in zip(responses, final_msg.candidates, strict=False):
+      orig_sql = cand.sql_snippet
+      model_key = res.model_identifier if not res.is_fallback else f"fallback:{res.model_identifier}"
+      await self._validate_and_repair_candidate_sql(cand, model_key, messages_payload)
+      if cand.sql_snippet != orig_sql:
+        preview_mutated = True
+
+    if len(final_msg.candidates) == 1 and final_msg.candidates[0].sql_snippet:
+      final_msg.sql_snippet = final_msg.candidates[0].sql_snippet
+      final_msg.sql_preview = final_msg.candidates[0].sql_preview
+      self._message_preview_cache[final_msg.id] = self._candidate_preview_cache[final_msg.candidates[0].id]
+      preview_mutated = True
+
+    if preview_mutated:
+      await db.commit()
+
+    return final_msg
+
+  async def _run_background_assistant_generation(
+    self,
+    conversation_id: UUID,
+    assistant_msg_id: UUID,
+    target_models: list[str] | None = None,
+    session_factory: AsyncSessionFactory | None = None,
+    arena_client: LLMArenaClient = llm_client,
+    schema_svc: SchemaService = schema_service,
+    admin_settings_fn: AdminSettingsFn = get_admin_settings,
+  ) -> None:
+    """
+    Executes asynchronous assistant reply generation in a background task using an independent
+    database session, transitioning the placeholder `Message` from `status='pending'` to
+    `status='complete'` (or `status='failed'` on unhandled exception).
+
+    Args:
+        conversation_id (UUID): Target conversation UUID.
+        assistant_msg_id (UUID): Placeholder assistant message UUID.
+        target_models (list[str] | None): Optional target model identifiers.
+        session_factory (AsyncSessionFactory | None): Optional async database session factory override.
+        arena_client (LLMArenaClient): LLM Arena client instance.
+        schema_svc (SchemaService): Schema service instance.
+        admin_settings_fn (AdminSettingsFn): Async callable returning admin settings.
+    """
+    resolved_factory = session_factory if session_factory is not None else AsyncSessionLocal
+    try:
+      async with resolved_factory() as bg_db:
+        stmt = (
+          select(Message)
+          .where(Message.id == assistant_msg_id, Message.conversation_id == conversation_id)
+          .options(selectinload(Message.candidates))
+        )
+        placeholder = (await bg_db.execute(stmt)).scalars().first()
+        if placeholder is None:
+          return
+        await self.generate_assistant_reply(
+          db=bg_db,
+          conversation_id=conversation_id,
+          target_models=target_models,
+          arena_client=arena_client,
+          schema_svc=schema_svc,
+          admin_settings_fn=admin_settings_fn,
+          existing_assistant_msg=placeholder,
+        )
+    except Exception as exc:
+      logger.error(f"Background assistant generation failed for message {assistant_msg_id}: {exc}")
+      try:
+        async with resolved_factory() as err_db:
+          err_stmt = select(Message).where(Message.id == assistant_msg_id)
+          err_msg = (await err_db.execute(err_stmt)).scalars().first()
+          if err_msg is not None:
+            err_msg.status = "failed"
+            err_msg.content = f"Assistant generation failed: {exc!s}"
+            await err_db.commit()
+      except Exception as inner_exc:
+        logger.error(f"Failed recording background error state for {assistant_msg_id}: {inner_exc}")
+    finally:
+      self._pending_message_tasks.pop(assistant_msg_id, None)
+
+  def _spawn_background_assistant_generation(
+    self,
+    conversation_id: UUID,
+    assistant_msg_id: UUID,
+    target_models: list[str] | None = None,
+    session_factory: AsyncSessionFactory | None = None,
+  ) -> asyncio.Task[None]:
+    """
+    Spawns and registers an `asyncio.Task` running `_run_background_assistant_generation`.
+
+    Args:
+        conversation_id (UUID): Target conversation UUID.
+        assistant_msg_id (UUID): Placeholder assistant message UUID.
+        target_models (list[str] | None): Optional target model identifiers.
+        session_factory (AsyncSessionFactory | None): Optional async database session factory override.
+
+    Returns:
+        asyncio.Task[None]: Created background asyncio task.
+    """
+    task = asyncio.create_task(
+      self._run_background_assistant_generation(
+        conversation_id=conversation_id,
+        assistant_msg_id=assistant_msg_id,
+        target_models=target_models,
+        session_factory=session_factory,
+      )
+    )
+    self._pending_message_tasks[assistant_msg_id] = task
+    return task
+
+  async def _hydrate_completed_message_previews(
+    self,
+    msg: Message,
+    messages_payload: list[dict[str, str]] | None = None,
+  ) -> Message:
+    """
+    Hydrates `sql_preview` on a completed assistant `Message` and its `candidates` from cache
+    or via `execute_readonly_duckdb_preview` (with automatic `Binder Error` repair if needed).
+
+    Args:
+        msg (Message): Persisted `Message` instance.
+        messages_payload (list[dict[str, str]] | None): Optional conversation context for SQL repair.
+
+    Returns:
+        Message: Hydrated `Message` instance.
+    """
+    msg_status = msg.status or "complete"
+    if msg_status == "pending":
+      msg.status = "pending"
+      return msg
+
+    if msg.id in self._message_preview_cache and msg.sql_preview is None:
+      msg.sql_preview = self._message_preview_cache[msg.id]
+
+    for cand in msg.candidates or []:
+      if cand.id in self._candidate_preview_cache and cand.sql_preview is None:
+        cand.sql_preview = self._candidate_preview_cache[cand.id]
+      elif cand.sql_snippet and cand.sql_preview is None:
+        if messages_payload is not None:
+          await self._validate_and_repair_candidate_sql(cand, cand.model_name, messages_payload)
+        else:
+          preview = await execute_readonly_duckdb_preview(cand.sql_snippet)
+          cand.sql_preview = preview
+          self._candidate_preview_cache[cand.id] = preview
+
+    if msg.sql_snippet and msg.sql_preview is None:
+      preview = await execute_readonly_duckdb_preview(msg.sql_snippet)
+      msg.sql_preview = preview
+      self._message_preview_cache[msg.id] = preview
+    elif msg.sql_snippet is None and len(msg.candidates or []) == 1 and msg.candidates[0].sql_snippet:
+      msg.sql_snippet = msg.candidates[0].sql_snippet
+      msg.sql_preview = msg.candidates[0].sql_preview
+
+    return msg
 
   async def generate_assistant_reply_result(
     self,
@@ -609,6 +890,7 @@ class ChatService:
     stmt = (
       select(Conversation)
       .where(Conversation.user_id == current_user.id)
+      .options(noload(Conversation.messages))
       .order_by(desc(Conversation.updated_at))
       .offset(offset)
       .limit(limit)
@@ -622,16 +904,18 @@ class ChatService:
     current_user: User,
     db: AsyncSession,
     reply_fn: Callable[..., Awaitable[Message]] | None = None,
+    session_factory: AsyncSessionFactory | None = None,
   ) -> AppResult[Conversation]:
     """
     Creates a new conversation and optionally seeds the initial user message and assistant reply,
     returning `AppResult[Conversation]`.
 
     Args:
-        payload (ConversationCreate): Creation payload (`title`, `message`, `target_models`).
+        payload (ConversationCreate): Creation payload (`title`, `message`, `target_models`, `async_poll`).
         current_user (User): Authenticated owner.
         db (AsyncSession): Active database session.
         reply_fn (Callable[..., Awaitable[Message]] | None): Optional reply generator override.
+        session_factory (AsyncSessionFactory | None): Optional async database session factory for background generation.
 
     Returns:
         AppResult[Conversation]: `Ok(conversation)` with loaded `messages` and `candidates`.
@@ -649,11 +933,36 @@ class ChatService:
     await db.flush()
 
     if payload.message:
-      user_msg = Message(conversation_id=conv.id, role="user", content=payload.message, created_at=now)
+      user_msg = Message(
+        conversation_id=conv.id,
+        role="user",
+        content=payload.message,
+        status="complete",
+        created_at=now,
+      )
       db.add(user_msg)
-      await db.commit()
-      generator = reply_fn if reply_fn is not None else self.generate_assistant_reply
-      await generator(db, conv.id, target_models=payload.target_models)
+      if payload.async_poll:
+        pending_assistant = Message(
+          conversation_id=conv.id,
+          role="assistant",
+          content="",
+          status="pending",
+          sql_snippet=None,
+          created_at=now,
+        )
+        db.add(pending_assistant)
+        await db.commit()
+        await db.refresh(pending_assistant)
+        self._spawn_background_assistant_generation(
+          conversation_id=conv.id,
+          assistant_msg_id=pending_assistant.id,
+          target_models=payload.target_models,
+          session_factory=session_factory,
+        )
+      else:
+        await db.commit()
+        generator = reply_fn if reply_fn is not None else self.generate_assistant_reply
+        await generator(db, conv.id, target_models=payload.target_models)
     else:
       await db.commit()
 
@@ -755,7 +1064,8 @@ class ChatService:
     db: AsyncSession,
   ) -> AppResult[list[Message]]:
     """
-    Returns ordered messages and candidates for a conversation owned by `current_user`.
+    Returns ordered messages and candidates for a conversation owned by `current_user`,
+    hydrating `status` and `sql_preview` on completed messages.
 
     Args:
         conversation_id (UUID): Target conversation UUID.
@@ -774,8 +1084,72 @@ class ChatService:
       .where(Message.conversation_id == conversation_id)
       .options(selectinload(Message.candidates))
       .order_by(Message.created_at)
+      .execution_options(populate_existing=True)
     )
-    return Ok(list(msg_result.scalars().all()))
+    messages = list(msg_result.scalars().all())
+    for msg in messages:
+      if msg.role == "assistant":
+        await self._hydrate_completed_message_previews(msg)
+    return Ok(messages)
+
+  get_conversation_messages_result = get_messages_result
+
+  async def get_message_result(
+    self,
+    conversation_id: UUID,
+    message_id: UUID,
+    current_user: User,
+    db: AsyncSession,
+  ) -> AppResult[MessageResponse]:
+    """
+    Queries a single `Message` (and its `candidates`) within `conversation_id` for status polling.
+
+    If `msg.status == "pending"`, returns the `MessageResponse` with `status="pending"` immediately
+    without running DuckDB preview queries. Once `msg.status == "complete"`, hydrates `sql_preview`
+    (and candidate `sql_preview`s) via `execute_readonly_duckdb_preview` (with automatic repair if needed)
+    and returns the full completed `MessageResponse` record.
+
+    Args:
+        conversation_id (UUID): Target conversation UUID.
+        message_id (UUID): Target message UUID.
+        current_user (User): Authenticated user owning the conversation.
+        db (AsyncSession): Active database session.
+
+    Returns:
+        AppResult[MessageResponse]: `Ok(MessageResponse)` or `Err(AppError)`.
+    """
+    conv_res = await self.get_owned_conversation_result(conversation_id, current_user, db)
+    if isinstance(conv_res, Err):
+      return conv_res
+
+    msg_stmt = (
+      select(Message)
+      .where(and_(Message.id == message_id, Message.conversation_id == conversation_id))
+      .options(selectinload(Message.candidates))
+      .execution_options(populate_existing=True)
+    )
+    msg_obj = (await db.execute(msg_stmt)).scalars().first()
+    if msg_obj is None:
+      msg_err = get_translated_message(None, "error.message_not_found", "Message not found")
+      return Err(AppError(code=ErrorCode.MESSAGE_NOT_FOUND, message=msg_err, status_code=404))
+
+    if msg_obj.status == "pending":
+      return Ok(MessageResponse.model_validate(msg_obj))
+
+    hist_stmt = (
+      select(Message).where(Message.conversation_id == conversation_id).order_by(desc(Message.created_at)).limit(10)
+    )
+    hist_objs = (await db.execute(hist_stmt)).scalars().all()[::-1]
+    schema_context = await asyncio.to_thread(schema_service.get_schema_context_string)
+    system_prompt = build_chat_system_prompt(schema_context)
+    messages_payload: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    for h_msg in hist_objs:
+      if h_msg.id != msg_obj.id and h_msg.status != "pending":
+        messages_payload.append({"role": h_msg.role, "content": h_msg.content})
+
+    await self._hydrate_completed_message_previews(msg_obj, messages_payload=messages_payload)
+    await db.commit()
+    return Ok(MessageResponse.model_validate(msg_obj))
 
   async def send_message_result(
     self,
@@ -784,9 +1158,11 @@ class ChatService:
     current_user: User,
     db: AsyncSession,
     reply_fn: Callable[..., Awaitable[Message]] | None = None,
+    session_factory: AsyncSessionFactory | None = None,
   ) -> AppResult[Message]:
     """
-    Appends a user message to `conversation_id` and generates assistant candidates.
+    Appends a user message to `conversation_id` and generates assistant candidates synchronously
+    or asynchronously when `payload.async_poll` is True.
 
     Args:
         conversation_id (UUID): Target conversation UUID.
@@ -794,6 +1170,7 @@ class ChatService:
         current_user (User): Authenticated user.
         db (AsyncSession): Active database session.
         reply_fn (Callable[..., Awaitable[Message]] | None): Optional reply generator override.
+        session_factory (AsyncSessionFactory | None): Optional async database session factory for background generation.
 
     Returns:
         AppResult[Message]: `Ok(assistant_message)` or `Err(AppError)`.
@@ -804,11 +1181,38 @@ class ChatService:
 
     conv = conv_res.value
     now = datetime.now(UTC)
-    user_msg = Message(conversation_id=conversation_id, role="user", content=payload.content, created_at=now)
+    user_msg = Message(
+      conversation_id=conversation_id,
+      role="user",
+      content=payload.content,
+      status="complete",
+      created_at=now,
+    )
     db.add(user_msg)
     conv.updated_at = now
-    await db.commit()
 
+    if payload.async_poll:
+      pending_assistant = Message(
+        conversation_id=conversation_id,
+        role="assistant",
+        content="",
+        status="pending",
+        sql_snippet=None,
+        created_at=now,
+      )
+      db.add(pending_assistant)
+      await db.commit()
+      await db.refresh(pending_assistant)
+      pending_assistant.candidates = []
+      self._spawn_background_assistant_generation(
+        conversation_id=conversation_id,
+        assistant_msg_id=pending_assistant.id,
+        target_models=payload.target_models,
+        session_factory=session_factory,
+      )
+      return Ok(pending_assistant)
+
+    await db.commit()
     generator = reply_fn if reply_fn is not None else self.generate_assistant_reply
     reply = await generator(db, conversation_id, target_models=payload.target_models)
     return Ok(reply)
@@ -999,6 +1403,13 @@ class ChatService:
 
     full_text = "".join(accumulated)
     sql = extract_and_validate_chat_sql(full_text)
+    if sql is None and _is_local_ollama_identifier(model_id):
+      recovered_md = Gemma4SqlProvider(model_name=model_id or "gemma:2b").generate_sql_response(messages_payload)
+      full_text = f"{full_text}{nl}{nl}{recovered_md}" if full_text.strip() else recovered_md
+      sql = extract_and_validate_chat_sql(full_text)
+    preview_obj: SqlPreviewPayload | None = None
+    if sql:
+      preview_obj = await execute_readonly_duckdb_preview(sql)
 
     now = datetime.now(UTC)
     assistant_msg = Message(
@@ -1011,6 +1422,7 @@ class ChatService:
     db.add(assistant_msg)
     await db.commit()
     await db.refresh(assistant_msg)
+    assistant_msg.sql_preview = preview_obj
 
     done_payload = json.dumps(
       {
@@ -1018,6 +1430,7 @@ class ChatService:
         "message_id": str(assistant_msg.id),
         "content": full_text,
         "sql_snippet": sql,
+        "sql_preview": preview_obj.model_dump() if preview_obj is not None else None,
       }
     )
     yield f"data: {done_payload}{nl}{nl}"

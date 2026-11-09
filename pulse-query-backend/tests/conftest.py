@@ -61,6 +61,9 @@ TEST_DB_PATH = f"{tempfile.gettempdir()}/pulse_query_test_{os.getpid()}.db"
 DUCKDB_TEST_PATH = f"{tempfile.gettempdir()}/pulse_query_test_{os.getpid()}.duckdb"
 duckdb_manager.db_path = DUCKDB_TEST_PATH
 settings.DUCKDB_PATH = DUCKDB_TEST_PATH
+settings.JAEB_DUCKDB_PATH = ""
+settings.T1D_JAEB_DIR = ""
+settings.T1D_DB_SEARCH_DIR = ""
 
 engine = create_engine(f"sqlite:///{TEST_DB_PATH}", future=True)
 async_test_engine = create_async_engine(

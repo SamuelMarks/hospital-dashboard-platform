@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.SqlScalar
+import io.healthplatform.pulsequery.ui.components.SqlVisualTransformation
 import io.healthplatform.pulsequery.ui.screens.editor.EditorUiState
 import io.healthplatform.pulsequery.ui.screens.editor.EditorViewModel
 import io.healthplatform.pulsequery.ui.screens.editor.SaveQueryDialog
@@ -236,6 +237,7 @@ private fun EditorContentBody(
     paddingValues: PaddingValues,
     onSqlQueryChange: (String) -> Unit
 ) {
+    val sqlVisualTransformation = remember { SqlVisualTransformation() }
     Column(
         modifier = Modifier.fillMaxSize().padding(paddingValues).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -245,6 +247,7 @@ private fun EditorContentBody(
             onValueChange = onSqlQueryChange,
             modifier = Modifier.fillMaxWidth().heightIn(min = 250.dp),
             textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
+            visualTransformation = sqlVisualTransformation,
             placeholder = { Text(stringResource(Res.string.enter_sql_query_here)) },
             label = { Text(stringResource(Res.string.query)) },
             shape = MaterialTheme.shapes.medium

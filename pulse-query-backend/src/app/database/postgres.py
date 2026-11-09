@@ -9,8 +9,9 @@ from collections.abc import AsyncGenerator
 import logging
 import time
 
-from sqlalchemy import text
+from sqlalchemy import inspect as sa_inspect, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.engine import Connection
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.ext.compiler import compiles
@@ -81,7 +82,12 @@ register_sqlite_type_compilers()
 
 # 1. Create the Async Engine
 # echo=True indicates logging SQL queries to console (good for dev)
-engine = create_async_engine(settings.SQLALCHEMY_DATABASE_URI, echo=False, future=True)
+engine = create_async_engine(
+  settings.SQLALCHEMY_DATABASE_URI,
+  echo=False,
+  future=True,
+  pool_pre_ping=True,
+)
 
 
 class DatabaseConfigurationError(RuntimeError):
@@ -114,6 +120,7 @@ async def validate_postgres_connection(raise_on_error: bool = False) -> Postgres
     )
     return diagnostics_registry.postgres_status.to_dict()
   except (SQLAlchemyError, OSError, RuntimeError, ValueError, TimeoutError, Exception) as e:
+    await engine.dispose()
     latency = round((time.perf_counter() - start_time) * 1000, 2)
     error_str = str(e)
     banner = format_postgres_error_banner(
@@ -181,6 +188,42 @@ AsyncSessionLocal = async_sessionmaker(
 # 3. Define the Declarative Base for Models
 class Base(DeclarativeBase):
   """Declarative base class for all SQLAlchemy models."""
+
+
+_EVOLUTIONARY_SCHEMA_COLUMNS: tuple[tuple[str, str, str], ...] = (
+  ("messages", "status", "VARCHAR(32) DEFAULT 'complete' NOT NULL"),
+  ("message_candidates", "sql_hash", "VARCHAR(64)"),
+  ("model_candidates", "sql_hash", "VARCHAR(64)"),
+  ("users", "is_admin", "BOOLEAN DEFAULT FALSE NOT NULL"),
+  ("users", "role", "VARCHAR DEFAULT 'DATA_ANALYST' NOT NULL"),
+  ("users", "language_preference", "VARCHAR DEFAULT 'en' NOT NULL"),
+  ("widgets", "visualization", "VARCHAR DEFAULT 'table' NOT NULL"),
+)
+
+
+def ensure_schema_columns(sync_conn: Connection) -> list[str]:
+  """
+  Idempotently inspects existing relational tables and adds any missing evolutionary
+  ORM columns (such as `messages.status` or `users.role`) when upgrading an already-populated
+  database cluster.
+
+  Args:
+      sync_conn (Connection): Synchronous SQLAlchemy connection from `AsyncConnection.run_sync`.
+
+  Returns:
+      list[str]: Qualified `table.column` identifiers added during reconciliation.
+  """
+  inspector = sa_inspect(sync_conn)
+  existing_tables = set(inspector.get_table_names())
+  added: list[str] = []
+  for table_name, col_name, col_ddl in _EVOLUTIONARY_SCHEMA_COLUMNS:
+    if table_name not in existing_tables:
+      continue
+    col_names = {col["name"] for col in inspector.get_columns(table_name)}
+    if col_name not in col_names:
+      sync_conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
+      added.append(f"{table_name}.{col_name}")
+  return added
 
 
 # 4. Dependency for FastAPI Routes

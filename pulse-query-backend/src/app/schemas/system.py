@@ -38,6 +38,8 @@ class DuckDbHealthSchema(BaseModel):
   tables: dict[str, int] = Field(default_factory=dict, description="Map of table names to row counts.")
   total_tables: int = Field(default=0, description="Total number of registered analytics tables.")
   error: str | None = Field(default=None, description="Error message if storage validation failed.")
+  jaeb_duckdb_path: str | None = Field(default=None, description="Resolved path to read-only Jaeb T1D DuckDB file.")
+  jaeb_attached: bool = Field(default=False, description="True if Jaeb T1D DuckDB is attached in read-only mode.")
 
 
 class DataHealthSchema(BaseModel):

@@ -9,6 +9,8 @@ import shutil
 import stat
 import subprocess
 
+from app.schemas.json_types import JsonObject, JsonValue
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE_PATH = REPO_ROOT / ".env"
 ENV_SECRETS_TPL_PATH = REPO_ROOT / ".env.secrets.tpl"
@@ -489,6 +491,11 @@ def test_env_isolation_and_libscript_config_consistency() -> None:
   assert service_user, "SERVICE_USER must be defined in .env"
   assert env_cfg.get("DATA_MOUNT_DIR"), "DATA_MOUNT_DIR must be defined in .env"
   assert env_cfg.get("DUCKDB_PATH"), "DUCKDB_PATH must be defined in .env"
+  assert env_cfg.get("VM_SIZE") == "Standard_D8s_v7", "VM_SIZE must be Standard_D8s_v7 in .env"
+  assert env_cfg.get("POSTGRES_DATA_DIR") == "/mnt/data/postgres"
+  assert env_cfg.get("PGDATA") == "/mnt/data/postgres"
+  assert env_cfg.get("VALKEY_DATA_DIR") == "/mnt/data/valkey"
+  assert env_cfg.get("REDIS_DATA_DIR") == "/mnt/data/valkey"
   assert env_cfg.get("DEFAULT_CLOUD_PROVIDER"), "DEFAULT_CLOUD_PROVIDER must be defined in .env"
 
   # Secrets must be separated into .env.secrets / .env.secrets.tpl and ignored by git
@@ -510,9 +517,10 @@ def test_env_isolation_and_libscript_config_consistency() -> None:
   for file_path in checked_files:
     file_text = file_path.read_text(encoding="utf-8")
     assert service_user not in file_text, f"Service user literal found outside .env in {file_path.name}"
-    assert env_cfg["DATA_MOUNT_DIR"] not in file_text, f"DATA_MOUNT_DIR literal found in {file_path.name}"
     assert env_cfg["VM_OS_IMAGE"] not in file_text, f"VM_OS_IMAGE literal found in {file_path.name}"
     assert env_cfg["INIT_SYSTEM"] not in file_text, f"INIT_SYSTEM literal found in {file_path.name}"
+  assert env_cfg["DATA_MOUNT_DIR"] not in (REPO_ROOT / "test.sh").read_text(encoding="utf-8")
+  assert env_cfg["DATA_MOUNT_DIR"] not in (REPO_ROOT / "test.cmd").read_text(encoding="utf-8")
 
   libscript_json_path = REPO_ROOT / "libscript.json"
   config = json.loads(libscript_json_path.read_text(encoding="utf-8"))
@@ -562,6 +570,7 @@ def test_env_isolation_and_libscript_config_consistency() -> None:
   assert config["deps"]["python"] == "3.12"
   assert config["deps"]["nodejs"] == "22"
   assert config["deps"]["postgres"] == "18"
+  assert config["vars"]["POSTGRES_PASSWORD"] == "${POSTGRES_PASSWORD:-postgres}"
   assert config["vars"]["DEFAULT_OLLAMA_MODEL"] == "gemma:2b"
   assert "gemma:2b" in config["vars"]["OLLAMA_MODEL_LIST"]
   assert len(config["services"]) == 1
@@ -571,6 +580,8 @@ def test_env_isolation_and_libscript_config_consistency() -> None:
   assert svc["port"] == 8000
   assert svc["user"] == "${SERVICE_USER}"
   assert svc["env"] == svc["environment"]
+  assert svc["env"]["POSTGRES_PASSWORD"] == "${POSTGRES_PASSWORD:-postgres}"
+  assert config["infrastructure"]["services"][0]["env"]["POSTGRES_PASSWORD"] == "${POSTGRES_PASSWORD:-postgres}"
   assert svc["env"]["DEFAULT_OLLAMA_MODEL"] == "gemma:2b"
   assert "OLLAMA_MODELS" not in svc["env"]
   assert svc["health_check"]["url"] == "http://127.0.0.1:8000/api/v1/system/health"
@@ -615,17 +626,44 @@ def test_env_isolation_and_libscript_config_consistency() -> None:
   install_hooks = {h["name"]: h for h in config["hooks"]["install"]}
   assert install_hooks["install-backend-deps"]["working_dir"] == "pulse-query-backend"
   assert "cmd_windows" in install_hooks["install-backend-deps"]
+  backend_inst_cmd = install_hooks["install-backend-deps"]["command"]
+  assert "cksum uv.lock pyproject.toml requirements.txt" in backend_inst_cmd
+  assert backend_inst_cmd.index(".venv/.libscript_lock_hash") < backend_inst_cmd.index("libscript_python_venv")
+  assert "uv sync --python 3.12" in backend_inst_cmd
+  assert "pip install -r requirements.txt" in backend_inst_cmd
+  assert ".venv\\Scripts\\pip.exe install -r requirements.txt" in install_hooks["install-backend-deps"]["cmd_windows"]
   assert install_hooks["install-frontend-deps"]["working_dir"] == "pulse-query-ng-web"
   assert "cmd_windows" in install_hooks["install-frontend-deps"]
+  frontend_inst_cmd = install_hooks["install-frontend-deps"]["command"]
+  assert "cksum package.json package-lock.json" in frontend_inst_cmd
+  assert "npm i --legacy-peer-deps" in frontend_inst_cmd
+  assert "node_modules/.libscript_pkg_hash" in frontend_inst_cmd
+  assert ".libscript_deps.sha256" in frontend_inst_cmd
+  assert "npm i --legacy-peer-deps" in install_hooks["install-frontend-deps"]["cmd_windows"]
+
+  angular_json = json.loads((REPO_ROOT / "pulse-query-ng-web" / "angular.json").read_text(encoding="utf-8"))
+  ng_arch = angular_json["projects"]["pulse-query-ng-web"]["architect"]
+  assert "release" in ng_arch["build"]["configurations"]
+  assert ng_arch["build"]["configurations"]["release"]["optimization"] is True
+  assert "release" in ng_arch["serve"]["configurations"]
+  assert ng_arch["serve"]["configurations"]["release"]["buildTarget"] == "pulse-query-ng-web:build:release"
+  frontend_pkg_json = json.loads((REPO_ROOT / "pulse-query-ng-web" / "package.json").read_text(encoding="utf-8"))
+  assert frontend_pkg_json["scripts"]["build"] == "ng build --configuration=release"
+  assert frontend_pkg_json["scripts"]["build:release"] == "ng build --configuration=release"
+  assert frontend_pkg_json["scripts"]["build:prod"] == "ng build --configuration=production"
 
   post_install_hooks = {h["name"]: h for h in config["hooks"]["post_install"]}
   assert "ensure-default-choice-ollama-models" in post_install_hooks
   assert "gemma2:27b" in post_install_hooks["ensure-default-choice-ollama-models"]["command"]
+  assert "http://127.0.0.1:11434/api/tags" in post_install_hooks["ensure-default-choice-ollama-models"]["command"]
 
   build_hooks = {h["name"]: h for h in config["hooks"]["build"]}
   assert "build-angular-web" in build_hooks
   build_cmd = build_hooks["build-angular-web"]["command"]
   build_cmd_win = build_hooks["build-angular-web"]["cmd_windows"]
+  assert "npx ng build --configuration=release" in build_cmd
+  assert "npx ng build --configuration=release" in config["frontends"]["web"]["build_command"]
+  assert "npx ng build --configuration=release" in build_cmd_win
   for expected_fp_token in (
     "package.json",
     "package-lock.json",
@@ -662,11 +700,96 @@ def test_env_isolation_and_libscript_config_consistency() -> None:
   assert "fix-data-directory-ownership" in migrate_hooks
   assert "${SERVICE_USER" in migrate_hooks["fix-data-directory-ownership"]["command"]
   assert "u+rwX,go+rX" in migrate_hooks["fix-data-directory-ownership"]["command"]
+  assert "ollama:ollama" in migrate_hooks["fix-data-directory-ownership"]["command"]
+  assert "02775" in migrate_hooks["fix-data-directory-ownership"]["command"]
+
+  pre_start_hooks = {h["name"]: h for h in config["hooks"]["pre_start"]}
+  assert "ollama:ollama" in pre_start_hooks["ensure-service-user-data-ownership"]["command"]
+  assert "02775" in pre_start_hooks["ensure-service-user-data-ownership"]["command"]
+  assert "ollama cp llama3.2:1b gemma:2b" not in pre_start_hooks["ensure-default-choice-ollama-models"]["command"]
+  assert "ollama cp llama3.2:1b gemma:2b" not in pre_start_hooks["ensure-default-choice-ollama-models"]["cmd_windows"]
+  assert "ollama show gemma:2b" in pre_start_hooks["ensure-default-choice-ollama-models"]["command"]
+  assert "ollama show gemma:2b" in pre_start_hooks["ensure-default-choice-ollama-models"]["cmd_windows"]
+  assert "verify-ollama-gemma-2b" in health_hooks
+
+  for overrides_root in (
+    config["service_overrides"],
+    config["infrastructure"]["service_overrides"],
+  ):
+    assert overrides_root["postgres"] == {
+      "POSTGRES_DATA_DIR": "${DATA_MOUNT_DIR:-/mnt/data}/postgres",
+      "PGDATA": "${DATA_MOUNT_DIR:-/mnt/data}/postgres",
+    }
+    assert overrides_root["postgresql"] == overrides_root["postgres"]
+    assert overrides_root["valkey"] == {
+      "VALKEY_DATA_DIR": "${DATA_MOUNT_DIR:-/mnt/data}/valkey",
+      "REDIS_DATA_DIR": "${DATA_MOUNT_DIR:-/mnt/data}/valkey",
+    }
+    assert overrides_root["redis"] == overrides_root["valkey"]
+    overrides_block = overrides_root["ollama"]
+    assert overrides_block["OLLAMA_MODELS"] == "${DATA_MOUNT_DIR}/ollama_models"
+    assert overrides_block["OLLAMA_MODELS_DIR"] == "${DATA_MOUNT_DIR}/ollama_models"
+    assert overrides_block["OLLAMA_HOST"] == "127.0.0.1:11434"
+    assert overrides_block["OLLAMA_NUM_PARALLEL"] == "1"
+    assert overrides_block["OLLAMA_MAX_LOADED_MODELS"] == "1"
+    assert overrides_block["OLLAMA_LLM_LIBRARY"] == "cpu_avx2"
+    assert overrides_block["OLLAMA_NUM_GPU"] == "0"
+    assert overrides_block["OLLAMA_FLASH_ATTENTION"] == "0"
+    assert overrides_block["OLLAMA_KV_CACHE_TYPE"] == "f16"
+    assert overrides_block["OLLAMA_CONTEXT_LENGTH"] == "2048"
+    assert overrides_block["OLLAMA_MAX_QUEUE"] == "16"
+    assert overrides_block["OLLAMA_KEEP_ALIVE"] == "10m"
+    assert overrides_block["GGML_BACKEND_AMX"] == "0"
+
+  assert config["vars"]["POSTGRES_DATA_DIR"] == "${POSTGRES_DATA_DIR:-${DATA_MOUNT_DIR:-/mnt/data}/postgres}"
+  assert config["vars"]["PGDATA"] == "${PGDATA:-${DATA_MOUNT_DIR:-/mnt/data}/postgres}"
+  assert config["vars"]["VALKEY_DATA_DIR"] == "${VALKEY_DATA_DIR:-${DATA_MOUNT_DIR:-/mnt/data}/valkey}"
+  assert config["vars"]["REDIS_DATA_DIR"] == "${REDIS_DATA_DIR:-${DATA_MOUNT_DIR:-/mnt/data}/valkey}"
+  node_cfg = config["infrastructure"]["node"]
+  assert node_cfg["size"] == "${VM_SIZE:-Standard_D8s_v7}"
+  disk_cfg = node_cfg["data_disks"][0]
+  assert disk_cfg["name"] == "data-disk"
+  assert disk_cfg["size_gb"] == 100
+  assert disk_cfg["mount_path"] == "${DATA_MOUNT_DIR:-/mnt/data}"
+  assert disk_cfg["fstype"] == "ext4"
+  assert disk_cfg["delete_on_termination"] is False
+  assert disk_cfg["retain_on_deprovision"] is True
+
+  raw_libscript_text = (REPO_ROOT / "libscript.json").read_text(encoding="utf-8")
+  assert "ollama cp llama3.2:1b gemma:2b" not in raw_libscript_text
+  assert (
+    "! -name ollama_models ! -name postgres ! -name valkey ! -name redis ! -name certs -exec sudo chown -R"
+    in raw_libscript_text
+  )
 
   ingress = config["ingress"]
   assert ingress == config["infrastructure"]["network"]["ingress"]
   assert ingress["provider"] == "nginx"
   assert ingress["domain"] == "pulse-query.healthplatform.io"
+  assert ingress["server_name"] == "pulse-query.healthplatform.io"
+  assert ingress["tls"] == "letsencrypt"
+  assert ingress["cert_store_dir"] == "${CERT_STORE_DIR:-/mnt/data/certs}"
+  assert ingress["acme_webroot"] == "${CERT_STORE_DIR:-/mnt/data/certs}/acme-webroot"
+  assert ingress["email"] == "${LETSENCRYPT_EMAIL:-admin@healthplatform.io}"
+  assert ingress["renew_before_seconds"] == 0
+  assert ingress["proxy_connect_timeout"] == 60
+  assert ingress["proxy_send_timeout"] == 300
+  assert ingress["proxy_read_timeout"] == 300
+  assert ingress["proxy_buffering"] == "off"
+  assert config["env"]["OLLAMA_KEEP_ALIVE"] == "24h"
+  assert config["remote_env"]["OLLAMA_KEEP_ALIVE"] == "24h"
+  assert config["env"]["CERT_STORE_DIR"] == "${CERT_STORE_DIR:-/mnt/data/certs}"
+  assert config["env"]["LETSENCRYPT_EMAIL"] == "${LETSENCRYPT_EMAIL:-admin@healthplatform.io}"
+  assert config["env"]["LETSENCRYPT_RENEW_BEFORE_SECONDS"] == "${LETSENCRYPT_RENEW_BEFORE_SECONDS:-0}"
+  assert config["remote_env"]["CERT_STORE_DIR"] == "${CERT_STORE_DIR:-/mnt/data/certs}"
+  assert config["remote_env"]["LETSENCRYPT_EMAIL"] == "${LETSENCRYPT_EMAIL:-admin@healthplatform.io}"
+  assert config["remote_env"]["LETSENCRYPT_RENEW_BEFORE_SECONDS"] == "${LETSENCRYPT_RENEW_BEFORE_SECONDS:-0}"
+  assert config["dependencies"]["system"]["certbot"] == "latest"
+  assert "/mnt/data/certs" in config["infrastructure"]["storage"]["data_disk"]["directories"]
+  assert "/mnt/data/certs/live" in config["infrastructure"]["storage"]["data_disk"]["directories"]
+  assert "/mnt/data/certs/letsencrypt" in config["infrastructure"]["storage"]["data_disk"]["directories"]
+  assert "/mnt/data/certs/acme-webroot" in config["infrastructure"]["storage"]["data_disk"]["directories"]
+  assert "/mnt/data/certs" in config["state"]["directories"]
   assert ingress["routes"]["/api"]["proxy"] == "http://127.0.0.1:8000"
   assert ingress["routes"]["/ws"]["ws"] == "ws://127.0.0.1:8000"
   assert ingress["routes"]["/"]["spa"] is True
@@ -982,3 +1105,165 @@ echo "const built = '2026-01-01 00:00:00 UTC';" > dist/pulse-query-ng-web/browse
   assert res_build_2.returncode == 0
   assert "[BUILD] [REUSE]" in res_build_2.stdout
   assert npm_count_file.read_text(encoding="utf-8").strip() == "1"
+
+  # Verify install-frontend-deps and install-backend-deps idempotency & reuse
+  install_hooks_by_name = {h["name"]: h for h in config["hooks"]["install"]}
+  fe_inst_cmd = install_hooks_by_name["install-frontend-deps"]["command"]
+  make_executable(
+    mock_bin / "npm",
+    f"""#!/bin/sh
+c=$(cat "{npm_count_file}")
+echo $((c + 1)) > "{npm_count_file}"
+mkdir -p node_modules/@angular/core node_modules/.bin
+touch node_modules/.bin/ng
+chmod +x node_modules/.bin/ng
+""",
+  )
+  npm_count_file.write_text("0", encoding="utf-8")
+  inst_env = {
+    **os.environ,
+    "SERVICE_EXTRA_PATH": str(mock_bin),
+    "FORCE_REINSTALL": "0",
+  }
+  res_fe_inst_1 = subprocess.run(
+    ["/bin/sh", "-c", fe_inst_cmd],
+    cwd=str(fe_dir),
+    env=inst_env,
+    capture_output=True,
+    text=True,
+    check=False,
+  )
+  assert res_fe_inst_1.returncode == 0
+  assert npm_count_file.read_text(encoding="utf-8").strip() == "1"
+  assert (fe_dir / "node_modules" / ".libscript_pkg_hash").is_file()
+  assert (fe_dir / ".libscript_deps.sha256").is_file()
+
+  res_fe_inst_2 = subprocess.run(
+    ["/bin/sh", "-c", fe_inst_cmd],
+    cwd=str(fe_dir),
+    env=inst_env,
+    capture_output=True,
+    text=True,
+    check=False,
+  )
+  assert res_fe_inst_2.returncode == 0
+  assert "[REUSE]" in res_fe_inst_2.stdout
+  assert npm_count_file.read_text(encoding="utf-8").strip() == "1"
+
+  be_dir = tmp_path / "pulse-query-backend"
+  be_dir.mkdir(parents=True)
+  (be_dir / "uv.lock").write_text("version = 1", encoding="utf-8")
+  (be_dir / "pyproject.toml").write_text('[project]\nname = "app"', encoding="utf-8")
+  (be_dir / "requirements.txt").write_text("fastapi>=0.109.0\n", encoding="utf-8")
+  uv_count_file = tmp_path / "uv_count.txt"
+  uv_count_file.write_text("0", encoding="utf-8")
+  make_executable(
+    mock_bin / "uv",
+    f"""#!/bin/sh
+if [ "$1" = "sync" ]; then
+  c=$(cat "{uv_count_file}")
+  echo $((c + 1)) > "{uv_count_file}"
+  mkdir -p .venv/bin
+  touch .venv/bin/uvicorn .venv/bin/alembic .venv/bin/python
+  chmod +x .venv/bin/uvicorn .venv/bin/alembic .venv/bin/python
+fi
+exit 0
+""",
+  )
+  be_inst_cmd = install_hooks_by_name["install-backend-deps"]["command"]
+  res_be_inst_1 = subprocess.run(
+    ["/bin/sh", "-c", be_inst_cmd],
+    cwd=str(be_dir),
+    env=inst_env,
+    capture_output=True,
+    text=True,
+    check=False,
+  )
+  assert res_be_inst_1.returncode == 0
+  assert uv_count_file.read_text(encoding="utf-8").strip() == "1"
+  assert (be_dir / ".venv" / ".libscript_lock_hash").is_file()
+
+  res_be_inst_2 = subprocess.run(
+    ["/bin/sh", "-c", be_inst_cmd],
+    cwd=str(be_dir),
+    env=inst_env,
+    capture_output=True,
+    text=True,
+    check=False,
+  )
+  assert res_be_inst_2.returncode == 0
+  assert "[REUSE]" in res_be_inst_2.stdout
+  assert uv_count_file.read_text(encoding="utf-8").strip() == "1"
+
+
+def _assert_valid_posix_command(cmd: JsonValue, label: str) -> None:
+  """
+  Verifies that a shell command string `cmd` is non-empty, single-line, and passes `/bin/sh -n -c`.
+
+  Args:
+      cmd (JsonValue): Shell command string to validate.
+      label (str): Diagnostic label for assertion failures.
+  """
+  assert isinstance(cmd, str)
+  assert cmd.strip()
+  assert "\n" not in cmd, f"{label} contains newline"
+  res = subprocess.run(["/bin/sh", "-n", "-c", cmd], capture_output=True, text=True, check=False)
+  assert res.returncode == 0, f"Syntax error in {label}: {res.stderr}"
+
+
+def _validate_manifest_section(root_label: str, root_obj: JsonObject) -> None:
+  """
+  Validates all `databases`, `frontends`, `services`, and `hooks` commands within a manifest section.
+
+  Args:
+      root_label (str): Section label (`"top"` or `"infrastructure"`).
+      root_obj (JsonObject): Parsed manifest section dictionary.
+  """
+  databases = root_obj.get("databases")
+  assert isinstance(databases, list)
+  for db_entry in databases:
+    if isinstance(db_entry, dict) and db_entry.get("seed_command"):
+      _assert_valid_posix_command(db_entry["seed_command"], f"{root_label}.databases[{db_entry.get('name')}]")
+
+  frontends = root_obj.get("frontends")
+  assert isinstance(frontends, dict)
+  for fe_key, fe_entry in frontends.items():
+    if isinstance(fe_entry, dict) and fe_entry.get("build_command"):
+      _assert_valid_posix_command(fe_entry["build_command"], f"{root_label}.frontends.{fe_key}")
+
+  services = root_obj.get("services")
+  assert isinstance(services, list)
+  for svc_entry in services:
+    if isinstance(svc_entry, dict):
+      _assert_valid_posix_command(svc_entry.get("command"), f"{root_label}.services[{svc_entry.get('name')}].command")
+      if isinstance(svc_entry.get("health_check"), str):
+        _assert_valid_posix_command(
+          svc_entry["health_check"], f"{root_label}.services[{svc_entry.get('name')}].health_check"
+        )
+
+  hooks = root_obj.get("hooks")
+  assert isinstance(hooks, dict)
+  for phase, hook_list in hooks.items():
+    assert isinstance(hook_list, list)
+    for hook in hook_list:
+      assert isinstance(hook, dict)
+      hook_name = hook.get("name", phase)
+      _assert_valid_posix_command(hook.get("command"), f"{root_label}.hooks.{phase}[{hook_name}].command")
+      cmd_win = hook.get("cmd_windows")
+      assert isinstance(cmd_win, str)
+      assert cmd_win.strip()
+      assert "\n" not in cmd_win, f"{root_label}.hooks.{phase}[{hook_name}].cmd_windows contains newline"
+      assert '\\"' not in cmd_win, f"{root_label}.hooks.{phase}[{hook_name}].cmd_windows contains nested quote escape"
+
+
+def test_libscript_json_commands_shell_syntax_and_escape_free() -> None:
+  """
+  Verifies that every `seed_command`, `build_command`, `services[].command`, and `hooks.*[].command`
+  in both top-level and `infrastructure.*` sections of `libscript.json` is single-line,
+  contains no nested quote escapes in `cmd_windows`, and passes `/bin/sh -n -c <cmd>` syntax validation.
+  """
+  raw_text = (REPO_ROOT / "libscript.json").read_text(encoding="utf-8")
+  assert '\\\\"' not in raw_text
+  config = json.loads(raw_text)
+  _validate_manifest_section("top", config)
+  _validate_manifest_section("infrastructure", config["infrastructure"])

@@ -1443,6 +1443,8 @@ def normalize_angular_client(client_dir: Path = ANGULAR_CLIENT_DIR) -> None:
   api_dir = client_dir / "api"
   if api_dir.exists():
     for service_file in sorted(api_dir.glob("*.ts")):
+      if service_file.name.endswith(".spec.ts"):
+        continue
       normalize_service_file(service_file)
 
 
@@ -1493,11 +1495,12 @@ def _normalize_kmp_model_file(kt_file: Path) -> None:
     r"enum class \1(/** Wire string representation. */ val value: kotlin.String)",
     text,
   )
-  text = re.sub(
-    r"(?<!\*/\n)(\s*)(@SerialName\(value = \"value\"\)\s+val `value`:)",
-    r"\1/** Numeric constraint value. */\n\1\2",
-    text,
-  )
+  if "/** Numeric constraint value. */" not in text:
+    text = re.sub(
+      r"(?<!\*/\n)(\s*)(@SerialName\(value = \"value\"\)\s+val `value`:)",
+      r"\1/** Numeric constraint value. */\n\1\2",
+      text,
+    )
   text = re.sub(r"\)\s*\{\s*\}\s*$", ")\n", text)
   out_lines: list[str] = []
   in_enum = False
@@ -1564,17 +1567,19 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.serializer""",
     text,
   )
-  text = re.sub(
-    r"(?<!/\*\*\n)\bopen class OptimizationApi : ApiClient \{",
-    """/**
+  if "OpenAPI client for `/api/v1/optimization`" not in text:
+    text = re.sub(
+      r"(?<!/\*\*\n)\bopen class OptimizationApi : ApiClient \{",
+      """/**
  * OpenAPI client for `/api/v1/optimization` Hospital Operations Optimization endpoints.
  */
 open class OptimizationApi : ApiClient {""",
-    text,
-  )
-  text = re.sub(
-    r"    constructor\(\n        baseUrl: String = ApiClient\.BASE_URL,",
-    """    /**
+      text,
+    )
+  if "Constructs an [OptimizationApi] instance with an optional" not in text:
+    text = re.sub(
+      r"    constructor\(\n        baseUrl: String = ApiClient\.BASE_URL,",
+      """    /**
      * Constructs an [OptimizationApi] instance with an optional [HttpClientEngine] and [Json] serializer.
      *
      * @param baseUrl Base URL of the PulseQuery backend server.
@@ -1584,11 +1589,12 @@ open class OptimizationApi : ApiClient {""",
      */
     constructor(
         baseUrl: String = ApiClient.BASE_URL,""",
-    text,
-  )
-  text = re.sub(
-    r"    constructor\(\n        baseUrl: String,\n        httpClient: HttpClient\n    \)",
-    """    /**
+      text,
+    )
+  if "Constructs an [OptimizationApi] instance backed by a pre-configured" not in text:
+    text = re.sub(
+      r"    constructor\(\n        baseUrl: String,\n        httpClient: HttpClient\n    \)",
+      """    /**
      * Constructs an [OptimizationApi] instance backed by a pre-configured [HttpClient].
      *
      * @param baseUrl Base URL of the PulseQuery backend server.
@@ -1598,8 +1604,8 @@ open class OptimizationApi : ApiClient {""",
         baseUrl: String,
         httpClient: HttpClient
     )""",
-    text,
-  )
+      text,
+    )
   text = re.sub(
     r"^(\s*\*\s*@param\s+([A-Za-z0-9_]+))\s*$",
     r"\1 Parameter `\2`.",

@@ -120,4 +120,30 @@ Line2`,
     expect(cells[1]?.textContent).toBe('42');
     expect(cells[5]?.textContent).toBe('');
   });
+
+  it('should highlight fenced sql and duckdb code blocks, unlabeled SQL blocks, and escape non-SQL code blocks', () => {
+    fixture.componentRef.setInput(
+      'content',
+      `\`\`\`sql
+-- Active LLM processor for this query: ollama:gemma:2b
+SELECT 'gemma:2b' AS model, count(1) FROM t WHERE x > 10;
+\`\`\`
+
+\`\`\`
+SELECT 1;
+\`\`\`
+
+\`\`\`json
+{"a": "<tag>&"}
+\`\`\``,
+    );
+    fixture.detectChanges();
+    const div = fixture.debugElement.query(By.css('.md-content')).nativeElement as HTMLElement;
+    const preBlocks = div.querySelectorAll('pre.md-code-block');
+    expect(preBlocks.length).toBe(3);
+    expect(preBlocks[0]?.innerHTML).toContain('SELECT');
+    expect(preBlocks[0]?.innerHTML).toContain('ollama:gemma:2b');
+    expect(preBlocks[1]?.innerHTML).toContain('SELECT');
+    expect(preBlocks[2]?.textContent).toContain('{"a": "<tag>&"}');
+  });
 });

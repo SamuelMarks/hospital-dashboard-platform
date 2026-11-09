@@ -18,6 +18,7 @@ from app.database.postgres import Base
 
 if TYPE_CHECKING:
   from app.models.user import User
+  from app.schemas.chat import SqlPreviewPayload
 
 
 class Conversation(Base):
@@ -74,11 +75,13 @@ class Message(Base):
   """
 
   __tablename__ = "messages"
+  __allow_unmapped__ = True
 
   id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
   conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id"), nullable=False, index=True)
   role: Mapped[str] = mapped_column(String, nullable=False)  # 'user' | 'assistant'
   content: Mapped[str] = mapped_column(Text, nullable=False)
+  status: Mapped[str] = mapped_column(String(32), default="complete", server_default="complete", nullable=False)
   sql_snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
   created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
@@ -87,6 +90,7 @@ class Message(Base):
   candidates: Mapped[list["MessageCandidate"]] = relationship(
     "MessageCandidate", back_populates="message", cascade="all, delete-orphan", lazy="selectin"
   )
+  sql_preview: "SqlPreviewPayload | None" = None
 
   def __repr__(self) -> str:
     """Return distinct string representation."""
@@ -102,6 +106,7 @@ class MessageCandidate(Base):
   """
 
   __tablename__ = "message_candidates"
+  __allow_unmapped__ = True
 
   id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
   message_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("messages.id"), nullable=False, index=True)
@@ -112,6 +117,7 @@ class MessageCandidate(Base):
   is_selected: Mapped[bool] = mapped_column(Boolean, default=False)
 
   message: Mapped["Message"] = relationship("Message", back_populates="candidates")
+  sql_preview: "SqlPreviewPayload | None" = None
 
   def __repr__(self) -> str:
     """Return string rep."""

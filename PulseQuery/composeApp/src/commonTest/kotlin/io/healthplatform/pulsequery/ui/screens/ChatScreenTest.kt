@@ -387,6 +387,40 @@ class ChatScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
             )
         )
         kotlin.test.assertFalse(isDirectSqlMessageResponse(msgSingleLlm))
+
+        val explicitPreview = io.healthplatform.pulsequery.api.models.SQLExecutionResponse(
+            data = listOf(kotlinx.serialization.json.buildJsonObject { put("model", kotlinx.serialization.json.JsonPrimitive("gemma:2b")) }),
+            columns = listOf("model"),
+            error = null
+        )
+        val fallbackPayload = io.healthplatform.pulsequery.api.models.SqlPreviewPayload(
+            columns = listOf("model"),
+            data = listOf(kotlinx.serialization.json.buildJsonObject { put("model", kotlinx.serialization.json.JsonPrimitive("gemma:2b")) }),
+            rowCount = 1,
+            executionMs = 1,
+            error = null
+        )
+        assertSame(
+            explicitPreview,
+            resolveSqlExecutionPreview("m1", mapOf("m1" to explicitPreview), fallbackPayload)
+        )
+        assertEquals(
+            listOf("model"),
+            resolveSqlExecutionPreview("m2", emptyMap(), fallbackPayload)?.columns
+        )
+        kotlin.test.assertNull(resolveSqlExecutionPreview("m3", emptyMap(), null))
+
+        assertEquals("model: gemma:2b", formatSqlPreviewSampleRows(explicitPreview))
+        assertEquals(
+            "",
+            formatSqlPreviewSampleRows(
+                io.healthplatform.pulsequery.api.models.SQLExecutionResponse(
+                    data = emptyList(),
+                    columns = emptyList(),
+                    error = null
+                )
+            )
+        )
     }
 
     /**

@@ -14,8 +14,8 @@ import { LoggerService } from '../core/logging/logger.service';
 import { createSignalStateContainer } from '../core/state/signal-store.utils';
 import { DestroyRef, computed, inject, OnDestroy, Service } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subject } from 'rxjs';
-import { finalize, takeUntil, retry } from 'rxjs/operators';
+import { Subject, timer } from 'rxjs';
+import { filter, finalize, retry, switchMap, take, takeUntil } from 'rxjs/operators';
 import { ChatSseClientService } from './chat-sse-client.service';
 
 import {
@@ -277,6 +277,57 @@ export class ChatStore implements OnDestroy {
   }
 
   /**
+   * Polls a `'pending'` assistant message every 800ms until its `status` transitions
+   * to `'complete'` (or `'failed'`, or non-empty `content`/`candidates` with `status !== 'pending'`),
+   * replacing the pending message in `messages` with the completed `MessageResponse` record.
+   *
+   * @param conversationId - The conversation ID owning the pending message.
+   * @param pendingMsgId - The pending assistant message ID to poll.
+   */
+  pollPendingMessage(conversationId: string, pendingMsgId: string): void {
+    timer(600, 800)
+      .pipe(
+        switchMap(() => {
+          if (this.chatApi.getMessageApiV1ConversationsConversationIdMessagesMessageIdGet) {
+            return this.chatApi.getMessageApiV1ConversationsConversationIdMessagesMessageIdGet(
+              conversationId,
+              pendingMsgId,
+            );
+          }
+          return this.chatApi
+            .getMessagesApiV1ConversationsConversationIdMessagesGet(conversationId)
+            .pipe(
+              switchMap((msgs) => {
+                const found = msgs.find((m) => m.id === pendingMsgId) ?? msgs[msgs.length - 1];
+                return found ? [found] : [];
+              }),
+            );
+        }),
+        filter(
+          (polled: MessageResponse) =>
+            polled.status === 'complete' ||
+            polled.status === 'failed' ||
+            (polled.status !== 'pending' &&
+              (Boolean(polled.content) || Boolean(polled.candidates?.length))),
+        ),
+        take(1),
+        finalize(() => this.patch({ isGenerating: false })),
+        takeUntil(this.conversationSwitch$),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (completedMsg: MessageResponse) => {
+          const updated = this.messages().map((m) => (m.id === pendingMsgId ? completedMsg : m));
+          this.patch({ messages: updated, isGenerating: false });
+        },
+        error: (err: unknown) => {
+          this.patch({ isGenerating: false });
+          this.handleError(err);
+        },
+      });
+  }
+
+  /**
    * Sends a user message to the active conversation or creates a new conversation.
    *
    * @param content - The message text to send.
@@ -300,14 +351,14 @@ export class ChatStore implements OnDestroy {
 
     if (!currentId) {
       // Create new
-      const payload: ConversationCreate = { message: content, target_models: targetModels };
+      const payload: ConversationCreate = {
+        message: content,
+        target_models: targetModels,
+        async_poll: true,
+      };
       this.chatApi
         .createConversationApiV1ConversationsPost(payload)
-        .pipe(
-          retry(2),
-          finalize(() => this.patch({ isGenerating: false })),
-          takeUntilDestroyed(this.destroyRef),
-        )
+        .pipe(retry(2), takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: (convResponse: ConversationDetail | ConversationResponse) => {
             const updatedList = [convResponse, ...this.conversations()];
@@ -315,35 +366,48 @@ export class ChatStore implements OnDestroy {
               'messages' in convResponse && Array.isArray(convResponse.messages)
                 ? convResponse.messages
                 : [];
+            const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
+            const isPending = lastAssistant?.status === 'pending';
 
             this.patch({
               activeConversationId: convResponse.id,
               conversations: updatedList,
               messages: messages,
+              isGenerating: isPending,
             });
+            if (isPending && lastAssistant) {
+              this.pollPendingMessage(convResponse.id, lastAssistant.id);
+            }
           },
           error: (err: unknown) => {
-            this.patch({ messages: [] });
+            this.patch({ messages: [], isGenerating: false });
             this.handleError(err);
           },
         });
     } else {
-      const payload: MessageCreate = { content, target_models: targetModels };
+      const payload: MessageCreate = {
+        content,
+        target_models: targetModels,
+        async_poll: true,
+      };
 
       this.chatApi
         .sendMessageApiV1ConversationsConversationIdMessagesPost(currentId, payload)
-        .pipe(
-          retry(2),
-          finalize(() => this.patch({ isGenerating: false })),
-          takeUntilDestroyed(this.destroyRef),
-        )
+        .pipe(retry(2), takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: (aiMsg: MessageResponse) => {
-            this.patch({ messages: [...this.messages(), aiMsg] });
+            const isPending = aiMsg.status === 'pending';
+            this.patch({
+              messages: [...this.messages(), aiMsg],
+              isGenerating: isPending,
+            });
+            if (isPending) {
+              this.pollPendingMessage(currentId, aiMsg.id);
+            }
           },
           error: (err: unknown) => {
             const rolledBack = this.messages().filter((m) => m.id !== tempUserMsg.id);
-            this.patch({ messages: rolledBack });
+            this.patch({ messages: rolledBack, isGenerating: false });
             this.handleError(err);
           },
         });
@@ -374,6 +438,7 @@ export class ChatStore implements OnDestroy {
             role: 'assistant',
             content: data.content || this._state().streamingMessageContent || '',
             sql_snippet: data.sql_snippet || null,
+            sql_preview: data.sql_preview ?? null,
             created_at: this.dateNow().toISOString(),
             candidates: [],
           };
@@ -416,6 +481,7 @@ export class ChatStore implements OnDestroy {
 
     msg.content = cand.content || '';
     msg.sql_snippet = cand.sql_snippet || null;
+    msg.sql_preview = cand.sql_preview ?? msg.sql_preview ?? null;
     const selectedHash = cand.sql_hash;
 
     msg.candidates = candidates.map((c) => ({

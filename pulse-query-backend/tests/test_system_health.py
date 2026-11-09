@@ -184,8 +184,11 @@ def test_get_system_health_returns_503_when_duckdb_error(monkeypatch: pytest.Mon
 
 @pytest.mark.asyncio
 async def test_query_template_count_branches(monkeypatch: pytest.MonkeyPatch) -> None:
-  """_query_template_count should support explicit db session, AsyncSessionLocal, and registry fallback."""
+  """_query_template_count should support explicit db session, AsyncSessionLocal, auto-seeding, retry, and registry fallback."""
+  from sqlalchemy.exc import SQLAlchemyError
+
   from app.services.system_service import system_diagnostics_service
+  from tests.typed_test_doubles import TypedAsyncContextManager
 
   mock_db = AsyncMock()
   mock_res = MagicMock()
@@ -195,18 +198,44 @@ async def test_query_template_count_branches(monkeypatch: pytest.MonkeyPatch) ->
   count_with_db = await system_diagnostics_service._query_template_count(db=mock_db)
   assert count_with_db == 18
 
-  from tests.typed_test_doubles import TypedAsyncContextManager
+  # Explicit db session when initial count is 0 triggers auto-seeding and re-count
+  mock_res_zero = MagicMock()
+  mock_res_zero.scalar_one_or_none.return_value = 0
+  mock_res_seeded = MagicMock()
+  mock_res_seeded.scalar_one_or_none.return_value = 29
+  mock_db.execute.side_effect = [mock_res_zero, mock_res_seeded]
+  mock_seed = AsyncMock()
+  monkeypatch.setattr("app.services.system_service.TemplateSeeder.seed_defaults", mock_seed)
+  assert await system_diagnostics_service._query_template_count(db=mock_db) == 29
+  mock_seed.assert_awaited_once()
 
+  # AsyncSessionLocal when count > 0 and when initial count is 0
+  mock_db.execute.side_effect = None
+  mock_db.execute.return_value = mock_res
   monkeypatch.setattr("app.services.system_service.AsyncSessionLocal", lambda: TypedAsyncContextManager(mock_db))
   count_via_session_local = await system_diagnostics_service._query_template_count(db=None)
   assert count_via_session_local == 18
+
+  mock_db.execute.side_effect = [mock_res_zero, mock_res_seeded]
+  assert await system_diagnostics_service._query_template_count(db=None) == 29
+
+  # SQLAlchemyError on pooled connection -> engine.dispose() + retry succeeds
+  mock_dispose = AsyncMock()
+  monkeypatch.setattr("app.services.system_service.engine", MagicMock(dispose=mock_dispose))
+  mock_db.execute.side_effect = [SQLAlchemyError("stale pool"), mock_res]
+  assert await system_diagnostics_service._query_template_count(db=None) == 18
+  mock_dispose.assert_awaited_once()
+
+  # SQLAlchemyError on both initial and retry -> fallback to registry
+  diagnostics_registry.template_status.templates_loaded = 11
+  mock_db.execute.side_effect = [SQLAlchemyError("stale pool"), SQLAlchemyError("still down")]
+  assert await system_diagnostics_service._query_template_count(db=None) == 11
 
   def _failing_session_local() -> None:
     """Raises RuntimeError to test fallback."""
     raise RuntimeError("no db")
 
   monkeypatch.setattr("app.services.system_service.AsyncSessionLocal", _failing_session_local)
-  diagnostics_registry.template_status.templates_loaded = 11
   count_fallback = await system_diagnostics_service._query_template_count(db=None)
   assert count_fallback == 11
 

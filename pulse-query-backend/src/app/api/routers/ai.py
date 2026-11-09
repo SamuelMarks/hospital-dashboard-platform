@@ -27,7 +27,7 @@ from app.schemas.ai import (
   SQLExecutionResponse,
   SQLGenerationRequest,
 )
-from app.schemas.feedback import ExperimentResponse, FeedbackUpdate
+from app.schemas.feedback import ExperimentJobResponse, ExperimentResponse, FeedbackUpdate
 from app.services.admin import get_admin_settings
 from app.services.llm.health_probe import (
   probe_all_configured_models_result,
@@ -154,6 +154,49 @@ async def generate_sql_comparison(
       ExperimentResponse: Object containing experiment ID and list of candidate SQLs.
   """
   res = await sql_generator.run_arena_experiment_result(user_query=request.prompt, db=db, user=current_user)
+  return unwrap_or_raise_http(res)
+
+
+@router.post("/generate/jobs", response_model=ExperimentJobResponse)
+async def create_sql_generation_job(
+  request: SQLGenerationRequest,
+  current_user: Annotated[User, Depends(deps.get_current_user)],
+) -> ExperimentJobResponse:
+  """
+  Dispatches an asynchronous Multi-LLM Arena SQL generation job and immediately returns
+  a `'pending'` `ExperimentJobResponse` for polling via `GET /api/v1/ai/generate/jobs/{job_id}`.
+
+  Args:
+      request (SQLGenerationRequest): The prompt payload.
+      current_user (User): Authenticated user.
+
+  Returns:
+      ExperimentJobResponse: Job record with `job_id` and `status='pending'`.
+  """
+  res = await sql_generator.create_arena_experiment_job_result(
+    user_query=request.prompt,
+    user=current_user,
+  )
+  return unwrap_or_raise_http(res)
+
+
+@router.get("/generate/jobs/{job_id}", response_model=ExperimentJobResponse)
+async def get_sql_generation_job(
+  job_id: UUID,
+  current_user: Annotated[User, Depends(deps.get_current_user)],
+) -> ExperimentJobResponse:
+  """
+  Polls the status of an asynchronous Multi-LLM Arena SQL generation job until `status`
+  transitions from `'pending'` to `'complete'` (returning the `experiment` record).
+
+  Args:
+      job_id (UUID): Target Arena generation job UUID.
+      current_user (User): Authenticated user.
+
+  Returns:
+      ExperimentJobResponse: Current job status and completed `ExperimentResponse` when ready.
+  """
+  res = await sql_generator.get_arena_experiment_job_result(job_id=job_id, user=current_user)
   return unwrap_or_raise_http(res)
 
 

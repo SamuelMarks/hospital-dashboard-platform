@@ -21,8 +21,10 @@ BACKEND_ROOT = Path(__file__).resolve().parents[3]
 REPO_ROOT = BACKEND_ROOT.parent
 REPO_ENV_PATH = REPO_ROOT / ".env"
 REPO_ENV_SECRETS_PATH = REPO_ROOT / ".env.secrets"
+REPO_ENV_LIBSCRIPT_PATH = REPO_ROOT / ".env.libscript"
 ENV_PATH = BACKEND_ROOT / ".env"
 ENV_SECRETS_PATH = BACKEND_ROOT / ".env.secrets"
+ENV_LIBSCRIPT_PATH = BACKEND_ROOT / ".env.libscript"
 
 
 class SwarmConfigDict(TypedDict):
@@ -172,10 +174,53 @@ class Settings(BaseSettings):
   POSTGRES_PASSWORD: str = "postgres"
   POSTGRES_DB: str = "pulse_query_db"
   POSTGRES_PORT: int = 5432
+  POSTGRES_URL: str | None = None
 
   # DuckDB analytical engine settings
   DUCKDB_PATH: str = "hospital_analytics.duckdb"
   AUTO_INGEST_INTERVAL_MINUTES: int = 0
+  T1D_JAEB_DIR: str = "/mnt/data/t1d"
+  T1D_DB_SEARCH_DIR: str = "/mnt/data/t1d:/Volumes/TOSHIBA_EXT/stanford/t1d"
+  JAEB_DUCKDB_PATH: str = "/mnt/data/t1d/jaeb/t1d.duckdb"
+
+  def resolve_jaeb_duckdb_path(self) -> str | None:
+    """
+    Resolves the filesystem path to an existing, non-empty Jaeb T1D DuckDB database file.
+
+    Searches `self.JAEB_DUCKDB_PATH`, `${self.T1D_JAEB_DIR}/jaeb/t1d.duckdb`,
+    `${self.T1D_JAEB_DIR}/t1d.duckdb`, and colon/semicolon-separated entries in
+    `self.T1D_DB_SEARCH_DIR` for an existing, non-empty `.duckdb` file on disk.
+
+    Returns:
+        str | None: Path to the resolved Jaeb `.duckdb` file, or `None` if not found.
+    """
+    candidates: list[str] = []
+    if self.JAEB_DUCKDB_PATH.strip():
+      candidates.append(self.JAEB_DUCKDB_PATH.strip())
+    if self.T1D_JAEB_DIR.strip():
+      base_dir = self.T1D_JAEB_DIR.strip().rstrip("/\\")
+      candidates.append(os.path.join(base_dir, "jaeb", "t1d.duckdb"))
+      candidates.append(os.path.join(base_dir, "t1d.duckdb"))
+    for raw_entry in self.T1D_DB_SEARCH_DIR.replace(";", ":").split(":"):
+      entry = raw_entry.strip()
+      if not entry:
+        continue
+      if entry.lower().endswith(".duckdb"):
+        candidates.append(entry)
+      else:
+        clean_entry = entry.rstrip("/\\")
+        candidates.append(os.path.join(clean_entry, "jaeb", "t1d.duckdb"))
+        candidates.append(os.path.join(clean_entry, "t1d.duckdb"))
+
+    seen: set[str] = set()
+    for candidate in candidates:
+      if candidate in seen:
+        continue
+      seen.add(candidate)
+      p = Path(candidate)
+      if p.is_file() and p.stat().st_size > 0:
+        return str(p)
+    return None
 
   # --- CORS Configuration ---
   BACKEND_CORS_ORIGINS: list[str] | str = [
@@ -256,12 +301,27 @@ class Settings(BaseSettings):
     """
     Constructs the async PostgreSQL (or SQLite test override) connection string.
 
+    When `POSTGRES_URL` is configured with `postgresql://` or `postgresql+asyncpg://`
+    and `POSTGRES_PASSWORD` is unset, default (`"postgres"`), or the legacy template
+    placeholder (`"password"`), normalizes `POSTGRES_URL` to use the `postgresql+asyncpg://`
+    driver. Also normalizes the legacy `"password"` placeholder to `"postgres"`.
+
     Returns:
         str: SQLAlchemy async database URI.
     """
     if os.environ.get("USE_SQLITE_ALEMBIC") == "1":
       return "sqlite+aiosqlite:///e2e_test.db"
-    return f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+    raw_url = (self.POSTGRES_URL or "").strip()
+    if raw_url.startswith(("postgresql://", "postgresql+asyncpg://")) and (
+      not self.POSTGRES_PASSWORD or self.POSTGRES_PASSWORD in {"password", "postgres"}
+    ):
+      if raw_url.startswith("postgresql://"):
+        return f"postgresql+asyncpg://{raw_url[len('postgresql://') :]}"
+      return raw_url
+    effective_password = (
+      "postgres" if (not self.POSTGRES_PASSWORD or self.POSTGRES_PASSWORD == "password") else self.POSTGRES_PASSWORD
+    )
+    return f"postgresql+asyncpg://{self.POSTGRES_USER}:{effective_password}@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
 
   def _append_swarm_group(
     self,
@@ -399,6 +459,8 @@ class Settings(BaseSettings):
       str(REPO_ENV_SECRETS_PATH),
       str(ENV_PATH),
       str(ENV_SECRETS_PATH),
+      str(REPO_ENV_LIBSCRIPT_PATH),
+      str(ENV_LIBSCRIPT_PATH),
     ),
     case_sensitive=True,
     extra="ignore",

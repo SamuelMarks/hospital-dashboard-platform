@@ -74,7 +74,7 @@ if not exist "%SCHEMA_FILE%" (
     exit /b 1
 )
 
-for %%T in ("ServiceUnitConstraint" "OptimizationSolutionPayload" "SystemHealthResponse" "SystemDiagnosticsResponse" "ReingestResponse" "DashboardShareResponse") do (
+for %%T in ("ServiceUnitConstraint" "OptimizationSolutionPayload" "SystemHealthResponse" "SystemDiagnosticsResponse" "ReingestResponse" "DashboardShareResponse" "ExperimentJobResponse" "async_poll") do (
     findstr /C:"%%~T" "%SCHEMA_FILE%" >nul 2>&1
     if errorlevel 1 (
         echo Error: Schema is missing critical type '%%~T'. 1>&2

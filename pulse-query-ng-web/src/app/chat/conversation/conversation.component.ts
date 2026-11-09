@@ -35,7 +35,12 @@ import { AskDataService } from '../../global/ask-data.service';
 import { QueryCartService } from '../../global/query-cart.service';
 import { VizMarkdownComponent } from '../../shared/visualizations/viz-markdown/viz-markdown.component';
 import { SqlSnippetComponent } from './sql-snippet.component';
-import { MessageResponse, MessageCandidateResponse, ModelInfo } from '../../api-client';
+import {
+  MessageResponse,
+  MessageCandidateResponse,
+  ModelInfo,
+  SqlPreviewPayload,
+} from '../../api-client';
 import {
   VizTableComponent,
   TableDataSet,
@@ -70,12 +75,17 @@ import { ArenaSqlService } from '../arena-sql.service';
         display: flex;
         flex-direction: column;
         height: 100%;
+        min-height: 0;
+        min-width: 0;
         overflow: hidden;
         background-color: var(--sys-background);
       }
       .message-list {
-        flex: 1;
+        flex: 1 1 auto;
+        min-height: 0;
+        min-width: 0;
         overflow-y: auto;
+        overflow-x: hidden;
         padding: 24px;
         display: flex;
         flex-direction: column;
@@ -100,6 +110,7 @@ import { ArenaSqlService } from '../arena-sql.service';
       .message-row {
         display: flex;
         width: 100%;
+        min-width: 0;
       }
       .message-row.user {
         justify-content: flex-end;
@@ -108,14 +119,22 @@ import { ArenaSqlService } from '../arena-sql.service';
         justify-content: flex-start;
       }
       .message-bubble {
-        max-width: 90%;
+        max-width: min(90%, 100%);
         min-width: 0;
-        overflow: hidden;
+        overflow-x: auto;
+        overflow-y: hidden;
+        overflow-wrap: anywhere;
+        word-break: break-word;
         border-radius: 16px;
         box-shadow: none !important;
         border: 1px solid var(--sys-surface-border);
         background-color: var(--sys-surface);
         color: var(--sys-on-surface);
+      }
+      .message-bubble ::ng-deep .mat-mdc-card-content {
+        min-width: 0;
+        max-width: 100%;
+        overflow-x: auto;
       }
       .user-bubble {
         background-color: var(--sys-primary-container) !important;
@@ -147,15 +166,19 @@ import { ArenaSqlService } from '../arena-sql.service';
       }
       .candidates-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
         gap: 16px;
         width: 100%;
+        min-width: 0;
       }
       .candidate-item {
         border: 1px solid var(--sys-outline-variant);
         border-radius: 8px;
         background-color: var(--sys-background);
-        overflow: hidden;
+        overflow-x: auto;
+        overflow-y: hidden;
+        min-width: 0;
+        max-width: 100%;
         display: flex;
         flex-direction: column;
       }
@@ -176,6 +199,8 @@ import { ArenaSqlService } from '../arena-sql.service';
         flex-direction: column;
         gap: 12px;
         min-width: 0;
+        max-width: 100%;
+        overflow-x: auto;
       }
       .candidate-actions {
         padding: 8px;
@@ -192,6 +217,8 @@ import { ArenaSqlService } from '../arena-sql.service';
         font-family: 'Roboto Mono', monospace;
         font-size: 12px;
         border-left: 3px solid var(--sys-error);
+        overflow-x: auto;
+        max-width: 100%;
       }
       .icon-small {
         width: 18px;
@@ -203,10 +230,11 @@ import { ArenaSqlService } from '../arena-sql.service';
         display: flex;
         align-items: center;
         justify-content: center;
-        width: 80px;
-        height: 60px;
+        min-width: 80px;
+        min-height: 60px;
       }
       .composer-container {
+        flex-shrink: 0;
         padding: 16px;
         background-color: var(--sys-surface);
         border-top: 1px solid var(--sys-surface-border);
@@ -224,7 +252,7 @@ import { ArenaSqlService } from '../arena-sql.service';
       .table-preview {
         width: 100%;
         max-width: 100%;
-        max-height: 260px;
+        max-height: 280px;
         overflow: auto;
         margin-top: 8px;
         border-radius: 4px;
@@ -303,17 +331,87 @@ export class ConversationComponent {
   /** Signal map for candidate and message SQL loading states. */
   readonly candidateLoading = signal<Record<string, boolean>>({});
 
-  /** Initializes reactive auto-scroll effect when new messages arrive in the store. */
+  /** Initializes reactive auto-scroll effect and hydrates inline SQL preview results when messages arrive. */
   constructor() {
     effect(() => {
-      const len = this.store.messages().length;
-      if (len > 0) this.scrollToBottom();
+      const msgs = this.store.messages();
+      if (msgs.length > 0) {
+        this.hydrateMessageSqlPreviews(msgs);
+        this.scrollToBottom();
+      }
     });
     this.destroyRef.onDestroy(() => {
       if (this.scrollTimerId) {
         clearTimeout(this.scrollTimerId);
       }
     });
+  }
+
+  /**
+   * Seeds `candidateResults` and `candidateErrors` from `msg.sql_preview` and `cand.sql_preview`
+   * payloads returned by the backend so inline query outputs (such as `SELECT 'gemma:2b' AS model;`)
+   * are immediately visible without manual execution.
+   *
+   * @param msgs - Active conversation message list.
+   */
+  hydrateMessageSqlPreviews(msgs: readonly MessageResponse[]): void {
+    const currentResults = this.candidateResults();
+    const currentErrors = this.candidateErrors();
+    const nextResults: Record<string, TableDataSet | null> = { ...currentResults };
+    const nextErrors: Record<string, string | null> = { ...currentErrors };
+    let mutated = false;
+
+    const applyPreview = (id: string, preview: SqlPreviewPayload | null | undefined): void => {
+      if (!preview || id in currentResults || id in currentErrors) return;
+      if (preview.error) {
+        nextErrors[id] = String(preview.error);
+        nextResults[id] = null;
+      } else {
+        nextResults[id] = { columns: preview.columns, data: preview.data };
+      }
+      mutated = true;
+    };
+
+    const pendingExecutions: { readonly id: string; readonly sql: string }[] = [];
+
+    for (const msg of msgs) {
+      if (msg.sql_preview) {
+        applyPreview(msg.id, msg.sql_preview);
+      } else if (
+        msg.role === 'assistant' &&
+        msg.sql_snippet &&
+        !this.isDirectSqlMessage(msg) &&
+        !(msg.id in currentResults) &&
+        !(msg.id in currentErrors) &&
+        !this.candidateLoading()[msg.id]
+      ) {
+        pendingExecutions.push({ id: msg.id, sql: msg.sql_snippet });
+      }
+      if (msg.candidates) {
+        for (const cand of msg.candidates) {
+          if (cand.sql_preview) {
+            applyPreview(cand.id, cand.sql_preview);
+          } else if (
+            cand.sql_snippet &&
+            !this.isDirectSqlCandidate(cand) &&
+            !(cand.id in currentResults) &&
+            !(cand.id in currentErrors) &&
+            !this.candidateLoading()[cand.id]
+          ) {
+            pendingExecutions.push({ id: cand.id, sql: cand.sql_snippet });
+          }
+        }
+      }
+    }
+
+    if (mutated) {
+      this.candidateResults.set(nextResults);
+      this.candidateErrors.set(nextErrors);
+    }
+
+    for (const item of pendingExecutions) {
+      this.executeSqlByKey(item.id, item.sql);
+    }
   }
 
   /**
@@ -365,6 +463,10 @@ export class ConversationComponent {
   /**
    * Cleans message content by removing embedded SQL fenced blocks when a separate SQL snippet exists.
    *
+   * If stripping the fenced SQL block leaves no prose text (for example when a model replies
+   * solely with a `SELECT` block), falls back to a concise localized summary so the chat bubble
+   * never renders an empty markdown section above the suggested query and output preview.
+   *
    * @param msg - The message response object to clean.
    * @returns Cleaned markdown string without redundant SQL blocks.
    */
@@ -374,7 +476,11 @@ export class ConversationComponent {
       return '';
     }
     if (!msg.sql_snippet) return content;
-    return content.replace(/```sql[\s\S]*?```/gi, '').trim();
+    const stripped = content.replace(/```sql[\s\S]*?```/gi, '').trim();
+    if (!stripped && content.trim()) {
+      return $localize`Generated SQL query and inline result preview:`;
+    }
+    return stripped;
   }
 
   /**
@@ -453,6 +559,7 @@ export class ConversationComponent {
               ...state,
               [id]: { columns: res.columns, data: res.data },
             }));
+            this.scrollToBottom();
           }
         },
         error: (err: HttpErrorResponse) => {

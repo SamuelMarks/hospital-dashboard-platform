@@ -6,6 +6,7 @@
  */
 
 import { Service } from '@angular/core';
+import { SqlPreviewPayload } from '../api-client';
 import { safeStorage } from '../core/storage.utils';
 
 /**
@@ -27,6 +28,8 @@ export type ChatStreamEvent =
       readonly content?: string;
       /** Optional extracted SQL snippet. */
       readonly sql_snippet?: string | null;
+      /** Optional inline read-only DuckDB execution preview. */
+      readonly sql_preview?: SqlPreviewPayload | null;
     };
 
 /**
@@ -52,11 +55,22 @@ export function parseChatSseDataLine(line: string): ChatStreamEvent | null {
         'sql_snippet' in raw && (typeof raw.sql_snippet === 'string' || raw.sql_snippet === null)
           ? raw.sql_snippet
           : undefined;
+      const sqlPreview =
+        'sql_preview' in raw &&
+        (raw.sql_preview === null ||
+          (typeof raw.sql_preview === 'object' &&
+            'columns' in raw.sql_preview &&
+            Array.isArray(raw.sql_preview.columns) &&
+            'data' in raw.sql_preview &&
+            Array.isArray(raw.sql_preview.data)))
+          ? (raw.sql_preview as SqlPreviewPayload | null)
+          : undefined;
       return {
         event: 'done',
         ...(messageId !== undefined ? { message_id: messageId } : {}),
         ...(content !== undefined ? { content } : {}),
         ...(sqlSnippet !== undefined ? { sql_snippet: sqlSnippet } : {}),
+        ...(sqlPreview !== undefined ? { sql_preview: sqlPreview } : {}),
       };
     }
     return null;

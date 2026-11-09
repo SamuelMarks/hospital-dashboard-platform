@@ -195,6 +195,35 @@ async def get_messages(
   return unwrap_or_raise_http(res)
 
 
+@router.get("/{conversation_id}/messages/{message_id}", response_model=MessageResponse)
+async def get_message(
+  conversation_id: UUID,
+  message_id: UUID,
+  current_user: Annotated[User, Depends(deps.get_current_user)],
+  db: Annotated[AsyncSession, Depends(get_db)],
+) -> MessageResponse:
+  """
+  Polls a single message by ID within a conversation until its `status` transitions
+  from `'pending'` to `'complete'` (or `'failed'`), returning the full `MessageResponse` record.
+
+  Args:
+      conversation_id (UUID): Target conversation UUID.
+      message_id (UUID): Target message UUID.
+      current_user (User): Authenticated user.
+      db (AsyncSession): Active database session.
+
+  Returns:
+      MessageResponse: Current state of the message including `status`, `candidates`, and `sql_preview`.
+  """
+  res = await chat_service.get_message_result(
+    conversation_id=conversation_id,
+    message_id=message_id,
+    current_user=current_user,
+    db=db,
+  )
+  return unwrap_or_raise_http(res)
+
+
 @router.post("/{conversation_id}/messages", response_model=MessageResponse)
 async def send_message(
   conversation_id: UUID,

@@ -25,10 +25,16 @@ import kotlinx.serialization.Serializable
 /**
  * API Response model for a persisted Message.
  *
- * @property content * @param id
- * @property conversationId * @param role
- * @property createdAt * @param sqlSnippet
- * @property candidates */
+ * @property content Message markdown content.
+ * @property id Unique message UUID.
+ * @property conversationId Parent conversation UUID.
+ * @property role Message author role.
+ * @property createdAt Creation timestamp.
+ * @property status Lifecycle status of assistant message generation ('pending', 'complete', 'failed').
+ * @property sqlSnippet Extracted SQL snippet if present.
+ * @property sqlPreview Optional inline DuckDB execution preview.
+ * @property candidates Arena model candidates.
+ */
 @Serializable
 data class MessageResponse(
     @SerialName(value = "content") @Required val content: kotlin.String,
@@ -36,6 +42,8 @@ data class MessageResponse(
     @SerialName(value = "conversation_id") @Required val conversationId: kotlin.String,
     @SerialName(value = "role") @Required val role: kotlin.String,
     @SerialName(value = "created_at") @Required val createdAt: kotlin.time.Instant,
+    @SerialName(value = "status") val status: kotlin.String? = "complete",
     @SerialName(value = "sql_snippet") val sqlSnippet: kotlin.String? = null,
+    @SerialName(value = "sql_preview") val sqlPreview: SqlPreviewPayload? = null,
     @SerialName(value = "candidates") val candidates: kotlin.collections.List<MessageCandidateResponse>? = null
 )

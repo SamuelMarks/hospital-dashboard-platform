@@ -358,3 +358,110 @@ async def test_generate_sql_generic_error() -> None:
     assert "Unexpected failure" in response.json()["detail"]
 
   app.dependency_overrides = {}
+
+
+@pytest.mark.asyncio
+async def test_async_arena_generation_jobs_lifecycle_and_errors(client: AsyncClient, db_session: AsyncSession) -> None:
+  """Verifies `POST /api/v1/ai/generate/jobs` and `GET /api/v1/ai/generate/jobs/{job_id}` across pending, complete, failed, and error branches."""
+  from contextlib import asynccontextmanager
+  from collections.abc import AsyncIterator
+  from app.core.result import AppError, Err, ErrorCode, Ok
+  from app.services.sql_generator import sql_generator
+
+  job_user = User(
+    email=f"job_user_{uuid.uuid4()}@hospital.org",
+    hashed_password=security.get_password_hash("StrongPass123!"),
+    is_active=True,
+  )
+  other_user = User(
+    email=f"other_job_user_{uuid.uuid4()}@hospital.org",
+    hashed_password=security.get_password_hash("StrongPass123!"),
+    is_active=True,
+  )
+  db_session.add_all([job_user, other_user])
+  await db_session.commit()
+
+  @asynccontextmanager
+  async def _test_session_factory() -> AsyncIterator[AsyncSession]:
+    """Yields the active test `db_session` without closing it."""
+    yield db_session
+
+  app.dependency_overrides[get_current_user] = lambda: job_user
+  try:
+    # 1. Empty prompt returns 400
+    empty_res = await client.post("/api/v1/ai/generate/jobs", json={"prompt": "   "})
+    assert empty_res.status_code == 400
+
+    # 2. Create async job via HTTP endpoint and poll until complete
+    with (
+      patch("app.services.sql_generator.AsyncSessionLocal", side_effect=_test_session_factory),
+      patch(
+        "app.services.sql_generator.llm_client.generate_arena_competition",
+        new=AsyncMock(
+          return_value=[
+            ArenaResponse("GPT-4o", "openai/gpt-4o", "```sql\nSELECT 1 AS ok;\n```", 20, None),
+          ]
+        ),
+      ),
+    ):
+      create_res = await client.post("/api/v1/ai/generate/jobs", json={"prompt": "Count patients"})
+      assert create_res.status_code == 200
+      job_payload = create_res.json()
+      job_id = uuid.UUID(job_payload["job_id"])
+      assert job_payload["status"] in ("pending", "complete")
+
+      bg_task = sql_generator._arena_job_tasks.get(job_id)
+      if bg_task is not None:
+        await bg_task
+
+      poll_res = await client.get(f"/api/v1/ai/generate/jobs/{job_id}")
+      assert poll_res.status_code == 200
+      completed_payload = poll_res.json()
+      assert completed_payload["status"] == "complete", f"Unexpected job error: {completed_payload}"
+      assert completed_payload["experiment"] is not None
+      assert completed_payload["experiment"]["prompt_text"] == "Count patients"
+
+      # Other user cannot poll job_user's job (returns 404)
+      app.dependency_overrides[get_current_user] = lambda: other_user
+      other_poll = await client.get(f"/api/v1/ai/generate/jobs/{job_id}")
+      assert other_poll.status_code == 404
+      app.dependency_overrides[get_current_user] = lambda: job_user
+
+    # 3. Direct unit tests for _run_background_arena_job Err and Exception branches
+    err_job_id = uuid.uuid4()
+    with patch.object(
+      sql_generator,
+      "run_arena_experiment_result",
+      new=AsyncMock(
+        return_value=Err(AppError(code=ErrorCode.LLM_PROVIDER_ERROR, message="No providers", status_code=503))
+      ),
+    ):
+      await sql_generator._run_background_arena_job(
+        job_id=err_job_id,
+        user_query="test",
+        user=job_user,
+        session_factory=_test_session_factory,
+      )
+    err_job_res = await sql_generator.get_arena_experiment_job_result(err_job_id, job_user)
+    assert isinstance(err_job_res, Ok)
+    assert err_job_res.value.status == "failed"
+    assert err_job_res.value.error == "No providers"
+
+    exc_job_id = uuid.uuid4()
+    with patch.object(
+      sql_generator,
+      "run_arena_experiment_result",
+      new=AsyncMock(side_effect=RuntimeError("Background crash")),
+    ):
+      await sql_generator._run_background_arena_job(
+        job_id=exc_job_id,
+        user_query="test",
+        user=job_user,
+        session_factory=_test_session_factory,
+      )
+    exc_job_res = await sql_generator.get_arena_experiment_job_result(exc_job_id, job_user)
+    assert isinstance(exc_job_res, Ok)
+    assert exc_job_res.value.status == "failed"
+    assert "Background crash" in (exc_job_res.value.error or "")
+  finally:
+    app.dependency_overrides.pop(get_current_user, None)

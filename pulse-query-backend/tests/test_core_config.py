@@ -5,14 +5,25 @@ Tests for application configuration helpers.
 import os
 from unittest.mock import patch
 
-from app.core.config import Settings
+from app.core.config import (
+  ENV_LIBSCRIPT_PATH,
+  ENV_SECRETS_PATH,
+  REPO_ENV_LIBSCRIPT_PATH,
+  Settings,
+)
 
 
 def test_sqlalchemy_database_uri_builds_expected_url() -> None:
-  """Ensure the computed SQLAlchemy URI matches expected formatting."""
+  """Ensure the computed SQLAlchemy URI matches expected formatting and POSTGRES_URL / .env.libscript behavior."""
   old_val = os.environ.get("USE_SQLITE_ALEMBIC")
   if old_val is not None:
     del os.environ["USE_SQLITE_ALEMBIC"]
+
+  env_files = Settings.model_config.get("env_file")
+  assert isinstance(env_files, tuple)
+  assert str(REPO_ENV_LIBSCRIPT_PATH) in env_files
+  assert str(ENV_LIBSCRIPT_PATH) in env_files
+  assert env_files.index(str(REPO_ENV_LIBSCRIPT_PATH)) > env_files.index(str(ENV_SECRETS_PATH))
 
   settings = Settings(
     POSTGRES_SERVER="db.local",
@@ -25,6 +36,30 @@ def test_sqlalchemy_database_uri_builds_expected_url() -> None:
   )
 
   assert settings.SQLALCHEMY_DATABASE_URI == "postgresql+asyncpg://alice:secret@db.local:5433/analytics"
+
+  s_url_sync = Settings(
+    POSTGRES_PASSWORD="password",
+    POSTGRES_URL="postgresql://postgres:postgres@127.0.0.1:5432/pulse_query_db",
+  )
+  assert s_url_sync.SQLALCHEMY_DATABASE_URI == "postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/pulse_query_db"
+
+  s_url_asyncpg = Settings(
+    POSTGRES_PASSWORD="postgres",
+    POSTGRES_URL="postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/pulse_query_db",
+  )
+  assert s_url_asyncpg.SQLALCHEMY_DATABASE_URI == "postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/pulse_query_db"
+
+  s_legacy_placeholder = Settings(
+    POSTGRES_SERVER="127.0.0.1",
+    POSTGRES_USER="postgres",
+    POSTGRES_PASSWORD="password",
+    POSTGRES_DB="pulse_query_db",
+    POSTGRES_PORT=5432,
+    POSTGRES_URL=None,
+  )
+  assert (
+    s_legacy_placeholder.SQLALCHEMY_DATABASE_URI == "postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/pulse_query_db"
+  )
 
   if old_val is not None:
     os.environ["USE_SQLITE_ALEMBIC"] = old_val
@@ -162,3 +197,49 @@ def test_cors_origins_parsing() -> None:
     "https://hospital.org",
     "http://localhost:4200",
   ]
+
+
+def test_resolve_jaeb_duckdb_path(tmp_path: os.PathLike[str]) -> None:
+  """Verify `Settings.resolve_jaeb_duckdb_path` across existing, empty, and non-existent paths."""
+  from pathlib import Path
+
+  base = Path(tmp_path)
+  jaeb_dir = base / "t1d" / "jaeb"
+  jaeb_dir.mkdir(parents=True)
+
+  # 1. Non-existent or empty settings return None
+  s_missing = Settings(
+    JAEB_DUCKDB_PATH="",
+    T1D_JAEB_DIR="",
+    T1D_DB_SEARCH_DIR=f"{base / 'missing1'} ; : {base / 'missing2.duckdb'}",
+  )
+  assert s_missing.resolve_jaeb_duckdb_path() is None
+
+  # 2. Empty 0-byte file is ignored
+  empty_db = jaeb_dir / "t1d.duckdb"
+  empty_db.write_bytes(b"")
+  s_empty = Settings(
+    JAEB_DUCKDB_PATH=str(empty_db),
+    T1D_JAEB_DIR=str(base / "t1d"),
+    T1D_DB_SEARCH_DIR=f"{base / 't1d'};{empty_db}",
+  )
+  assert s_empty.resolve_jaeb_duckdb_path() is None
+
+  # 3. Non-empty file found via T1D_JAEB_DIR / T1D_DB_SEARCH_DIR
+  empty_db.write_bytes(b"DUCKDB_HEADER_BYTES")
+  s_found_dir = Settings(
+    JAEB_DUCKDB_PATH=str(base / "nonexistent.duckdb"),
+    T1D_JAEB_DIR=str(base / "t1d"),
+    T1D_DB_SEARCH_DIR="",
+  )
+  assert s_found_dir.resolve_jaeb_duckdb_path() == str(empty_db)
+
+  # 4. Found via direct .duckdb entry in T1D_DB_SEARCH_DIR
+  direct_db = base / "custom_jaeb.duckdb"
+  direct_db.write_bytes(b"DUCKDB_CUSTOM")
+  s_found_search = Settings(
+    JAEB_DUCKDB_PATH="",
+    T1D_JAEB_DIR="",
+    T1D_DB_SEARCH_DIR=f" ; {direct_db} : {base / 'other_dir'}",
+  )
+  assert s_found_search.resolve_jaeb_duckdb_path() == str(direct_db)

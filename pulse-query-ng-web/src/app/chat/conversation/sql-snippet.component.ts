@@ -8,6 +8,38 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
 /**
+ * Converts a raw SQL string into HTML-escaped markup with syntax-highlighting `<span>` elements
+ * (`comment`, `string`, `number`, `keyword`, `function`).
+ *
+ * @param rawSql - Raw SQL query text to highlight.
+ * @returns HTML-escaped SQL string wrapped in syntax-highlighting span tags.
+ */
+export function highlightSqlHtml(rawSql: string | null | undefined): string {
+  const raw = rawSql || '';
+  if (!raw) return '';
+  const escaped = raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const tokenPattern =
+    /(--[^\n]*|\/\*[\s\S]*?\*\/)|('(?:''|[^'])*')|\b(\d+(?:\.\d+)?)\b|\b(SELECT|FROM|WHERE|GROUP|BY|ORDER|LIMIT|OFFSET|JOIN|LEFT|RIGHT|INNER|OUTER|FULL|CROSS|ON|AND|OR|NOT|AS|WITH|CASE|WHEN|THEN|ELSE|END|DISTINCT|HAVING|UNION|ALL|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|DROP|ALTER|VIEW|INDEX|EXPLAIN|PRAGMA|IN|IS|NULL|LIKE|ILIKE|BETWEEN|EXISTS|ASC|DESC|OVER|PARTITION)\b|\b(count|sum|avg|max|min|coalesce|round|cast|date_trunc|to_char|now)\b/gi;
+
+  return escaped.replace(
+    tokenPattern,
+    (
+      match: string,
+      comment?: string,
+      strLit?: string,
+      numLit?: string,
+      keyword?: string,
+    ): string => {
+      if (comment !== undefined) return `<span class="comment">${comment}</span>`;
+      if (strLit !== undefined) return `<span class="string">${strLit}</span>`;
+      if (numLit !== undefined) return `<span class="number">${numLit}</span>`;
+      if (keyword !== undefined) return `<span class="keyword">${keyword}</span>`;
+      return `<span class="function">${match}</span>`;
+    },
+  );
+}
+
+/**
  * Displays a formatted and syntax-highlighted SQL snippet with quick action buttons.
  */
 @Component({
@@ -19,7 +51,9 @@ import { MatTooltipModule } from '@angular/material/tooltip';
       :host {
         display: block;
         margin: 8px 0;
+        width: 100%;
         max-width: 100%;
+        min-width: 0;
       }
       .card {
         border: 1px solid var(--sys-surface-border);
@@ -27,11 +61,14 @@ import { MatTooltipModule } from '@angular/material/tooltip';
         overflow: hidden;
         background-color: #282c34;
         color: #abb2bf;
+        max-width: 100%;
       }
       .header {
         display: flex;
         justify-content: space-between;
         align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
         padding: 4px 12px;
         background-color: #21252b;
         font-size: 11px;
@@ -43,10 +80,12 @@ import { MatTooltipModule } from '@angular/material/tooltip';
         padding: 12px;
         font-family: 'Consolas', monospace;
         font-size: 13px;
-        white-space: pre-wrap;
-        word-break: break-word;
+        white-space: pre;
         line-height: 1.5;
         overflow-x: auto;
+        overflow-y: auto;
+        max-height: 260px;
+        max-width: 100%;
       }
       .keyword {
         color: #c678dd;
@@ -80,30 +119,7 @@ export class SqlSnippetComponent {
   readonly simulate = output<string>();
 
   /** Computed signal returning HTML-escaped SQL string with syntax highlighting span tags. */
-  readonly highlightedSql = computed((): string => {
-    const raw = this.sql() || '';
-    if (!raw) return '';
-    const escaped = raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const tokenPattern =
-      /(--[^\n]*)|('[^']*')|\b(\d+(?:\.\d+)?)\b|\b(SELECT|FROM|WHERE|GROUP|BY|ORDER|LIMIT|OFFSET|JOIN|LEFT|RIGHT|INNER|OUTER|FULL|CROSS|ON|AND|OR|NOT|AS|WITH|CASE|WHEN|THEN|ELSE|END|DISTINCT|HAVING|UNION|ALL|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|DROP|ALTER|VIEW|INDEX|EXPLAIN|PRAGMA)\b|\b(count|sum|avg|max|min|coalesce|round|cast|date_trunc|to_char|now)\b/gi;
-
-    return escaped.replace(
-      tokenPattern,
-      (
-        match: string,
-        comment?: string,
-        strLit?: string,
-        numLit?: string,
-        keyword?: string,
-      ): string => {
-        if (comment !== undefined) return `<span class="comment">${comment}</span>`;
-        if (strLit !== undefined) return `<span class="string">${strLit}</span>`;
-        if (numLit !== undefined) return `<span class="number">${numLit}</span>`;
-        if (keyword !== undefined) return `<span class="keyword">${keyword}</span>`;
-        return `<span class="function">${match}</span>`;
-      },
-    );
-  });
+  readonly highlightedSql = computed((): string => highlightSqlHtml(this.sql()));
 
   /** Emits the `run` output event if a SQL snippet is present. */
   emitRun(): void {

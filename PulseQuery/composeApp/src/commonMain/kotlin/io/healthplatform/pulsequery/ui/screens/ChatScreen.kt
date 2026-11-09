@@ -71,6 +71,8 @@ import io.healthplatform.pulsequery.api.models.MessageCandidateResponse
 import io.healthplatform.pulsequery.api.models.MessageResponse
 import io.healthplatform.pulsequery.api.models.ModelInfo
 import io.healthplatform.pulsequery.api.models.SQLExecutionResponse
+import io.healthplatform.pulsequery.api.models.SqlPreviewPayload
+import io.healthplatform.pulsequery.ui.components.buildSqlAnnotatedString
 import io.healthplatform.pulsequery.ui.screens.chat.ChatUiState
 import io.healthplatform.pulsequery.ui.screens.chat.ChatViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -580,6 +582,41 @@ internal fun isDirectSqlMessageResponse(message: MessageResponse): Boolean {
 }
 
 /**
+ * Resolves the effective [SQLExecutionResponse] for a message or candidate by checking
+ * [sqlExecutionResults] first and falling back to an attached [SqlPreviewPayload].
+ *
+ * @param key Message or candidate UUID.
+ * @param sqlExecutionResults Active execution result map from [ChatUiState].
+ * @param fallback Inline [SqlPreviewPayload] attached by the backend, if any.
+ * @return Resolved [SQLExecutionResponse] or `null`.
+ */
+internal fun resolveSqlExecutionPreview(
+    key: String,
+    sqlExecutionResults: Map<String, SQLExecutionResponse>,
+    fallback: SqlPreviewPayload?
+): SQLExecutionResponse? {
+    sqlExecutionResults[key]?.let { return it }
+    val p = fallback ?: return null
+    return SQLExecutionResponse(data = p.data, columns = p.columns, error = p.error)
+}
+
+/**
+ * Formats the first few rows of a [SQLExecutionResponse] as a compact pipe-delimited summary
+ * string so inline query outputs (such as `SELECT 'gemma:2b' AS model;`) are readable inside the bubble.
+ *
+ * @param preview Non-error [SQLExecutionResponse].
+ * @return Compact single/multi-line preview string, or empty string when no rows exist.
+ */
+internal fun formatSqlPreviewSampleRows(preview: SQLExecutionResponse): String {
+    if (preview.data.isEmpty()) return ""
+    return preview.data.take(3).joinToString(separator = "\n") { row ->
+        row.entries.joinToString(separator = " | ") { (col, v) ->
+            "$col: ${v.toString().trim('"')}"
+        }
+    }
+}
+
+/**
  * A single message bubble displaying the content, inline read-only DuckDB SQL execution preview,
  * and any competing model candidate variations.
  *
@@ -608,7 +645,7 @@ fun ChatBubble(
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = 340.dp)
+                .widthIn(max = 360.dp)
                 .clip(
                     RoundedCornerShape(
                         topStart = 16.dp,
@@ -637,7 +674,11 @@ fun ChatBubble(
                     ChatPrimarySqlSnippetSection(
                         messageId = message.id,
                         snippet = snippet,
-                        sqlPreview = sqlExecutionResults[message.id],
+                        sqlPreview = resolveSqlExecutionPreview(
+                            key = message.id,
+                            sqlExecutionResults = sqlExecutionResults,
+                            fallback = message.sqlPreview
+                        ),
                         onStageToCart = onStageToCart,
                         onExecuteSql = onExecuteSql
                     )
@@ -675,7 +716,9 @@ internal fun ChatSqlPreviewBox(preview: SQLExecutionResponse?) {
                 text = stringResource(Res.string.chat_sql_preview_error_fmt, err),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .semantics { liveRegion = LiveRegionMode.Polite }
             )
         } else {
             Text(
@@ -684,6 +727,19 @@ internal fun ChatSqlPreviewBox(preview: SQLExecutionResponse?) {
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
+            val sampleRows = formatSqlPreviewSampleRows(preview)
+            if (sampleRows.isNotEmpty()) {
+                Text(
+                    text = sampleRows,
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = 2.dp)
+                )
+            }
         }
     }
 }
@@ -705,6 +761,8 @@ private fun ColumnScope.ChatPrimarySqlSnippetSection(
     onStageToCart: ((title: String, sql: String) -> Unit)?,
     onExecuteSql: ((key: String, sql: String) -> Unit)?
 ) {
+    val snippetScrollState = rememberScrollState()
+    val highlightedSnippet = remember(snippet) { buildSqlAnnotatedString(snippet) }
     Spacer(modifier = Modifier.height(8.dp))
     Box(
         modifier = Modifier
@@ -713,10 +771,11 @@ private fun ColumnScope.ChatPrimarySqlSnippetSection(
                 color = MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(8.dp)
             )
+            .horizontalScroll(snippetScrollState)
             .padding(8.dp)
     ) {
         Text(
-            text = snippet,
+            text = highlightedSnippet,
             fontFamily = FontFamily.Monospace,
             style = MaterialTheme.typography.bodySmall
         )
@@ -782,7 +841,11 @@ private fun ChatCandidateVariationsSection(
             candidateList.forEach { candidate ->
                 ChatCandidateCard(
                     candidate = candidate,
-                    sqlPreview = sqlExecutionResults[candidate.id],
+                    sqlPreview = resolveSqlExecutionPreview(
+                        key = candidate.id,
+                        sqlExecutionResults = sqlExecutionResults,
+                        fallback = candidate.sqlPreview
+                    ),
                     onVoteCandidate = onVoteCandidate,
                     onStageToCart = onStageToCart,
                     onExecuteSql = onExecuteSql
@@ -842,11 +905,15 @@ private fun ChatCandidateCard(
             }
             val candSql = if (isDirectSqlModelName(candidate.modelName)) null else candidate.sqlSnippet
             if (!candSql.isNullOrBlank()) {
+                val candHighlighted = remember(candSql) { buildSqlAnnotatedString(candSql) }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = candSql,
+                    text = candHighlighted,
                     fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                 )
             }
             ChatSqlPreviewBox(sqlPreview)

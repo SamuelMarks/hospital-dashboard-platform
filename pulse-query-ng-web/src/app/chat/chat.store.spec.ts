@@ -26,6 +26,7 @@ describe('ChatStore', () => {
     listConversationsApiV1ConversationsGet: ReturnType<typeof vi.fn>;
     createConversationApiV1ConversationsPost: ReturnType<typeof vi.fn>;
     getMessagesApiV1ConversationsConversationIdMessagesGet: ReturnType<typeof vi.fn>;
+    getMessageApiV1ConversationsConversationIdMessagesMessageIdGet?: ReturnType<typeof vi.fn>;
     sendMessageApiV1ConversationsConversationIdMessagesPost: ReturnType<typeof vi.fn>;
     voteCandidateApiV1ConversationsConversationIdMessagesMessageIdVotePost: ReturnType<
       typeof vi.fn
@@ -69,6 +70,7 @@ describe('ChatStore', () => {
       listConversationsApiV1ConversationsGet: vi.fn(),
       createConversationApiV1ConversationsPost: vi.fn(),
       getMessagesApiV1ConversationsConversationIdMessagesGet: vi.fn(),
+      getMessageApiV1ConversationsConversationIdMessagesMessageIdGet: vi.fn(),
       sendMessageApiV1ConversationsConversationIdMessagesPost: vi.fn(),
       voteCandidateApiV1ConversationsConversationIdMessagesMessageIdVotePost: vi.fn(),
       deleteConversationApiV1ConversationsConversationIdDelete: vi.fn(),
@@ -283,9 +285,124 @@ describe('ChatStore', () => {
 
       expect(mockApi.sendMessageApiV1ConversationsConversationIdMessagesPost).toHaveBeenCalledWith(
         'c1',
-        { content: 'hello', target_models: ['M1'] },
+        { content: 'hello', target_models: ['M1'], async_poll: true },
       );
       expect(store.messages()[1]?.id).toBe('m1');
+    });
+
+    it('polls pending assistant message on conversation creation and sendMessage until status transitions to complete', () => {
+      const pendingMsg: MessageResponse = {
+        ...MOCK_MSG,
+        id: 'pending-1',
+        status: 'pending',
+        content: '',
+        candidates: [],
+      };
+      const completedMsg: MessageResponse = {
+        ...MOCK_MSG,
+        id: 'pending-1',
+        status: 'complete',
+        content: 'Completed SQL',
+        sql_snippet:
+          'SELECT treatment_group, COUNT(DISTINCT patient_id) AS patient_count FROM patients GROUP BY treatment_group;',
+      };
+
+      mockApi.createConversationApiV1ConversationsPost.mockReturnValue(
+        of({ ...MOCK_CONV, messages: [pendingMsg] }),
+      );
+      mockApi.getMessageApiV1ConversationsConversationIdMessagesMessageIdGet
+        ?.mockReturnValueOnce(of(pendingMsg))
+        .mockReturnValueOnce(of(completedMsg));
+
+      store.sendMessage(
+        'Show patient count, average age, and total severe hypoglycemia events grouped by treatment group.',
+      );
+      expect(store.isGenerating()).toBe(true);
+      expect(store.messages()[0]?.status).toBe('pending');
+
+      vi.advanceTimersByTime(600);
+      expect(store.isGenerating()).toBe(true);
+
+      vi.advanceTimersByTime(800);
+      expect(store.isGenerating()).toBe(false);
+      expect(store.messages()[0]?.status).toBe('complete');
+      expect(store.messages()[0]?.content).toBe('Completed SQL');
+
+      // Also test sendMessage with pending assistant reply, fallback to getMessagesApiV1..., and error handling
+      delete mockApi.getMessageApiV1ConversationsConversationIdMessagesMessageIdGet;
+      const pendingMsg2: MessageResponse = {
+        ...MOCK_MSG,
+        id: 'pending-2',
+        status: 'pending',
+        content: '',
+        candidates: [],
+      };
+      const completedFallbackMsg: MessageResponse = {
+        ...MOCK_MSG,
+        id: 'pending-2',
+        content: '',
+        candidates: [createMockCandidate({ id: 'c1' })],
+      };
+      delete completedFallbackMsg.status;
+
+      mockApi.sendMessageApiV1ConversationsConversationIdMessagesPost.mockReturnValue(
+        of(pendingMsg2),
+      );
+      mockApi.getMessagesApiV1ConversationsConversationIdMessagesGet
+        .mockReturnValueOnce(of([]))
+        .mockReturnValueOnce(
+          of([{ ...MOCK_MSG, id: 'other-id', status: 'pending', content: '', candidates: [] }]),
+        )
+        .mockReturnValueOnce(of([{ ...MOCK_MSG, id: 'pending-2', content: '', candidates: [] }]))
+        .mockReturnValueOnce(of([completedFallbackMsg]));
+
+      store.sendMessage('follow up');
+      expect(store.isGenerating()).toBe(true);
+      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(800);
+      vi.advanceTimersByTime(800);
+      vi.advanceTimersByTime(800);
+      expect(store.isGenerating()).toBe(false);
+      expect(store.messages().find((m) => m.id === 'pending-2')?.candidates?.length).toBe(1);
+
+      // Test status === 'failed' branch and content-only branch
+      const failedMsg: MessageResponse = {
+        ...MOCK_MSG,
+        id: 'pending-2',
+        status: 'failed',
+        content: 'Failed generation',
+        candidates: [],
+      };
+      const contentOnlyMsg: MessageResponse = {
+        ...MOCK_MSG,
+        id: 'pending-2',
+        content: 'Content only',
+        candidates: [],
+      };
+      delete contentOnlyMsg.status;
+
+      mockApi.getMessagesApiV1ConversationsConversationIdMessagesGet.mockReturnValueOnce(
+        of([failedMsg]),
+      );
+      store.pollPendingMessage('c1', 'pending-2');
+      vi.advanceTimersByTime(600);
+      expect(store.messages().find((m) => m.id === 'pending-2')?.status).toBe('failed');
+
+      mockApi.getMessagesApiV1ConversationsConversationIdMessagesGet.mockReturnValueOnce(
+        of([contentOnlyMsg]),
+      );
+      store.pollPendingMessage('c1', 'pending-2');
+      vi.advanceTimersByTime(600);
+      expect(store.messages().find((m) => m.id === 'pending-2')?.content).toBe('Content only');
+
+      // Test polling error path
+      mockApi.getMessagesApiV1ConversationsConversationIdMessagesGet.mockReturnValueOnce(
+        throwError(() => new Error('Poll failed')),
+      );
+      store.pollPendingMessage('c1', 'pending-2');
+      vi.advanceTimersByTime(600);
+      expect(store.isGenerating()).toBe(false);
+      expect(store.error()).toBe('Poll failed');
     });
 
     it('rolls back temp message on send error', () => {
@@ -541,7 +658,7 @@ describe('ChatStore', () => {
           );
           controller.enqueue(
             encoder.encode(
-              `data: {"event":"done","message_id":"msg-1","content":"Hello World","sql_snippet":"SELECT 1"}
+              `data: {"event":"done","message_id":"msg-1","content":"Hello World","sql_snippet":"SELECT 1","sql_preview":{"columns":["model"],"data":[{"model":"gemma:2b"}]}}
 
 `,
             ),
@@ -560,6 +677,7 @@ describe('ChatStore', () => {
       expect(store.messages().length).toBe(1);
       expect(store.messages()[0]?.content).toBe('Hello World');
       expect(store.messages()[0]?.sql_snippet).toBe('SELECT 1');
+      expect(store.messages()[0]?.sql_preview?.columns).toEqual(['model']);
     });
 
     it('handles streamResponse fallback fields, malformed JSON chunks, and natural EOF without done event', async () => {

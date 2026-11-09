@@ -79,6 +79,14 @@ if "%LIBSCRIPT_CLI%"=="" set "LIBSCRIPT_CLI=%LIBSCRIPT_ROOT_DIR%\libscript.cmd"
 if "%NODE_NAME%"=="" set "NODE_NAME=test-pulse-query-node"
 if "%RG_NAME%"=="" set "RG_NAME=%DEFAULT_RG_NAME%"
 if "%REMOTE_DEST%"=="" set "REMOTE_DEST=hospital-dashboard-platform"
+if "%CERT_STORE_DIR%"=="" (
+    if not "%DATA_MOUNT_DIR%"=="" (
+        set "CERT_STORE_DIR=%DATA_MOUNT_DIR%/certs"
+    ) else (
+        set "CERT_STORE_DIR=/var/lib/pulse-query/certs"
+    )
+)
+if "%LETSENCRYPT_RENEW_BEFORE_SECONDS%"=="" set "LETSENCRYPT_RENEW_BEFORE_SECONDS=0"
 
 set "RUN_LOCAL=0"
 set "RUN_REMOTE_TESTS=0"
@@ -269,6 +277,31 @@ if errorlevel 1 (
     goto cleanup
 )
 
+if "%LIVE_CLOUD%"=="1" (
+    echo Verifying public HTTPS Let's Encrypt certificate and read-only persistence...
+    :: libscript-allow-raw-curl
+    curl -sfL "https://pulse-query.healthplatform.io/api/v1/health" >nul 2>&1 || curl -sfL "https://pulse-query.healthplatform.io/api/v1/system/health" >nul 2>&1 & rem libscript-allow-raw-curl
+    if errorlevel 1 (
+        echo ERROR: Public HTTPS Let's Encrypt verification failed for https://pulse-query.healthplatform.io. 1>&2
+        set "EXIT_CODE=1"
+        goto cleanup
+    )
+    call "%LIBSCRIPT_CLI%" cloud "%CLOUD_PROVIDER%" node exec "%NODE_NAME%" "%RG_NAME%" "test -r \"%CERT_STORE_DIR%/live/pulse-query.healthplatform.io/fullchain.pem\" && test -r \"%CERT_STORE_DIR%/live/pulse-query.healthplatform.io/privkey.pem\" && test ! -w \"%CERT_STORE_DIR%/live/pulse-query.healthplatform.io/fullchain.pem\" && test ! -w \"%CERT_STORE_DIR%/live/pulse-query.healthplatform.io/privkey.pem\""
+    if errorlevel 1 (
+        echo ERROR: Persistent Let's Encrypt certificate files are missing or not read-only. 1>&2
+        set "EXIT_CODE=1"
+        goto cleanup
+    )
+    echo Verifying async polling workflow on https://pulse-query.healthplatform.io with ollama:gemma:2b...
+    :: libscript-allow-raw-curl
+    call "%LIBSCRIPT_CLI%" cloud "%CLOUD_PROVIDER%" node exec "%NODE_NAME%" "%RG_NAME%" "_E=\"live_poll_$(date +%%s)@healthplatform.io\"; _P=\"LivePollPass123!\"; curl -sf -X POST https://pulse-query.healthplatform.io/api/v1/auth/register -H 'Content-Type: application/json' -d \"{\\\"email\\\":\\\"$_E\\\",\\\"password\\\":\\\"$_P\\\"}\" >/dev/null 2>&1 || true; _T=$(curl -sf -X POST https://pulse-query.healthplatform.io/api/v1/auth/login -H 'Content-Type: application/x-www-form-urlencoded' -d \"username=$_E&password=$_P\" | jq -r '.access_token'); _C=$(curl -sf -X POST https://pulse-query.healthplatform.io/api/v1/conversations -H \"Authorization: Bearer $_T\" -H 'Content-Type: application/json' -d '{\"message\":\"Show patient count, average age, and total severe hypoglycemia events grouped by treatment group.\",\"target_models\":[\"ollama:gemma:2b\"],\"async_poll\":true}'); _CID=$(printf '%%s' \"$_C\" | jq -r '.id'); _MID=$(printf '%%s' \"$_C\" | jq -r '.messages[-1].id'); _I=0; while [ \"$_I\" -lt 60 ]; do _M=$(curl -sf \"https://pulse-query.healthplatform.io/api/v1/conversations/$_CID/messages/$_MID\" -H \"Authorization: Bearer $_T\"); _S=$(printf '%%s' \"$_M\" | jq -r '.status // \"complete\"'); [ \"$_S\" != \"pending\" ] && break; _I=$((_I + 1)); sleep 1; done; printf '%%s' \"$_M\" | jq -e '(.status != \"pending\") and ((.sql_snippet // .candidates[0].sql_snippet) != null) and ((.sql_preview.error // .candidates[0].sql_preview.error) == null) and (((.sql_preview.row_count // .candidates[0].sql_preview.row_count) // 0) > 0)' >/dev/null" & rem libscript-allow-raw-curl
+    if errorlevel 1 (
+        echo ERROR: Live async polling verification with ollama:gemma:2b failed or returned a Binder Error. 1>&2
+        set "EXIT_CODE=1"
+        goto cleanup
+    )
+)
+
 if "%RUN_REMOTE_TESTS%"=="1" (
     echo Running test suite on remote node...
     call "%LIBSCRIPT_CLI%" cloud "%CLOUD_PROVIDER%" node exec "%NODE_NAME%" "%RG_NAME%" "cd %REMOTE_DEST%/pulse-query-backend && pytest -q"
@@ -297,6 +330,13 @@ echo ==========================================================
 echo Running in Mock Cloud mode (--mock-cloud specified)...
 echo Simulating provisioning on %CLOUD_PROVIDER% (%NODE_NAME%)...
 echo ==========================================================
+echo Verifying libscript.json Let's Encrypt TLS and cert_store_dir configuration...
+if exist "%REPO_DIR%libscript.json" (
+    findstr /C:"\"tls\": \"letsencrypt\"" "%REPO_DIR%libscript.json" >nul 2>&1
+    if errorlevel 1 exit /b 1
+    findstr /C:"\"cert_store_dir\":" "%REPO_DIR%libscript.json" >nul 2>&1
+    if errorlevel 1 exit /b 1
+)
 echo Verifying remote execution...
 echo Deployment test successful
 echo Verifying backend API health status on remote host...

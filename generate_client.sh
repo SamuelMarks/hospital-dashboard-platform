@@ -66,7 +66,7 @@ if [ ! -f "$SCHEMA_FILE" ]; then
   exit 1
 fi
 
-for critical_type in "ServiceUnitConstraint" "OptimizationSolutionPayload" "SystemHealthResponse" "SystemDiagnosticsResponse" "ReingestResponse" "DashboardShareResponse"; do
+for critical_type in "ServiceUnitConstraint" "OptimizationSolutionPayload" "SystemHealthResponse" "SystemDiagnosticsResponse" "ReingestResponse" "DashboardShareResponse" "ExperimentJobResponse" "async_poll"; do
   if ! grep -q "$critical_type" "$SCHEMA_FILE"; then
     printf '%s\n' "Error: Schema is missing critical type '$critical_type'." >&2
     exit 1

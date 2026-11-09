@@ -8,12 +8,102 @@ actual data structure.
 """
 
 import asyncio
+from collections.abc import Sequence
 from typing import Protocol, TypedDict
 
 import duckdb
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
-from app.database.duckdb import DuckDBConnectionProtocol, duckdb_manager
+from app.database.duckdb import (
+  DuckDBConnectionProtocol,
+  PooledReadOnlyDuckDBConnectionProxy,
+  ReadOnlyDuckDBConnectionProxy,
+  duckdb_manager,
+)
+from app.schemas.json_types import SqlScalar
+
+
+_CANONICAL_HOSPITAL_TABLES: dict[str, int] = {
+  "hospital_data": 0,
+  "synthetic_hospital_data": 1,
+  "synthetic_hospital_data_transfers": 2,
+  "patients": 3,
+}
+
+
+def _quote_describe_identifier(table_name: str) -> str:
+  """
+  Formats a table identifier (either unqualified `<table_name>` or schema-qualified
+  `jaeb.<table_name>`) for safe execution in a DuckDB `DESCRIBE` statement.
+
+  Args:
+      table_name (str): Raw table name or `jaeb.<table_name>` identifier.
+
+  Returns:
+      str: Safely double-quoted SQL identifier (`"table"` or `"jaeb"."table"`).
+  """
+  if "." in table_name:
+    schema_part, rel_part = table_name.split(".", 1)
+    safe_schema = schema_part.replace('"', '""')
+    safe_rel = rel_part.replace('"', '""')
+    return f'"{safe_schema}"."{safe_rel}"'
+  safe_table = table_name.replace('"', '""')
+  return f'"{safe_table}"'
+
+
+def _list_tables_and_views(conn: DuckDBConnectionProtocol) -> list[tuple[SqlScalar, ...]]:
+  """
+  Retrieves base tables and views (`table_type IN ('BASE TABLE', 'VIEW')`) from `information_schema.tables`
+  across both `main` and `jaeb` catalogs/schemas on real DuckDB connections, or falls back to `SHOW TABLES`
+  for lightweight protocol test doubles.
+
+  Args:
+      conn (DuckDBConnectionProtocol): Active DuckDB connection or protocol stub.
+
+  Returns:
+      list[tuple[SqlScalar, ...]]: Sequence of `(table_name,)` tuples.
+  """
+  is_real_duckdb = isinstance(
+    conn,
+    (duckdb.DuckDBPyConnection, ReadOnlyDuckDBConnectionProxy, PooledReadOnlyDuckDBConnectionProxy),
+  )
+  if is_real_duckdb:
+    return conn.execute(
+      "SELECT CASE WHEN table_catalog = 'jaeb' OR table_schema = 'jaeb' "
+      "THEN 'jaeb.' || table_name ELSE table_name END AS table_name "
+      "FROM information_schema.tables "
+      "WHERE (table_schema IN ('main', 'jaeb') OR table_catalog = 'jaeb') "
+      "AND table_type IN ('BASE TABLE', 'VIEW') "
+      "ORDER BY CASE WHEN table_catalog = 'jaeb' OR table_schema = 'jaeb' THEN 1 ELSE 0 END, table_name"
+    ).fetchall()
+  return conn.execute("SHOW TABLES").fetchall()
+
+
+def _prioritize_hospital_tables(raw_tables: Sequence[tuple[SqlScalar, ...]]) -> list[tuple[SqlScalar, ...]]:
+  """
+  Orders DuckDB table rows so canonical hospital analytical tables
+  (`hospital_data`, `synthetic_hospital_data`, `Synthetic_hospital_data_transfers`, `patients`)
+  appear first, retains attached Jaeb clinical tables (`jaeb.*`), and filters out unrelated
+  foreign tables (such as `gdietdata_master14`) when at least one canonical hospital table is present.
+
+  Args:
+      raw_tables (Sequence[tuple[SqlScalar, ...]]): Raw `(table_name,)` tuples returned by schema introspection.
+
+  Returns:
+      list[tuple[SqlScalar, ...]]: Prioritized and filtered `(table_name,)` tuples.
+  """
+  if not raw_tables:
+    return []
+  canonical = [row for row in raw_tables if str(row[0]).strip().lower() in _CANONICAL_HOSPITAL_TABLES]
+  jaeb_rows = [row for row in raw_tables if str(row[0]).strip().lower().startswith("jaeb.")]
+  if canonical:
+    ordered_canonical = sorted(
+      canonical,
+      key=lambda r: _CANONICAL_HOSPITAL_TABLES.get(str(r[0]).strip().lower(), 99),
+    )
+    ordered_jaeb = sorted(jaeb_rows, key=lambda r: str(r[0]).strip().lower())
+    return ordered_canonical + ordered_jaeb
+  return list(raw_tables)
 
 
 class ColumnSchemaDict(TypedDict):
@@ -73,7 +163,7 @@ class SchemaService:
     active_conn: DuckDBConnectionProtocol = conn if conn is not None else self.manager.get_readonly_connection()
     nl = chr(10)
     try:
-      tables = active_conn.execute("SHOW TABLES").fetchall()
+      tables = _prioritize_hospital_tables(_list_tables_and_views(active_conn))
       schema_lines: list[str] = []
 
       if not tables:
@@ -81,10 +171,10 @@ class SchemaService:
       else:
         for (table_name,) in tables:
           t_str = str(table_name)
-          safe_table = t_str.replace('"', '""')
-          schema_lines.append(f"Table: {t_str}")
+          describe_ident = _quote_describe_identifier(t_str)
+          schema_lines.append(f"Table: {t_str} [{t_str}]")
 
-          columns = active_conn.execute(f'DESCRIBE "{safe_table}"').fetchall()
+          columns = active_conn.execute(f"DESCRIBE {describe_ident}").fetchall()
           for col in columns:
             col_name = col[0]
             col_type = col[1]
@@ -235,13 +325,13 @@ class SchemaService:
       active_conn: DuckDBConnectionProtocol = conn if conn is not None else self.manager.get_readonly_connection()
       try:
         tables_list: list[TableSchemaDict] = []
-        tables = active_conn.execute("SHOW TABLES").fetchall()
+        tables = _prioritize_hospital_tables(_list_tables_and_views(active_conn))
 
         for (table_name,) in tables:
           t_str = str(table_name)
-          safe_table = t_str.replace('"', '""')
+          describe_ident = _quote_describe_identifier(t_str)
           cols_data: list[ColumnSchemaDict] = []
-          columns = active_conn.execute(f'DESCRIBE "{safe_table}"').fetchall()
+          columns = active_conn.execute(f"DESCRIBE {describe_ident}").fetchall()
 
           for col in columns:
             cols_data.append({"name": str(col[0]), "type": str(col[1])})

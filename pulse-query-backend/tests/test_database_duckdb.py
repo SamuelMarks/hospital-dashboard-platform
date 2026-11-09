@@ -240,3 +240,121 @@ def test_pooled_readonly_connection_lifecycle_and_overflow(tmp_path: Path) -> No
   unpooled = no_pool_mgr.get_pooled_readonly_connection()
   assert not isinstance(unpooled, PooledReadOnlyDuckDBConnectionProxy)
   no_pool_mgr._release_readonly_connection(unpooled)
+
+
+def test_jaeb_readonly_attach_and_cursor_enforcement(
+  tmp_path: Path,
+  monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  """
+  Verifies `attach_jaeb_readonly`, `get_readonly_cursor`, `readonly_cursor_scope`,
+  and `get_readonly_olap_cursor` reading Jaeb tables from a temporary `/mnt/data/t1d/jaeb/t1d.duckdb`
+  fixture while rejecting any mutation query (`INSERT`, `UPDATE`, `DELETE`, `DROP`, `CREATE`, `COPY`).
+  """
+  import duckdb
+  from app.core.config import settings
+  from app.database.duckdb import (
+    DuckDBConnectionProtocol,
+    DuckDBFetchableProtocol,
+    ReadOnlyDuckDBCursorProxy,
+    attach_jaeb_readonly,
+    get_readonly_olap_cursor,
+  )
+
+  # Create temporary hospital analytics DuckDB and Jaeb T1D DuckDB fixture
+  hosp_db_path = str(tmp_path / "hospital_analytics.duckdb")
+  jaeb_dir = tmp_path / "mnt" / "data" / "t1d" / "jaeb"
+  jaeb_dir.mkdir(parents=True)
+  jaeb_db_path = str(jaeb_dir / "t1d.duckdb")
+
+  hosp_conn = duckdb.connect(hosp_db_path)
+  hosp_conn.execute("CREATE TABLE hospital_data (patient_id INT, unit VARCHAR);")
+  hosp_conn.execute("INSERT INTO hospital_data VALUES (1, 'PICU'), (2, 'NICU');")
+  hosp_conn.close()
+
+  jaeb_conn = duckdb.connect(jaeb_db_path)
+  jaeb_conn.execute("CREATE TABLE cgm_readings (pt_id INT, mg_dl DOUBLE);")
+  jaeb_conn.execute("INSERT INTO cgm_readings VALUES (101, 118.5), (102, 142.0);")
+  jaeb_conn.close()
+
+  # Edge cases for attach_jaeb_readonly: missing file, self-attach, and failing connection stub
+  raw_mem = duckdb.connect(":memory:")
+  assert attach_jaeb_readonly(raw_mem, jaeb_path=str(tmp_path / "nonexistent.duckdb")) is False
+  assert attach_jaeb_readonly(raw_mem, jaeb_path=hosp_db_path, db_path=hosp_db_path) is False
+  raw_mem.close()
+
+  class _FailingAttachConn(DuckDBConnectionProtocol):
+    """Stub connection that raises RuntimeError during ATTACH."""
+
+    def execute(self, _query: str) -> DuckDBFetchableProtocol:
+      """Raise RuntimeError on execute."""
+      raise RuntimeError("attach failed")
+
+    def close(self) -> None:
+      """No-op close."""
+
+  assert attach_jaeb_readonly(_FailingAttachConn(), jaeb_path=jaeb_db_path) is False
+
+  # Configure settings to point to the temporary Jaeb DuckDB fixture
+  monkeypatch.setattr(settings, "JAEB_DUCKDB_PATH", jaeb_db_path)
+  monkeypatch.setattr(settings, "T1D_JAEB_DIR", str(tmp_path / "mnt" / "data" / "t1d"))
+  assert settings.resolve_jaeb_duckdb_path() == jaeb_db_path
+
+  # 1. File-backed DuckDBManager with Jaeb attached
+  mgr = DuckDBManager(hosp_db_path)
+  status_dict = mgr.validate_duckdb_storage()
+  assert status_dict["status"] == "ready"
+  assert status_dict["jaeb_duckdb_path"] == jaeb_db_path
+  assert status_dict["jaeb_attached"] is True
+
+  with mgr.readonly_cursor_scope() as cur:
+    assert isinstance(cur, ReadOnlyDuckDBCursorProxy)
+    # Query hospital table in main
+    hosp_rows = cur.execute("SELECT patient_id, unit FROM hospital_data ORDER BY patient_id").fetchall()
+    assert hosp_rows == [(1, "PICU"), (2, "NICU")]
+    # Query Jaeb table via schema-qualified name AND unqualified name via search_path = 'main,jaeb'
+    jaeb_qual = cur.execute("SELECT pt_id, mg_dl FROM jaeb.cgm_readings ORDER BY pt_id").fetchall()
+    assert jaeb_qual == [(101, 118.5), (102, 142.0)]
+    jaeb_unqual = cur.execute("SELECT pt_id, mg_dl FROM cgm_readings ORDER BY pt_id").fetchmany(2)
+    assert jaeb_unqual == [(101, 118.5), (102, 142.0)]
+
+    # Verify all mutation queries are strictly rejected
+    for mutation_sql in (
+      "INSERT INTO jaeb.cgm_readings VALUES (103, 99.0)",
+      "UPDATE jaeb.cgm_readings SET mg_dl = 100.0 WHERE pt_id = 101",
+      "DELETE FROM jaeb.cgm_readings WHERE pt_id = 101",
+      "DROP TABLE jaeb.cgm_readings",
+      "CREATE TABLE jaeb.hacked (x INT)",
+      "COPY (SELECT 1) TO 'out.csv'",
+    ):
+      with pytest.raises(duckdb.InvalidInputException, match=r"(?i)read-only mode violation"):
+        cur.execute(mutation_sql)
+
+    # Verify external filesystem access is disabled after attach
+    with pytest.raises(Exception, match=r"(?i)(disabled|permission|cannot access)"):
+      cur.execute("SELECT * FROM read_csv('/etc/hosts')")
+
+  # Idempotent close on cursor without release_fn
+  standalone_conn = duckdb.connect(":memory:")
+  standalone_cur = ReadOnlyDuckDBCursorProxy(standalone_conn)
+  standalone_cur.close()
+  standalone_cur.close()
+
+  # 2. In-memory DuckDBManager with Jaeb attached and get_readonly_olap_cursor dependency
+  mem_mgr = DuckDBManager(":memory:")
+  with mem_mgr.readonly_cursor_scope() as mcur:
+    assert mcur.execute("SELECT COUNT(*) FROM jaeb.cgm_readings").fetchone() == (2,)
+
+  monkeypatch.setattr("app.database.duckdb.duckdb_manager", mgr)
+  dep_gen = get_readonly_olap_cursor()
+  dep_cur = next(dep_gen)
+  assert dep_cur.execute("SELECT COUNT(*) FROM cgm_readings").fetchone() == (2,)
+  with pytest.raises(StopIteration):
+    next(dep_gen)
+
+  # 3. Also verify get_readonly_cursor when no Jaeb DuckDB is present
+  monkeypatch.setattr(settings, "JAEB_DUCKDB_PATH", "")
+  monkeypatch.setattr(settings, "T1D_JAEB_DIR", "")
+  monkeypatch.setattr(settings, "T1D_DB_SEARCH_DIR", "")
+  with mgr.readonly_cursor_scope() as no_jaeb_cur:
+    assert no_jaeb_cur.execute("SELECT COUNT(*) FROM hospital_data").fetchone() == (2,)

@@ -32,6 +32,7 @@ import io.healthplatform.pulsequery.network.ChatStreamEvent
 import io.healthplatform.pulsequery.network.ChatStreamingRepository
 import io.healthplatform.pulsequery.network.QueryCartRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -84,6 +85,54 @@ data class ChatUiState(
 )
 
 /**
+ * Merges inline [MessageResponse.sqlPreview] and candidate `sqlPreview` payloads into [existing]
+ * so read-only DuckDB previews attached by the backend are immediately available in `ChatUiState`.
+ *
+ * @param existing Existing map of message/candidate IDs to [SQLExecutionResponse].
+ * @param messages Messages returned by the backend API.
+ * @return Updated map containing hydrated [SQLExecutionResponse] entries.
+ */
+internal fun mergeMessageSqlPreviews(
+    existing: Map<String, SQLExecutionResponse>,
+    messages: List<MessageResponse>
+): Map<String, SQLExecutionResponse> {
+    val merged = existing.toMutableMap()
+    messages.forEach { msg ->
+        msg.sqlPreview?.let { p ->
+            merged[msg.id] = SQLExecutionResponse(data = p.data, columns = p.columns, error = p.error)
+        }
+        msg.candidates?.forEach { cand ->
+            cand.sqlPreview?.let { p ->
+                merged[cand.id] = SQLExecutionResponse(data = p.data, columns = p.columns, error = p.error)
+            }
+        }
+    }
+    return merged
+}
+
+/**
+ * Polls [loadMessagesFn] every [pollIntervalMs] while [hasPendingAssistantFn] returns true.
+ *
+ * @param pollIntervalMs Delay between polling iterations in milliseconds.
+ * @param maxPolls Maximum polling iterations before stopping.
+ * @param hasPendingAssistantFn Predicate returning true while the conversation has a pending assistant message.
+ * @param loadMessagesFn Suspending function refreshing the conversation's messages.
+ */
+internal suspend fun pollPendingConversationLoop(
+    pollIntervalMs: Long,
+    maxPolls: Int,
+    hasPendingAssistantFn: () -> Boolean,
+    loadMessagesFn: suspend () -> Unit
+) {
+    var polls = 0
+    while (polls < maxPolls && hasPendingAssistantFn()) {
+        if (pollIntervalMs > 0L) delay(pollIntervalMs)
+        loadMessagesFn()
+        polls += 1
+    }
+}
+
+/**
  * ViewModel managing state and operations for the Chat Arena screen.
  *
  * @property initialConversationId Optional initial conversation UUID to select upon loading.
@@ -93,6 +142,7 @@ data class ChatUiState(
  * @property streamingRepository Optional explicit [ChatStreamingRepository] for live SSE token streaming.
  * @property queryCartRepository Repository for staging SQL snippets to the query cart.
  * @property tokenProvider Provider returning the active JWT token for SSE streaming.
+ * @property pollIntervalMs Delay in milliseconds between status polls when `status == "pending"`.
  */
 class ChatViewModel(
     private val initialConversationId: String? = null,
@@ -101,14 +151,11 @@ class ChatViewModel(
     private val aiApi: AiApi? = null,
     private val streamingRepository: ChatStreamingRepository? = null,
     private val queryCartRepository: QueryCartRepository = AppContainer.queryCartRepository,
-    private val tokenProvider: () -> String? = { AppContainer.currentToken }
+    private val tokenProvider: () -> String? = { AppContainer.currentToken },
+    private val pollIntervalMs: Long = 800L
 ) {
-    private val currentChatApi: ChatApi
-        get() = chatApi ?: AppContainer.chatApi
-
-    private val currentAiApi: AiApi
-        get() = aiApi ?: AppContainer.aiApi
-
+    private val currentChatApi: ChatApi get() = chatApi ?: AppContainer.chatApi
+    private val currentAiApi: AiApi get() = aiApi ?: AppContainer.aiApi
     private val currentStreamingRepository: ChatStreamingRepository
         get() = streamingRepository ?: AppContainer.chatStreamingRepository
 
@@ -122,43 +169,27 @@ class ChatViewModel(
     /** Stream of user-facing snackbar notification messages. */
     val notifications: SharedFlow<String> = _notifications.asSharedFlow()
 
-    /**
-     * Loads the user's conversation history from the backend on [scope].
-     */
+    /** Loads the user's conversation history from the backend on [scope]. */
     fun loadConversations() {
-        scope.launch {
-            performLoadConversations()
-        }
+        scope.launch { performLoadConversations() }
     }
 
-    /**
-     * Loads available LLM models (`any-llm`, Ollama, `gemma-4-sql`, Gemini, and `SQL [no model]`) on [scope].
-     */
+    /** Loads available LLM models (`any-llm`, Ollama, `gemma-4-sql`, Gemini, and `SQL [no model]`) on [scope]. */
     fun loadAvailableModels() {
-        scope.launch {
-            performLoadAvailableModels()
-        }
+        scope.launch { performLoadAvailableModels() }
     }
 
-    /**
-     * Executes the suspending retrieval of available LLM models and processors from `/api/v1/ai/models`.
-     */
+    /** Executes the suspending retrieval of available LLM models and processors from `/api/v1/ai/models`. */
     suspend fun performLoadAvailableModels() {
         runResultPulseAsync {
-            currentAiApi.listAvailableModelsApiV1AiModelsGet(
-                showAll = false,
-                includeSql = true,
-                discoverOllama = true
-            ).asResult()
+            currentAiApi.listAvailableModelsApiV1AiModelsGet(showAll = false, includeSql = true, discoverOllama = true).asResult()
         }.fold(
             onSuccess = { models ->
                 val hasSql = models.any { it.id.equals("SQL", ignoreCase = true) }
                 val resolved = if (hasSql) models else listOf(DEFAULT_SQL_MODEL_INFO) + models
                 _state.update { it.copy(availableModels = resolved) }
             },
-            onFailure = {
-                _notifications.tryEmit("Failed to refresh model connections")
-            }
+            onFailure = { _notifications.tryEmit("Failed to refresh model connections") }
         )
     }
 
@@ -188,36 +219,22 @@ class ChatViewModel(
         if (sql.isBlank()) return
         scope.launch {
             runResultPulseAsync {
-                currentAiApi.executeSqlPreviewApiV1AiExecutePost(
-                    SQLExecutionRequest(sql = sql.trim(), maxRows = 100)
-                ).asResult()
+                currentAiApi.executeSqlPreviewApiV1AiExecutePost(SQLExecutionRequest(sql = sql.trim(), maxRows = 100)).asResult()
             }.fold(
                 onSuccess = { res ->
-                    _state.update { current ->
-                        current.copy(sqlExecutionResults = current.sqlExecutionResults + (key to res))
-                    }
+                    _state.update { it.copy(sqlExecutionResults = it.sqlExecutionResults + (key to res)) }
                 },
                 onFailure = { e ->
-                    val errResp = SQLExecutionResponse(
-                        data = emptyList(),
-                        columns = emptyList(),
-                        error = e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)
-                    )
-                    _state.update { current ->
-                        current.copy(sqlExecutionResults = current.sqlExecutionResults + (key to errResp))
-                    }
+                    val errResp = SQLExecutionResponse(emptyList(), emptyList(), e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR))
+                    _state.update { it.copy(sqlExecutionResults = it.sqlExecutionResults + (key to errResp)) }
                 }
             )
         }
     }
 
-    /**
-     * Executes the suspending retrieval of the user's conversation history from the backend.
-     */
+    /** Executes the suspending retrieval of the user's conversation history from the backend. */
     suspend fun performLoadConversations() {
-        runResultPulseAsync {
-            currentChatApi.listConversationsApiV1ConversationsGet().asResult()
-        }.fold(
+        runResultPulseAsync { currentChatApi.listConversationsApiV1ConversationsGet().asResult() }.fold(
             onSuccess = { list ->
                 val currentActive = _state.value.activeConversation
                 val resolvedActive = if (currentActive == null && initialConversationId != null) {
@@ -225,13 +242,7 @@ class ChatViewModel(
                 } else {
                     currentActive
                 }
-                _state.update {
-                    it.copy(
-                        conversations = list,
-                        activeConversation = resolvedActive,
-                        errorMessage = null
-                    )
-                }
+                _state.update { it.copy(conversations = list, activeConversation = resolvedActive, errorMessage = null) }
                 if (resolvedActive != null && currentActive == null) {
                     performLoadMessagesForConversation(resolvedActive.id)
                 }
@@ -257,22 +268,16 @@ class ChatViewModel(
                 errorMessage = null
             )
         }
-        if (conversation != null) {
-            loadMessages()
-        }
+        if (conversation != null) loadMessages()
     }
 
-    /**
-     * Loads all messages for the currently active conversation on [scope].
-     */
+    /** Loads all messages for the currently active conversation on [scope]. */
     fun loadMessages() {
         val active = _state.value.activeConversation ?: run {
             _state.update { it.copy(messages = emptyList()) }
             return
         }
-        scope.launch {
-            performLoadMessagesForConversation(active.id)
-        }
+        scope.launch { performLoadMessagesForConversation(active.id) }
     }
 
     /**
@@ -283,12 +288,16 @@ class ChatViewModel(
     suspend fun performLoadMessagesForConversation(conversationId: String) {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentChatApi.getMessagesApiV1ConversationsConversationIdMessagesGet(
-                conversationId = conversationId
-            ).asResult()
+            currentChatApi.getMessagesApiV1ConversationsConversationIdMessagesGet(conversationId = conversationId).asResult()
         }.fold(
             onSuccess = { msgs ->
-                _state.update { it.copy(messages = msgs, errorMessage = null) }
+                _state.update {
+                    it.copy(
+                        messages = msgs,
+                        sqlExecutionResults = mergeMessageSqlPreviews(it.sqlExecutionResults, msgs),
+                        errorMessage = null
+                    )
+                }
             },
             onFailure = { e ->
                 val msg = "Failed to load messages: ${e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)}"
@@ -334,8 +343,28 @@ class ChatViewModel(
     }
 
     /**
+     * Polls [performLoadMessagesForConversation] every [pollIntervalMs] while any message
+     * in [conversationId] has `status == "pending"`.
+     *
+     * @param conversationId Target conversation UUID.
+     * @param maxPolls Maximum polling iterations before stopping.
+     */
+    internal suspend fun pollPendingMessagesForConversation(conversationId: String, maxPolls: Int = 60) {
+        pollPendingConversationLoop(
+            pollIntervalMs = pollIntervalMs,
+            maxPolls = maxPolls,
+            hasPendingAssistantFn = {
+                _state.value.activeConversation?.id == conversationId &&
+                    _state.value.messages.any { it.status == "pending" }
+            },
+            loadMessagesFn = { performLoadMessagesForConversation(conversationId) }
+        )
+    }
+
+    /**
      * Sends the current [ChatUiState.inputText] message, streaming live assistant tokens via
-     * [ChatStreamingRepository] and falling back gracefully to standard REST message retrieval.
+     * [ChatStreamingRepository] and polling `performLoadMessagesForConversation` when background
+     * generation returns `status == "pending"`.
      */
     fun sendMessage() {
         val rawInput = _state.value.inputText
@@ -349,23 +378,15 @@ class ChatViewModel(
             val convResult: Result<ConversationResponse> = runResultPulseAsync {
                 if (active == null) {
                     currentChatApi.createConversationApiV1ConversationsPost(
-                        ConversationCreate(
-                            title = textToSend.take(20),
-                            message = textToSend,
-                            targetModels = targets
-                        )
+                        ConversationCreate(textToSend.take(20), textToSend, targets, asyncPoll = true)
                     ).asResultMap { detail: ConversationDetail ->
-                        val created = ConversationResponse(
-                            id = detail.id,
-                            userId = detail.userId,
-                            createdAt = detail.createdAt,
-                            updatedAt = detail.updatedAt,
-                            title = detail.title
-                        )
+                        val created = ConversationResponse(detail.id, detail.userId, detail.createdAt, detail.updatedAt, detail.title)
+                        val initialMessages = detail.messages.orEmpty()
                         _state.update {
                             it.copy(
                                 activeConversation = created,
-                                messages = detail.messages.orEmpty()
+                                messages = initialMessages,
+                                sqlExecutionResults = mergeMessageSqlPreviews(it.sqlExecutionResults, initialMessages)
                             )
                         }
                         loadConversations()
@@ -374,14 +395,20 @@ class ChatViewModel(
                 } else {
                     currentChatApi.sendMessageApiV1ConversationsConversationIdMessagesPost(
                         conversationId = active.id,
-                        messageCreate = MessageCreate(content = textToSend, targetModels = targets)
-                    ).asResultMap { active }
+                        messageCreate = MessageCreate(content = textToSend, targetModels = targets, asyncPoll = true)
+                    ).asResultMap { sentMsg ->
+                        if (sentMsg.status == "pending") {
+                            _state.update { it.copy(messages = it.messages + sentMsg) }
+                        }
+                        active
+                    }
                 }
             }
             convResult.fold(
                 onSuccess = { targetConv ->
                     streamTokensForConversation(targetConv.id)
-                    loadMessages()
+                    performLoadMessagesForConversation(targetConv.id)
+                    pollPendingMessagesForConversation(targetConv.id)
                 },
                 onFailure = { e ->
                     val msg = "Failed to send message: ${e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)}"
@@ -403,27 +430,19 @@ class ChatViewModel(
         if (token.isNullOrBlank()) return
         val buffer = StringBuilder()
         runCatchingPulseAsync {
-            currentStreamingRepository.streamTokens(
-                conversationId = conversationId,
-                token = token
-            ).collect { event ->
+            currentStreamingRepository.streamTokens(conversationId = conversationId, token = token).collect { event ->
                 when (event) {
                     is ChatStreamEvent.StreamStarted -> Unit
                     is ChatStreamEvent.TokenChunk -> {
                         buffer.append(event.token)
                         _state.update { it.copy(streamingCandidateText = buffer.toString()) }
                     }
-                    is ChatStreamEvent.StreamDone -> {
-                        _state.update { it.copy(streamingCandidateText = null) }
-                    }
-                    is ChatStreamEvent.StreamError -> {
+                    is ChatStreamEvent.StreamDone, is ChatStreamEvent.StreamError -> {
                         _state.update { it.copy(streamingCandidateText = null) }
                     }
                 }
             }
-        }.onFailure {
-            _state.update { it.copy(streamingCandidateText = null) }
-        }
+        }.onFailure { _state.update { it.copy(streamingCandidateText = null) } }
     }
 
     /**

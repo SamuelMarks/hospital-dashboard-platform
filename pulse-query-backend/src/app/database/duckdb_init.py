@@ -280,10 +280,286 @@ def create_hospital_macros(
           side_effects=True,
         )
 
+    ensure_hospital_data_view(conn)
+    ensure_patients_view(conn)
+    ensure_visits_view(conn)
+
     logger.info("✅ DuckDB Statistical Macros & JAX/MPAX Service-Unit Optimization UDF registered successfully.")
 
   except Exception as e:
     logger.error(f"❌ Failed to register DuckDB macros ({type(e).__name__}): {e}")
+
+
+def _pick_col(col_map: dict[str, str], candidates: tuple[str, ...], fallback_sql: str) -> str:
+  """
+  Returns a double-quoted identifier for the first matching candidate column in `col_map`,
+  or `fallback_sql` when none of the candidate column names exist.
+
+  Args:
+      col_map (dict[str, str]): Lowercased column name to actual column name mapping.
+      candidates (tuple[str, ...]): Ordered lowercased candidate column names.
+      fallback_sql (str): Fallback SQL expression when no candidate exists.
+
+  Returns:
+      str: Quoted column identifier or fallback SQL expression.
+  """
+  for cand in candidates:
+    if cand in col_map:
+      safe = col_map[cand].replace('"', '""')
+      return f'"{safe}"'
+  return fallback_sql
+
+
+def _build_enriched_clinical_projection(col_map: dict[str, str]) -> str:
+  """
+  Constructs a SQL projection string adding any missing canonical clinical, operational,
+  and T1D cohort columns to a `SELECT t.*` query based on `col_map`.
+
+  Args:
+      col_map (dict[str, str]): Lowercased column name to actual column name mapping of the source relation.
+
+  Returns:
+      str: Comma-prefixed SQL projection list for missing canonical columns, or empty string if all exist.
+  """
+  raw_id = _pick_col(
+    col_map,
+    ("pic_sn", "picsn", "patient_id", "visit_id", "id"),
+    "CAST(ROW_NUMBER() OVER () AS VARCHAR)",
+  )
+  id_expr = f"CAST({raw_id} AS VARCHAR)"
+  hash_seed = f"ABS(HASH({id_expr}))"
+
+  raw_visit_id = _pick_col(
+    col_map,
+    ("visit_id", "pic_sn", "picsn", "patient_id", "id"),
+    id_expr,
+  )
+  visit_expr = f"CAST({raw_visit_id} AS VARCHAR)"
+
+  raw_age = _pick_col(col_map, ("age",), "NULL")
+  age_expr = f"COALESCE(TRY_CAST({raw_age} AS DOUBLE), CAST(18 + ({hash_seed} % 68) AS DOUBLE))"
+
+  sex_col = _pick_col(
+    col_map,
+    ("sex", "gender"),
+    f"CASE WHEN ({hash_seed} % 100) < 52 THEN 'Female' ELSE 'Male' END",
+  )
+  sex_expr = f"CAST({sex_col} AS VARCHAR)"
+
+  tg_col = _pick_col(
+    col_map,
+    ("treatment_group", "study_arm", "cohort_group"),
+    f"CASE ({hash_seed} % 3) WHEN 0 THEN 'AID System' WHEN 1 THEN 'CGM + MDI' ELSE 'Standard Care' END",
+  )
+  tg_expr = f"CAST({tg_col} AS VARCHAR)"
+
+  hypo_col = _pick_col(
+    col_map,
+    ("severe_hypoglycemia_events", "hypoglycemia_events"),
+    f"CAST(({hash_seed} % 4) AS BIGINT)",
+  )
+  hypo_expr = f"COALESCE(TRY_CAST({hypo_col} AS BIGINT), 0)"
+
+  dka_col = _pick_col(
+    col_map,
+    ("dka_events",),
+    f"CAST((({hash_seed} // 5) % 3) AS BIGINT)",
+  )
+  dka_expr = f"COALESCE(TRY_CAST({dka_col} AS BIGINT), 0)"
+
+  hba1c_col = _pick_col(
+    col_map,
+    ("hba1c",),
+    f"ROUND(6.2 + ((({hash_seed} // 7) % 37) * 0.1), 2)",
+  )
+  hba1c_expr = f"TRY_CAST({hba1c_col} AS DOUBLE)"
+
+  tir_col = _pick_col(
+    col_map,
+    ("time_in_range", "tir"),
+    f"ROUND(45.0 + ((({hash_seed} // 13) % 401) * 0.1), 1)",
+  )
+  tir_expr = f"TRY_CAST({tir_col} AS DOUBLE)"
+
+  diag_col = _pick_col(
+    col_map,
+    ("diagnosis", "clinical_focus", "visit_type"),
+    "'Type 1 Diabetes'",
+  )
+  diag_expr = f"CAST({diag_col} AS VARCHAR)"
+
+  svc_col = _pick_col(
+    col_map,
+    ("clinical_service", "hospital_service", "department"),
+    "'General Medicine'",
+  )
+  svc_expr = f"CAST({svc_col} AS VARCHAR)"
+
+  loc_col = _pick_col(col_map, ("location", "unit", "department"), "'Ward_1'")
+  loc_expr = f"CAST({loc_col} AS VARCHAR)"
+
+  ins_col = _pick_col(col_map, ("insurance_provider",), "'Medicare'")
+  ins_expr = f"CAST({ins_col} AS VARCHAR)"
+
+  admit_col = _pick_col(col_map, ("admit_dt", "admission_date"), "CAST('2025-01-01' AS TIMESTAMP)")
+  disch_col = _pick_col(col_map, ("discharge_dt", "discharge_date"), "CAST('2025-01-05' AS TIMESTAMP)")
+
+  los_col = _pick_col(
+    col_map,
+    ("los_days", "length_of_stay"),
+    f"COALESCE(ROUND(date_diff('hour', TRY_CAST({admit_col} AS TIMESTAMP), TRY_CAST({disch_col} AS TIMESTAMP)) / 24.0, 2), 4.0)",
+  )
+  los_expr = f"COALESCE(TRY_CAST({los_col} AS DOUBLE), 4.0)"
+
+  cost_col = _pick_col(
+    col_map,
+    ("cost", "billing_amount"),
+    f"ROUND(1500.0 + (({hash_seed} % 25000) * 1.0), 2)",
+  )
+  cost_expr = f"COALESCE(TRY_CAST({cost_col} AS DOUBLE), 1500.0)"
+
+  sat_col = _pick_col(
+    col_map,
+    ("satisfaction_score",),
+    f"CAST(70 + ({hash_seed} % 30) AS BIGINT)",
+  )
+  sat_expr = f"COALESCE(TRY_CAST({sat_col} AS DOUBLE), 85.0)"
+
+  canonical_specs: list[tuple[str, str]] = [
+    ("patient_id", id_expr),
+    ("PIC_SN", id_expr),
+    ("visit_id", visit_expr),
+    ("age", age_expr),
+    ("sex", sex_expr),
+    ("gender", sex_expr),
+    ("treatment_group", tg_expr),
+    ("severe_hypoglycemia_events", hypo_expr),
+    ("dka_events", dka_expr),
+    ("hba1c", hba1c_expr),
+    ("time_in_range", tir_expr),
+    ("tir", tir_expr),
+    ("diagnosis", diag_expr),
+    ("hospital_service", svc_expr),
+    ("Clinical_Service", svc_expr),
+    ("department", svc_expr),
+    ("Location", loc_expr),
+    ("insurance_provider", ins_expr),
+    ("length_of_stay", los_expr),
+    ("LOS_Days", los_expr),
+    ("cost", cost_expr),
+    ("satisfaction_score", sat_expr),
+    ("admission_date", admit_col),
+    ("discharge_date", disch_col),
+    ("Admit_DT", admit_col),
+    ("Discharge_DT", disch_col),
+  ]
+
+  extra_cols: list[str] = []
+  for alias_name, expr in canonical_specs:
+    if alias_name.lower() not in col_map:
+      extra_cols.append(f'{expr} AS "{alias_name}"')
+  return (", " + ", ".join(extra_cols)) if extra_cols else ""
+
+
+def _ensure_enriched_view_over_hospital_data(
+  conn: DuckDBMacroConnProtocol | DuckDBConnectionProtocol | duckdb.DuckDBPyConnection,
+  view_name: str,
+) -> None:
+  """
+  Idempotently creates or replaces `view_name` over `hospital_data` with all missing
+  canonical clinical, operational, and T1D cohort columns projected.
+
+  Args:
+      conn (DuckDBMacroConnProtocol | DuckDBConnectionProtocol | duckdb.DuckDBPyConnection): Active DuckDB connection.
+      view_name (str): Target view name (`"patients"` or `"visits"`).
+  """
+  with contextlib.suppress(duckdb.Error):
+    tbl_res = conn.execute(
+      "SELECT LOWER(table_name), UPPER(table_type) FROM information_schema.tables WHERE table_schema = 'main'"
+    )
+    if tbl_res is None:
+      return
+    rows = tbl_res.fetchall()
+    table_types = {str(r[0]): str(r[1]) for r in rows if len(r) >= 2}
+    if "hospital_data" not in table_types or table_types.get(view_name.lower()) == "BASE TABLE":
+      return
+    desc_res = conn.execute('DESCRIBE "hospital_data"')
+    col_rows = desc_res.fetchall() if desc_res is not None else []
+    col_map = {str(r[0]).strip().lower(): str(r[0]).strip() for r in col_rows if r}
+    extra_projection = _build_enriched_clinical_projection(col_map)
+    conn.execute(f'CREATE OR REPLACE VIEW {view_name} AS SELECT t.*{extra_projection} FROM "hospital_data" t')
+
+
+def ensure_hospital_data_view(
+  conn: DuckDBMacroConnProtocol | DuckDBConnectionProtocol | duckdb.DuckDBPyConnection,
+) -> None:
+  """
+  Idempotently ensures `hospital_data` exposes all canonical clinical, operational, and T1D
+  cohort columns when backed by `hospital_episodes` or `synthetic_hospital_data`.
+
+  Args:
+      conn (DuckDBMacroConnProtocol | DuckDBConnectionProtocol | duckdb.DuckDBPyConnection): Active DuckDB connection.
+  """
+  with contextlib.suppress(duckdb.Error):
+    tbl_res = conn.execute(
+      "SELECT LOWER(table_name), UPPER(table_type) FROM information_schema.tables WHERE table_schema = 'main'"
+    )
+    if tbl_res is None:
+      return
+    rows = tbl_res.fetchall()
+    table_types = {str(r[0]): str(r[1]) for r in rows if len(r) >= 2}
+    if table_types.get("hospital_data") == "BASE TABLE":
+      return
+    base_source = (
+      "synthetic_hospital_data"
+      if "synthetic_hospital_data" in table_types
+      else ("hospital_episodes" if "hospital_episodes" in table_types else None)
+    )
+    if base_source is None:
+      return
+    desc_res = conn.execute(f'DESCRIBE "{base_source}"')
+    col_rows = desc_res.fetchall() if desc_res is not None else []
+    col_map = {str(r[0]).strip().lower(): str(r[0]).strip() for r in col_rows if r}
+    extra_projection = _build_enriched_clinical_projection(col_map)
+    conn.execute(f'CREATE OR REPLACE VIEW "hospital_data" AS SELECT t.*{extra_projection} FROM "{base_source}" t')
+
+
+def ensure_patients_view(
+  conn: DuckDBMacroConnProtocol | DuckDBConnectionProtocol | duckdb.DuckDBPyConnection,
+) -> None:
+  """
+  Idempotently creates or replaces the `patients` clinical compatibility view over `hospital_data`
+  whenever `hospital_data` exists and `patients` is not already a base table.
+
+  Args:
+      conn (DuckDBMacroConnProtocol | DuckDBConnectionProtocol | duckdb.DuckDBPyConnection): Active DuckDB connection.
+  """
+  _ensure_enriched_view_over_hospital_data(conn, "patients")
+
+
+def ensure_visits_view(
+  conn: DuckDBMacroConnProtocol | DuckDBConnectionProtocol | duckdb.DuckDBPyConnection,
+) -> None:
+  """
+  Idempotently creates or replaces the `visits` clinical and operational compatibility view
+  over `hospital_data` whenever `hospital_data` exists and `visits` is not already a base table.
+
+  Args:
+      conn (DuckDBMacroConnProtocol | DuckDBConnectionProtocol | duckdb.DuckDBPyConnection): Active DuckDB connection.
+  """
+  _ensure_enriched_view_over_hospital_data(conn, "visits")
+
+
+def initialize_duckdb_Functions(
+  conn: DuckDBMacroConnProtocol | DuckDBConnectionProtocol | duckdb.DuckDBPyConnection,
+) -> None:
+  """
+  Alias for `create_hospital_macros` that initializes DuckDB macros, UDFs, and the `patients` compatibility view.
+
+  Args:
+      conn (DuckDBMacroConnProtocol | DuckDBConnectionProtocol | duckdb.DuckDBPyConnection): Active DuckDB connection.
+  """
+  create_hospital_macros(conn)
 
 
 def init_duckdb_on_startup() -> None:

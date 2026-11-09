@@ -11,9 +11,10 @@ It acts as the central hub connecting:
 
 import asyncio
 from collections.abc import Callable, Mapping
+from contextlib import AbstractAsyncContextManager
 import logging
 from typing import Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,11 +22,12 @@ from sqlalchemy.orm import selectinload
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.database.duckdb import DuckDBReadableConnectionProtocol, duckdb_manager, run_in_duckdb_thread
+from app.database.postgres import AsyncSessionLocal
 from app.models.feedback import ExperimentLog, ModelCandidate
 from app.models.user import User
 from app.schemas.ai import SQLExecutionRequest, SQLExecutionResponse
 from app.schemas.execution import SqlRunnerResultDict
-from app.schemas.feedback import ExperimentResponse, FeedbackUpdate
+from app.schemas.feedback import ExperimentJobResponse, ExperimentResponse, FeedbackUpdate
 from app.schemas.json_types import JsonValue
 from app.services.admin import get_admin_settings
 from app.services.llm.error_classifier import classify_llm_error
@@ -46,6 +48,7 @@ logger = logging.getLogger(__name__)
 
 SqlRunnerPreviewFn = Callable[[DuckDBCursorProtocol, Mapping[str, JsonValue]], SqlRunnerResultDict]
 ConnFactoryPreviewFn = Callable[[], DuckDBReadableConnectionProtocol]
+AsyncSessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 
 class ExperimentSessionProtocol(Protocol):
@@ -84,10 +87,12 @@ class SQLGeneratorService:
 
   def __init__(self) -> None:
     """
-    Initialize the generator with the Arena client and Schema service.
+    Initialize the generator with the Arena client, Schema service, and async job registry.
     """
     self.llm = llm_client
     self.schema_svc = schema_service
+    self._arena_jobs: dict[UUID, tuple[UUID, ExperimentJobResponse]] = {}
+    self._arena_job_tasks: dict[UUID, asyncio.Task[None]] = {}
 
   def _get_strategy_implementation(self, strategy_tag: str) -> PromptStrategy:
     """
@@ -301,6 +306,126 @@ class SQLGeneratorService:
           status_code=500,
         )
       )
+
+  async def _run_background_arena_job(
+    self,
+    job_id: UUID,
+    user_query: str,
+    user: User,
+    strategy: str = "zero-shot",
+    dry_run: bool = False,
+    session_factory: AsyncSessionFactory | None = None,
+  ) -> None:
+    """
+    Executes an asynchronous Arena SQL experiment in a background task and updates the job state.
+
+    Args:
+        job_id (UUID): Unique job identifier.
+        user_query (str): Natural language question.
+        user (User): Authenticated user initiating the job.
+        strategy (str): Prompt engineering technique identifier.
+        dry_run (bool): If True, skips LLM call and returns mock response.
+        session_factory (AsyncSessionFactory | None): Optional async database session factory override.
+    """
+    resolved_factory = session_factory if session_factory is not None else AsyncSessionLocal
+    try:
+      async with resolved_factory() as bg_db:
+        res = await self.run_arena_experiment_result(
+          user_query=user_query,
+          db=bg_db,
+          user=user,
+          strategy=strategy,
+          dry_run=dry_run,
+        )
+      if isinstance(res, Ok):
+        self._arena_jobs[job_id] = (
+          user.id,
+          ExperimentJobResponse(job_id=job_id, status="complete", experiment=res.value, error=None),
+        )
+      else:
+        self._arena_jobs[job_id] = (
+          user.id,
+          ExperimentJobResponse(job_id=job_id, status="failed", experiment=None, error=res.error.message),
+        )
+    except Exception as exc:
+      self._arena_jobs[job_id] = (
+        user.id,
+        ExperimentJobResponse(job_id=job_id, status="failed", experiment=None, error=str(exc)),
+      )
+    finally:
+      self._arena_job_tasks.pop(job_id, None)
+
+  async def create_arena_experiment_job_result(
+    self,
+    user_query: str,
+    user: User,
+    strategy: str = "zero-shot",
+    dry_run: bool = False,
+    session_factory: AsyncSessionFactory | None = None,
+  ) -> AppResult[ExperimentJobResponse]:
+    """
+    Dispatches an Arena Text-to-SQL generation experiment asynchronously in the background
+    and returns a `'pending'` `ExperimentJobResponse` immediately.
+
+    Args:
+        user_query (str): Natural language question.
+        user (User): Authenticated user.
+        strategy (str): Prompt engineering technique identifier.
+        dry_run (bool): If True, skips LLM call and returns mock response.
+        session_factory (AsyncSessionFactory | None): Optional async database session factory override.
+
+    Returns:
+        AppResult[ExperimentJobResponse]: `Ok(ExperimentJobResponse)` with `status='pending'`, or `Err(AppError)`.
+    """
+    if not user_query or not user_query.strip():
+      return Err(
+        AppError(
+          code=ErrorCode.VALIDATION_ERROR,
+          message="Prompt cannot be empty.",
+          status_code=400,
+        )
+      )
+    job_id = uuid4()
+    initial_job = ExperimentJobResponse(job_id=job_id, status="pending", experiment=None, error=None)
+    self._arena_jobs[job_id] = (user.id, initial_job)
+    task = asyncio.create_task(
+      self._run_background_arena_job(
+        job_id=job_id,
+        user_query=user_query,
+        user=user,
+        strategy=strategy,
+        dry_run=dry_run,
+        session_factory=session_factory,
+      )
+    )
+    self._arena_job_tasks[job_id] = task
+    return Ok(initial_job)
+
+  async def get_arena_experiment_job_result(
+    self,
+    job_id: UUID,
+    user: User,
+  ) -> AppResult[ExperimentJobResponse]:
+    """
+    Retrieves the current status and optional completed `ExperimentResponse` for an Arena generation job.
+
+    Args:
+        job_id (UUID): Target Arena job UUID.
+        user (User): Authenticated user polling the job.
+
+    Returns:
+        AppResult[ExperimentJobResponse]: `Ok(ExperimentJobResponse)` or `Err(AppError)` if not found.
+    """
+    entry = self._arena_jobs.get(job_id)
+    if entry is None or entry[0] != user.id:
+      return Err(
+        AppError(
+          code=ErrorCode.RESOURCE_NOT_FOUND,
+          message=f"Arena generation job '{job_id}' not found.",
+          status_code=404,
+        )
+      )
+    return Ok(entry[1])
 
   async def record_feedback_result(
     self,

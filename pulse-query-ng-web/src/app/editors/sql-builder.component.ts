@@ -86,6 +86,20 @@ import { LoggerService } from '../core/logging/logger.service';
         display: flex;
         flex-direction: column;
         height: 100%;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .wrapper ::ng-deep .mat-mdc-tab-group {
+        min-height: 0;
+        height: 100%;
+      }
+      .wrapper ::ng-deep .mat-mdc-tab-body-wrapper {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow: hidden;
+      }
+      .wrapper ::ng-deep .mat-mdc-tab-body-content {
+        height: 100%;
         overflow: hidden;
       }
 
@@ -135,7 +149,10 @@ import { LoggerService } from '../core/logging/logger.service';
         gap: 8px;
       }
       .ai-wrapper {
+        display: flex;
+        flex-direction: column;
         height: 100%;
+        min-height: 0;
         width: 100%;
         overflow: hidden;
       }

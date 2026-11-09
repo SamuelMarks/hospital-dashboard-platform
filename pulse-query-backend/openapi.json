@@ -2119,7 +2119,7 @@
       "get": {
         "tags": ["ai"],
         "summary": "List Available Models",
-        "description": "Returns the list of currently configured LLMs and processors available for the Arena or Widgets.\n\nArgs:\n    current_user (User): Authenticated user session.\n    db (AsyncSession): Active database session.\n    show_all (bool): Whether to bypass admin model visibility filtering.\n    include_sql (bool): Whether to include the `'SQL'` (`SQL [no model]`) processor option.\n    discover_ollama (bool): Whether to dynamically query Ollama `/api/tags` for local models.\n\nReturns:\n    list[ModelInfo]: List of configured LLM combatants and/or SQL processor.",
+        "description": "Returns the list of currently configured LLMs and processors available for the Arena or Widgets.\n\nArgs:\n    current_user (User | None): Optional authenticated user session.\n    db (AsyncSession): Active database session.\n    show_all (bool): Whether to bypass admin model visibility and availability filtering.\n    include_sql (bool): Whether to include the `'SQL'` (`SQL [no model]`) processor option.\n    discover_ollama (bool): Whether to dynamically query Ollama `/api/tags` for local models.\n\nReturns:\n    list[ModelInfo]: List of configured LLM combatants and/or SQL processor.",
         "operationId": "list_available_models_api_v1_ai_models_get",
         "security": [
           {
@@ -2382,6 +2382,136 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ExperimentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/generate/jobs": {
+      "post": {
+        "tags": ["ai"],
+        "summary": "Create Sql Generation Job",
+        "description": "Dispatches an asynchronous Multi-LLM Arena SQL generation job and immediately returns\na `'pending'` `ExperimentJobResponse` for polling via `GET /api/v1/ai/generate/jobs/{job_id}`.\n\nArgs:\n    request (SQLGenerationRequest): The prompt payload.\n    current_user (User): Authenticated user.\n\nReturns:\n    ExperimentJobResponse: Job record with `job_id` and `status='pending'`.",
+        "operationId": "create_sql_generation_job_api_v1_ai_generate_jobs_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JWT token query parameter for direct browser downloads",
+              "title": "Token"
+            },
+            "description": "JWT token query parameter for direct browser downloads"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SQLGenerationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/generate/jobs/{job_id}": {
+      "get": {
+        "tags": ["ai"],
+        "summary": "Get Sql Generation Job",
+        "description": "Polls the status of an asynchronous Multi-LLM Arena SQL generation job until `status`\ntransitions from `'pending'` to `'complete'` (returning the `experiment` record).\n\nArgs:\n    job_id (UUID): Target Arena generation job UUID.\n    current_user (User): Authenticated user.\n\nReturns:\n    ExperimentJobResponse: Current job status and completed `ExperimentResponse` when ready.",
+        "operationId": "get_sql_generation_job_api_v1_ai_generate_jobs__job_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JWT token query parameter for direct browser downloads",
+              "title": "Token"
+            },
+            "description": "JWT token query parameter for direct browser downloads"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentJobResponse"
                 }
               }
             }
@@ -4244,6 +4374,81 @@
         }
       }
     },
+    "/api/v1/conversations/{conversation_id}/messages/{message_id}": {
+      "get": {
+        "tags": ["chat"],
+        "summary": "Get Message",
+        "description": "Polls a single message by ID within a conversation until its `status` transitions\nfrom `'pending'` to `'complete'` (or `'failed'`), returning the full `MessageResponse` record.\n\nArgs:\n    conversation_id (UUID): Target conversation UUID.\n    message_id (UUID): Target message UUID.\n    current_user (User): Authenticated user.\n    db (AsyncSession): Active database session.\n\nReturns:\n    MessageResponse: Current state of the message including `status`, `candidates`, and `sql_preview`.",
+        "operationId": "get_message_api_v1_conversations__conversation_id__messages__message_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Message Id"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JWT token query parameter for direct browser downloads",
+              "title": "Token"
+            },
+            "description": "JWT token query parameter for direct browser downloads"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/conversations/{conversation_id}/messages/{message_id}/vote": {
       "post": {
         "tags": ["chat"],
@@ -4799,6 +5004,81 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chat/{conversation_id}/messages/{message_id}": {
+      "get": {
+        "tags": ["chat"],
+        "summary": "Get Message",
+        "description": "Polls a single message by ID within a conversation until its `status` transitions\nfrom `'pending'` to `'complete'` (or `'failed'`), returning the full `MessageResponse` record.\n\nArgs:\n    conversation_id (UUID): Target conversation UUID.\n    message_id (UUID): Target message UUID.\n    current_user (User): Authenticated user.\n    db (AsyncSession): Active database session.\n\nReturns:\n    MessageResponse: Current state of the message including `status`, `candidates`, and `sql_preview`.",
+        "operationId": "get_message_api_v1_chat__conversation_id__messages__message_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Message Id"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JWT token query parameter for direct browser downloads",
+              "title": "Token"
+            },
+            "description": "JWT token query parameter for direct browser downloads"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -6576,7 +6856,7 @@
     "/": {
       "get": {
         "summary": "Root",
-        "description": "Health check endpoint for the API root.",
+        "description": "Health check endpoint for the API root.\n\nReturns:\n    dict[str, str]: Welcome status message dictionary.",
         "operationId": "root__get",
         "responses": {
           "200": {
@@ -7321,6 +7601,12 @@
             "title": "Auto Execute Sql",
             "description": "Whether to automatically execute generated SQL against read-only DuckDB.",
             "default": true
+          },
+          "async_poll": {
+            "type": "boolean",
+            "title": "Async Poll",
+            "description": "If true, immediately returns a 'pending' assistant MessageResponse and completes LLM generation asynchronously in the background for polling.",
+            "default": false
           }
         },
         "type": "object",
@@ -7738,6 +8024,24 @@
             ],
             "title": "Error",
             "description": "Error message if storage validation failed."
+          },
+          "jaeb_duckdb_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jaeb Duckdb Path",
+            "description": "Resolved path to read-only Jaeb T1D DuckDB file."
+          },
+          "jaeb_attached": {
+            "type": "boolean",
+            "title": "Jaeb Attached",
+            "description": "True if Jaeb T1D DuckDB is attached in read-only mode.",
+            "default": false
           }
         },
         "type": "object",
@@ -7831,6 +8135,50 @@
         "required": ["error"],
         "title": "ErrorExecutionPayload",
         "description": "Strongly typed Pydantic model for a widget execution error payload.\n\nAttributes:\n    kind (Literal[\"error\"]): Discriminator tag identifying an execution error payload.\n    error (str): Human-readable execution error message.\n    data (list[SqlRow | JsonValue] | JsonValue): Optional empty data array for client compatibility.\n    columns (list[str] | None): Optional empty columns array for client compatibility.\n    generated_sql (str | None): Optional generated SQL snippet if available.\n    processor_used (str | None): Optional processor identifier used.\n    natural_text (str | None): Optional natural language input processed."
+      },
+      "ExperimentJobResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id",
+            "description": "Unique identifier for the asynchronous Arena SQL generation job."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "complete", "failed"],
+            "title": "Status",
+            "description": "Lifecycle status of the Arena SQL generation job ('pending', 'complete', 'failed').",
+            "default": "pending"
+          },
+          "experiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExperimentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Populated ExperimentResponse once status transitions to 'complete'."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Error message when status is 'failed'."
+          }
+        },
+        "type": "object",
+        "required": ["job_id"],
+        "title": "ExperimentJobResponse",
+        "description": "Asynchronous Arena SQL generation job status and result schema."
       },
       "ExperimentResponse": {
         "properties": {
@@ -8878,6 +9226,12 @@
             "title": "Auto Execute Sql",
             "description": "Whether to automatically execute extracted SQL against read-only DuckDB and attach a preview.",
             "default": true
+          },
+          "async_poll": {
+            "type": "boolean",
+            "title": "Async Poll",
+            "description": "If true, immediately returns a 'pending' assistant MessageResponse and completes LLM generation asynchronously in the background for polling.",
+            "default": false
           }
         },
         "type": "object",
@@ -8904,6 +9258,13 @@
           "role": {
             "type": "string",
             "title": "Role"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "complete", "failed"],
+            "title": "Status",
+            "description": "Lifecycle status of assistant message generation ('pending', 'complete', 'failed').",
+            "default": "complete"
           },
           "sql_snippet": {
             "anyOf": [

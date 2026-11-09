@@ -38,6 +38,25 @@
             "polyfills": ["@angular/localize/init"]
           },
           "configurations": {
+            "release": {
+              "optimization": true,
+              "outputHashing": "all",
+              "sourceMap": false,
+              "namedChunks": false,
+              "extractLicenses": true,
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "2.5MB",
+                  "maximumError": "3MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ]
+            },
             "production": {
               "budgets": [
                 {
@@ -64,6 +83,9 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "configurations": {
+            "release": {
+              "buildTarget": "pulse-query-ng-web:build:release"
+            },
             "production": {
               "buildTarget": "pulse-query-ng-web:build:production"
             },

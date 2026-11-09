@@ -16,4 +16,8 @@ export interface MessageCreate {
   content: string;
   /** Property `target_models`. */
   target_models?: string[] | null;
+  /** Property `auto_execute_sql`. */
+  auto_execute_sql?: boolean;
+  /** If true, immediately returns a 'pending' assistant MessageResponse and completes LLM generation asynchronously in the background for polling. */
+  async_poll?: boolean;
 }

@@ -8,6 +8,7 @@ history for the frontend.
 """
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -55,6 +56,10 @@ class MessageCreate(MessageBase):
     default=True,
     description="Whether to automatically execute extracted SQL against read-only DuckDB and attach a preview.",
   )
+  async_poll: bool = Field(
+    default=False,
+    description="If true, immediately returns a 'pending' assistant MessageResponse and completes LLM generation asynchronously in the background for polling.",
+  )
 
 
 class MessageCandidateResponse(BaseModel):
@@ -81,6 +86,10 @@ class MessageResponse(MessageBase):
   id: UUID
   conversation_id: UUID
   role: str
+  status: Literal["pending", "complete", "failed"] = Field(
+    default="complete",
+    description="Lifecycle status of assistant message generation ('pending', 'complete', 'failed').",
+  )
   sql_snippet: str | None = None
   created_at: datetime
   candidates: list[MessageCandidateResponse] = []
@@ -117,6 +126,10 @@ class ConversationCreate(ConversationBase):
   auto_execute_sql: bool = Field(
     default=True,
     description="Whether to automatically execute generated SQL against read-only DuckDB.",
+  )
+  async_poll: bool = Field(
+    default=False,
+    description="If true, immediately returns a 'pending' assistant MessageResponse and completes LLM generation asynchronously in the background for polling.",
   )
 
 

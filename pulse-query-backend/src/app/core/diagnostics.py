@@ -42,7 +42,7 @@ class PostgresStatusDict(TypedDict):
   error: str | None
 
 
-class DuckDbStatusDict(TypedDict):
+class DuckDbStatusDict(TypedDict, total=False):
   """Typed dictionary for DuckDB storage health status."""
 
   status: str
@@ -50,6 +50,8 @@ class DuckDbStatusDict(TypedDict):
   tables: dict[str, int]
   total_tables: int
   error: str | None
+  jaeb_duckdb_path: str | None
+  jaeb_attached: bool
 
 
 class DataStatusDict(TypedDict):
@@ -125,6 +127,8 @@ class DuckDBDiagnosticState:
       tables (dict[str, int]): Mapping of table names to row counts.
       total_tables (int): Total number of tables discovered.
       error (str | None): Error message if storage validation failed.
+      jaeb_duckdb_path (str | None): Resolved path to the read-only Jaeb T1D `.duckdb` file, if found.
+      jaeb_attached (bool): True if the Jaeb T1D `.duckdb` database is attached in read-only mode.
   """
 
   status: str = "unknown"
@@ -132,6 +136,8 @@ class DuckDBDiagnosticState:
   tables: dict[str, int] = field(default_factory=dict)
   total_tables: int = 0
   error: str | None = None
+  jaeb_duckdb_path: str | None = None
+  jaeb_attached: bool = False
 
   def to_dict(self) -> DuckDbStatusDict:
     """
@@ -146,6 +152,8 @@ class DuckDBDiagnosticState:
       "tables": dict(self.tables),
       "total_tables": self.total_tables,
       "error": self.error,
+      "jaeb_duckdb_path": self.jaeb_duckdb_path,
+      "jaeb_attached": self.jaeb_attached,
     }
 
 
@@ -356,6 +364,8 @@ class DiagnosticsRegistry:
         "tables": {k: v for k, v in self.duckdb_status.tables.items()},
         "total_tables": self.duckdb_status.total_tables,
         "error": self.duckdb_status.error,
+        "jaeb_duckdb_path": self.duckdb_status.jaeb_duckdb_path,
+        "jaeb_attached": self.duckdb_status.jaeb_attached,
       },
       "data": {
         "status": self.data_status.status,

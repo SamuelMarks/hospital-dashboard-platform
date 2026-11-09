@@ -10,7 +10,7 @@ import pytest
 from sqlalchemy.engine import Connection
 
 from app.core.diagnostics import diagnostics_registry
-from app.database.postgres import Base
+from app.database.postgres import Base, ensure_schema_columns
 import app.main as main_module
 from tests.typed_test_doubles import ExcTb, ExcType, ExcVal, TypedAsyncContextManager, TypedSyncContextManager
 
@@ -20,14 +20,14 @@ class _DummyConn:
 
   def __init__(self) -> None:
     """Initializes the list of recorded `run_sync` callables."""
-    self.synced_fns: list[Callable[[Connection], None]] = []
+    self.synced_fns: list[Callable[[Connection], list[str] | None]] = []
 
-  async def run_sync(self, fn: Callable[[Connection], None]) -> None:
+  async def run_sync(self, fn: Callable[[Connection], list[str] | None]) -> None:
     """
-    Records `fn` to verify `Base.metadata.create_all` was invoked.
+    Records `fn` to verify `Base.metadata.create_all` and `ensure_schema_columns` were invoked.
 
     Args:
-        fn (Callable[[Connection], None]): Synchronous DDL callable.
+        fn (Callable[[Connection], list[str] | None]): Synchronous DDL callable.
     """
     self.synced_fns.append(fn)
 
@@ -59,7 +59,7 @@ async def test_lifespan_invokes_startup_and_shutdown(monkeypatch: pytest.MonkeyP
   async with main_module.lifespan(main_module.app):
     pass
 
-  assert dummy_conn.synced_fns == [Base.metadata.create_all]
+  assert dummy_conn.synced_fns == [Base.metadata.create_all, ensure_schema_columns]
   dummy_validate_pg.assert_awaited_once_with(raise_on_error=False)
   assert dummy_validate_duckdb.call_count == 2
   dummy_engine.begin.assert_called_once()

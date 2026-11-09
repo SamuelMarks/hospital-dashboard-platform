@@ -377,7 +377,16 @@ async def test_discover_ollama_models_and_processors_async(mock_swarm_settings: 
     assert proc_ids[0] == "SQL"
     assert proc_ids.count("ollama:llama3:latest") == 1
 
-    # 2. Non-200 HTTP status
+    # 2. Non-200 HTTP status and transient ConnectError retry
+    import httpx
+
+    with patch("app.services.llm.discovery.asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+      mock_http.get.side_effect = [httpx.ConnectError("reloading"), mock_resp]
+      res_retry_ok = await arena.discover_ollama_models_result(http_client=mock_http)
+      assert isinstance(res_retry_ok, Ok)
+      mock_sleep.assert_awaited_once_with(0.5)
+      mock_http.get.side_effect = None
+
     mock_resp_500 = MagicMock()
     mock_resp_500.status_code = 500
     mock_http.get.return_value = mock_resp_500
@@ -492,7 +501,7 @@ async def test_execute_provider_completion_lightweight_ollama_fallback(mock_swar
   _ = mock_swarm_settings
   from app.core.result import Err, Ok
   from app.schemas.ai import ModelInfo
-  from app.services.llm_client import SwarmCombatantDict
+  from app.services.llm_client import ArenaResponse, SwarmCombatantDict
 
   with patch("app.services.llm_client.AnyLLM.create", return_value=MagicMock()):
     arena = LLMArenaClient()
@@ -500,7 +509,8 @@ async def test_execute_provider_completion_lightweight_ollama_fallback(mock_swar
     fallback_chunk = MagicMock()
     fallback_chunk.choices = [MagicMock(message=MagicMock(content="SELECT 1 AS fallback_ok"))]
 
-    # 1. First completion raises Connection error., fallback succeeds with gemma:2b
+    # 1. First completion raises Connection error. on gemma4:latest (aliased to gemma:2b),
+    #    fallback skips gemma:2b and succeeds with llama3.2:1b
     mock_client.completion.side_effect = [RuntimeError("Connection error."), fallback_chunk]
     combatant: SwarmCombatantDict = {
       "client": mock_client,
@@ -522,7 +532,14 @@ async def test_execute_provider_completion_lightweight_ollama_fallback(mock_swar
               provider="ollama",
               is_local=True,
               processor_type="OLLAMA",
-            )
+            ),
+            ModelInfo(
+              id="ollama:llama3.2:1b",
+              name="Ollama: llama3.2:1b",
+              provider="ollama",
+              is_local=True,
+              processor_type="OLLAMA",
+            ),
           ]
         )
       ),
@@ -613,3 +630,137 @@ async def test_execute_provider_completion_lightweight_ollama_fallback(mock_swar
         stop=None,
       )
       assert res_fb_fail.error is not None
+
+    # 3. When local model crashes with llama-server segmentation fault, synthesizes schema-guided hospital_data SQL
+    #    without leaking raw Python dict literals into user-facing markdown.
+    mock_client.completion.side_effect = RuntimeError(
+      "Error code: 500 - {'error': {'message': 'llama-server process has terminated: signal: segmentation fault (core dumped)', 'type': 'api_error', 'param': None, 'code': None}}"
+    )
+    with patch.object(
+      arena,
+      "discover_ollama_models_result",
+      new=AsyncMock(return_value=Err(MagicMock())),
+    ):
+      res_crash = await arena._execute_provider_completion(
+        same_tag_combatant,
+        [
+          {"role": "system", "content": "Table: hospital_data\n" + ("-- macro\n" * 200)},
+          {"role": "user", "content": "How many patients per service?"},
+        ],
+        temperature=0.0,
+        max_tokens=1000,
+        stop=None,
+      )
+      assert res_crash.error is None
+      assert res_crash.is_fallback is True
+      assert "Synthesized schema-guided fallback SQL for hospital_data" in res_crash.content
+      assert "FROM hospital_data" in res_crash.content
+      assert "{'error':" not in res_crash.content
+      assert "Note: Local LLM inference was unavailable" not in res_crash.content
+
+    # 4. Multi-candidate iteration: skips gemma:2b:latest and ollama:gemma:2b, tries llama3.2:1b (fails)
+    #    and empty candidate, then succeeds on phi4-mini; also tests allow_gemma4_fallback=True and stream_tokens crash recovery.
+    empty_chunk = MagicMock()
+    empty_chunk.choices = []
+    phi4_chunk = MagicMock()
+    phi4_chunk.choices = [MagicMock(message=MagicMock(content="SELECT COUNT(*) FROM hospital_data;"))]
+    mock_client.completion.side_effect = [
+      RuntimeError("llama3.2:1b failed"),
+      empty_chunk,
+      phi4_chunk,
+    ]
+    with patch.object(
+      arena,
+      "discover_ollama_models_result",
+      new=AsyncMock(
+        return_value=Ok(
+          [
+            ModelInfo(
+              id="ollama:gemma:2b:latest",
+              name="Ollama: gemma:2b:latest",
+              provider="ollama",
+              is_local=True,
+              processor_type="OLLAMA",
+            ),
+            ModelInfo(
+              id="ollama:custom-heavy:7b",
+              name="Ollama: custom-heavy:7b",
+              provider="ollama",
+              is_local=True,
+              processor_type="OLLAMA",
+            ),
+            ModelInfo(
+              id="ollama:phi4-mini",
+              name="Ollama: phi4-mini",
+              provider="ollama",
+              is_local=True,
+              processor_type="OLLAMA",
+            ),
+            ModelInfo(
+              id="ollama:llama3.2:1b",
+              name="Ollama: llama3.2:1b",
+              provider="ollama",
+              is_local=True,
+              processor_type="OLLAMA",
+            ),
+            ModelInfo(
+              id="ollama:qwen2.5-coder:1.5b",
+              name="Ollama: qwen2.5-coder:1.5b",
+              provider="ollama",
+              is_local=True,
+              processor_type="OLLAMA",
+            ),
+          ]
+        )
+      ),
+    ):
+      fb_multi = await arena._try_lightweight_ollama_fallback(
+        client=mock_client,
+        failed_model_name="ollama:gemma:2b",
+        messages=[{"role": "user", "content": "Count patients"}],
+        temperature=0.0,
+        max_tokens=1000,
+        stop=None,
+        admin_settings=None,
+      )
+      assert fb_multi == "SELECT COUNT(*) FROM hospital_data;"
+
+      mock_client.completion.side_effect = RuntimeError("All Ollama candidates failed")
+      fb_gemma4 = await arena._try_lightweight_ollama_fallback(
+        client=mock_client,
+        failed_model_name="ollama:gemma:2b",
+        messages=[{"role": "user", "content": "How many patients per service?"}],
+        temperature=0.0,
+        max_tokens=1000,
+        stop=None,
+        admin_settings=None,
+        allow_gemma4_fallback=True,
+      )
+      assert fb_gemma4 is not None
+      assert "FROM hospital_data" in fb_gemma4
+
+    # 5. stream_tokens crash recovery when _generate_single returns a local process crash error
+    arena.swarm = [same_tag_combatant]
+    mock_client.completion.side_effect = RuntimeError("stream crash")
+    with patch.object(
+      arena,
+      "_generate_single",
+      new=AsyncMock(
+        return_value=ArenaResponse(
+          provider_name="Gemma 2B",
+          model_identifier="ollama:gemma:2b",
+          content="",
+          latency_ms=10,
+          error="llama-server process has terminated: signal: segmentation fault (core dumped)",
+        )
+      ),
+    ):
+      streamed_crash_tokens = [
+        tok
+        async for tok in arena.stream_tokens(
+          messages=[{"role": "user", "content": "How many patients per service?"}],
+          model_id="ollama:gemma:2b",
+        )
+      ]
+      joined_stream = "".join(streamed_crash_tokens)
+      assert "FROM hospital_data" in joined_stream

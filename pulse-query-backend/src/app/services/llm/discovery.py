@@ -3,6 +3,7 @@ Ollama, `gemma-4-sql`, Gemini, and `any-llm` model discovery utilities and proce
 """
 
 from collections.abc import Mapping, Sequence
+import asyncio
 
 import httpx
 
@@ -325,7 +326,11 @@ async def discover_ollama_models_result(
   owns_client = http_client is None
   client = http_client if http_client is not None else llm_mod.httpx.AsyncClient(timeout=3.0)
   try:
-    resp = await client.get(tags_url)
+    try:
+      resp = await client.get(tags_url)
+    except (httpx.ConnectError, httpx.TimeoutException):
+      await asyncio.sleep(0.5)
+      resp = await client.get(tags_url)
     if resp.status_code != 200:
       return Err(
         AppError(
@@ -366,6 +371,9 @@ async def discover_ollama_models_result(
   finally:
     if owns_client:
       await client.aclose()
+
+
+discover_ollama_models = discover_ollama_models_result
 
 
 def _matches_visible_filter(model_id: str, visible_filter: set[str] | None) -> bool:

@@ -37,6 +37,12 @@ DATA_DIR = str(BACKEND_ROOT / "data")
 DEFAULT_CSV_FILENAME = "hospital_data.csv"
 DEFAULT_CSV_PATH = os.path.join(DATA_DIR, DEFAULT_CSV_FILENAME)
 
+_TABLE_NAME_MAP: dict[str, str] = {
+  "synthetic_hospital_data.csv": "synthetic_hospital_data",
+  "synthetic_hospital_data_transfers.csv": "synthetic_hospital_data_transfers",
+  "hospital_data.csv": "hospital_data",
+}
+
 
 class DataIngestionService:
   """
@@ -64,6 +70,9 @@ class DataIngestionService:
     Returns:
         str: A lower-cased, snake_cased string valid for SQL identifiers.
     """
+    mapped = _TABLE_NAME_MAP.get(filename.strip().lower())
+    if mapped is not None:
+      return mapped
     name = filename.rsplit(".", 1)[0]
     clean = re.sub(r"[^a-zA-Z0-9_]", "_", name)
     if clean[0].isdigit():
@@ -253,10 +262,15 @@ class DataIngestionService:
         conn.execute(f'CREATE INDEX IF NOT EXISTS "idx_{safe_table}_entry" ON "{safe_table}" (Entry_Point)')
         logger.info("       Using Index: Entry_Point")
 
+      if table_name == "hospital_data":
+        conn.execute('CREATE OR REPLACE TABLE "hospital_episodes" AS SELECT * FROM "hospital_data"')
+
       count = conn.execute(f'SELECT count(*) FROM "{safe_table}"').fetchone()
       row_count = int(str(count[0])) if count and count[0] is not None else 0
       logger.info(f"       ✅ Loaded {row_count} rows.")
       diagnostics_registry.data_status.row_counts[table_name] = row_count
+      if table_name == "hospital_data":
+        diagnostics_registry.data_status.row_counts["hospital_episodes"] = row_count
       return True
     except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as e:
       logger.error(f"       ❌ Failed to load {filename}: {e}")
@@ -269,10 +283,23 @@ class DataIngestionService:
       return False
 
   @classmethod
+  def _create_normalized_views(cls, conn: DuckDBConnectionProtocol) -> None:
+    """
+    Creates normalized `patients`, `visits`, and unified `hospital_data` views so queries
+    referencing clinical, operational, or T1D cohort columns bind cleanly across all three relations.
+
+    Args:
+        conn (DuckDBConnectionProtocol): Active DuckDB read-write connection.
+    """
+    from app.database.duckdb_init import create_hospital_macros
+
+    create_hospital_macros(conn)
+
+  @classmethod
   def _ensure_alias_views(cls, conn: DuckDBConnectionProtocol) -> None:
     """
-    Creates compatibility alias views between `synthetic_hospital_data` and `hospital_data`,
-    as well as `patient_admissions` and `incoming_patients` convenience views.
+    Creates compatibility alias views between `synthetic_hospital_data`, `hospital_episodes`,
+    and `hospital_data`, as well as `patient_admissions`, `incoming_patients`, `patients`, and `visits` views.
 
     Args:
         conn (DuckDBConnectionProtocol): Active DuckDB read-write connection.
@@ -298,9 +325,7 @@ class DataIngestionService:
             "SELECT Clinical_Service AS service, Location AS unit, COUNT(*) AS count "
             'FROM "synthetic_hospital_data" WHERE Clinical_Service IS NOT NULL GROUP BY 1, 2'
           )
-      from app.database.duckdb_init import create_hospital_macros
-
-      create_hospital_macros(conn)
+      cls._create_normalized_views(conn)
     except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as view_err:
       logger.warning(f"Could not create compatibility alias view: {view_err}")
 

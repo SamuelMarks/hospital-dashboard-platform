@@ -7,9 +7,10 @@ receive anonymized model candidates associated with an experiment.
 """
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ModelCandidateBase(BaseModel):
@@ -85,3 +86,23 @@ class ExperimentResponse(ExperimentBase):
   candidates: list[ModelCandidateResponse] = []
 
   model_config = ConfigDict(from_attributes=True)
+
+
+class ExperimentJobResponse(BaseModel):
+  """
+  Asynchronous Arena SQL generation job status and result schema.
+  """
+
+  job_id: UUID = Field(..., description="Unique identifier for the asynchronous Arena SQL generation job.")
+  status: Literal["pending", "complete", "failed"] = Field(
+    default="pending",
+    description="Lifecycle status of the Arena SQL generation job ('pending', 'complete', 'failed').",
+  )
+  experiment: ExperimentResponse | None = Field(
+    default=None,
+    description="Populated ExperimentResponse once status transitions to 'complete'.",
+  )
+  error: str | None = Field(
+    default=None,
+    description="Error message when status is 'failed'.",
+  )

@@ -42,6 +42,7 @@ from app.database.postgres import (
   Base,
   DatabaseConfigurationError,
   engine,
+  ensure_schema_columns,
   validate_postgres_connection,
 )
 from app.models import register_orm_models
@@ -88,6 +89,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
   try:
     async with engine.begin() as conn:
       await conn.run_sync(Base.metadata.create_all)
+      await conn.run_sync(ensure_schema_columns)
   except (SQLAlchemyError, OSError, RuntimeError, ValueError, DatabaseConfigurationError) as pg_err:
     logger.critical(f"❌ PostgreSQL schema initialization failed on startup: {pg_err}")
     diagnostics_registry.add_warning(
