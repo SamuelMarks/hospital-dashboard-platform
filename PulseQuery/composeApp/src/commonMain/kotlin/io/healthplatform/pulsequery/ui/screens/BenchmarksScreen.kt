@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -138,12 +139,14 @@ internal fun resolveBenchmarksErrorMessage(errorMessage: String?, fallbackError:
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@NonRestartableComposable
 fun BenchmarksScreen(
     modifier: Modifier = Modifier,
     initialState: BenchmarksUiState? = null,
-    onSimulateMpax: (String) -> Unit = {},
+    onSimulateMpax: ((String) -> Unit)? = null,
     viewModel: BenchmarksViewModel? = null
 ) {
+    val resolvedSimulate = onSimulateMpax ?: {}
     val coroutineScope = rememberCoroutineScope()
     val vm = remember(viewModel, initialState, coroutineScope) {
         viewModel ?: BenchmarksViewModel(
@@ -171,7 +174,7 @@ fun BenchmarksScreen(
             paddingValues = padding,
             onSelectTab = { vm.selectTab(it) },
             onRetry = { vm.loadBenchmarks() },
-            onSimulateMpax = onSimulateMpax
+            onSimulateMpax = resolvedSimulate
         )
     }
 }
@@ -183,6 +186,7 @@ fun BenchmarksScreen(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@NonRestartableComposable
 private fun BenchmarksTopBar(onRefresh: () -> Unit) {
     TopAppBar(
         title = {
@@ -317,6 +321,7 @@ private fun BenchmarksScreenBody(
  * @param onSelectTab Callback invoked when a tab is clicked.
  */
 @Composable
+@NonRestartableComposable
 private fun BenchmarksTabRowContent(
     selectedTabIndex: Int,
     sqlCount: Int,
@@ -419,11 +424,13 @@ private fun SqlBenchmarkCardBody(item: SqlBenchmarkItem) {
  * @param onSimulateMpax Callback when launching scenario into MPAX arena.
  */
 @Composable
+@NonRestartableComposable
 fun MpaxBenchmarkCard(
     item: MpaxBenchmarkItem,
     modifier: Modifier = Modifier,
-    onSimulateMpax: (String) -> Unit = {}
+    onSimulateMpax: ((String) -> Unit)? = null
 ) {
+    val resolvedSimulate = onSimulateMpax ?: {}
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -431,7 +438,7 @@ fun MpaxBenchmarkCard(
     ) {
         MpaxBenchmarkCardBody(
             item = item,
-            onSimulateMpax = onSimulateMpax
+            onSimulateMpax = resolvedSimulate
         )
     }
 }
@@ -443,6 +450,7 @@ fun MpaxBenchmarkCard(
  * @param onSimulateMpax Callback when launching scenario into MPAX arena.
  */
 @Composable
+@NonRestartableComposable
 private fun MpaxBenchmarkCardBody(
     item: MpaxBenchmarkItem,
     onSimulateMpax: (String) -> Unit

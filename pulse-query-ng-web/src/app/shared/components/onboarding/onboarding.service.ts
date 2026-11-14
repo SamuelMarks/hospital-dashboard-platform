@@ -112,9 +112,13 @@ export class OnboardingService {
    * The current step object.
    */
 
-  readonly currentStep: Signal<OnboardingStep> = computed(
-    () => ONBOARDING_STEPS[this._currentStepIndex()] as OnboardingStep,
-  );
+  readonly currentStep: Signal<OnboardingStep> = computed(() => {
+    const [matched] = ONBOARDING_STEPS.slice(
+      this._currentStepIndex(),
+      this._currentStepIndex() + 1,
+    );
+    return matched ? matched : ONBOARDING_STEPS[0];
+  });
 
   /**
    * Total number of onboarding steps.

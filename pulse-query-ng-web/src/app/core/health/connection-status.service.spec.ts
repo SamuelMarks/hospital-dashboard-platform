@@ -3,6 +3,7 @@
  */
 
 import { TestBed } from '@angular/core/testing';
+import { DOCUMENT } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialog } from '@angular/material/dialog';
@@ -246,5 +247,20 @@ describe('ConnectionStatusService', () => {
     expect(service.isOnline()).toBe(true);
     const req = httpMock.expectOne('/api/v1/system/health');
     req.flush(mockHealthSuccess);
+  });
+
+  it('should default isOnline to true and skip window listeners when document.defaultView is null (SSR)', () => {
+    const ssrDoc = document.implementation.createHTMLDocument('ssr');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: MatDialog, useValue: mockDialog },
+        { provide: DOCUMENT, useValue: ssrDoc },
+      ],
+    });
+    const ssrService = TestBed.inject(ConnectionStatusService);
+    expect(ssrService.isOnline()).toBe(true);
   });
 });

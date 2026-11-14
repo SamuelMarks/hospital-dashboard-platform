@@ -1,42 +1,45 @@
 /**
- * @fileoverview Hospital Operations Optimization Copilot & Self-Service Workspace (`OptimizationComponent`).
- *
- * Implements the self-service conversational and Quick-Action interface from
- * `MPAX_PROJECT_PLAN.md` and `[Technical_addendum]_MPAX_PROJECT_PLAN.md` (including the
- * Stanford Medicine Children's Health alpha Bed-Use Tool design):
- * 1. "What I Can Do" capabilities overview + "Quick Actions" one-click buttons:
- *    - 📊 Patient Days by Unit
- *    - 🏥 Patient Days by Service
- *    - 📈 Combined Analysis
- *    - 📋 Summary Statistics
- *    - 🛏️ Optimize Service-Unit Assignments (Use Case 1)
- *    - 🩺 Smooth Surgical Schedule — BEDS & POINTS (Use Case 2)
- *    - 👩‍⚕️ Optimize Nurse & Physician Staffing (Use Case 3)
- * 2. Multi-Institutional Partner Selector & Model Compendium Selector (Gemini 2.5 Pro,
- *    MedGemma 27B, VaultGemma 9B, Gemma 4 26B, DeepSeek R1, Llama 3.3 70B, LiteRT On-Device).
- * 3. Iterative Natural-Language Optimization Copilot + Quantitative JAX DES Expert Baseline
- *    Comparison Cards + Qualitative User Experience Survey.
+ * @fileoverview Hospital Operations Optimization Copilot & Self-Service Workspace (`OptimizationComponent`),
+ * composing single-responsibility child components (`OptimizationQuickActionsBarComponent`,
+ * `OptimizationSessionSidebarComponent`, `OptimizationSurveyFormComponent`,
+ * `OptimizationDesComparisonCardComponent`, and `OptimizationAssignmentTableComponent`).
  */
 
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { FormField, FormRoot, form, required } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
-import { MatTabsModule } from '@angular/material/tabs';
-
-import { extractEventInputValue } from '../shared/utils/dom-event.utils';
+import { OptimizationSessionResponse } from '../api-client';
+import { OptimizationAssignmentTableComponent } from './optimization-assignment-table.component';
+import { OptimizationDesComparisonCardComponent } from './optimization-des-comparison-card.component';
+import { OptimizationQuickActionsBarComponent } from './optimization-quick-actions-bar.component';
+import { OptimizationSessionSidebarComponent } from './optimization-session-sidebar.component';
+import { OptimizationSurveyFormComponent } from './optimization-survey-form.component';
 import {
   isOptimizationUseCase,
   OptimizationStore,
   OptimizationUseCase,
   QuickActionType,
 } from './optimization.store';
+
+/** Reactive Signal Form model for the qualitative & quantitative UX evaluation survey. */
+export interface OptimizationSurveyFormModel {
+  /** Selected clinical or operational role category. */
+  roleCategory: string;
+  /** 1-5 Likert rating comparing against the manual graduate-student email loop. */
+  scoreManual: number;
+  /** 1-5 Likert rating comparing against existing hospital workflow technology. */
+  scoreTech: number;
+  /** 1-5 Likert rating of result transparency and clinical interpretability. */
+  scoreInterpretability: number;
+  /** Open-ended qualitative feedback comment. */
+  qualitativeFeedback: string;
+}
 
 /**
  * Self-service Hospital Operations Optimization Copilot & Workspace component.
@@ -50,10 +53,13 @@ import {
     MatCardModule,
     MatFormFieldModule,
     MatIconModule,
-    MatInputModule,
     MatProgressBarModule,
     MatSelectModule,
-    MatTabsModule,
+    OptimizationQuickActionsBarComponent,
+    OptimizationSessionSidebarComponent,
+    OptimizationSurveyFormComponent,
+    OptimizationDesComparisonCardComponent,
+    OptimizationAssignmentTableComponent,
   ],
   templateUrl: './optimization.component.html',
   styleUrl: './optimization.component.scss',
@@ -74,18 +80,36 @@ export class OptimizationComponent implements OnInit {
     required(s.prompt, { message: $localize`Prompt is required` });
   });
 
+  /** Synchronized Signal Form model for partner institution and optimization model selectors. */
+  readonly workspaceConfigModel = linkedSignal(() => ({
+    institutionId: this.store.selectedInstitutionId(),
+    modelId: this.store.selectedModelId(),
+  }));
+
+  /** Signal Form binding for partner institution and optimization model selectors. */
+  readonly workspaceConfigForm = form(this.workspaceConfigModel);
+
+  /** Active optimization session resolved from `OptimizationStore`. */
+  readonly activeSession = computed<OptimizationSessionResponse | null>(() =>
+    this.store.activeSession(),
+  );
+
   /** Whether the qualitative User Experience Survey drawer/card is expanded. */
   readonly showSurveyPanel = signal<boolean>(false);
-  /** Selected clinical role category in the qualitative UX survey. */
-  readonly surveyRole = signal<string>($localize`:@@optDefaultSurveyRolePhysician:Physician`);
-  /** 1-5 rating comparing against the manual graduate-student email loop. */
-  readonly surveyScoreManual = signal<number>(5);
-  /** 1-5 rating comparing against other hospital workflow technology (EHR/spreadsheets). */
-  readonly surveyScoreTech = signal<number>(5);
-  /** 1-5 rating of result transparency and clinical interpretability. */
-  readonly surveyScoreInterpretability = signal<number>(5);
-  /** Open-ended qualitative feedback comment in the UX survey. */
-  readonly surveyFeedback = signal<string>('');
+
+  /** Reactive Signal Form model for the qualitative & quantitative UX evaluation survey. */
+  readonly surveyModel = signal<OptimizationSurveyFormModel>({
+    roleCategory: $localize`:@@optDefaultSurveyRolePhysician:Physician`,
+    scoreManual: 5,
+    scoreTech: 5,
+    scoreInterpretability: 5,
+    qualitativeFeedback: '',
+  });
+
+  /** Signal Form instance for the qualitative & quantitative UX evaluation survey. */
+  readonly surveyForm = form(this.surveyModel, (s) => {
+    required(s.roleCategory);
+  });
 
   /**
    * Initializes the workspace and reads optional `prompt` and `useCase` route query parameters.
@@ -104,13 +128,12 @@ export class OptimizationComponent implements OnInit {
   }
 
   /**
-   * Extracts the string value from a native DOM input event.
+   * Updates `promptModel` when `OptimizationQuickActionsBarComponent` edits the prompt text.
    *
-   * @param event Native DOM input event.
-   * @returns Extracted string value.
+   * @param nextPrompt - Updated prompt string.
    */
-  getEventValue(event: Event): string {
-    return extractEventInputValue(event);
+  onPromptTextChanged(nextPrompt: string): void {
+    this.promptModel.set({ prompt: nextPrompt });
   }
 
   /**
@@ -134,6 +157,7 @@ export class OptimizationComponent implements OnInit {
    * @param institutionId Target partner hospital institution ID.
    */
   onSelectInstitution(institutionId: string): void {
+    this.workspaceConfigModel.update((m) => ({ ...m, institutionId }));
     this.store.selectInstitution(institutionId);
   }
 
@@ -143,6 +167,7 @@ export class OptimizationComponent implements OnInit {
    * @param modelId Target model identifier.
    */
   onSelectModel(modelId: string): void {
+    this.workspaceConfigModel.update((m) => ({ ...m, modelId }));
     this.store.selectModel(modelId);
   }
 
@@ -185,13 +210,14 @@ export class OptimizationComponent implements OnInit {
    * Submits the structured qualitative & quantitative UX evaluation survey.
    */
   onSubmitSurvey(): void {
+    const val = this.surveyModel();
     this.store.submitSurvey({
       use_case: this.store.selectedUseCase(),
-      role_category: this.surveyRole(),
-      score_vs_manual_process: this.surveyScoreManual(),
-      score_vs_other_workflow_tech: this.surveyScoreTech(),
-      interpretability_score: this.surveyScoreInterpretability(),
-      qualitative_feedback: this.surveyFeedback(),
+      role_category: val.roleCategory,
+      score_vs_manual_process: val.scoreManual,
+      score_vs_other_workflow_tech: val.scoreTech,
+      interpretability_score: val.scoreInterpretability,
+      qualitative_feedback: val.qualitativeFeedback,
     });
   }
 }

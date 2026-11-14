@@ -19,7 +19,7 @@ export function provideApi(
       ? { provide: BASE_PATH, useValue: configOrBasePath }
       : {
           provide: Configuration,
-          useValue: new Configuration({ ...configOrBasePath }),
+          useValue: Configuration.fromParams({ ...configOrBasePath }),
         },
   ]);
 }

@@ -55,7 +55,12 @@ class Conversation(Base):
   user: Mapped["User"] = relationship("app.models.user.User")
 
   def __repr__(self) -> str:
-    """Return distinct string representation."""
+    """
+    Return distinct string representation.
+
+    Returns:
+        str: Formatted `Conversation` debug representation.
+    """
     return f"<Conversation {self.title} ({self.id})>"
 
 
@@ -93,13 +98,19 @@ class Message(Base):
   sql_preview: "SqlPreviewPayload | None" = None
 
   def __repr__(self) -> str:
-    """Return distinct string representation."""
+    """
+    Return distinct string representation.
+
+    Returns:
+        str: Formatted `Message` debug representation.
+    """
     return f"<Message {self.role}: {self.content[:20]}...>"
 
 
 class MessageCandidate(Base):
   """
   Represents one of the multiple LLM responses generated for an assistant message
+
   in the Arena mode. Users vote on these to select the 'winner'.
 
   sql_hash provides a stable fingerprint of the SQL snippet for equivalence grouping.
@@ -120,5 +131,10 @@ class MessageCandidate(Base):
   sql_preview: "SqlPreviewPayload | None" = None
 
   def __repr__(self) -> str:
-    """Return string rep."""
+    """
+    Return string representation of `MessageCandidate`.
+
+    Returns:
+        str: Formatted `MessageCandidate` debug representation.
+    """
     return f"<Candidate {self.model_name} for Msg {self.message_id}>"

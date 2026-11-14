@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.ui.graphics.Color
 
 /** Material 3 light color scheme for clinical high-readability daytime environments. */
@@ -65,11 +66,13 @@ private val DarkColors = darkColorScheme(
  * @param content Composable children within this theme context.
  */
 @Composable
+@NonRestartableComposable
 fun PulseQueryTheme(
-    useDarkTheme: Boolean = isSystemInDarkTheme(),
+    useDarkTheme: Boolean? = null,
     content: @Composable () -> Unit
 ) {
-    val colors = if (useDarkTheme) {
+    val resolvedDark = useDarkTheme ?: isSystemInDarkTheme()
+    val colors = if (resolvedDark) {
         DarkColors
     } else {
         LightColors

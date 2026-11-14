@@ -86,9 +86,7 @@ class BenchmarkTelemetryStateDict(TypedDict):
 
 
 class BenchmarkTelemetryService:
-  """
-  Encapsulated service managing thread-safe benchmark execution telemetry state.
-  """
+  """Encapsulated service managing thread-safe benchmark execution telemetry state."""
 
   def __init__(self) -> None:
     """Initializes the telemetry state dictionary and synchronization lock."""
@@ -149,9 +147,7 @@ class BenchmarkTelemetryService:
       self._state["eta_seconds"] = eta_seconds
 
   def reset(self) -> None:
-    """
-    Atomically resets benchmark execution telemetry back to the idle state.
-    """
+    """Atomically resets benchmark execution telemetry back to the idle state."""
     self.update(
       active=False,
       completed=0,

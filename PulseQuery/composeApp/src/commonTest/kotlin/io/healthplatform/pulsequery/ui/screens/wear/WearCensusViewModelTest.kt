@@ -4,6 +4,8 @@
 package io.healthplatform.pulsequery.ui.screens.wear
 
 import io.healthplatform.pulsequery.api.apis.AlertRulesApi
+import io.healthplatform.pulsequery.core.error.UiErrorKey
+import io.healthplatform.pulsequery.core.error.UiMessage
 import io.healthplatform.pulsequery.di.AppContainer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -30,17 +32,25 @@ import kotlin.test.assertTrue
  */
 class WearCensusViewModelTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(ContentNegotiation) {
@@ -48,22 +58,25 @@ class WearCensusViewModelTest {
         }
     }
 
+    /** Verifies wear census ui state properties. */
     @Test
     fun testWearCensusUiStateProperties() {
+        val errMsg = UiMessage.Resource(UiErrorKey.LOAD_WEAR_ALERTS)
         val state = WearCensusUiState(
             alerts = emptyList(),
             occupancyPercent = 91,
             openBeds = 18,
             isLoading = false,
-            errorMessage = "err"
+            errorMessage = errMsg
         )
         assertTrue(state.alerts.isEmpty())
         assertEquals(91, state.occupancyPercent)
         assertEquals(18, state.openBeds)
         assertFalse(state.isLoading)
-        assertEquals("err", state.errorMessage)
+        assertEquals(errMsg, state.errorMessage)
     }
 
+    /** Verifies load wear data success default and explicit. */
     @Test
     fun testLoadWearDataSuccessDefaultAndExplicit() = runTest {
         val jsonPayload = """
@@ -104,6 +117,7 @@ class WearCensusViewModelTest {
         assertEquals(1, state2.alerts.size)
     }
 
+    /** Verifies load wear data failure with and without message. */
     @Test
     fun testLoadWearDataFailureWithAndWithoutMessage() = runTest {
         val engineWithMsg = MockEngine {
@@ -113,7 +127,10 @@ class WearCensusViewModelTest {
         val vm1 = WearCensusViewModel(scope = this, alertRulesApi = api1)
         vm1.loadWearData()
         val state1 = vm1.state.first { !it.isLoading }
-        assertEquals("Wearable sync error", state1.errorMessage)
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.LOAD_WEAR_ALERTS, "Wearable sync error"),
+            state1.errorMessage
+        )
 
         val engineNullMsg = MockEngine {
             throw RuntimeException(null as String?)
@@ -122,6 +139,9 @@ class WearCensusViewModelTest {
         val vm2 = WearCensusViewModel(scope = this, alertRulesApi = api2)
         vm2.loadWearData()
         val state2 = vm2.state.first { !it.isLoading }
-        assertEquals("Failed to load wearable census alerts", state2.errorMessage)
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.LOAD_WEAR_ALERTS),
+            state2.errorMessage
+        )
     }
 }

@@ -38,5 +38,10 @@ class WidgetTemplate(Base):
   parameters_schema: Mapped[JsonObject] = mapped_column(JSONB, default=dict)
 
   def __repr__(self) -> str:
-    """Return distinct string representation of the Template."""
+    """
+    Return distinct string representation of the Template.
+
+    Returns:
+        str: Formatted `WidgetTemplate` debug representation.
+    """
     return f"<WidgetTemplate {self.title}>"

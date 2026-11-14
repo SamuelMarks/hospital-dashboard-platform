@@ -47,14 +47,27 @@
         {{ activeSlice() }}
       </div>
     }
+
+    <table class="sr-only-table" data-testid="viz-pie-a11y-table">
+      <caption i18n>
+        Pie chart data summary
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col" i18n>Category</th>
+          <th scope="col" i18n>Share (%)</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (slice of slices(); track $index) {
+          <tr>
+            <th scope="row">{{ slice.label }}</th>
+            <td>{{ slice.percentage }}%</td>
+          </tr>
+        }
+      </tbody>
+    </table>
   } @else {
-    <div
-      i18n
-      class="flex items-center justify-center h-full text-xs"
-      data-testid="pie-empty-state"
-      style="color: var(--sys-text-secondary)"
-    >
-      No Data
-    </div>
+    <div i18n class="viz-empty-state" data-testid="pie-empty-state">No Data</div>
   }
 </div>

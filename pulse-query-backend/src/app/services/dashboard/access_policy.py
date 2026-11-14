@@ -1,6 +1,4 @@
-"""
-Dashboard access policy service evaluating ownership and collaborator `DashboardShare` permissions.
-"""
+"""Dashboard access policy service evaluating ownership and collaborator `DashboardShare` permissions."""
 
 from __future__ import annotations
 
@@ -22,16 +20,14 @@ PermissionLevel = Literal["VIEW", "EDIT", "OWNER"]
 
 
 class PermissionLevelEnum(IntEnum):
-  """
-  Ordered numeric enumeration of dashboard permission levels (`VIEW < EDIT < OWNER`).
-  """
+  """Ordered numeric enumeration of dashboard permission levels (`VIEW < EDIT < OWNER`)."""
 
   VIEW = 1
   EDIT = 2
   OWNER = 3
 
   @classmethod
-  def from_str(cls, level: str) -> "PermissionLevelEnum":
+  def from_str(cls, level: str) -> PermissionLevelEnum:
     """
     Resolves a permission level string (`'VIEW'`, `'EDIT'`, `'OWNER'`) into its `PermissionLevelEnum` rank.
 
@@ -50,9 +46,7 @@ class PermissionLevelEnum(IntEnum):
 
 
 class DashboardAccessPolicy:
-  """
-  Evaluates ownership and collaborator `DashboardShare` permissions for dashboards.
-  """
+  """Evaluates ownership and collaborator `DashboardShare` permissions for dashboards."""
 
   async def get_dashboard_with_access_result(
     self,

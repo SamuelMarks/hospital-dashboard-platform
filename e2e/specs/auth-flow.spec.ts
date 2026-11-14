@@ -67,5 +67,25 @@ test.describe("Authentication and Authorization Flows", () => {
     // Verify we are on the Dashboards page
     const dashboardTitle = page.locator("h1", { hasText: "My Dashboards" });
     await expect(dashboardTitle).toBeVisible();
+
+    // Navigating back to /login while authenticated redirects away from /login
+    await page.goto("/login");
+    await expect(page).not.toHaveURL(/login/);
+
+    // Logout via user menu returns to /login
+    await page.getByTestId("btn-user-menu").click();
+    await page.getByRole("menuitem", { name: "Logout" }).click();
+    await expect(page).toHaveURL(/login/);
+  });
+
+  /**
+   * Verifies unauthenticated access to a protected dashboard URL redirects to `/login` with `returnUrl`.
+   */
+  test("should redirect unauthenticated access to login with returnUrl", async ({
+    page,
+  }) => {
+    await page.goto("/dashboard/123");
+    await expect(page).toHaveURL(/\/login/);
+    expect(page.url()).toContain("returnUrl=%2Fdashboard%2F123");
   });
 });

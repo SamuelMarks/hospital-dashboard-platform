@@ -32,7 +32,12 @@ from scripts import train_tpu_optimization_llm as train_tpu_mod
 
 
 def test_extract_openapi_and_main(tmp_path: Path) -> None:
-  """Verify OpenAPI schema extraction creates parent directories and writes valid JSON."""
+  """
+  Verify OpenAPI schema extraction creates parent directories and writes valid JSON.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   nested_out = tmp_path / "nested" / "openapi.json"
   extract_openapi_mod.main(["--output", str(nested_out)])
   assert nested_out.exists()
@@ -47,7 +52,12 @@ def test_extract_openapi_and_main(tmp_path: Path) -> None:
 
 
 def test_generate_and_evaluate_optimization_benchmarks_and_tpu_pipeline(tmp_path: Path) -> None:
-  """Verify optimization benchmark generation, model evaluation, and TPU/LiteRT training scripts."""
+  """
+  Verify optimization benchmark generation, model evaluation, and TPU/LiteRT training scripts.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   scenarios = gen_opt_mod.generate_optimization_scenarios()
   assert len(scenarios) == 7
   assert all("expert_baseline_metrics" in s for s in scenarios)
@@ -101,17 +111,45 @@ def test_generate_and_evaluate_optimization_benchmarks_and_tpu_pipeline(tmp_path
   err_rows = eval_opt_mod.evaluate_all_models_on_benchmarks(scenarios=bad_scen)
   assert all(r["composite_score"] == 0.0 for r in err_rows)
 
-  # TPU curriculum and LiteRT export
+  # TPU curriculum, real JAX LoRA autodiff updates, INT4 AWQ packing, and LiteRT artifact SHA-256 verification
+  import hashlib
+  import jax.numpy as jnp
+
+  empty_x, empty_y = train_tpu_mod.encode_curriculum_tensors([])
+  assert empty_x.shape == (1, train_tpu_mod.INPUT_DIM)
+  assert empty_y.shape == (1, train_tpu_mod.OUTPUT_DIM)
+
+  cal_init, cal_final = train_tpu_mod.run_jax_tpu_calibration_step(0, steps=4)
+  assert cal_final < cal_init
+
+  zero_scale, zero_packed = train_tpu_mod.pack_int4_awq_tensor(jnp.zeros((3,), dtype=jnp.float32))
+  assert zero_scale == 1.0
+  assert len(zero_packed) == 2  # odd length padded to 4 nibbles -> 2 bytes
+
+  standalone_dir = tmp_path / "standalone_litert"
+  manifest_auto = train_tpu_mod.export_litert_manifest(standalone_dir)
+  artifact_file = standalone_dir / manifest_auto["artifact_filename"]
+  assert artifact_file.exists()
+  assert artifact_file.read_bytes().startswith(train_tpu_mod.LITERT_MAGIC_HEADER)
+  assert manifest_auto["sha256_checksum"] == hashlib.sha256(artifact_file.read_bytes()).hexdigest()
+
   tpu_cfg = train_tpu_mod.main(output_dir=tmp_path)
   assert tpu_cfg["dataset_examples"] == 7
   assert tpu_cfg["final_loss"] < tpu_cfg["initial_loss"]
   assert (tmp_path / "litert_odml_manifest.json").exists()
+  assert (tmp_path / "medgemma_4b_mpax_int4.litertlm").exists()
   with patch.object(train_tpu_mod, "export_litert_manifest"):
     assert train_tpu_mod.main(output_dir=None)["dataset_examples"] == 7
 
 
 def test_ingest_script_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verify manual ingestion CLI wrapper ingests required CSVs into a temporary DuckDB file and exits on failure."""
+  """
+  Verify manual ingestion CLI wrapper ingests required CSVs into a temporary DuckDB file and exits on failure.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   data_dir = tmp_path / "ingest_data"
   data_dir.mkdir()
   csv_file = data_dir / "hospital_data.csv"
@@ -143,16 +181,32 @@ def test_ingest_script_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
   # Zero rows in required table should exit 1
   empty_conn = MagicMock()
   empty_conn.execute.return_value.fetchone.return_value = (0,)
+  from app.core.result import AppError, Err, ErrorCode, Ok
+
   with (
     patch(
       "scripts.ingest.data_ingestion_service.ingest_data",
       return_value=["hospital_data", "Synthetic_hospital_data_transfers"],
     ),
-    patch("scripts.ingest.duckdb_manager.get_readonly_connection", return_value=empty_conn),
+    patch("scripts.ingest.duckdb_manager.get_readonly_connection_result", return_value=Ok(empty_conn)),
   ):
     with pytest.raises(SystemExit) as exc_zero:
       ingest_mod.main()
     assert exc_zero.value.code == 1
+
+  with (
+    patch(
+      "scripts.ingest.data_ingestion_service.ingest_data",
+      return_value=["hospital_data", "Synthetic_hospital_data_transfers"],
+    ),
+    patch(
+      "scripts.ingest.duckdb_manager.get_readonly_connection_result",
+      return_value=Err(AppError(code=ErrorCode.DUCKDB_STORAGE_ERROR, message="locked")),
+    ),
+  ):
+    with pytest.raises(SystemExit) as exc_conn_err:
+      ingest_mod.main()
+    assert exc_conn_err.value.code == 1
 
   with patch("scripts.ingest.data_ingestion_service.ingest_data", side_effect=RuntimeError("disk full")):
     with pytest.raises(SystemExit) as exc:
@@ -162,7 +216,13 @@ def test_ingest_script_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
 @pytest.mark.asyncio
 async def test_seed_templates_script(tmp_path: Path, db_session: AsyncSession) -> None:
-  """Verify `seed_templates` script persists and updates real `WidgetTemplate` records."""
+  """
+  Verify `seed_templates` script persists and updates real `WidgetTemplate` records.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   missing_path = str(tmp_path / "missing.json")
   assert seed_templates_mod._read_templates_disk(missing_path) is None
 

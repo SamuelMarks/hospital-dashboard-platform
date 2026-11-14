@@ -25,7 +25,8 @@ import kotlinx.serialization.Serializable
 /**
  * Represents a single widget's new position.
  *
- * @property id * @param order
+ * @property id `id` property value.
+ * @property order `order` property value.
  * @property group */
 @Serializable
 data class WidgetReorderItem(

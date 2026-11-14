@@ -104,6 +104,29 @@ export function highlightSqlHtml(rawSql: string | null | undefined): string {
         color: #9da5b4;
         font-style: italic;
       }
+      .snippet-actions {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .snippet-icon-btn {
+        color: #d1d5db;
+      }
+      .snippet-icon-btn:hover {
+        color: #ffffff;
+      }
+      .snippet-run-btn {
+        font-size: 0.75rem;
+        padding: 0 8px;
+        color: #e2e8f0;
+        border-color: #9da5b4;
+      }
+      .snippet-play-icon {
+        margin-right: 4px;
+        font-size: 14px;
+        width: 14px;
+        height: 14px;
+      }
     `,
   ],
   templateUrl: './sql-snippet.component.html',

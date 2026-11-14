@@ -14,9 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ModelCandidateBase(BaseModel):
-  """
-  Shared properties for a model response candidate.
-  """
+  """Shared properties for a model response candidate."""
 
   model_tag: str
   generated_sql: str
@@ -27,6 +25,7 @@ class ModelCandidateBase(BaseModel):
 class ModelCandidateCreate(ModelCandidateBase):
   """
   Schema for creating a candidate entry in the DB (Internal use by AI Service).
+
   Includes the actual model identifier which is masked in the response.
   """
 
@@ -38,6 +37,7 @@ class ModelCandidateCreate(ModelCandidateBase):
 class ModelCandidateResponse(ModelCandidateBase):
   """
   Public response schema for the frontend.
+
   Hides 'model_identifier' to maintain double-blind benchmarking.
   """
 
@@ -51,9 +51,7 @@ class ModelCandidateResponse(ModelCandidateBase):
 
 
 class FeedbackUpdate(BaseModel):
-  """
-  Payload for the frontend to report a user's choice and optional execution telemetry.
-  """
+  """Payload for the frontend to report a user's choice and optional execution telemetry."""
 
   is_selected: bool = True
   execution_success: bool | None = None
@@ -61,24 +59,18 @@ class FeedbackUpdate(BaseModel):
 
 
 class ExperimentBase(BaseModel):
-  """
-  Shared properties for an AI experiment/prompt.
-  """
+  """Shared properties for an AI experiment/prompt."""
 
   prompt_text: str
   prompt_strategy: str | None = "default"
 
 
 class ExperimentCreate(ExperimentBase):
-  """
-  Schema for initiating a new experiment log.
-  """
+  """Schema for initiating a new experiment log."""
 
 
 class ExperimentResponse(ExperimentBase):
-  """
-  Return schema containing the UUID and list of anonymous candidates.
-  """
+  """Return schema containing the UUID and list of anonymous candidates."""
 
   id: UUID
   user_id: UUID
@@ -89,9 +81,7 @@ class ExperimentResponse(ExperimentBase):
 
 
 class ExperimentJobResponse(BaseModel):
-  """
-  Asynchronous Arena SQL generation job status and result schema.
-  """
+  """Asynchronous Arena SQL generation job status and result schema."""
 
   job_id: UUID = Field(..., description="Unique identifier for the asynchronous Arena SQL generation job.")
   status: Literal["pending", "complete", "failed"] = Field(

@@ -3,6 +3,6 @@
   "quantization": "INT4_AWQ",
   "target_platforms": ["android_arm64", "chrome_wasm_webgpu", "jvm_desktop"],
   "artifact_filename": "medgemma_4b_mpax_int4.litertlm",
-  "sha256_checksum": "0bc4e6f4d1acfd6a9dd0730d99a04209cd84de2a2065ce876531fb11f5b2559e",
+  "sha256_checksum": "960cd360fae4125c8e1378be88ff945d1e86aa750de74a532df80ee00767106c",
   "hot_load_compatible": true
 }

@@ -1,5 +1,6 @@
 """
 Tests for PostgreSQL dependency helpers, SQLite compatibility type compilers,
+
 and full Alembic migration lifecycle (`alembic/env.py` and `alembic/versions/*.py`).
 """
 
@@ -8,6 +9,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 from types import TracebackType
+from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
 
@@ -84,7 +86,12 @@ def test_register_orm_models() -> None:
 
 @pytest.mark.asyncio
 async def test_get_db_yields_and_closes(monkeypatch: pytest.MonkeyPatch) -> None:
-  """Ensure `get_db` yields a session and closes it on teardown."""
+  """
+  Ensure `get_db` yields a session and closes it on teardown.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   session = AsyncMock()
   monkeypatch.setattr(postgres, "AsyncSessionLocal", lambda: _DummyContext(session))
 
@@ -106,7 +113,12 @@ def test_sqlite_type_compilers() -> None:
 
 @pytest.mark.asyncio
 async def test_validate_postgres_duckdb_and_config_results(monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verifies `validate_postgres_connection_result`, `validate_duckdb_storage_result`, and `check_configuration_hygiene_result`."""
+  """
+  Verifies `validate_postgres_connection_result`, `validate_duckdb_storage_result`, and `check_configuration_hygiene_result`.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   from app.core.diagnostics import check_configuration_hygiene_result
   from app.core.result import Err, ErrorCode, Ok
   from app.database.duckdb import duckdb_manager
@@ -140,7 +152,7 @@ async def test_validate_postgres_duckdb_and_config_results(monkeypatch: pytest.M
     """Dummy settings test double with a non-empty SECRET_KEY."""
 
     SECRET_KEY = "valid-secret"
-    LLM_SWARM: list[dict[str, str]] = []
+    LLM_SWARM: ClassVar[list[dict[str, str]]] = []
 
   assert isinstance(check_configuration_hygiene_result(_DummySettings()), Ok)
 
@@ -148,7 +160,7 @@ async def test_validate_postgres_duckdb_and_config_results(monkeypatch: pytest.M
     """Dummy settings test double with a blank SECRET_KEY."""
 
     SECRET_KEY = "   "
-    LLM_SWARM: list[dict[str, str]] = []
+    LLM_SWARM: ClassVar[list[dict[str, str]]] = []
 
   cfg_err = check_configuration_hygiene_result(_EmptySecretSettings())
   assert isinstance(cfg_err, Err)
@@ -161,6 +173,7 @@ def test_alembic_sqlite_upgrade_commits_all_migrations(
 ) -> None:
   """
   Verifies that running Alembic `upgrade head`, `downgrade base`, and offline/dialect branches
+
   against `alembic/env.py` and all `alembic/versions/*.py` executes every migration path cleanly.
 
   Args:

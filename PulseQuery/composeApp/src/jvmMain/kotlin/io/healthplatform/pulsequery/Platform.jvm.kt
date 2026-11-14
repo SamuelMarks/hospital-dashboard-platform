@@ -8,10 +8,9 @@ import io.healthplatform.pulsequery.core.result.runCatchingPulse
 
 /**
  * Represents the JVM execution platform metadata.
- *
- * @property name Java runtime version string.
  */
 class JVMPlatform : Platform {
+    /** Name property. */
     override val name: String = "Java ${System.getProperty("java.version")}"
 }
 

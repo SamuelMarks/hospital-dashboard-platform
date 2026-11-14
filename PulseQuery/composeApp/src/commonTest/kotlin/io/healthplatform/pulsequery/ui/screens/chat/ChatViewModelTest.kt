@@ -6,6 +6,8 @@ package io.healthplatform.pulsequery.ui.screens.chat
 import io.healthplatform.pulsequery.api.apis.ChatApi
 import io.healthplatform.pulsequery.api.models.ConversationResponse
 import io.healthplatform.pulsequery.awaitIdle
+import io.healthplatform.pulsequery.core.error.UiErrorKey
+import io.healthplatform.pulsequery.core.error.UiMessage
 import io.healthplatform.pulsequery.createUnconfinedMockEngine
 import io.healthplatform.pulsequery.di.AppContainer
 import io.healthplatform.pulsequery.network.ChatStreamingRepository
@@ -38,17 +40,25 @@ import kotlin.time.Instant
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ChatViewModelTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(ContentNegotiation) {
@@ -56,6 +66,7 @@ class ChatViewModelTest {
         }
     }
 
+    /** Conv1 json property. */
     private val conv1Json = """
         {
             "id": "c-1",
@@ -66,6 +77,7 @@ class ChatViewModelTest {
         }
     """.trimIndent()
 
+    /** Msg1 json property. */
     private val msg1Json = """
         {
             "id": "m-1",
@@ -78,8 +90,10 @@ class ChatViewModelTest {
         }
     """.trimIndent()
 
+    /** Verifies chat ui state properties. */
     @Test
     fun testChatUiStateProperties() {
+        val uiErr = UiMessage.Resource(UiErrorKey.UNKNOWN_ERROR)
         val state = ChatUiState(
             activeConversation = null,
             conversations = emptyList(),
@@ -87,7 +101,7 @@ class ChatViewModelTest {
             isLoading = false,
             streamingCandidateText = "chunk",
             inputText = "hi",
-            errorMessage = "err"
+            errorMessage = uiErr
         )
         assertNull(state.activeConversation)
         assertTrue(state.conversations.isEmpty())
@@ -95,11 +109,12 @@ class ChatViewModelTest {
         assertFalse(state.isLoading)
         assertEquals("chunk", state.streamingCandidateText)
         assertEquals("hi", state.inputText)
-        assertEquals("err", state.errorMessage)
+        assertEquals(uiErr, state.errorMessage)
     }
 
+    /** Verifies load conversations with and without initial conversation id. */
     @Test
-    fun testLoadConversationsWithAndWithoutInitialConversationId() = kotlinx.coroutines.runBlocking {
+    fun testLoadConversationsWithAndWithoutInitialConversationId() = io.healthplatform.pulsequery.runAsyncTest {
         val engine = createUnconfinedMockEngine { req ->
             when {
                 req.url.encodedPath.endsWith("/messages") -> respond(
@@ -141,25 +156,28 @@ class ChatViewModelTest {
         assertNull(vmNoInitial.state.value.activeConversation)
     }
 
+    /** Verifies load conversations and load messages failures. */
     @Test
-    fun testLoadConversationsAndLoadMessagesFailures() = kotlinx.coroutines.runBlocking {
+    fun testLoadConversationsAndLoadMessagesFailures() = io.healthplatform.pulsequery.runAsyncTest {
         var throwMsg: String? = "Network down"
         val engineFail = createUnconfinedMockEngine { throw RuntimeException(throwMsg) }
         val apiFail = ChatApi(baseUrl = "http://localhost", httpClient = createClient(engineFail))
         val vm = ChatViewModel(scope = this, chatApi = apiFail)
 
-        val notifications = mutableListOf<String>()
+        val notifications = mutableListOf<UiMessage>()
         val job = launch { vm.notifications.collect { notifications.add(it) } }
         kotlinx.coroutines.yield()
 
         vm.loadConversations()
         awaitIdle(excludeJob = job)
-        assertEquals("Failed to load conversations: Network down", vm.state.value.errorMessage)
+        val expectedConvDetail = UiMessage.ServerDetail(UiErrorKey.CHAT_LOAD_CONVERSATIONS_PREFIX, "Network down")
+        assertEquals(expectedConvDetail, vm.state.value.errorMessage)
 
         throwMsg = null
         vm.loadConversations()
         awaitIdle(excludeJob = job)
-        assertEquals("Failed to load conversations: Unknown error", vm.state.value.errorMessage)
+        val expectedConvRes = UiMessage.Resource(UiErrorKey.CHAT_LOAD_CONVERSATIONS_PREFIX)
+        assertEquals(expectedConvRes, vm.state.value.errorMessage)
 
         // loadMessages when activeConversation is null
         vm.loadMessages()
@@ -176,12 +194,19 @@ class ChatViewModelTest {
         throwMsg = "Messages timeout"
         vm.selectConversation(conv)
         awaitIdle(excludeJob = job)
-        assertEquals("Failed to load messages: Messages timeout", vm.state.value.errorMessage)
+        val expectedMsgDetail = UiMessage.ServerDetail(UiErrorKey.CHAT_LOAD_MESSAGES_PREFIX, "Messages timeout")
+        assertEquals(expectedMsgDetail, vm.state.value.errorMessage)
 
         throwMsg = null
         vm.loadMessages()
         awaitIdle(excludeJob = job)
-        assertEquals("Failed to load messages: Unknown error", vm.state.value.errorMessage)
+        val expectedMsgRes = UiMessage.Resource(UiErrorKey.CHAT_LOAD_MESSAGES_PREFIX)
+        assertEquals(expectedMsgRes, vm.state.value.errorMessage)
+
+        assertEquals(
+            listOf(expectedConvDetail, expectedConvRes, expectedMsgDetail, expectedMsgRes),
+            notifications
+        )
 
         // selectConversation(null) clears activeConversation and messages
         vm.selectConversation(null)
@@ -191,8 +216,9 @@ class ChatViewModelTest {
         job.cancel()
     }
 
+    /** Verifies delete conversation active inactive and failure. */
     @Test
-    fun testDeleteConversationActiveInactiveAndFailure() = kotlinx.coroutines.runBlocking {
+    fun testDeleteConversationActiveInactiveAndFailure() = io.healthplatform.pulsequery.runAsyncTest {
         val engine = createUnconfinedMockEngine { req ->
             if (req.method == HttpMethod.Delete) {
                 respond(content = "", status = HttpStatusCode.NoContent)
@@ -237,18 +263,30 @@ class ChatViewModelTest {
             httpClient = createClient(createUnconfinedMockEngine { throw RuntimeException(errMsg) })
         )
         val vmFail = ChatViewModel(scope = this, chatApi = failApi)
+        val failNotifications = mutableListOf<UiMessage>()
+        val job = launch { vmFail.notifications.collect { failNotifications.add(it) } }
+        kotlinx.coroutines.yield()
+
         vmFail.deleteConversation("c-1")
-        awaitIdle()
-        assertEquals("Failed to delete conversation: Delete forbidden", vmFail.state.value.errorMessage)
+        awaitIdle(excludeJob = job)
+        val expectedDelDetail = UiMessage.ServerDetail(
+            UiErrorKey.CHAT_DELETE_CONVERSATION_PREFIX,
+            "Delete forbidden"
+        )
+        assertEquals(expectedDelDetail, vmFail.state.value.errorMessage)
 
         errMsg = null
         vmFail.deleteConversation("c-1")
-        awaitIdle()
-        assertEquals("Failed to delete conversation: Unknown error", vmFail.state.value.errorMessage)
+        awaitIdle(excludeJob = job)
+        val expectedDelRes = UiMessage.Resource(UiErrorKey.CHAT_DELETE_CONVERSATION_PREFIX)
+        assertEquals(expectedDelRes, vmFail.state.value.errorMessage)
+        assertEquals(listOf(expectedDelDetail, expectedDelRes), failNotifications)
+        job.cancel()
     }
 
+    /** Verifies send message new and existing conversation with streaming and errors. */
     @Test
-    fun testSendMessageNewAndExistingConversationWithStreamingAndErrors() = kotlinx.coroutines.runBlocking {
+    fun testSendMessageNewAndExistingConversationWithStreamingAndErrors() = io.healthplatform.pulsequery.runAsyncTest {
         var createMessagesNull = false
         val ssePayload = """
             data: {"event":"start","conversation_id":"c-1"}
@@ -362,22 +400,57 @@ class ChatViewModelTest {
             httpClient = createClient(createUnconfinedMockEngine { throw RuntimeException(errMsg) })
         )
         val vmFail = ChatViewModel(scope = this, chatApi = failApi)
+        val sendNotifications = mutableListOf<UiMessage>()
+        val job = launch { vmFail.notifications.collect { sendNotifications.add(it) } }
+        kotlinx.coroutines.yield()
+
         vmFail.updateInputText("Hello")
         vmFail.sendMessage()
-        awaitIdle()
+        awaitIdle(excludeJob = job)
         vmFail.state.first { !it.isLoading }
-        assertEquals("Failed to send message: LLM down", vmFail.state.value.errorMessage)
+        val expectedLlmDown = UiMessage.ServerDetail(UiErrorKey.CHAT_SEND_MESSAGE_PREFIX, "LLM down")
+        assertEquals(expectedLlmDown, vmFail.state.value.errorMessage)
 
         errMsg = null
         vmFail.updateInputText("Hello")
         vmFail.sendMessage()
-        awaitIdle()
+        awaitIdle(excludeJob = job)
         vmFail.state.first { !it.isLoading }
-        assertEquals("Failed to send message: Unknown error", vmFail.state.value.errorMessage)
+        val expectedSendRes = UiMessage.Resource(UiErrorKey.CHAT_SEND_MESSAGE_PREFIX)
+        assertEquals(expectedSendRes, vmFail.state.value.errorMessage)
+
+        // Send failure when activeConversation is already non-null
+        val activeConv = ConversationResponse(
+            id = "c-active",
+            userId = "u-1",
+            createdAt = Instant.parse("2026-01-01T00:00:00Z"),
+            updatedAt = Instant.parse("2026-01-01T00:00:00Z"),
+            title = "Active"
+        )
+        vmFail.selectConversation(activeConv)
+        awaitIdle(excludeJob = job)
+        errMsg = "Message post failed"
+        vmFail.updateInputText("Follow-up")
+        vmFail.sendMessage()
+        awaitIdle(excludeJob = job)
+        vmFail.state.first { !it.isLoading }
+        val expectedPostFail = UiMessage.ServerDetail(UiErrorKey.CHAT_SEND_MESSAGE_PREFIX, "Message post failed")
+        assertEquals(expectedPostFail, vmFail.state.value.errorMessage)
+        assertEquals(
+            listOf(
+                expectedLlmDown,
+                expectedSendRes,
+                UiMessage.Resource(UiErrorKey.CHAT_LOAD_MESSAGES_PREFIX),
+                expectedPostFail
+            ),
+            sendNotifications
+        )
+        job.cancel()
     }
 
+    /** Verifies vote candidate and stage to cart. */
     @Test
-    fun testVoteCandidateAndStageToCart() = kotlinx.coroutines.runBlocking {
+    fun testVoteCandidateAndStageToCart() = io.healthplatform.pulsequery.runAsyncTest {
         val engine = createUnconfinedMockEngine {
             respond(
                 content = msg1Json,
@@ -455,24 +528,40 @@ class ChatViewModelTest {
             scope = this,
             chatApi = ChatApi(baseUrl = "http://localhost", httpClient = createClient(createUnconfinedMockEngine { throw RuntimeException(errMsg) }))
         )
+        val voteNotifications = mutableListOf<UiMessage>()
+        val job = launch { vmVoteFail.notifications.collect { voteNotifications.add(it) } }
+        kotlinx.coroutines.yield()
+
         vmVoteFail.selectConversation(conv)
-        awaitIdle()
+        awaitIdle(excludeJob = job)
         vmVoteFail.voteCandidate("m-1", "cand-1")
-        awaitIdle()
-        assertEquals("Vote failed", vmVoteFail.state.value.errorMessage)
+        awaitIdle(excludeJob = job)
+        val expectedVoteDetail = UiMessage.ServerDetail(UiErrorKey.RECORD_VOTE, "Vote failed")
+        assertEquals(expectedVoteDetail, vmVoteFail.state.value.errorMessage)
 
         errMsg = null
         vmVoteFail.voteCandidate("m-1", "cand-1")
-        awaitIdle()
-        assertEquals("Failed to record vote", vmVoteFail.state.value.errorMessage)
+        awaitIdle(excludeJob = job)
+        val expectedVoteRes = UiMessage.Resource(UiErrorKey.RECORD_VOTE)
+        assertEquals(expectedVoteRes, vmVoteFail.state.value.errorMessage)
+        assertEquals(
+            listOf(
+                UiMessage.ServerDetail(UiErrorKey.CHAT_LOAD_MESSAGES_PREFIX, "Vote failed"),
+                expectedVoteDetail,
+                expectedVoteRes
+            ),
+            voteNotifications
+        )
+        job.cancel()
 
         // Stage to cart
         vm.stageToCart("ICU Query", "SELECT * FROM icu")
         assertEquals(1, cart.stagedQueries.value.size)
     }
 
+    /** Verifies load available models toggle model and execute sql snippet. */
     @Test
-    fun testLoadAvailableModelsToggleModelAndExecuteSqlSnippet() = kotlinx.coroutines.runBlocking {
+    fun testLoadAvailableModelsToggleModelAndExecuteSqlSnippet() = io.healthplatform.pulsequery.runAsyncTest {
         val modelsJson = """
             [
                 {"id":"SQL","name":"SQL [no model]","provider":"sql","is_local":true,"processor_type":"SQL","status":"connected"},
@@ -542,12 +631,24 @@ class ChatViewModelTest {
             httpClient = createClient(createUnconfinedMockEngine { throw RuntimeException("DuckDB error") })
         )
         val vmFail = ChatViewModel(scope = this, aiApi = failAiApi)
+        val aiFailNotifications = mutableListOf<UiMessage>()
+        val job = launch { vmFail.notifications.collect { aiFailNotifications.add(it) } }
+        kotlinx.coroutines.yield()
+
         vmFail.loadAvailableModels()
-        awaitIdle()
+        awaitIdle(excludeJob = job)
         assertEquals("SQL", vmFail.state.value.availableModels.first().id)
         vmFail.executeSqlSnippet("m-err", "SELECT 1")
-        awaitIdle()
+        awaitIdle(excludeJob = job)
         assertEquals("DuckDB error", vmFail.state.value.sqlExecutionResults["m-err"]?.error)
+        assertEquals(
+            listOf(
+                UiMessage.Resource(UiErrorKey.CHAT_REFRESH_MODELS_FAILED),
+                UiMessage.ServerDetail(UiErrorKey.EXECUTE_NATURAL_TEXT, "DuckDB error")
+            ),
+            aiFailNotifications
+        )
+        job.cancel()
 
         // When backend returns models without SQL, DEFAULT_SQL_MODEL_INFO is prepended
         val noSqlAiApi = io.healthplatform.pulsequery.api.apis.AiApi(
@@ -605,8 +706,9 @@ class ChatViewModelTest {
         assertEquals(listOf("model"), merged["cand-preview-1"]?.columns)
     }
 
+    /** Verifies async polling from pending to complete. */
     @Test
-    fun testAsyncPollingFromPendingToComplete() = kotlinx.coroutines.runBlocking {
+    fun testAsyncPollingFromPendingToComplete() = io.healthplatform.pulsequery.runAsyncTest {
         val pendingMsgJson = """
             {
                 "id": "m-pending",

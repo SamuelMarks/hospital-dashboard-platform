@@ -1,5 +1,5 @@
 /**
- * @fileoverview HTTP Interceptor for Authentication Headers and 401 Handling.
+ * @fileoverview HTTP Interceptor for In-Memory Bearer Headers and `HttpOnly` Cookie 401 Rotation.
  */
 
 import { HttpInterceptorFn, HttpErrorResponse } from '@angular/common/http';
@@ -9,12 +9,8 @@ import { catchError, switchMap, throwError } from 'rxjs';
 import { AuthService } from './auth.service';
 
 /**
- * Functional HTTP Interceptor.
- *
- * Responsibilities:
- * 1. **Request**: Attaches the JWT `Authorization` header if a token exists via {@link AuthService}.
- * 2. **Response**: Monitors **401 Unauthorized** errors. If detected, attempts automatic
- *    refresh token rotation. If refresh fails or is unavailable, redirects to Login.
+ * Functional HTTP Interceptor attaching the in-memory JWT `Authorization` header and
+ * rotating expired access tokens via the `HttpOnly; Secure; SameSite=Strict` refresh cookie.
  *
  * @param req - Outgoing HTTP Request.
  * @param next - Next interceptor handler function.
@@ -24,7 +20,6 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
   const router = inject(Router);
 
-  // 1. Attach Header
   const token = authService.getToken();
   let modifiedReq = req;
 
@@ -34,7 +29,6 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     });
   }
 
-  // 2. Handle Response & Expiry
   return next(modifiedReq).pipe(
     catchError((error: unknown) => {
       const isUnauthorized =
@@ -42,8 +36,12 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         (error !== null && typeof error === 'object' && 'status' in error && error.status === 401);
 
       if (isUnauthorized) {
-        const isAuthRoute = req.url.includes('/auth/login') || req.url.includes('/auth/refresh');
-        if (!isAuthRoute && authService.getRefreshToken()) {
+        const isAuthRoute =
+          req.url.includes('/auth/login') ||
+          req.url.includes('/auth/refresh') ||
+          req.url.includes('/auth/revoke');
+
+        if (!isAuthRoute && authService.canAttemptRefresh()) {
           return authService.refreshToken().pipe(
             switchMap((newToken) => {
               const retryReq = req.clone({

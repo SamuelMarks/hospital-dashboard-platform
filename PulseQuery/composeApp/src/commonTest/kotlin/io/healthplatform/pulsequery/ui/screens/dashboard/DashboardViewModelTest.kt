@@ -47,17 +47,25 @@ import kotlin.test.assertTrue
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DashboardViewModelTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(ContentNegotiation) {
@@ -65,6 +73,7 @@ class DashboardViewModelTest {
         }
     }
 
+    /** Dashboard json property. */
     private val dashboardJson = """
         [
             {
@@ -94,6 +103,7 @@ class DashboardViewModelTest {
         ]
     """.trimIndent()
 
+    /** Refresh json property. */
     private val refreshJson = """
         {
             "w-sql": {
@@ -106,6 +116,7 @@ class DashboardViewModelTest {
         }
     """.trimIndent()
 
+    /** Verifies state and render models. */
     @Test
     fun testStateAndRenderModels() {
         val render = WidgetRenderState(
@@ -141,8 +152,9 @@ class DashboardViewModelTest {
         assertTrue(uiState.isOfflineSnapshot)
     }
 
+    /** Verifies load dashboards refresh filters and collaborators. */
     @Test
-    fun testLoadDashboardsRefreshFiltersAndCollaborators() = kotlinx.coroutines.runBlocking {
+    fun testLoadDashboardsRefreshFiltersAndCollaborators() = io.healthplatform.pulsequery.runAsyncTest {
         val cache = WidgetCacheStorage()
         var lastRefreshBody: String? = null
         val engine = createUnconfinedMockEngine { req ->
@@ -205,8 +217,9 @@ class DashboardViewModelTest {
         vm.onCleared()
     }
 
+    /** Verifies load dashboards empty and text only dashboard. */
     @Test
-    fun testLoadDashboardsEmptyAndTextOnlyDashboard() = kotlinx.coroutines.runBlocking {
+    fun testLoadDashboardsEmptyAndTextOnlyDashboard() = io.healthplatform.pulsequery.runAsyncTest {
         var returnEmptyList = true
         val textOnlyDashboardJson = """
             [
@@ -266,8 +279,9 @@ class DashboardViewModelTest {
         assertEquals("", vm.state.value.widgetDataMap["w-t2"]?.textContent)
     }
 
+    /** Verifies offline cache fallbacks on load and refresh failures. */
     @Test
-    fun testOfflineCacheFallbacksOnLoadAndRefreshFailures() = kotlinx.coroutines.runBlocking {
+    fun testOfflineCacheFallbacksOnLoadAndRefreshFailures() = io.healthplatform.pulsequery.runAsyncTest {
         val cache = WidgetCacheStorage()
         var failList = false
         var failRefresh = false
@@ -415,8 +429,9 @@ class DashboardViewModelTest {
         assertEquals("Failed to load dashboards: Unknown error", vmNoActive.state.value.errorMessage)
     }
 
+    /** Verifies parse widget execution element all branches. */
     @Test
-    fun testParseWidgetExecutionElementAllBranches() = kotlinx.coroutines.runBlocking {
+    fun testParseWidgetExecutionElementAllBranches() = io.healthplatform.pulsequery.runAsyncTest {
         val vm = DashboardViewModel(scope = this)
         val widgetNoKeys = WidgetResponse(
             id = "w-1",
@@ -485,8 +500,9 @@ class DashboardViewModelTest {
         assertEquals(listOf("a" to 0f), allStringParsed.data)
     }
 
+    /** Verifies create delete dashboard delete widget undo redo and reorder. */
     @Test
-    fun testCreateDeleteDashboardDeleteWidgetUndoRedoAndReorder() = kotlinx.coroutines.runBlocking {
+    fun testCreateDeleteDashboardDeleteWidgetUndoRedoAndReorder() = io.healthplatform.pulsequery.runAsyncTest {
         var failDeleteWidget = false
         var failCreateWidget = false
         var failReorder = false
@@ -654,8 +670,9 @@ class DashboardViewModelTest {
         wsRepo.disconnect()
     }
 
+    /** Verifies create and delete dashboard and widget failures. */
     @Test
-    fun testCreateAndDeleteDashboardAndWidgetFailures() = kotlinx.coroutines.runBlocking {
+    fun testCreateAndDeleteDashboardAndWidgetFailures() = io.healthplatform.pulsequery.runAsyncTest {
         var errMsg: String? = "Server error"
         val failClient = createClient(createUnconfinedMockEngine { throw RuntimeException(errMsg) })
         val vm = DashboardViewModel(
@@ -688,8 +705,9 @@ class DashboardViewModelTest {
         vm.reorderWidget(0, 1)
     }
 
+    /** Verifies execute widget natural text branches. */
     @Test
-    fun testExecuteWidgetNaturalTextBranches() = kotlinx.coroutines.runBlocking {
+    fun testExecuteWidgetNaturalTextBranches() = io.healthplatform.pulsequery.runAsyncTest {
         var failRefreshWidget = false
         var omitWidgetPayload = false
         val engine = createUnconfinedMockEngine { req ->

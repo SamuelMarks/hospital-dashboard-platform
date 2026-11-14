@@ -7,6 +7,7 @@
  * https://openapi-generator.tech
  * Do not edit the class manually.
  */
+export {};
 
 /**
  * Connection health status literal for an LLM provider or model combatant.

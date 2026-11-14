@@ -59,6 +59,7 @@ import kotlin.test.assertTrue
  */
 class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
+    /** Sample templates property. */
     private val sampleTemplates = """
         [
           {
@@ -82,6 +83,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
         ]
     """.trimIndent()
 
+    /** Sample widget response property. */
     private val sampleWidgetResponse = """
         {
           "id": "wid-123",
@@ -93,6 +95,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
         }
     """.trimIndent()
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
@@ -131,11 +134,13 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
         AppContainer.setHttpClientForTest(client)
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /** Verifies wizard screen flow from marketplace to creation. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testWizardScreenFlowFromMarketplaceToCreation() = runComposeUiTest {
@@ -182,6 +187,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
         assertTrue(completed)
     }
 
+    /** Verifies wizard screen back from configuration. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testWizardScreenBackFromConfiguration() = runComposeUiTest {
@@ -214,6 +220,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
         onNodeWithText("Predictive Availability").assertExists()
     }
 
+    /** Verifies wizard screen filters parameter edits and custom widget flow. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testWizardScreenFiltersParameterEditsAndCustomWidgetFlow() = runComposeUiTest {
@@ -295,6 +302,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
         assertTrue(completed)
     }
 
+    /** Verifies wizard error retry. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testWizardErrorRetry() = runComposeUiTest {
@@ -313,6 +321,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
         onNodeWithText("Retry").performClick()
     }
 
+    /** Verifies wizard standalone content default callbacks. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testWizardStandaloneContentDefaultCallbacks() = runComposeUiTest {
@@ -374,11 +383,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
                             parameterValues = mapOf("k1" to ""),
                             fieldErrors = mapOf("title" to "Required", "k1" to "Invalid")
                         ),
-                        onTitleChanged = {},
-                        onVisualizationChanged = {},
-                        onParameterChanged = { _, _ -> },
-                        onSubmit = {},
-                        onBack = {}
+                        vm = dummyVm
                     )
                     CustomWidgetConfigurationContent(
                         state = WizardState.CustomWidgetConfiguration(
@@ -387,12 +392,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
                             queryOrUrlOrContent = "",
                             fieldErrors = mapOf("title" to "Title err", "content" to "Content err")
                         ),
-                        onTitleChanged = {},
-                        onContentChanged = {},
-                        onVisualizationChanged = {},
-                        onHttpMethodChanged = {},
-                        onSubmit = {},
-                        onBack = {}
+                        vm = dummyVm
                     )
                 }
             }
@@ -400,6 +400,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
         waitForIdle()
     }
 
+    /** Verifies wizard screen pure helpers. */
     @Test
     fun testWizardScreenPureHelpers() {
         val scope = CoroutineScope(Dispatchers.Unconfined)

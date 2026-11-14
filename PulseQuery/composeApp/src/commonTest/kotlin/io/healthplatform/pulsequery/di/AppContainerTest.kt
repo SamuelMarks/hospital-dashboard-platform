@@ -80,8 +80,8 @@ class AppContainerTest {
         AppContainer.refreshToken = "stored-refresh"
         AppContainer.currentToken = null
         AppContainer.refreshToken = null
-        assertNull(storage.get(AppContainer.KEY_AUTH_TOKEN))
-        assertNull(storage.get(AppContainer.KEY_REFRESH_TOKEN))
+        assertNull(storage.getResult(AppContainer.KEY_AUTH_TOKEN).getOrNull())
+        assertNull(storage.getResult(AppContainer.KEY_REFRESH_TOKEN).getOrNull())
 
         AppContainer.logout()
 
@@ -108,6 +108,7 @@ class AppContainerTest {
         assertSame(AppContainer.dashboardsApi, AppContainer.dashboardsApi)
     }
 
+    /** Verifies lazy initialization. */
     @Test
     fun testLazyInitialization() {
         val client = AppContainer.httpClient
@@ -185,6 +186,7 @@ class AppContainerTest {
         client.close()
     }
 
+    /** Verifies set http client for test. */
     @Test
     fun testSetHttpClientForTest() {
         val mockClient = HttpClient(MockEngine) {
@@ -200,6 +202,7 @@ class AppContainerTest {
         assertEquals(mockClient, AppContainer.httpClient)
     }
 
+    /** Verifies refresh session no token. */
     @Test
     fun testRefreshSessionNoToken() = kotlinx.coroutines.test.runTest {
         AppContainer.refreshToken = null
@@ -207,6 +210,7 @@ class AppContainerTest {
         kotlin.test.assertTrue(result.isFailure)
     }
 
+    /** Verifies refresh session success. */
     @Test
     fun testRefreshSessionSuccess() = kotlinx.coroutines.test.runTest {
         val mockClient = HttpClient(MockEngine) {
@@ -232,6 +236,7 @@ class AppContainerTest {
         assertEquals("new-refresh-token", AppContainer.refreshToken)
     }
 
+    /** Verifies refresh session without refresh token in response. */
     @Test
     fun testRefreshSessionWithoutRefreshTokenInResponse() = kotlinx.coroutines.test.runTest {
         val mockClient = HttpClient(MockEngine) {
@@ -257,8 +262,9 @@ class AppContainerTest {
         assertEquals("initial-refresh", AppContainer.refreshToken)
 
         val failingDriverFactory = object : io.healthplatform.pulsequery.database.DatabaseDriverFactory {
-            override fun createDriver(): app.cash.sqldelight.db.SqlDriver {
-                throw IllegalStateException("Driver init failed")
+            /** Test stub override implementation. */
+            override fun createDriverResult(): Result<app.cash.sqldelight.db.SqlDriver> {
+                return Result.failure(PulseQueryError.Storage.WriteFailure("pulsequery.db", "pulsequery.db"))
             }
         }
         val dbFailResult = AppContainer.initDatabase(failingDriverFactory)

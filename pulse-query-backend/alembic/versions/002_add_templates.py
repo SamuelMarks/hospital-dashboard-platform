@@ -21,9 +21,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-  """
-  Apply migration: Create widget_templates table.
-  """
+  """Apply migration: Create widget_templates table."""
   op.create_table(
     "widget_templates",
     sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
@@ -44,9 +42,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-  """
-  Revert migration: Drop widget_templates table and templates view.
-  """
+  """Revert migration: Drop widget_templates table and templates view."""
   op.execute("DROP VIEW IF EXISTS templates")
   op.drop_index(op.f("ix_widget_templates_title"), table_name="widget_templates")
   op.drop_index(op.f("ix_widget_templates_category"), table_name="widget_templates")

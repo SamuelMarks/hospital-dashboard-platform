@@ -1,6 +1,4 @@
-"""
-Behavioral contract tests for the `PromptStrategy` abstract interface and its concrete implementations.
-"""
+"""Behavioral contract tests for the `PromptStrategy` abstract interface and its concrete implementations."""
 
 import pytest
 
@@ -17,14 +15,28 @@ def test_prompt_strategy_cannot_be_instantiated_directly() -> None:
     """Subclass implementing only `get_strategy_name`."""
 
     def get_strategy_name(self) -> str:
-      """Returns dummy strategy name."""
+      """
+      Returns dummy strategy name.
+
+      Returns:
+          str: Unique identifier string for the test prompt strategy.
+      """
       return "incomplete"
 
   class IncompleteStrategyMissingName(PromptStrategy):
     """Subclass implementing only `build_messages`."""
 
     def build_messages(self, user_query: str, schema_context: str) -> list[dict[str, str]]:
-      """Returns dummy messages list."""
+      """
+      Returns dummy messages list.
+
+      Args:
+          user_query (str): Natural-language clinical question submitted by the user.
+          schema_context (str): Formatted DuckDB DDL schema context string.
+
+      Returns:
+          list[dict[str, str]]: Constructed list of role/content chat prompt dictionaries.
+      """
       return [{"role": "user", "content": f"{schema_context}: {user_query}"}]
 
   with pytest.raises(TypeError):

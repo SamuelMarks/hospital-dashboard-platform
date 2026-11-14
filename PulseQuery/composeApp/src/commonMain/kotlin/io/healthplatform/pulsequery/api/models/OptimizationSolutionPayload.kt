@@ -25,12 +25,18 @@ import kotlinx.serialization.Serializable
 /**
  * Unified JAX/MPAX optimization result payload across all three clinical use cases.  Attributes:     use_case (OptimizationUseCase): Use case that was solved.     institution_id (str): Target hospital institution identifier.     solver_status (Literal[\"OPTIMAL\", \"FEASIBLE\", \"INFEASIBLE\"]): MPAX solver convergence status.     objective_value (float): Optimal objective value from MPAX `r2HPDHG` / `raPDHG`.     solve_time_ms (float): JAX/MPAX solver execution duration in milliseconds.     service_unit_assignments (list[ServiceUnitAssignmentRow]): Assignments for Use Case 1.     surgical_schedule_assignments (list[SurgicalBlockAssignmentRow]): Assignments for Use Case 2.     staffing_assignments (list[StaffingShiftAssignmentRow]): Assignments for Use Case 3.     des_evaluation (DesEvaluationSummary): Quantitative JAX DES comparison against the expert baseline.     applied_service_constraints (list[ServiceUnitConstraint]): Active Use Case 1 constraints.     applied_surgical_constraints (list[SurgicalScheduleConstraint]): Active Use Case 2 constraints.     applied_staffing_constraints (list[StaffingConstraint]): Active Use Case 3 constraints.
  *
- * @property useCase * @param objectiveValue
- * @property solveTimeMs * @param desEvaluation
- * @property institutionId * @param solverStatus
- * @property serviceUnitAssignments * @param surgicalScheduleAssignments
- * @property staffingAssignments * @param appliedServiceConstraints
- * @property appliedSurgicalConstraints * @param appliedStaffingConstraints
+ * @property useCase `useCase` property value.
+ * @property objectiveValue `objectiveValue` property value.
+ * @property solveTimeMs `solveTimeMs` property value.
+ * @property desEvaluation `desEvaluation` property value.
+ * @property institutionId `institutionId` property value.
+ * @property solverStatus `solverStatus` property value.
+ * @property serviceUnitAssignments `serviceUnitAssignments` property value.
+ * @property surgicalScheduleAssignments `surgicalScheduleAssignments` property value.
+ * @property staffingAssignments `staffingAssignments` property value.
+ * @property appliedServiceConstraints `appliedServiceConstraints` property value.
+ * @property appliedSurgicalConstraints `appliedSurgicalConstraints` property value.
+ * @property appliedStaffingConstraints `appliedStaffingConstraints` property value.
  */
 @Serializable
 data class OptimizationSolutionPayload(

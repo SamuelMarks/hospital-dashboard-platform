@@ -13,6 +13,7 @@ import {
   linkedSignal,
   signal,
 } from '@angular/core';
+import { FormField, form } from '@angular/forms/signals';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
 
@@ -32,7 +33,6 @@ import { extractWidgetColumns } from './dashboard.models';
 import { SqlBuilderComponent } from '../editors/sql-builder.component';
 import { HttpConfigComponent } from '../editors/http-config.component';
 import { ProcessorCatalogService } from '../shared/services/processor-catalog.service';
-import { extractEventInputValue } from '../shared/utils/dom-event.utils';
 import {
   normalizeVisualizationType,
   validateVisualizationCompatibility,
@@ -63,6 +63,7 @@ export interface WidgetEditorData {
 @Component({
   selector: 'app-widget-editor-dialog',
   imports: [
+    FormField,
     MatDialogModule,
     MatButtonModule,
     MatIconModule,
@@ -94,17 +95,104 @@ export interface WidgetEditorData {
         flex-direction: column;
         max-height: 80vh;
       }
+      .editor-dialog-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid var(--sys-surface-border);
+        padding-bottom: 8px;
+      }
+      .editor-header-titles {
+        display: flex;
+        flex-direction: column;
+      }
+      .editor-heading {
+        font-size: 1.125rem;
+        font-weight: 500;
+        margin: 0;
+      }
+      .editor-meta-subtitle {
+        font-size: 0.75rem;
+        font-family: monospace;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 24px;
+        color: var(--sys-text-secondary);
+      }
+      .editor-type-badge {
+        padding: 1px 6px;
+        border-radius: 4px;
+        border: 1px solid var(--sys-surface-border);
+        background-color: var(--sys-primary-container);
+        color: var(--sys-on-primary-container);
+      }
+      .metadata-bar {
+        padding: 12px 24px;
+        border-bottom: 1px solid var(--sys-surface-border);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px;
+        background-color: var(--sys-surface);
+      }
+      .field-min-sm {
+        min-width: 220px;
+      }
+      .field-grow-md {
+        flex-grow: 1;
+        min-width: 280px;
+      }
+      .field-grow {
+        flex-grow: 1;
+      }
+      .viz-select-field {
+        min-width: 190px;
+      }
+      .alert-strip {
+        padding: 8px 24px;
+        font-size: 0.75rem;
+        font-weight: 500;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background-color: var(--sys-error-container);
+        color: var(--sys-on-error-container);
+      }
+      .editor-body-fill {
+        height: 100%;
+        display: block;
+      }
       .viz-settings-panel {
         border-top: 1px solid var(--sys-surface-border);
         background-color: var(--sys-surface-variant);
         color: var(--sys-on-surface);
         padding: 16px;
       }
+      .panel-eyebrow {
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        margin-bottom: 8px;
+        color: var(--sys-text-secondary);
+      }
+      .processor-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 16px;
+      }
       .settings-grid {
         display: grid;
         grid-template-columns: 1fr 1fr auto;
         gap: 16px;
         align-items: center;
+      }
+      .columns-empty-hint {
+        font-size: 0.75rem;
+        margin-top: 8px;
+        color: var(--sys-text-secondary);
       }
     `,
   ],
@@ -189,19 +277,16 @@ export class WidgetEditorDialog implements OnInit {
     return typeof raw === 'string' ? raw : '';
   });
 
+  /** Signal Form field bound to `title`. */
+  readonly titleField = form(this.title);
+  /** Signal Form field bound to `subtitle`. */
+  readonly subtitleField = form(this.subtitle);
+  /** Signal Form field bound to `naturalTextPrompt`. */
+  readonly naturalTextPromptField = form(this.naturalTextPrompt);
+
   /** Loads available processors (`SQL [no model]`, Ollama models, `any-llm` models) on dialog init. */
   ngOnInit(): void {
     this.processorCatalog.loadProcessors();
-  }
-
-  /**
-   * Extracts the string value from a DOM input event.
-   *
-   * @param event - DOM input event.
-   * @returns Extracted string value.
-   */
-  getEventValue(event: Event): string {
-    return extractEventInputValue(event);
   }
 
   /** Target widget entity currently being edited in the dialog. */

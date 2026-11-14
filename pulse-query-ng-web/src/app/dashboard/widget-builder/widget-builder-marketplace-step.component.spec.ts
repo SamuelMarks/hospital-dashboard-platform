@@ -29,7 +29,7 @@ describe('WidgetBuilderMarketplaceStepComponent', () => {
     fixture.detectChanges();
   });
 
-  it('should create, render templates, and emit selection and search events', () => {
+  it('should create, render templates, and update searchQuery and selectedCategory models', () => {
     expect(component).toBeTruthy();
 
     fixture.componentRef.setInput('categories', ['Operational', 'Clinical']);
@@ -40,7 +40,7 @@ describe('WidgetBuilderMarketplaceStepComponent', () => {
     fixture.detectChanges();
 
     expect(component.getTemplateAriaLabel(mockTemplate)).toBe(
-      'Select template: Admissions - Operational - Admissions trend',
+      'Select template: Admissions Operational Admissions trend',
     );
     expect(
       component.getTemplateAriaLabel({
@@ -48,16 +48,22 @@ describe('WidgetBuilderMarketplaceStepComponent', () => {
         category: '',
         description: undefined,
       }),
-    ).toBe('Select template: Admissions -  - ');
+    ).toBe('Select template: Admissions');
 
-    const searchSpy = vi.spyOn(component.searchInput, 'emit');
     const selectSpy = vi.spyOn(component.templateSelect, 'emit');
 
     const inputEl = (fixture.nativeElement as HTMLElement).querySelector(
       'input',
     ) as HTMLInputElement;
+    inputEl.value = 'census';
     inputEl.dispatchEvent(new Event('input'));
-    expect(searchSpy).toHaveBeenCalled();
+    expect(component.searchQuery()).toBe('census');
+
+    const chipEls = (fixture.nativeElement as HTMLElement).querySelectorAll('mat-chip-option');
+    (chipEls[0] as HTMLElement).click();
+    expect(component.selectedCategory()).toBeNull();
+    (chipEls[1] as HTMLElement).click();
+    expect(component.selectedCategory()).toBe('Clinical');
 
     const cardEl = (fixture.nativeElement as HTMLElement).querySelector(
       '.template-card',

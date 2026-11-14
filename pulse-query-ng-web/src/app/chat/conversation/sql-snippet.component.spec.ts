@@ -85,10 +85,13 @@ describe('SqlSnippetComponent', () => {
     expect(html).toContain('<span class="comment">-- Note: SELECT \'gemma:2b\' 10</span>');
   });
 
-  it('should copy to clipboard', () => {
+  it('should copy to clipboard when Copy SQL button is clicked in DOM', () => {
     sqlSig.set('SELECT 1');
+    fixture.detectChanges();
     const spy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
-    component.copy();
+    const copyBtn = fixture.debugElement.query(By.css('button[aria-label="Copy SQL"]'));
+    expect(copyBtn).toBeTruthy();
+    (copyBtn.nativeElement as HTMLButtonElement).click();
     expect(spy).toHaveBeenCalledWith('SELECT 1');
   });
 
@@ -102,7 +105,10 @@ describe('SqlSnippetComponent', () => {
 
   it('should handle falsy sql in highlightedSql', () => {
     sqlSig.set(null);
+    fixture.detectChanges();
     expect(component.highlightedSql()).toBe('');
+    const runBtn = fixture.debugElement.query(By.css('button[mat-stroked-button]'));
+    expect((runBtn.nativeElement as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('should ignore emitRun if no sql', () => {

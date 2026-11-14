@@ -1,12 +1,12 @@
 <div class="card">
   <div class="header">
     <span i18n>Suggested Query</span>
-    <div class="flex gap-2 items-center">
+    <div class="snippet-actions">
       <!-- Copy -->
       <button
         type="button"
         mat-icon-button
-        class="text-gray-300 hover:text-white"
+        class="snippet-icon-btn"
         (click)="copy()"
         i18n-aria-label
         aria-label="Copy SQL"
@@ -20,7 +20,7 @@
       <button
         type="button"
         mat-icon-button
-        class="text-gray-300 hover:text-white"
+        class="snippet-icon-btn"
         (click)="emitAddToCart()"
         i18n-aria-label
         aria-label="Save to Cart"
@@ -34,7 +34,7 @@
       <button
         type="button"
         mat-icon-button
-        class="text-gray-300 hover:text-white"
+        class="snippet-icon-btn"
         (click)="emitSimulate()"
         i18n-aria-label
         aria-label="Simulate Scenario"
@@ -48,17 +48,11 @@
         i18n
         type="button"
         mat-stroked-button
-        class="text-xs px-2"
-        style="color: #e2e8f0; border-color: #9da5b4"
+        class="snippet-run-btn"
         (click)="emitRun()"
         [disabled]="!sql()"
       >
-        <mat-icon
-          aria-hidden="true"
-          class="mr-1 text-xs"
-          style="font-size: 14px; width: 14px; height: 14px"
-          >play_arrow</mat-icon
-        >
+        <mat-icon aria-hidden="true" class="snippet-play-icon">play_arrow</mat-icon>
         Run
       </button>
     </div>

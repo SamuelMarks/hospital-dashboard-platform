@@ -74,7 +74,7 @@ async def test_refresh_dashboard_caching_flow(mock_dashboard: MagicMock) -> None
   ):
     # DuckDB Setup
     mock_conn = MagicMock()
-    mock_duck.get_readonly_connection.return_value = mock_conn
+    mock_duck.get_readonly_connection_result.return_value = mock_conn
 
     # Runner Setup
     mock_runner.return_value = {"data": ["fresh_data"]}
@@ -135,7 +135,7 @@ async def test_single_widget_force_refresh(mock_dashboard: MagicMock) -> None:
     patch("app.api.routers.execution.run_sql_widget") as mock_runner,
     patch("app.api.routers.execution.duckdb_manager") as mock_duck,
   ):
-    mock_duck.get_readonly_connection.return_value = MagicMock()
+    mock_duck.get_readonly_connection_result.return_value = MagicMock()
 
     # Runner returns FRESH data
     mock_runner.return_value = {"data": ["fresh_data"]}

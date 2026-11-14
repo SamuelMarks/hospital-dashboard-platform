@@ -35,6 +35,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import io.healthplatform.pulsequery.api.models.LlmOutputAnalyticsRow
 import io.healthplatform.pulsequery.api.models.SystemHealthResponse
 import io.healthplatform.pulsequery.di.AppContainer
 import io.healthplatform.pulsequery.ui.components.DatabaseErrorCard
+import io.healthplatform.pulsequery.ui.components.asComposeString
 import io.healthplatform.pulsequery.ui.screens.analytics.AnalyticsUiState
 import io.healthplatform.pulsequery.ui.screens.analytics.AnalyticsViewModel
 import org.jetbrains.compose.resources.stringResource
@@ -69,7 +71,6 @@ import pulsequery.composeapp.generated.resources.query_msg
 import pulsequery.composeapp.generated.resources.refresh
 import pulsequery.composeapp.generated.resources.retry
 import pulsequery.composeapp.generated.resources.selected
-import pulsequery.composeapp.generated.resources.unknown_error
 import pulsequery.composeapp.generated.resources.user_msg
 
 /**
@@ -91,14 +92,12 @@ internal fun resolveAnalyticsDatabaseErrorMessage(
  * Refreshes network/database health and reloads LLM analytics records.
  *
  * @param vm Target [AnalyticsViewModel] instance.
- * @param fallbackError Localized fallback error string.
  */
 internal fun retryDatabaseAndLoadAnalytics(
-    vm: AnalyticsViewModel,
-    fallbackError: String
+    vm: AnalyticsViewModel
 ) {
     AppContainer.networkHealthRepository.refreshHealth()
-    vm.loadAnalytics(fallbackError = fallbackError)
+    vm.loadAnalytics()
 }
 
 /**
@@ -120,10 +119,12 @@ internal fun resolveAnalyticsQueryText(queryText: String?, fallbackText: String)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@NonRestartableComposable
 fun AnalyticsScreen(
-    onNavigateToAlertRules: () -> Unit = {},
+    onNavigateToAlertRules: (() -> Unit)? = null,
     viewModel: AnalyticsViewModel? = null
 ) {
+    val resolvedNavigateToAlerts = onNavigateToAlertRules ?: {}
     val scope = rememberCoroutineScope()
     val vm = remember(viewModel, scope) {
         viewModel ?: AnalyticsViewModel(scope = scope)
@@ -131,35 +132,23 @@ fun AnalyticsScreen(
 
     val uiState by vm.state.collectAsState()
 
-    val isDatabaseHealthy by AppContainer.networkHealthRepository.isDatabaseHealthy.collectAsState()
-    val healthState by AppContainer.networkHealthRepository.healthState.collectAsState()
-
-    val unknownErrorMsg = stringResource(Res.string.unknown_error)
-
     LaunchedEffect(vm) {
-        vm.performLoadAnalytics(fallbackError = unknownErrorMsg)
+        vm.performLoadAnalytics()
     }
 
     Scaffold(
         topBar = {
             AnalyticsTopBar(
-                onNavigateToAlertRules = onNavigateToAlertRules,
-                onRefresh = { vm.loadAnalytics(fallbackError = unknownErrorMsg) }
+                onNavigateToAlertRules = resolvedNavigateToAlerts,
+                onRefresh = { vm.loadAnalytics() }
             )
         }
     ) { padding ->
         AnalyticsScreenBody(
             uiState = uiState,
-            isDatabaseHealthy = isDatabaseHealthy,
-            healthState = healthState,
             paddingValues = padding,
-            onNavigateToAlertRules = onNavigateToAlertRules,
-            onRetryDatabase = {
-                retryDatabaseAndLoadAnalytics(vm, unknownErrorMsg)
-            },
-            onRetryAnalytics = {
-                vm.loadAnalytics(fallbackError = unknownErrorMsg)
-            }
+            vm = vm,
+            onNavigateToAlertRules = resolvedNavigateToAlerts
         )
     }
 }
@@ -172,6 +161,7 @@ fun AnalyticsScreen(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@NonRestartableComposable
 private fun AnalyticsTopBar(
     onNavigateToAlertRules: () -> Unit,
     onRefresh: () -> Unit
@@ -202,23 +192,20 @@ private fun AnalyticsTopBar(
  * Renders the main body content of [AnalyticsScreen].
  *
  * @param uiState Current [AnalyticsUiState].
- * @param isDatabaseHealthy Whether backend databases are healthy.
- * @param healthState Optional [SystemHealthResponse] diagnostic payload.
  * @param paddingValues Scaffold inner padding.
+ * @param vm Active [AnalyticsViewModel] handling retry and reload actions.
  * @param onNavigateToAlertRules Callback invoked to navigate to alert rules configuration.
- * @param onRetryDatabase Callback invoked when retrying from database error banner.
- * @param onRetryAnalytics Callback invoked when retrying failed analytics load.
  */
 @Composable
 private fun AnalyticsScreenBody(
     uiState: AnalyticsUiState,
-    isDatabaseHealthy: Boolean,
-    healthState: SystemHealthResponse?,
     paddingValues: PaddingValues,
-    onNavigateToAlertRules: () -> Unit,
-    onRetryDatabase: () -> Unit,
-    onRetryAnalytics: () -> Unit
+    vm: AnalyticsViewModel,
+    onNavigateToAlertRules: () -> Unit
 ) {
+    val isDatabaseHealthy by AppContainer.networkHealthRepository.isDatabaseHealthy.collectAsState()
+    val healthState by AppContainer.networkHealthRepository.healthState.collectAsState()
+
     Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
         when {
             !isDatabaseHealthy -> {
@@ -229,19 +216,23 @@ private fun AnalyticsScreenBody(
                 DatabaseErrorCard(
                     title = stringResource(Res.string.database_misconfiguration),
                     message = dbMsg,
-                    onRetry = onRetryDatabase,
+                    onRetry = { retryDatabaseAndLoadAnalytics(vm) },
                     modifier = Modifier.padding(16.dp)
                 )
             }
-            uiState.isLoading -> CircularProgressIndicator()
+            uiState.isLoading -> {
+                CircularProgressIndicator(
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
+            }
             uiState.errorMessage != null -> {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
                 ) {
-                    Text(text = uiState.errorMessage.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    Text(text = uiState.errorMessage.asComposeString(), color = MaterialTheme.colorScheme.error)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Button(onClick = onRetryAnalytics) {
+                    Button(onClick = { vm.loadAnalytics() }) {
                         Text(stringResource(Res.string.retry))
                     }
                 }
@@ -275,6 +266,7 @@ private fun AnalyticsScreenBody(
  * @param onNavigateToAlertRules Callback invoked when the card or Configure button is clicked.
  */
 @Composable
+@NonRestartableComposable
 private fun AnalyticsAlertRulesBannerCard(onNavigateToAlertRules: () -> Unit) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -290,6 +282,7 @@ private fun AnalyticsAlertRulesBannerCard(onNavigateToAlertRules: () -> Unit) {
  * @param onNavigateToAlertRules Callback invoked when the Configure button is clicked.
  */
 @Composable
+@NonRestartableComposable
 private fun AnalyticsAlertRulesBannerBody(onNavigateToAlertRules: () -> Unit) {
     Row(
         modifier = Modifier.padding(16.dp).fillMaxWidth(),

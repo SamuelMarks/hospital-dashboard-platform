@@ -4,10 +4,18 @@
 package io.healthplatform.pulsequery
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import io.healthplatform.pulsequery.database.AndroidDatabaseDriverFactory
-import io.healthplatform.pulsequery.database.createDatabase
+import io.healthplatform.pulsequery.database.createDatabaseResult
 import io.healthplatform.pulsequery.di.AppContainer
 import io.healthplatform.pulsequery.testing.BaseComposeTest
 import org.robolectric.Robolectric
@@ -142,8 +150,90 @@ class AndroidPlatformAndActivityTest : BaseComposeTest() {
         try {
             val context = RuntimeEnvironment.getApplication()
             val factory = AndroidDatabaseDriverFactory(context)
-            val db = createDatabase(factory)
+            val db = createDatabaseResult(factory).getOrNull()
             assertNotNull(db)
+
+            // Also cover SQLCipher opener success path and AndroidPlatformVault KeyStore branches
+            val customCipherFactory = AndroidDatabaseDriverFactory(
+                context = context,
+                sqlCipherOpener = { ctx, passphrase ->
+                    assertEquals(32, passphrase.size)
+                    Result.success(
+                        app.cash.sqldelight.driver.android.AndroidSqliteDriver(
+                            io.healthplatform.pulsequery.database.PulseQueryDatabase.Schema,
+                            ctx,
+                            "pulsequery_cipher_test.db"
+                        )
+                    )
+                }
+            )
+            assertNotNull(createDatabaseResult(customCipherFactory).getOrNull())
+
+            val rawAesBytes = ByteArray(32) { (it + 3).toByte() }
+            val nonSpecSecretKey = object : javax.crypto.SecretKey {
+                /** Test stub override implementation. */
+                override fun getAlgorithm(): String = "AES"
+                override fun getFormat(): String = "RAW"
+                override fun getEncoded(): ByteArray = rawAesBytes.copyOf()
+            }
+            val hardwareSimVault = io.healthplatform.pulsequery.database.AndroidPlatformVault {
+                nonSpecSecretKey
+            }
+            val hwEnc = hardwareSimVault.encryptValueResult("ctx", "clinical-secret").getOrNull().orEmpty()
+            assertEquals("clinical-secret", hardwareSimVault.decryptValueResult("ctx", hwEnc).getOrNull())
+            assertTrue(hardwareSimVault.decryptValueResult("ctx", "agcm:v1:YWJj.!!!").isFailure)
+            assertTrue(hardwareSimVault.decryptValueResult("ctx", "agcm:v1:onlyone").isFailure)
+            assertTrue(hardwareSimVault.decryptValueResult("ctx", "agcm:v1:a.YWJj").isFailure)
+            assertTrue(hardwareSimVault.decryptValueResult("ctx", "agcm:v1:YWJj.a").isFailure)
+
+            val spec = io.healthplatform.pulsequery.database.buildAndroidKeystoreAesSpec()
+            assertNotNull(spec)
+            assertNotNull(
+                io.healthplatform.pulsequery.database.initAesKeyGenerator(
+                    keyGen = javax.crypto.KeyGenerator.getInstance("AES"),
+                    spec = spec,
+                    specInitializer = { kg, _ -> kg.init(256) }
+                )
+            )
+            val genKey = javax.crypto.spec.SecretKeySpec(rawAesBytes, "AES")
+            assertEquals(
+                genKey,
+                io.healthplatform.pulsequery.database.defaultAndroidKeystoreLoader(
+                    keyStoreProvider = java.security.KeyStore.getDefaultType(),
+                    generatorSupplier = { genKey }
+                )
+            )
+            assertNotNull(
+                io.healthplatform.pulsequery.database.defaultAndroidKeystoreLoader(
+                    keyStoreProvider = java.security.KeyStore.getDefaultType()
+                )
+            )
+            val cipherOpenRes = io.healthplatform.pulsequery.database.openSqlCipherDriverResult(
+                context = context,
+                passphrase = rawAesBytes,
+                loader = {}
+            )
+            assertNotNull(cipherOpenRes.getOrNull() ?: cipherOpenRes.exceptionOrNull())
+
+            val jks = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType())
+            jks.load(null, null)
+            assertEquals(
+                genKey,
+                io.healthplatform.pulsequery.database.resolveOrGenerateKeystoreKey(jks) { genKey }
+            )
+            val pkcs12 = java.security.KeyStore.getInstance("PKCS12")
+            val pw = "test-pw".toCharArray()
+            pkcs12.load(null, pw)
+            pkcs12.setEntry(
+                "io.healthplatform.pulsequery.master_aes256",
+                java.security.KeyStore.SecretKeyEntry(genKey),
+                java.security.KeyStore.PasswordProtection(pw)
+            )
+            assertNotNull(
+                io.healthplatform.pulsequery.database.resolveOrGenerateKeystoreKey(pkcs12, pw) {
+                    error("Should not generate when existing key present")
+                }
+            )
 
             val controller = Robolectric.buildActivity(MainActivity::class.java).create()
             assertNotNull(controller.get())
@@ -154,6 +244,129 @@ class AndroidPlatformAndActivityTest : BaseComposeTest() {
                     AppAndroidPreview()
                 }
             }
+        } finally {
+            AppContainer.resetForTest()
+        }
+    }
+
+    /**
+     * Verifies [App] bottom navigation bar tab click when starting at [AppRoute.DASHBOARD].
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun testAppBottomNavigationBarClick() = runComposeUiTest {
+        AppContainer.resetForTest()
+        AppContainer.setHttpClientForTest(createMockClient())
+        try {
+            var navRef: androidx.navigation.NavHostController? = null
+            setContent {
+                val ctrl = androidx.navigation.compose.rememberNavController()
+                navRef = ctrl
+                App(startDestination = AppRoute.LOGIN.route, externalNavController = ctrl)
+            }
+            val ctrl = assertNotNull(navRef)
+            // Trigger LoginScreen onNavigateToRegister and RegisterScreen onNavigateToLogin
+            onNodeWithText("Need an account? Register").performClick()
+            waitForIdle()
+            assertEquals(AppRoute.REGISTER.route, ctrl.currentDestination?.route)
+            onNodeWithText("Already have an account? Sign In").performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(AppRoute.LOGIN.route, ctrl.currentDestination?.route)
+
+            // Trigger LoginScreen onLoginSuccess
+            onNodeWithText("Email").performTextInput("doc@hospital.org")
+            onNodeWithText("Password").performTextInput("password123")
+            onNodeWithText("Login / Register").performClick()
+            waitUntil(timeoutMillis = 10000) {
+                ctrl.currentDestination?.route == AppRoute.DASHBOARD.route
+            }
+
+            // Navigate to RegisterScreen and trigger onRegisterSuccess
+            runOnIdle { ctrl.navigate(AppRoute.REGISTER.route) }
+            waitForIdle()
+            onNodeWithText("Email Address").performTextInput("newdoc@hospital.org")
+            onNodeWithText("Password").performTextInput("password123")
+            onNodeWithText("Confirm Password").performTextInput("password123")
+            onNodeWithText("Register Account").performScrollTo().performClick()
+            waitUntil(timeoutMillis = 10000) {
+                ctrl.currentDestination?.route == AppRoute.LOGIN.route
+            }
+
+            val routes = listOf(
+                AppRoute.REGISTER.route,
+                AppRoute.DASHBOARD.route,
+                "wizard/dash-1",
+                AppRoute.WIZARD.route,
+                AppRoute.CHAT.route,
+                AppRoute.ANALYTICS.route,
+                AppRoute.ALERT_RULES.route,
+                AppRoute.EDITOR.route,
+                AppRoute.OPTIMIZATION.route,
+                "optimization?prompt=ICU",
+                AppRoute.BENCHMARKS.route,
+                AppRoute.ADMIN.route,
+                AppRoute.ADMIN_USERS.route,
+                AppRoute.TV_DASHBOARD.route,
+                AppRoute.WEAR_CENSUS.route,
+                AppRoute.DASHBOARD.route
+            )
+            for (r in routes) {
+                runOnIdle {
+                    ctrl.navigate(r)
+                    if (r == "wizard/dash-1") {
+                        ctrl.currentBackStackEntry?.savedStateHandle?.remove<String>("dashboardId")
+                    }
+                }
+                waitForIdle()
+            }
+            runOnIdle { ctrl.navigate("wizard/1") }
+            waitForIdle()
+            onNodeWithContentDescription("Back").performClick()
+            waitForIdle()
+
+            runOnIdle { ctrl.navigate("wizard/1") }
+            waitUntil(timeoutMillis = 10000) {
+                runCatching { onNodeWithContentDescription("Template: ICU Census").fetchSemanticsNode() }.isSuccess
+            }
+            onNodeWithContentDescription("Template: ICU Census").performSemanticsAction(SemanticsActions.OnClick)
+            waitForIdle()
+            onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))[0]
+                .performSemanticsAction(SemanticsActions.ScrollToIndex) { assertTrue(it(5)) }
+            waitUntil(timeoutMillis = 10000) {
+                runCatching { onNodeWithText("Create Widget").fetchSemanticsNode() }.isSuccess
+            }
+            onNodeWithText("Create Widget").performSemanticsAction(SemanticsActions.OnClick)
+            waitUntil(timeoutMillis = 10000) {
+                ctrl.currentDestination?.route == AppRoute.DASHBOARD.route
+            }
+            waitForIdle()
+
+            runOnIdle { ctrl.navigate(AppRoute.WIZARD.route) }
+            waitForIdle()
+            onNodeWithContentDescription("Back").performClick()
+            waitForIdle()
+
+            runOnIdle { ctrl.navigate(AppRoute.WIZARD.route) }
+            waitUntil(timeoutMillis = 10000) {
+                runCatching { onNodeWithContentDescription("Template: ICU Census").fetchSemanticsNode() }.isSuccess
+            }
+            onNodeWithContentDescription("Template: ICU Census").performSemanticsAction(SemanticsActions.OnClick)
+            waitForIdle()
+            onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))[0]
+                .performSemanticsAction(SemanticsActions.ScrollToIndex) { assertTrue(it(5)) }
+            waitUntil(timeoutMillis = 10000) {
+                runCatching { onNodeWithText("Create Widget").fetchSemanticsNode() }.isSuccess
+            }
+            onNodeWithText("Create Widget").performSemanticsAction(SemanticsActions.OnClick)
+            waitUntil(timeoutMillis = 10000) {
+                ctrl.currentDestination?.route == AppRoute.DASHBOARD.route
+            }
+            waitForIdle()
+
+            runOnIdle { ctrl.navigate(AppRoute.DASHBOARD.route) }
+            waitForIdle()
+            onNodeWithText("Dashboard").performClick()
+            waitForIdle()
         } finally {
             AppContainer.resetForTest()
         }

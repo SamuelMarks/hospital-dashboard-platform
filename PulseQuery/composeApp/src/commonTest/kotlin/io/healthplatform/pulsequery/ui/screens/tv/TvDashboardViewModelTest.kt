@@ -4,6 +4,8 @@
 package io.healthplatform.pulsequery.ui.screens.tv
 
 import io.healthplatform.pulsequery.api.apis.DashboardsApi
+import io.healthplatform.pulsequery.core.error.UiErrorKey
+import io.healthplatform.pulsequery.core.error.UiMessage
 import io.healthplatform.pulsequery.di.AppContainer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -30,17 +32,25 @@ import kotlin.test.assertNull
  */
 class TvDashboardViewModelTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(ContentNegotiation) {
@@ -48,14 +58,17 @@ class TvDashboardViewModelTest {
         }
     }
 
+    /** Verifies tv dashboard ui state properties. */
     @Test
     fun testTvDashboardUiStateProperties() {
-        val state = TvDashboardUiState(activeDashboard = null, isLoading = false, errorMessage = "err")
+        val errMsg = UiMessage.Resource(UiErrorKey.LOAD_TV_DASHBOARD)
+        val state = TvDashboardUiState(activeDashboard = null, isLoading = false, errorMessage = errMsg)
         assertNull(state.activeDashboard)
         assertFalse(state.isLoading)
-        assertEquals("err", state.errorMessage)
+        assertEquals(errMsg, state.errorMessage)
     }
 
+    /** Verifies load dashboard success non empty and empty. */
     @Test
     fun testLoadDashboardSuccessNonEmptyAndEmpty() = runTest {
         val engineNonEmpty = MockEngine {
@@ -92,6 +105,7 @@ class TvDashboardViewModelTest {
         assertNull(state2.errorMessage)
     }
 
+    /** Verifies load dashboard failure with and without message. */
     @Test
     fun testLoadDashboardFailureWithAndWithoutMessage() = runTest {
         val engineWithMsg = MockEngine {
@@ -101,7 +115,10 @@ class TvDashboardViewModelTest {
         val vm1 = TvDashboardViewModel(scope = this, dashboardsApi = api1)
         vm1.loadDashboard()
         val state1 = vm1.state.first { !it.isLoading }
-        assertEquals("TV API offline", state1.errorMessage)
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.LOAD_TV_DASHBOARD, "TV API offline"),
+            state1.errorMessage
+        )
 
         val engineNullMsg = MockEngine {
             throw RuntimeException(null as String?)
@@ -110,6 +127,9 @@ class TvDashboardViewModelTest {
         val vm2 = TvDashboardViewModel(scope = this, dashboardsApi = api2)
         vm2.loadDashboard()
         val state2 = vm2.state.first { !it.isLoading }
-        assertEquals("Failed to load TV dashboard", state2.errorMessage)
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.LOAD_TV_DASHBOARD),
+            state2.errorMessage
+        )
     }
 }

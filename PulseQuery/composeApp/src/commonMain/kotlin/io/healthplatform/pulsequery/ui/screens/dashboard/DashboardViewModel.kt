@@ -16,8 +16,6 @@ import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.model.DashboardId
 import io.healthplatform.pulsequery.core.model.ProcessorId
 import io.healthplatform.pulsequery.core.model.WidgetId
-import io.healthplatform.pulsequery.core.result.asResult
-import io.healthplatform.pulsequery.core.result.asResultMap
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.core.result.valueOrNull
@@ -116,19 +114,25 @@ class DashboardViewModel(
     val undoRedoManager: UndoRedoManager = UndoRedoManager(),
     private val dependencies: AppDependencies = AppContainer
 ) {
+    /** Current dashboards api property. */
     private val currentDashboardsApi: DashboardsApi
         get() = dashboardsApi ?: dependencies.dashboardsApi
 
+    /** Current execution api property. */
     private val currentExecutionApi: ExecutionApi
         get() = executionApi ?: dependencies.executionApi
 
+    /** Current web socket repository property. */
     private val currentWebSocketRepository: DashboardWebSocketRepository
         get() = webSocketRepository ?: dependencies.dashboardWebSocketRepository
 
+    /** Current network health repository property. */
     private val currentNetworkHealthRepository: NetworkHealthRepository
         get() = networkHealthRepository ?: dependencies.networkHealthRepository
 
+    /** Json property. */
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    /** State property. */
     private val _state = MutableStateFlow(DashboardUiState())
 
     /** Reactive [StateFlow] of the current [DashboardUiState]. */
@@ -171,7 +175,7 @@ class DashboardViewModel(
     suspend fun performLoadDashboards(errorPrefix: String) {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentDashboardsApi.listDashboardsApiV1DashboardsGet().asResult()
+            currentDashboardsApi.listDashboardsApiV1DashboardsGet()
         }.fold(
             onSuccess = { fetched -> onDashboardsLoaded(fetched) },
             onFailure = { e -> onDashboardsLoadFailed(e, errorPrefix) }
@@ -284,7 +288,7 @@ class DashboardViewModel(
             currentExecutionApi.refreshDashboardApiV1DashboardsDashboardIdRefreshPost(
                 dashboardId = dashboard.id,
                 requestBody = globalFilters
-            ).asResult()
+            )
         }.fold(
             onSuccess = { payloadMap ->
                 val executedMap = cacheAndParseExecutedWidgets(dashboard.id, executableWidgets, payloadMap)
@@ -372,7 +376,6 @@ class DashboardViewModel(
         scope.launch {
             runResultPulseAsync {
                 currentDashboardsApi.createDashboardApiV1DashboardsPost(DashboardCreate(name = name))
-                    .asResult()
             }.fold(
                 onSuccess = { loadDashboards() },
                 onFailure = { e -> _state.update { it.copy(errorMessage = errorPrefix + e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)) } }
@@ -390,7 +393,6 @@ class DashboardViewModel(
         scope.launch {
             runResultPulseAsync {
                 currentDashboardsApi.deleteDashboardApiV1DashboardsDashboardIdDelete(id)
-                    .asResult()
             }.fold(
                 onSuccess = {
                     _state.update { it.copy(activeDashboard = null) }
@@ -433,7 +435,7 @@ class DashboardViewModel(
                  */
                 override suspend fun execute(): Result<Unit> = runResultPulseAsync {
                     currentDashboardsApi.deleteWidgetApiV1DashboardsWidgetsWidgetIdDelete(currentWidgetId)
-                        .asResultMap { loadDashboards() }
+                        .map { loadDashboards() }
                 }.onFailure { e ->
                     _state.update { it.copy(errorMessage = errorPrefix + e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)) }
                 }
@@ -447,7 +449,7 @@ class DashboardViewModel(
                     currentDashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost(
                         dashboardId = widget.dashboardId,
                         widgetIn = savedWidgetIn
-                    ).asResultMap { recreated ->
+                    ).map { recreated ->
                         currentWidgetId = recreated.id
                         loadDashboards()
                     }
@@ -486,7 +488,6 @@ class DashboardViewModel(
                     items = currentWidgets.mapIndexed { idx, w -> WidgetReorderItem(id = w.id, order = idx) }
                 )
                 currentDashboardsApi.reorderWidgetsApiV1DashboardsDashboardIdReorderPost(currentDb.id, req)
-                    .asResult()
             }.onFailure { e ->
                 _state.update { it.copy(errorMessage = "Failed to persist widget order: ${e.message}") }
             }
@@ -534,7 +535,7 @@ class DashboardViewModel(
                     forceRefresh = true,
                     naturalText = cleanText,
                     processor = effectiveProcessor.value
-                ).asResult()
+                )
             }.fold(
                 onSuccess = { payloadMap ->
                     val rawElem = payloadMap[widgetId]

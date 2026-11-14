@@ -61,13 +61,72 @@ export interface DashboardShareItem {
   templateUrl: './share-dashboard.dialog.html',
   styles: [
     `
+      .dialog-header-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-right: 8px;
+      }
       .share-dialog-content {
         min-width: 420px;
         max-width: 90vw;
       }
+      .share-form {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-bottom: 16px;
+      }
+      .share-email-field {
+        flex: 1;
+      }
+      .share-role-field {
+        width: 120px;
+      }
+      .share-error-banner {
+        margin-bottom: 12px;
+        padding: 8px 12px;
+        font-size: 0.875rem;
+        border-radius: 6px;
+        background-color: var(--sys-error-container);
+        color: var(--sys-on-error-container);
+      }
+      .collaborators-heading {
+        font-size: 0.875rem;
+        font-weight: 600;
+        color: var(--sys-text-secondary);
+        margin: 0 0 8px;
+      }
+      .loading-center {
+        display: flex;
+        justify-content: center;
+        padding: 16px;
+      }
+      .private-hint {
+        font-size: 0.875rem;
+        color: var(--sys-text-secondary);
+        padding: 8px 0;
+        margin: 0;
+      }
       .shares-list {
         max-height: 250px;
         overflow-y: auto;
+      }
+      .share-role-line {
+        font-size: 0.75rem;
+        color: var(--sys-text-secondary);
+      }
+      .role-badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 0.75rem;
+        background-color: var(--sys-surface-variant);
+        color: var(--sys-on-surface-variant);
+      }
+      .role-badge-edit {
+        background-color: var(--sys-primary-container);
+        color: var(--sys-on-primary-container);
       }
     `,
   ],

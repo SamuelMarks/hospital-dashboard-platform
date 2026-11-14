@@ -226,7 +226,7 @@ async def create_widget(
     current_user=current_user,
     db=db,
     accept_language=accept_language,
-    conn_factory=duckdb_manager.get_readonly_connection,
+    conn_factory=duckdb_manager.get_readonly_connection_result,
   )
   return unwrap_or_raise_http(res)
 
@@ -266,7 +266,7 @@ async def update_widget(
     current_user=current_user,
     db=db,
     accept_language=accept_language,
-    conn_factory=duckdb_manager.get_readonly_connection,
+    conn_factory=duckdb_manager.get_readonly_connection_result,
   )
   return unwrap_or_raise_http(res)
 
@@ -354,7 +354,7 @@ async def export_dashboard(
     dashboard_service.export_service.build_dashboard_export_content,
     dashboard,
     format,
-    duckdb_manager.get_readonly_connection,
+    duckdb_manager.get_readonly_connection_result,
     run_sql_widget,
   )
   content, media_type, filename = unwrap_or_raise_http(export_res)
@@ -399,7 +399,7 @@ async def export_widget(
     dashboard,
     widget,
     format,
-    duckdb_manager.get_readonly_connection,
+    duckdb_manager.get_readonly_connection_result,
     run_sql_widget,
   )
   content, media_type, filename = unwrap_or_raise_http(export_res)
@@ -436,7 +436,7 @@ async def export_dashboard_pdf(
   pdf_res = await dashboard_service.export_service.build_dashboard_pdf_async(
     dashboard=dashboard,
     author_email=current_user.email,
-    conn_factory=duckdb_manager.get_readonly_connection,
+    conn_factory=duckdb_manager.get_readonly_connection_result,
     sql_runner_fn=run_sql_widget,
   )
   pdf_bytes, filename = unwrap_or_raise_http(pdf_res)

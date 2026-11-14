@@ -35,7 +35,7 @@ def templates() -> list[JsonObject]:
   if not os.path.exists(DATA_FILE):
     pytest.fail(f"Templates file not found at {DATA_FILE}")
 
-  with open(DATA_FILE, "r") as f:
+  with open(DATA_FILE) as f:
     data: list[JsonObject] = json.load(f)
     return data
 
@@ -44,6 +44,7 @@ def templates() -> list[JsonObject]:
 def clinical_db() -> duckdb.DuckDBPyConnection:
   """
   Creates a transient in-memory DuckDB instance seeded with clinical test data.
+
   Pre-registers statistical macros (PROBABILITY, IS_OUTLIER) required by the templates.
 
   Returns:

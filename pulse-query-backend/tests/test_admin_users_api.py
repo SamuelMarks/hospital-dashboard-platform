@@ -22,7 +22,12 @@ BASE_URL = "/api/v1/admin/users"
 
 @pytest.fixture
 def admin_user() -> Generator[MagicMock, None, None]:
-  """Provides a mock admin user for privileged operations."""
+  """
+  Provides a mock admin user for privileged operations.
+
+  Yields:
+      Generator[MagicMock, None, None]: Mocked administrator user while FastAPI dependency overrides remain active.
+  """
   user = MagicMock(spec=User)
   user.id = uuid.uuid4()
   user.email = "admin@hospital.org"
@@ -40,7 +45,14 @@ def admin_user() -> Generator[MagicMock, None, None]:
 
 @pytest.mark.asyncio
 async def test_list_users_with_filtering(client: AsyncClient, admin_user: MagicMock, db_session: AsyncSession) -> None:
-  """Test listing users, role filtering, and email substring search."""
+  """
+  Test listing users, role filtering, and email substring search.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      admin_user (MagicMock): Mocked administrator user with elevated system privileges.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   # Seed multiple users with distinct roles
   u1 = User(
     id=uuid.uuid4(),
@@ -85,7 +97,12 @@ async def test_list_users_with_filtering(client: AsyncClient, admin_user: MagicM
 
 @pytest.mark.asyncio
 async def test_non_admin_forbidden(client: AsyncClient) -> None:
-  """Non-admin user should receive 403 Forbidden on admin user endpoints."""
+  """
+  Non-admin user should receive 403 Forbidden on admin user endpoints.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+  """
   normal_user = MagicMock(spec=User)
   normal_user.id = uuid.uuid4()
   normal_user.email = "nurse@hospital.org"
@@ -104,7 +121,14 @@ async def test_non_admin_forbidden(client: AsyncClient) -> None:
 
 @pytest.mark.asyncio
 async def test_update_user_role_lifecycle(client: AsyncClient, admin_user: MagicMock, db_session: AsyncSession) -> None:
-  """Test updating user role to valid, invalid, and SUPER_ADMIN roles."""
+  """
+  Test updating user role to valid, invalid, and SUPER_ADMIN roles.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      admin_user (MagicMock): Mocked administrator user with elevated system privileges.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   _ = admin_user
   target_user = User(
     id=uuid.uuid4(),
@@ -152,7 +176,14 @@ async def test_update_user_role_lifecycle(client: AsyncClient, admin_user: Magic
 
 @pytest.mark.asyncio
 async def test_update_user_status_lifecycle(client: AsyncClient, admin_user: MagicMock, db_session: AsyncSession) -> None:
-  """Test suspending and activating accounts, preventing self-suspension."""
+  """
+  Test suspending and activating accounts, preventing self-suspension.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      admin_user (MagicMock): Mocked administrator user with elevated system privileges.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   target_user = User(
     id=uuid.uuid4(),
     email="suspend_target@hospital.org",

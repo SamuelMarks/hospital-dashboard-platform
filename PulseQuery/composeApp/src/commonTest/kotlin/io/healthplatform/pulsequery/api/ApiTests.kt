@@ -50,8 +50,7 @@ import io.healthplatform.pulsequery.api.models.WidgetIn
 import io.healthplatform.pulsequery.api.models.WidgetReorderRequest
 import io.healthplatform.pulsequery.api.models.WidgetUpdate
 import io.healthplatform.pulsequery.core.error.PulseQueryError
-import io.healthplatform.pulsequery.core.result.asResult
-import io.healthplatform.pulsequery.core.result.runResultPulseAsync
+import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.createInspectingMockEngine
 import io.healthplatform.pulsequery.createMockClient
 import io.healthplatform.pulsequery.readBodyText
@@ -69,7 +68,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -89,8 +87,8 @@ class ApiTests {
         val api = DashboardsApi(baseUrl = "http://localhost:8000", httpClient = client)
 
         val listResponse = api.listDashboardsApiV1DashboardsGet()
-        assertTrue(listResponse.success)
-        val dashboards = listResponse.body()
+        assertTrue(listResponse.isSuccess)
+        val dashboards = assertNotNull(listResponse.getOrNull())
         assertEquals(1, dashboards.size)
         assertEquals("1", dashboards[0].id)
         assertEquals("Main", dashboards[0].name)
@@ -101,8 +99,8 @@ class ApiTests {
         assertEquals("Bearer jwt-dash-token", getReq.headers[HttpHeaders.Authorization])
 
         val createResponse = api.createDashboardApiV1DashboardsPost(DashboardCreate(name = "ICU Ops"))
-        assertTrue(createResponse.success)
-        assertEquals("dash-new", createResponse.body().id)
+        assertTrue(createResponse.isSuccess)
+        assertEquals("dash-new", assertNotNull(createResponse.getOrNull()).id)
 
         val postReq = requests.last()
         assertEquals(HttpMethod.Post, postReq.method)
@@ -122,8 +120,8 @@ class ApiTests {
             limit = 25,
             offset = 10
         )
-        assertTrue(response.success)
-        val rows = response.body()
+        assertTrue(response.isSuccess)
+        val rows = assertNotNull(response.getOrNull())
         assertEquals(1, rows.size)
         assertEquals("gpt-4o", rows[0].llm)
         assertEquals("u1@hospital.org", rows[0].userEmail)
@@ -144,8 +142,8 @@ class ApiTests {
         val api = ChatApi(baseUrl = "http://localhost:8000", httpClient = client)
 
         val response = api.listConversationsApiV1ConversationsGet(limit = 15, offset = 5)
-        assertTrue(response.success)
-        assertEquals("Test E2E", response.body().first().title)
+        assertTrue(response.isSuccess)
+        assertEquals("Test E2E", assertNotNull(response.getOrNull()).first().title)
 
         val listReq = requests.last()
         assertEquals("5", listReq.url.parameters["offset"])
@@ -161,29 +159,36 @@ class ApiTests {
 
         val adminApi = AdminApi(baseUrl = "http://localhost:8000", httpClient = client)
         val adminRes = adminApi.readAdminSettingsApiV1AdminSettingsGet()
-        assertEquals("sk-***", adminRes.body().apiKeys["openai"])
-        assertEquals(listOf("gpt-4o"), adminRes.body().visibleModels)
+        assertTrue(adminRes.isSuccess)
+        val adminBody = assertNotNull(adminRes.getOrNull())
+        assertEquals("sk-***", adminBody.apiKeys["openai"])
+        assertEquals(listOf("gpt-4o"), adminBody.visibleModels)
 
         val templatesApi = TemplatesApi(baseUrl = "http://localhost:8000", httpClient = client)
         val tplRes = templatesApi.listTemplatesApiV1TemplatesGet(category = "Census", limit = 50)
-        assertEquals("ICU Census", tplRes.body().first().title)
+        assertTrue(tplRes.isSuccess)
+        assertEquals("ICU Census", assertNotNull(tplRes.getOrNull()).first().title)
         val tplReq = requests.last()
         assertEquals("Census", tplReq.url.parameters["category"])
         assertEquals("50", tplReq.url.parameters["limit"])
 
         val schemaApi = SchemaApi(baseUrl = "http://localhost:8000", httpClient = client)
         val schemaRes = schemaApi.getDatabaseSchemaApiV1SchemaGet()
-        assertEquals("admissions", schemaRes.body().first().tableName)
+        assertTrue(schemaRes.isSuccess)
+        assertEquals("admissions", assertNotNull(schemaRes.getOrNull()).first().tableName)
 
         val systemApi = SystemApi(baseUrl = "http://localhost:8000", httpClient = client)
         val healthRes = systemApi.getSystemHealthApiV1SystemHealthGet()
-        assertEquals("healthy", healthRes.body().overallStatus)
+        assertTrue(healthRes.isSuccess)
+        assertEquals("healthy", assertNotNull(healthRes.getOrNull()).overallStatus)
 
         val benchmarksApi = BenchmarksApi(baseUrl = "http://localhost:8000", httpClient = client)
         val sqlRes = benchmarksApi.getSqlBenchmarksApiV1BenchmarksSqlGet()
-        assertTrue(sqlRes.body().isNotEmpty())
+        assertTrue(sqlRes.isSuccess)
+        assertTrue(assertNotNull(sqlRes.getOrNull()).isNotEmpty())
         val optRes = benchmarksApi.getOptimizationBenchmarksApiV1BenchmarksOptimizationGet()
-        assertTrue(optRes.body().isNotEmpty())
+        assertTrue(optRes.isSuccess)
+        assertTrue(assertNotNull(optRes.getOrNull()).isNotEmpty())
     }
 
     /** Verifies [ExecutionApi] global filter body serialization and single-widget refresh. */
@@ -202,8 +207,8 @@ class ApiTests {
             dashboardId = "1",
             requestBody = filters
         )
-        assertTrue(response.success)
-        assertTrue(response.body().containsKey("w1"))
+        assertTrue(response.isSuccess)
+        assertTrue(assertNotNull(response.getOrNull()).containsKey("w1"))
 
         val req = requests.last()
         assertEquals(HttpMethod.Post, req.method)
@@ -216,8 +221,8 @@ class ApiTests {
             dashboardId = "1",
             widgetId = "1"
         )
-        assertTrue(widgetRes.success)
-        assertNotNull(widgetRes.body())
+        assertTrue(widgetRes.isSuccess)
+        assertNotNull(widgetRes.getOrNull())
     }
 
     /** Verifies [OptimizationApi] solve payload serialization and solution deserialization. */
@@ -241,7 +246,8 @@ class ApiTests {
             )
         )
         val solveRes = optApi.solveOptimizationStatelessApiV1OptimizationSolvePost(solveReq)
-        assertEquals(OptimizationSolutionPayload.SolverStatus.OPTIMAL, solveRes.body().solverStatus)
+        assertTrue(solveRes.isSuccess)
+        assertEquals(OptimizationSolutionPayload.SolverStatus.OPTIMAL, assertNotNull(solveRes.getOrNull()).solverStatus)
 
         val sentJson = Json.parseToJsonElement(requests.last().body.readBodyText()).jsonObject
         assertEquals("surgical_scheduling", sentJson["use_case"]?.jsonPrimitive?.content)
@@ -265,25 +271,20 @@ class ApiTests {
                 forcedStatus = status,
                 forcedErrorBody = """{"detail":"Error ${status.value}"}"""
             )
-            // 1. Verify non-throwing .asResult() mapping into typed PulseQueryError.Http subtype
+            // 1. Verify non-throwing Result mapping into typed PulseQueryError.Http subtype
             val lenientClient = createMockClient(engine = engine, expectSuccess = false)
             val lenientApi = DashboardsApi(baseUrl = "http://localhost:8000", httpClient = lenientClient)
-            val httpResponse = lenientApi.listDashboardsApiV1DashboardsGet()
-            assertFalse(httpResponse.success, "Expected success=false for status ${status.value}")
-            assertEquals(status.value, httpResponse.status)
-            val mappedRes = httpResponse.asResult()
-            assertTrue(mappedRes.isFailure)
+            val mappedRes = lenientApi.listDashboardsApiV1DashboardsGet()
+            assertTrue(mappedRes.isFailure, "Expected isFailure for status ${status.value}")
             val pulseErr = mappedRes.exceptionOrNull()
             assertNotNull(pulseErr)
             assertTrue(expectedErrorClass.isInstance(pulseErr), "Expected $expectedErrorClass for ${status.value}")
             assertTrue(pulseErr.message.orEmpty().startsWith("HTTP ${status.value}: Error ${status.value}"))
 
-            // 2. Verify runResultPulseAsync catches Ktor strict client exceptions into PulseQueryError
+            // 2. Verify strict Ktor client also returns Result.failure without throwing
             val strictClient = createMockClient(engine = engine, expectSuccess = true)
             val strictApi = DashboardsApi(baseUrl = "http://localhost:8000", httpClient = strictClient)
-            val caught = runResultPulseAsync {
-                strictApi.listDashboardsApiV1DashboardsGet().asResult()
-            }
+            val caught = strictApi.listDashboardsApiV1DashboardsGet()
             assertTrue(caught.isFailure, "Expected failure for status ${status.value}")
         }
     }
@@ -311,6 +312,7 @@ class ApiTests {
         viewModelFail.loadAnalytics()
         val errorState = viewModelFail.state.first { !it.isLoading }
         assertNotNull(errorState.errorMessage)
+        assertEquals(UiErrorKey.LOAD_ANALYTICS, errorState.errorMessage.key)
         assertTrue(errorState.records.isEmpty())
     }
 
@@ -354,65 +356,65 @@ class ApiTests {
 
         // 1. AdminApi
         val adminApi = AdminApi("http://localhost:8000", client)
-        adminApi.readAdminSettingsApiV1AdminSettingsGet()
-        adminApi.readAdminSettingsApiV1AdminSettingsGet(token = "t", acceptLanguage = "es")
+        adminApi.readAdminSettingsApiV1AdminSettingsGet().fold(onSuccess = {}, onFailure = {})
+        adminApi.readAdminSettingsApiV1AdminSettingsGet(token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
         val settingsUpdate = AdminSettingsUpdateRequest(apiKeys = emptyMap(), visibleModels = emptyList())
-        adminApi.writeAdminSettingsApiV1AdminSettingsPut(settingsUpdate)
-        adminApi.writeAdminSettingsApiV1AdminSettingsPut(settingsUpdate, token = "t", acceptLanguage = "es")
+        adminApi.writeAdminSettingsApiV1AdminSettingsPut(settingsUpdate).fold(onSuccess = {}, onFailure = {})
+        adminApi.writeAdminSettingsApiV1AdminSettingsPut(settingsUpdate, token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
 
         // 2. AdminUsersApi
         val adminUsersApi = AdminUsersApi("http://localhost:8000", client)
-        adminUsersApi.listUsersApiV1AdminUsersGet()
-        adminUsersApi.listUsersApiV1AdminUsersGet(limit = null, offset = null, role = null, search = null, token = null, acceptLanguage = null)
-        adminUsersApi.listUsersApiV1AdminUsersGet(limit = 10, offset = 0, role = "ADMIN", search = "doc", token = "t", acceptLanguage = "es")
-        adminUsersApi.listUsersApiV1AdminUsersGet_0()
-        adminUsersApi.listUsersApiV1AdminUsersGet_0(limit = null, offset = null, role = null, search = null, token = null, acceptLanguage = null)
-        adminUsersApi.listUsersApiV1AdminUsersGet_0(limit = 10, offset = 0, role = "ADMIN", search = "doc", token = "t", acceptLanguage = "es")
-        adminUsersApi.updateUserRoleApiV1AdminUsersUserIdRolePut("u1", UserRoleUpdate(role = "ADMIN"))
-        adminUsersApi.updateUserRoleApiV1AdminUsersUserIdRolePut("u1", UserRoleUpdate(role = "ADMIN"), token = "t", acceptLanguage = "es")
-        adminUsersApi.updateUserStatusApiV1AdminUsersUserIdStatusPut("u1", UserStatusUpdate(isActive = true))
-        adminUsersApi.updateUserStatusApiV1AdminUsersUserIdStatusPut("u1", UserStatusUpdate(isActive = false), token = "t", acceptLanguage = "es")
+        adminUsersApi.listUsersApiV1AdminUsersGet().fold(onSuccess = {}, onFailure = {})
+        adminUsersApi.listUsersApiV1AdminUsersGet(limit = null, offset = null, role = null, search = null, token = null, acceptLanguage = null).fold(onSuccess = {}, onFailure = {})
+        adminUsersApi.listUsersApiV1AdminUsersGet(limit = 10, offset = 0, role = "ADMIN", search = "doc", token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        adminUsersApi.listUsersApiV1AdminUsersGet_0().fold(onSuccess = {}, onFailure = {})
+        adminUsersApi.listUsersApiV1AdminUsersGet_0(limit = null, offset = null, role = null, search = null, token = null, acceptLanguage = null).fold(onSuccess = {}, onFailure = {})
+        adminUsersApi.listUsersApiV1AdminUsersGet_0(limit = 10, offset = 0, role = "ADMIN", search = "doc", token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        adminUsersApi.updateUserRoleApiV1AdminUsersUserIdRolePut("u1", UserRoleUpdate(role = "ADMIN")).fold(onSuccess = {}, onFailure = {})
+        adminUsersApi.updateUserRoleApiV1AdminUsersUserIdRolePut("u1", UserRoleUpdate(role = "ADMIN"), token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        adminUsersApi.updateUserStatusApiV1AdminUsersUserIdStatusPut("u1", UserStatusUpdate(isActive = true)).fold(onSuccess = {}, onFailure = {})
+        adminUsersApi.updateUserStatusApiV1AdminUsersUserIdStatusPut("u1", UserStatusUpdate(isActive = false), token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
 
         // 3. AiApi
         val aiApi = AiApi("http://localhost:8000", client)
-        aiApi.executeSqlPreviewApiV1AiExecutePost(SQLExecutionRequest(sql = "SELECT 1"))
-        aiApi.executeSqlPreviewApiV1AiExecutePost(SQLExecutionRequest(sql = "SELECT 1"), token = "t")
-        aiApi.generateSqlComparisonApiV1AiGeneratePost(SQLGenerationRequest(prompt = "count"))
-        aiApi.generateSqlComparisonApiV1AiGeneratePost(SQLGenerationRequest(prompt = "count"), token = "t")
-        aiApi.listAvailableModelsApiV1AiModelsGet()
-        aiApi.listAvailableModelsApiV1AiModelsGet(showAll = null, token = null, includeSql = null, discoverOllama = null)
-        aiApi.listAvailableModelsApiV1AiModelsGet(showAll = true, token = "t", includeSql = true, discoverOllama = true)
+        aiApi.executeSqlPreviewApiV1AiExecutePost(SQLExecutionRequest(sql = "SELECT 1")).fold(onSuccess = {}, onFailure = {})
+        aiApi.executeSqlPreviewApiV1AiExecutePost(SQLExecutionRequest(sql = "SELECT 1"), token = "t").fold(onSuccess = {}, onFailure = {})
+        aiApi.generateSqlComparisonApiV1AiGeneratePost(SQLGenerationRequest(prompt = "count")).fold(onSuccess = {}, onFailure = {})
+        aiApi.generateSqlComparisonApiV1AiGeneratePost(SQLGenerationRequest(prompt = "count"), token = "t").fold(onSuccess = {}, onFailure = {})
+        aiApi.listAvailableModelsApiV1AiModelsGet().fold(onSuccess = {}, onFailure = {})
+        aiApi.listAvailableModelsApiV1AiModelsGet(showAll = null, token = null, includeSql = null, discoverOllama = null).fold(onSuccess = {}, onFailure = {})
+        aiApi.listAvailableModelsApiV1AiModelsGet(showAll = true, token = "t", includeSql = true, discoverOllama = true).fold(onSuccess = {}, onFailure = {})
 
         // 4. AlertRulesApi
         val alertRulesApi = AlertRulesApi("http://localhost:8000", client)
         val ruleCreate = AlertRuleCreate(unitCategory = "ICU", thresholdPercentage = 90.0)
-        alertRulesApi.createAlertRuleApiV1AnalyticsAlertRulesPost(ruleCreate)
-        alertRulesApi.createAlertRuleApiV1AnalyticsAlertRulesPost(ruleCreate, token = "t")
-        alertRulesApi.createAlertRuleApiV1AnalyticsAlertRulesPost_0(ruleCreate)
-        alertRulesApi.createAlertRuleApiV1AnalyticsAlertRulesPost_0(ruleCreate, token = "t")
-        alertRulesApi.deleteAlertRuleApiV1AnalyticsAlertRulesRuleIdDelete("r1")
-        alertRulesApi.deleteAlertRuleApiV1AnalyticsAlertRulesRuleIdDelete("r1", token = "t")
-        alertRulesApi.getAlertRuleApiV1AnalyticsAlertRulesRuleIdGet("r1")
-        alertRulesApi.getAlertRuleApiV1AnalyticsAlertRulesRuleIdGet("r1", token = "t")
-        alertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet()
-        alertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet(token = "t")
-        alertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet_0()
-        alertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet_0(token = "t")
-        alertRulesApi.updateAlertRuleApiV1AnalyticsAlertRulesRuleIdPut("r1", AlertRuleUpdate(isActive = true))
-        alertRulesApi.updateAlertRuleApiV1AnalyticsAlertRulesRuleIdPut("r1", AlertRuleUpdate(isActive = true), token = "t")
+        alertRulesApi.createAlertRuleApiV1AnalyticsAlertRulesPost(ruleCreate).fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.createAlertRuleApiV1AnalyticsAlertRulesPost(ruleCreate, token = "t").fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.createAlertRuleApiV1AnalyticsAlertRulesPost_0(ruleCreate).fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.createAlertRuleApiV1AnalyticsAlertRulesPost_0(ruleCreate, token = "t").fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.deleteAlertRuleApiV1AnalyticsAlertRulesRuleIdDelete("r1").fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.deleteAlertRuleApiV1AnalyticsAlertRulesRuleIdDelete("r1", token = "t").fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.getAlertRuleApiV1AnalyticsAlertRulesRuleIdGet("r1").fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.getAlertRuleApiV1AnalyticsAlertRulesRuleIdGet("r1", token = "t").fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet().fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet(token = "t").fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet_0().fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet_0(token = "t").fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.updateAlertRuleApiV1AnalyticsAlertRulesRuleIdPut("r1", AlertRuleUpdate(isActive = true)).fold(onSuccess = {}, onFailure = {})
+        alertRulesApi.updateAlertRuleApiV1AnalyticsAlertRulesRuleIdPut("r1", AlertRuleUpdate(isActive = true), token = "t").fold(onSuccess = {}, onFailure = {})
 
         // 5. AnalyticsApi
         val analyticsApi = AnalyticsApi("http://localhost:8000", client)
-        analyticsApi.getCapacityAlertsApiV1AnalyticsAlertsGet()
-        analyticsApi.getCapacityAlertsApiV1AnalyticsAlertsGet(token = "t")
-        analyticsApi.listLlmOutputsApiV1AnalyticsLlmGet()
-        analyticsApi.listLlmOutputsApiV1AnalyticsLlmGet(limit = null, offset = null, token = null)
-        analyticsApi.listLlmOutputsApiV1AnalyticsLlmGet(limit = 5, offset = 1, token = "t")
+        analyticsApi.getCapacityAlertsApiV1AnalyticsAlertsGet().fold(onSuccess = {}, onFailure = {})
+        analyticsApi.getCapacityAlertsApiV1AnalyticsAlertsGet(token = "t").fold(onSuccess = {}, onFailure = {})
+        analyticsApi.listLlmOutputsApiV1AnalyticsLlmGet().fold(onSuccess = {}, onFailure = {})
+        analyticsApi.listLlmOutputsApiV1AnalyticsLlmGet(limit = null, offset = null, token = null).fold(onSuccess = {}, onFailure = {})
+        analyticsApi.listLlmOutputsApiV1AnalyticsLlmGet(limit = 5, offset = 1, token = "t").fold(onSuccess = {}, onFailure = {})
 
         // 6. AuthApi
         val authApi = AuthApi("http://localhost:8000", client)
-        authApi.forgotPasswordApiV1AuthForgotPasswordPost(ForgotPasswordRequest(email = "a@b.com"))
-        authApi.loginAccessTokenApiV1AuthLoginPost(username = "a@b.com", password = "pw")
+        authApi.forgotPasswordApiV1AuthForgotPasswordPost(ForgotPasswordRequest(email = "a@b.com")).fold(onSuccess = {}, onFailure = {})
+        authApi.loginAccessTokenApiV1AuthLoginPost(username = "a@b.com", password = "pw").fold(onSuccess = {}, onFailure = {})
         authApi.loginAccessTokenApiV1AuthLoginPost(
             username = "a@b.com",
             password = "pw",
@@ -421,7 +423,7 @@ class ApiTests {
             scope = null,
             clientId = null,
             clientSecret = null
-        )
+        ).fold(onSuccess = {}, onFailure = {})
         authApi.loginAccessTokenApiV1AuthLoginPost(
             username = "a@b.com",
             password = "pw",
@@ -430,118 +432,118 @@ class ApiTests {
             scope = "read",
             clientId = "cid",
             clientSecret = "csec"
-        )
-        authApi.readUsersMeApiV1AuthMeGet()
-        authApi.readUsersMeApiV1AuthMeGet(token = "t")
-        authApi.refreshAccessTokenApiV1AuthRefreshPost(RefreshTokenRequest(refreshToken = "rt"))
-        authApi.registerUserApiV1AuthRegisterPost(UserCreate(email = "a@b.com", password = "pw"))
-        authApi.registerUserApiV1AuthRegisterPost(UserCreate(email = "a@b.com", password = "pw"), acceptLanguage = "es")
-        authApi.resetPasswordApiV1AuthResetPasswordPost(ResetPasswordRequest(token = "rt", newPassword = "npw"))
-        authApi.revokeSessionApiV1AuthRevokePost(RefreshTokenRequest(refreshToken = "rt"))
+        ).fold(onSuccess = {}, onFailure = {})
+        authApi.readUsersMeApiV1AuthMeGet().fold(onSuccess = {}, onFailure = {})
+        authApi.readUsersMeApiV1AuthMeGet(token = "t").fold(onSuccess = {}, onFailure = {})
+        authApi.refreshAccessTokenApiV1AuthRefreshPost(RefreshTokenRequest(refreshToken = "rt")).fold(onSuccess = {}, onFailure = {})
+        authApi.registerUserApiV1AuthRegisterPost(UserCreate(email = "a@b.com", password = "pw")).fold(onSuccess = {}, onFailure = {})
+        authApi.registerUserApiV1AuthRegisterPost(UserCreate(email = "a@b.com", password = "pw"), acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        authApi.resetPasswordApiV1AuthResetPasswordPost(ResetPasswordRequest(token = "rt", newPassword = "npw")).fold(onSuccess = {}, onFailure = {})
+        authApi.revokeSessionApiV1AuthRevokePost(RefreshTokenRequest(refreshToken = "rt")).fold(onSuccess = {}, onFailure = {})
 
         // 7. BenchmarksApi
         val benchmarksApi = BenchmarksApi("http://localhost:8000", client)
-        benchmarksApi.getOptimizationBenchmarksApiV1BenchmarksOptimizationGet()
-        benchmarksApi.getSqlBenchmarksApiV1BenchmarksSqlGet()
+        benchmarksApi.getOptimizationBenchmarksApiV1BenchmarksOptimizationGet().fold(onSuccess = {}, onFailure = {})
+        benchmarksApi.getSqlBenchmarksApiV1BenchmarksSqlGet().fold(onSuccess = {}, onFailure = {})
 
         // 8. ChatApi
         val chatApi = ChatApi("http://localhost:8000", client)
         val convCreate = ConversationCreate(title = "T")
-        chatApi.createConversationApiV1ChatPost(convCreate)
-        chatApi.createConversationApiV1ChatPost(convCreate, token = "t")
-        chatApi.createConversationApiV1ConversationsPost(convCreate)
-        chatApi.createConversationApiV1ConversationsPost(convCreate, token = "t")
-        chatApi.deleteConversationApiV1ChatConversationIdDelete("c1")
-        chatApi.deleteConversationApiV1ChatConversationIdDelete("c1", token = "t")
-        chatApi.deleteConversationApiV1ConversationsConversationIdDelete("c1")
-        chatApi.deleteConversationApiV1ConversationsConversationIdDelete("c1", token = "t")
-        chatApi.getMessagesApiV1ChatConversationIdMessagesGet("c1")
-        chatApi.getMessagesApiV1ChatConversationIdMessagesGet("c1", token = "t")
-        chatApi.getMessagesApiV1ConversationsConversationIdMessagesGet("c1")
-        chatApi.getMessagesApiV1ConversationsConversationIdMessagesGet("c1", token = "t")
-        chatApi.listConversationsApiV1ChatGet()
-        chatApi.listConversationsApiV1ChatGet(limit = null, offset = null, token = null)
-        chatApi.listConversationsApiV1ChatGet(limit = 10, offset = 0, token = "t")
-        chatApi.listConversationsApiV1ConversationsGet()
-        chatApi.listConversationsApiV1ConversationsGet(limit = null, offset = null, token = null)
-        chatApi.listConversationsApiV1ConversationsGet(limit = 10, offset = 0, token = "t")
+        chatApi.createConversationApiV1ChatPost(convCreate).fold(onSuccess = {}, onFailure = {})
+        chatApi.createConversationApiV1ChatPost(convCreate, token = "t").fold(onSuccess = {}, onFailure = {})
+        chatApi.createConversationApiV1ConversationsPost(convCreate).fold(onSuccess = {}, onFailure = {})
+        chatApi.createConversationApiV1ConversationsPost(convCreate, token = "t").fold(onSuccess = {}, onFailure = {})
+        chatApi.deleteConversationApiV1ChatConversationIdDelete("c1").fold(onSuccess = {}, onFailure = {})
+        chatApi.deleteConversationApiV1ChatConversationIdDelete("c1", token = "t").fold(onSuccess = {}, onFailure = {})
+        chatApi.deleteConversationApiV1ConversationsConversationIdDelete("c1").fold(onSuccess = {}, onFailure = {})
+        chatApi.deleteConversationApiV1ConversationsConversationIdDelete("c1", token = "t").fold(onSuccess = {}, onFailure = {})
+        chatApi.getMessagesApiV1ChatConversationIdMessagesGet("c1").fold(onSuccess = {}, onFailure = {})
+        chatApi.getMessagesApiV1ChatConversationIdMessagesGet("c1", token = "t").fold(onSuccess = {}, onFailure = {})
+        chatApi.getMessagesApiV1ConversationsConversationIdMessagesGet("c1").fold(onSuccess = {}, onFailure = {})
+        chatApi.getMessagesApiV1ConversationsConversationIdMessagesGet("c1", token = "t").fold(onSuccess = {}, onFailure = {})
+        chatApi.listConversationsApiV1ChatGet().fold(onSuccess = {}, onFailure = {})
+        chatApi.listConversationsApiV1ChatGet(limit = null, offset = null, token = null).fold(onSuccess = {}, onFailure = {})
+        chatApi.listConversationsApiV1ChatGet(limit = 10, offset = 0, token = "t").fold(onSuccess = {}, onFailure = {})
+        chatApi.listConversationsApiV1ConversationsGet().fold(onSuccess = {}, onFailure = {})
+        chatApi.listConversationsApiV1ConversationsGet(limit = null, offset = null, token = null).fold(onSuccess = {}, onFailure = {})
+        chatApi.listConversationsApiV1ConversationsGet(limit = 10, offset = 0, token = "t").fold(onSuccess = {}, onFailure = {})
         val msgCreate = MessageCreate(content = "hi")
-        chatApi.sendMessageApiV1ChatConversationIdMessagesPost("c1", msgCreate)
-        chatApi.sendMessageApiV1ChatConversationIdMessagesPost("c1", msgCreate, token = "t")
-        chatApi.sendMessageApiV1ConversationsConversationIdMessagesPost("c1", msgCreate)
-        chatApi.sendMessageApiV1ConversationsConversationIdMessagesPost("c1", msgCreate, token = "t")
-        chatApi.streamConversationTokensApiV1ChatStreamConversationIdGet("c1")
-        chatApi.streamConversationTokensApiV1ChatStreamConversationIdGet("c1", modelId = "gpt-4o", token = "t")
-        chatApi.streamConversationTokensApiV1ConversationsStreamConversationIdGet("c1")
-        chatApi.streamConversationTokensApiV1ConversationsStreamConversationIdGet("c1", modelId = "gpt-4o", token = "t")
+        chatApi.sendMessageApiV1ChatConversationIdMessagesPost("c1", msgCreate).fold(onSuccess = {}, onFailure = {})
+        chatApi.sendMessageApiV1ChatConversationIdMessagesPost("c1", msgCreate, token = "t").fold(onSuccess = {}, onFailure = {})
+        chatApi.sendMessageApiV1ConversationsConversationIdMessagesPost("c1", msgCreate).fold(onSuccess = {}, onFailure = {})
+        chatApi.sendMessageApiV1ConversationsConversationIdMessagesPost("c1", msgCreate, token = "t").fold(onSuccess = {}, onFailure = {})
+        chatApi.streamConversationTokensApiV1ChatStreamConversationIdGet("c1").fold(onSuccess = {}, onFailure = {})
+        chatApi.streamConversationTokensApiV1ChatStreamConversationIdGet("c1", modelId = "gpt-4o", token = "t").fold(onSuccess = {}, onFailure = {})
+        chatApi.streamConversationTokensApiV1ConversationsStreamConversationIdGet("c1").fold(onSuccess = {}, onFailure = {})
+        chatApi.streamConversationTokensApiV1ConversationsStreamConversationIdGet("c1", modelId = "gpt-4o", token = "t").fold(onSuccess = {}, onFailure = {})
         val convUpdate = ConversationUpdate(title = "T2")
-        chatApi.updateConversationApiV1ChatConversationIdPut("c1", convUpdate)
-        chatApi.updateConversationApiV1ChatConversationIdPut("c1", convUpdate, token = "t")
-        chatApi.updateConversationApiV1ConversationsConversationIdPut("c1", convUpdate)
-        chatApi.updateConversationApiV1ConversationsConversationIdPut("c1", convUpdate, token = "t")
+        chatApi.updateConversationApiV1ChatConversationIdPut("c1", convUpdate).fold(onSuccess = {}, onFailure = {})
+        chatApi.updateConversationApiV1ChatConversationIdPut("c1", convUpdate, token = "t").fold(onSuccess = {}, onFailure = {})
+        chatApi.updateConversationApiV1ConversationsConversationIdPut("c1", convUpdate).fold(onSuccess = {}, onFailure = {})
+        chatApi.updateConversationApiV1ConversationsConversationIdPut("c1", convUpdate, token = "t").fold(onSuccess = {}, onFailure = {})
         val voteReq = MessageVoteRequest(candidateId = "cand1")
-        chatApi.voteCandidateApiV1ChatConversationIdMessagesMessageIdVotePost("c1", "m1", voteReq)
-        chatApi.voteCandidateApiV1ChatConversationIdMessagesMessageIdVotePost("c1", "m1", voteReq, token = "t")
-        chatApi.voteCandidateApiV1ConversationsConversationIdMessagesMessageIdVotePost("c1", "m1", voteReq)
-        chatApi.voteCandidateApiV1ConversationsConversationIdMessagesMessageIdVotePost("c1", "m1", voteReq, token = "t")
+        chatApi.voteCandidateApiV1ChatConversationIdMessagesMessageIdVotePost("c1", "m1", voteReq).fold(onSuccess = {}, onFailure = {})
+        chatApi.voteCandidateApiV1ChatConversationIdMessagesMessageIdVotePost("c1", "m1", voteReq, token = "t").fold(onSuccess = {}, onFailure = {})
+        chatApi.voteCandidateApiV1ConversationsConversationIdMessagesMessageIdVotePost("c1", "m1", voteReq).fold(onSuccess = {}, onFailure = {})
+        chatApi.voteCandidateApiV1ConversationsConversationIdMessagesMessageIdVotePost("c1", "m1", voteReq, token = "t").fold(onSuccess = {}, onFailure = {})
 
         // 9. DashboardsApi
         val dashboardsApi = DashboardsApi("http://localhost:8000", client)
-        dashboardsApi.cloneDashboardApiV1DashboardsDashboardIdClonePost("d1")
-        dashboardsApi.cloneDashboardApiV1DashboardsDashboardIdClonePost("d1", token = "t", acceptLanguage = "es")
-        dashboardsApi.createDashboardApiV1DashboardsPost(DashboardCreate(name = "D"))
-        dashboardsApi.createDashboardApiV1DashboardsPost(DashboardCreate(name = "D"), token = "t")
+        dashboardsApi.cloneDashboardApiV1DashboardsDashboardIdClonePost("d1").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.cloneDashboardApiV1DashboardsDashboardIdClonePost("d1", token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.createDashboardApiV1DashboardsPost(DashboardCreate(name = "D")).fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.createDashboardApiV1DashboardsPost(DashboardCreate(name = "D"), token = "t").fold(onSuccess = {}, onFailure = {})
         val widgetIn = WidgetIn.Text(title = "W", config = TextConfig(content = "c"))
-        dashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost("d1", widgetIn)
-        dashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost("d1", widgetIn, token = "t", acceptLanguage = "es")
-        dashboardsApi.deleteDashboardApiV1DashboardsDashboardIdDelete("d1")
-        dashboardsApi.deleteDashboardApiV1DashboardsDashboardIdDelete("d1", token = "t", acceptLanguage = "es")
-        dashboardsApi.deleteDashboardShareApiV1DashboardsDashboardIdSharesShareIdDelete("d1", "s1")
-        dashboardsApi.deleteDashboardShareApiV1DashboardsDashboardIdSharesShareIdDelete("d1", "s1", token = "t", acceptLanguage = "es")
-        dashboardsApi.deleteWidgetApiV1DashboardsWidgetsWidgetIdDelete("w1")
-        dashboardsApi.deleteWidgetApiV1DashboardsWidgetsWidgetIdDelete("w1", token = "t", acceptLanguage = "es")
-        dashboardsApi.exportDashboardApiV1DashboardsDashboardIdExportGet("d1")
-        dashboardsApi.exportDashboardApiV1DashboardsDashboardIdExportGet("d1", format = null, token = null, acceptLanguage = null)
-        dashboardsApi.exportDashboardApiV1DashboardsDashboardIdExportGet("d1", format = "csv", token = "t", acceptLanguage = "es")
-        dashboardsApi.exportDashboardPdfApiV1DashboardsDashboardIdExportPdfGet("d1")
-        dashboardsApi.exportDashboardPdfApiV1DashboardsDashboardIdExportPdfGet("d1", token = "t", acceptLanguage = "es")
-        dashboardsApi.exportWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdExportGet("d1", "w1")
-        dashboardsApi.exportWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdExportGet("d1", "w1", format = null, token = null, acceptLanguage = null)
-        dashboardsApi.exportWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdExportGet("d1", "w1", format = "csv", token = "t", acceptLanguage = "es")
-        dashboardsApi.getDashboardApiV1DashboardsDashboardIdGet("d1")
-        dashboardsApi.getDashboardApiV1DashboardsDashboardIdGet("d1", token = "t", acceptLanguage = "es")
-        dashboardsApi.listDashboardSharesApiV1DashboardsDashboardIdSharesGet("d1")
-        dashboardsApi.listDashboardSharesApiV1DashboardsDashboardIdSharesGet("d1", token = "t", acceptLanguage = "es")
-        dashboardsApi.listDashboardsApiV1DashboardsGet()
-        dashboardsApi.listDashboardsApiV1DashboardsGet(token = "t")
-        dashboardsApi.listDashboardsApiV1DashboardsGet_0()
-        dashboardsApi.listDashboardsApiV1DashboardsGet_0(token = "t")
-        dashboardsApi.reorderWidgetsApiV1DashboardsDashboardIdReorderPost("d1", WidgetReorderRequest(items = emptyList()))
-        dashboardsApi.reorderWidgetsApiV1DashboardsDashboardIdReorderPost("d1", WidgetReorderRequest(items = emptyList()), token = "t", acceptLanguage = "es")
-        dashboardsApi.restoreDefaultDashboardApiV1DashboardsRestoreDefaultsPost()
-        dashboardsApi.restoreDefaultDashboardApiV1DashboardsRestoreDefaultsPost(token = "t")
-        dashboardsApi.shareDashboardApiV1DashboardsDashboardIdSharesPost("d1", DashboardShareCreate(userEmail = "u@h.org"))
-        dashboardsApi.shareDashboardApiV1DashboardsDashboardIdSharesPost("d1", DashboardShareCreate(userEmail = "u@h.org"), token = "t", acceptLanguage = "es")
-        dashboardsApi.updateDashboardApiV1DashboardsDashboardIdPut("d1", DashboardCreate(name = "D2"))
-        dashboardsApi.updateDashboardApiV1DashboardsDashboardIdPut("d1", DashboardCreate(name = "D2"), token = "t", acceptLanguage = "es")
-        dashboardsApi.updateWidgetApiV1DashboardsWidgetsWidgetIdPut("w1", WidgetUpdate(title = "W2"))
-        dashboardsApi.updateWidgetApiV1DashboardsWidgetsWidgetIdPut("w1", WidgetUpdate(title = "W2"), token = "t", acceptLanguage = "es")
+        dashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost("d1", widgetIn).fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost("d1", widgetIn, token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.deleteDashboardApiV1DashboardsDashboardIdDelete("d1").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.deleteDashboardApiV1DashboardsDashboardIdDelete("d1", token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.deleteDashboardShareApiV1DashboardsDashboardIdSharesShareIdDelete("d1", "s1").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.deleteDashboardShareApiV1DashboardsDashboardIdSharesShareIdDelete("d1", "s1", token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.deleteWidgetApiV1DashboardsWidgetsWidgetIdDelete("w1").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.deleteWidgetApiV1DashboardsWidgetsWidgetIdDelete("w1", token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.exportDashboardApiV1DashboardsDashboardIdExportGet("d1").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.exportDashboardApiV1DashboardsDashboardIdExportGet("d1", format = null, token = null, acceptLanguage = null).fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.exportDashboardApiV1DashboardsDashboardIdExportGet("d1", format = "csv", token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.exportDashboardPdfApiV1DashboardsDashboardIdExportPdfGet("d1").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.exportDashboardPdfApiV1DashboardsDashboardIdExportPdfGet("d1", token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.exportWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdExportGet("d1", "w1").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.exportWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdExportGet("d1", "w1", format = null, token = null, acceptLanguage = null).fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.exportWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdExportGet("d1", "w1", format = "csv", token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.getDashboardApiV1DashboardsDashboardIdGet("d1").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.getDashboardApiV1DashboardsDashboardIdGet("d1", token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.listDashboardSharesApiV1DashboardsDashboardIdSharesGet("d1").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.listDashboardSharesApiV1DashboardsDashboardIdSharesGet("d1", token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.listDashboardsApiV1DashboardsGet().fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.listDashboardsApiV1DashboardsGet(token = "t").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.listDashboardsApiV1DashboardsGet_0().fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.listDashboardsApiV1DashboardsGet_0(token = "t").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.reorderWidgetsApiV1DashboardsDashboardIdReorderPost("d1", WidgetReorderRequest(items = emptyList())).fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.reorderWidgetsApiV1DashboardsDashboardIdReorderPost("d1", WidgetReorderRequest(items = emptyList()), token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.restoreDefaultDashboardApiV1DashboardsRestoreDefaultsPost().fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.restoreDefaultDashboardApiV1DashboardsRestoreDefaultsPost(token = "t").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.shareDashboardApiV1DashboardsDashboardIdSharesPost("d1", DashboardShareCreate(userEmail = "u@h.org")).fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.shareDashboardApiV1DashboardsDashboardIdSharesPost("d1", DashboardShareCreate(userEmail = "u@h.org"), token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.updateDashboardApiV1DashboardsDashboardIdPut("d1", DashboardCreate(name = "D2")).fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.updateDashboardApiV1DashboardsDashboardIdPut("d1", DashboardCreate(name = "D2"), token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.updateWidgetApiV1DashboardsWidgetsWidgetIdPut("w1", WidgetUpdate(title = "W2")).fold(onSuccess = {}, onFailure = {})
+        dashboardsApi.updateWidgetApiV1DashboardsWidgetsWidgetIdPut("w1", WidgetUpdate(title = "W2"), token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
 
         // 10. DefaultApi
         val defaultApi = DefaultApi("http://localhost:8000", client)
-        defaultApi.rootGet()
+        defaultApi.rootGet().fold(onSuccess = {}, onFailure = {})
 
         // 11. ExecutionApi
         val executionApi = ExecutionApi("http://localhost:8000", client)
-        executionApi.refreshDashboardApiV1DashboardsDashboardIdRefreshPost("d1")
+        executionApi.refreshDashboardApiV1DashboardsDashboardIdRefreshPost("d1").fold(onSuccess = {}, onFailure = {})
         executionApi.refreshDashboardApiV1DashboardsDashboardIdRefreshPost(
             dashboardId = "d1",
             token = "t",
             authorization = "Bearer x",
             acceptLanguage = "es",
             requestBody = mapOf("k" to JsonPrimitive("v"))
-        )
-        executionApi.refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost("d1", "w1")
+        ).fold(onSuccess = {}, onFailure = {})
+        executionApi.refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost("d1", "w1").fold(onSuccess = {}, onFailure = {})
         executionApi.refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost(
             dashboardId = "d1",
             widgetId = "w1",
@@ -551,7 +553,7 @@ class ApiTests {
             acceptLanguage = null,
             naturalText = null,
             processor = null
-        )
+        ).fold(onSuccess = {}, onFailure = {})
         executionApi.refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost(
             dashboardId = "d1",
             widgetId = "w1",
@@ -561,65 +563,65 @@ class ApiTests {
             acceptLanguage = "es",
             naturalText = "count",
             processor = "SQL"
-        )
+        ).fold(onSuccess = {}, onFailure = {})
 
         // 12. OptimizationApi
         val optApi = OptimizationApi("http://localhost:8000", client)
-        optApi.createOptimizationSessionApiV1OptimizationSessionsPost(OptimizationSessionCreate())
-        optApi.createOptimizationSessionApiV1OptimizationSessionsPost(OptimizationSessionCreate(), token = "t")
-        optApi.deleteOptimizationSessionApiV1OptimizationSessionsSessionIdDelete("s1")
-        optApi.deleteOptimizationSessionApiV1OptimizationSessionsSessionIdDelete("s1", token = "t")
-        optApi.executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost("a1", QuickActionExecutionRequest())
-        optApi.executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost("a1", QuickActionExecutionRequest(), token = "t")
-        optApi.getOptimizationEvaluationSummaryApiV1OptimizationSurveysSummaryGet()
-        optApi.getOptimizationEvaluationSummaryApiV1OptimizationSurveysSummaryGet(token = "t")
-        optApi.getOptimizationInstitutionsApiV1OptimizationInstitutionsGet()
-        optApi.getOptimizationInstitutionsApiV1OptimizationInstitutionsGet(token = "t")
-        optApi.getOptimizationModelCompendiumApiV1OptimizationModelsGet()
-        optApi.getOptimizationModelCompendiumApiV1OptimizationModelsGet(token = "t")
-        optApi.getOptimizationQuickActionsApiV1OptimizationQuickActionsGet()
-        optApi.getOptimizationQuickActionsApiV1OptimizationQuickActionsGet(useCase = "service_unit", token = "t")
-        optApi.getOptimizationSessionApiV1OptimizationSessionsSessionIdGet("s1")
-        optApi.getOptimizationSessionApiV1OptimizationSessionsSessionIdGet("s1", token = "t")
-        optApi.iterateOptimizationSessionApiV1OptimizationSessionsSessionIdIteratePost("s1", OptimizationIterationRequest(prompt = "p"))
-        optApi.iterateOptimizationSessionApiV1OptimizationSessionsSessionIdIteratePost("s1", OptimizationIterationRequest(prompt = "p"), token = "t")
-        optApi.listOptimizationSessionsApiV1OptimizationSessionsGet()
-        optApi.listOptimizationSessionsApiV1OptimizationSessionsGet(token = "t")
+        optApi.createOptimizationSessionApiV1OptimizationSessionsPost(OptimizationSessionCreate()).fold(onSuccess = {}, onFailure = {})
+        optApi.createOptimizationSessionApiV1OptimizationSessionsPost(OptimizationSessionCreate(), token = "t").fold(onSuccess = {}, onFailure = {})
+        optApi.deleteOptimizationSessionApiV1OptimizationSessionsSessionIdDelete("s1").fold(onSuccess = {}, onFailure = {})
+        optApi.deleteOptimizationSessionApiV1OptimizationSessionsSessionIdDelete("s1", token = "t").fold(onSuccess = {}, onFailure = {})
+        optApi.executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost("a1", QuickActionExecutionRequest()).fold(onSuccess = {}, onFailure = {})
+        optApi.executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost("a1", QuickActionExecutionRequest(), token = "t").fold(onSuccess = {}, onFailure = {})
+        optApi.getOptimizationEvaluationSummaryApiV1OptimizationSurveysSummaryGet().fold(onSuccess = {}, onFailure = {})
+        optApi.getOptimizationEvaluationSummaryApiV1OptimizationSurveysSummaryGet(token = "t").fold(onSuccess = {}, onFailure = {})
+        optApi.getOptimizationInstitutionsApiV1OptimizationInstitutionsGet().fold(onSuccess = {}, onFailure = {})
+        optApi.getOptimizationInstitutionsApiV1OptimizationInstitutionsGet(token = "t").fold(onSuccess = {}, onFailure = {})
+        optApi.getOptimizationModelCompendiumApiV1OptimizationModelsGet().fold(onSuccess = {}, onFailure = {})
+        optApi.getOptimizationModelCompendiumApiV1OptimizationModelsGet(token = "t").fold(onSuccess = {}, onFailure = {})
+        optApi.getOptimizationQuickActionsApiV1OptimizationQuickActionsGet().fold(onSuccess = {}, onFailure = {})
+        optApi.getOptimizationQuickActionsApiV1OptimizationQuickActionsGet(useCase = "service_unit", token = "t").fold(onSuccess = {}, onFailure = {})
+        optApi.getOptimizationSessionApiV1OptimizationSessionsSessionIdGet("s1").fold(onSuccess = {}, onFailure = {})
+        optApi.getOptimizationSessionApiV1OptimizationSessionsSessionIdGet("s1", token = "t").fold(onSuccess = {}, onFailure = {})
+        optApi.iterateOptimizationSessionApiV1OptimizationSessionsSessionIdIteratePost("s1", OptimizationIterationRequest(prompt = "p")).fold(onSuccess = {}, onFailure = {})
+        optApi.iterateOptimizationSessionApiV1OptimizationSessionsSessionIdIteratePost("s1", OptimizationIterationRequest(prompt = "p"), token = "t").fold(onSuccess = {}, onFailure = {})
+        optApi.listOptimizationSessionsApiV1OptimizationSessionsGet().fold(onSuccess = {}, onFailure = {})
+        optApi.listOptimizationSessionsApiV1OptimizationSessionsGet(token = "t").fold(onSuccess = {}, onFailure = {})
         val solveReq = OptimizationSolveRequest(prompt = "p")
-        optApi.solveOptimizationStatelessApiV1OptimizationSolvePost(solveReq)
-        optApi.solveOptimizationStatelessApiV1OptimizationSolvePost(solveReq, token = "t")
+        optApi.solveOptimizationStatelessApiV1OptimizationSolvePost(solveReq).fold(onSuccess = {}, onFailure = {})
+        optApi.solveOptimizationStatelessApiV1OptimizationSolvePost(solveReq, token = "t").fold(onSuccess = {}, onFailure = {})
         val surveyReq = OptimizationSurveyCreate(scoreVsManualProcess = 5, scoreVsOtherWorkflowTech = 5, interpretabilityScore = 5)
-        optApi.submitOptimizationSurveyApiV1OptimizationSurveysPost(surveyReq)
-        optApi.submitOptimizationSurveyApiV1OptimizationSurveysPost(surveyReq, token = "t")
+        optApi.submitOptimizationSurveyApiV1OptimizationSurveysPost(surveyReq).fold(onSuccess = {}, onFailure = {})
+        optApi.submitOptimizationSurveyApiV1OptimizationSurveysPost(surveyReq, token = "t").fold(onSuccess = {}, onFailure = {})
 
         // 13. SchemaApi
         val schemaApi = SchemaApi("http://localhost:8000", client)
-        schemaApi.getDatabaseSchemaApiV1SchemaGet()
-        schemaApi.getDatabaseSchemaApiV1SchemaGet(token = "t")
+        schemaApi.getDatabaseSchemaApiV1SchemaGet().fold(onSuccess = {}, onFailure = {})
+        schemaApi.getDatabaseSchemaApiV1SchemaGet(token = "t").fold(onSuccess = {}, onFailure = {})
 
         // 14. SystemApi
         val systemApi = SystemApi("http://localhost:8000", client)
-        systemApi.getSystemDiagnosticsApiV1SystemDiagnosticsGet()
-        systemApi.getSystemDiagnosticsApiV1SystemDiagnosticsGet(token = "t")
-        systemApi.getSystemHealthApiV1SystemHealthGet()
-        systemApi.getSystemHealthApiV1SystemHealthGet(strict = null)
-        systemApi.getSystemHealthApiV1SystemHealthGet(strict = true)
-        systemApi.triggerReingestApiV1SystemReingestPost()
-        systemApi.triggerReingestApiV1SystemReingestPost(token = "t", acceptLanguage = "es")
+        systemApi.getSystemDiagnosticsApiV1SystemDiagnosticsGet().fold(onSuccess = {}, onFailure = {})
+        systemApi.getSystemDiagnosticsApiV1SystemDiagnosticsGet(token = "t").fold(onSuccess = {}, onFailure = {})
+        systemApi.getSystemHealthApiV1SystemHealthGet().fold(onSuccess = {}, onFailure = {})
+        systemApi.getSystemHealthApiV1SystemHealthGet(strict = null).fold(onSuccess = {}, onFailure = {})
+        systemApi.getSystemHealthApiV1SystemHealthGet(strict = true).fold(onSuccess = {}, onFailure = {})
+        systemApi.triggerReingestApiV1SystemReingestPost().fold(onSuccess = {}, onFailure = {})
+        systemApi.triggerReingestApiV1SystemReingestPost(token = "t", acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
 
         // 15. TemplatesApi
         val templatesApi = TemplatesApi("http://localhost:8000", client)
         val tplCreate = TemplateCreate(title = "T", sqlTemplate = "SELECT 1", category = "C")
-        templatesApi.createTemplateApiV1TemplatesPost(tplCreate)
-        templatesApi.createTemplateApiV1TemplatesPost(tplCreate, token = "t")
-        templatesApi.deleteTemplateApiV1TemplatesTemplateIdDelete("t1")
-        templatesApi.deleteTemplateApiV1TemplatesTemplateIdDelete("t1", token = "t")
-        templatesApi.getTemplateApiV1TemplatesTemplateIdGet("t1")
-        templatesApi.getTemplateApiV1TemplatesTemplateIdGet("t1", token = "t")
-        templatesApi.listTemplatesApiV1TemplatesGet()
-        templatesApi.listTemplatesApiV1TemplatesGet(category = null, search = null, limit = null, token = null)
-        templatesApi.listTemplatesApiV1TemplatesGet(category = "C", search = "s", limit = 10, token = "t")
-        templatesApi.updateTemplateApiV1TemplatesTemplateIdPut("t1", TemplateUpdate(title = "T2"))
-        templatesApi.updateTemplateApiV1TemplatesTemplateIdPut("t1", TemplateUpdate(title = "T2"), token = "t")
+        templatesApi.createTemplateApiV1TemplatesPost(tplCreate).fold(onSuccess = {}, onFailure = {})
+        templatesApi.createTemplateApiV1TemplatesPost(tplCreate, token = "t").fold(onSuccess = {}, onFailure = {})
+        templatesApi.deleteTemplateApiV1TemplatesTemplateIdDelete("t1").fold(onSuccess = {}, onFailure = {})
+        templatesApi.deleteTemplateApiV1TemplatesTemplateIdDelete("t1", token = "t").fold(onSuccess = {}, onFailure = {})
+        templatesApi.getTemplateApiV1TemplatesTemplateIdGet("t1").fold(onSuccess = {}, onFailure = {})
+        templatesApi.getTemplateApiV1TemplatesTemplateIdGet("t1", token = "t").fold(onSuccess = {}, onFailure = {})
+        templatesApi.listTemplatesApiV1TemplatesGet().fold(onSuccess = {}, onFailure = {})
+        templatesApi.listTemplatesApiV1TemplatesGet(category = null, search = null, limit = null, token = null).fold(onSuccess = {}, onFailure = {})
+        templatesApi.listTemplatesApiV1TemplatesGet(category = "C", search = "s", limit = 10, token = "t").fold(onSuccess = {}, onFailure = {})
+        templatesApi.updateTemplateApiV1TemplatesTemplateIdPut("t1", TemplateUpdate(title = "T2")).fold(onSuccess = {}, onFailure = {})
+        templatesApi.updateTemplateApiV1TemplatesTemplateIdPut("t1", TemplateUpdate(title = "T2"), token = "t").fold(onSuccess = {}, onFailure = {})
     }
 }

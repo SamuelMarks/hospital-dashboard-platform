@@ -15,8 +15,12 @@ from app.models.template import WidgetTemplate
 async def test_dashboard_crud_flow(client: AsyncClient) -> None:
   """
   Test the Dashboard Creation, Widget Addition, and Listing flow.
+
   Verifies that a user can register, create a custom dashboard, add a widget to it,
   and retrieve it via the list endpoint.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
   """
   # 1. Login (Create user on fly for test isolation)
   email = f"dash_user_{uuid.uuid4()}@example.com"
@@ -99,9 +103,14 @@ async def test_dashboard_crud_flow(client: AsyncClient) -> None:
 async def test_restore_defaults_endpoint(client: AsyncClient, db_session: AsyncSession) -> None:
   """
   Tests the 'Restore Defaults' functionality.
+
   Included Scenarios:
   1. Restore on top of existing default (Should Clone).
   2. Restore again (Should Increment Suffix).
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   # 1. Setup: Register User (Auto-provisions "Hospital Command Center")
   email = f"restore_{uuid.uuid4()}@example.com"
@@ -148,7 +157,11 @@ async def test_restore_defaults_endpoint(client: AsyncClient, db_session: AsyncS
 async def test_reorder_endpoint(client: AsyncClient) -> None:
   """
   Test the bulk reordering endpoint.
+
   Verifies that drag-and-drop actions persist the new 'order' and 'group' values.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
   """
   email = f"reorder_{uuid.uuid4()}@example.com"
   pwd = "pw"
@@ -200,7 +213,12 @@ async def test_reorder_endpoint(client: AsyncClient) -> None:
 async def test_clone_dashboard_endpoint(client: AsyncClient, db_session: AsyncSession) -> None:
   """
   Test the 'Clone Dashboard' functionality.
+
   Verifies that a deep copy of the dashboard and its widgets is created.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   # 1. Setup: Register and Create Dashboard
   email = f"clone_{uuid.uuid4()}@example.com"

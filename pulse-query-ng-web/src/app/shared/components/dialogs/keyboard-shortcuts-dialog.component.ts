@@ -198,7 +198,7 @@ export class KeyboardShortcutsDialogComponent {
    * @returns Formatted key combination for display.
    */
   formatKeys(keys: string): string {
-    const platform = (this.document.defaultView as Window).navigator.platform;
+    const platform = this.document.defaultView?.navigator.platform ?? '';
     const isMac = platform.toUpperCase().indexOf('MAC') >= 0;
     return keys
       .replace(/mod/gi, isMac ? '⌘' : 'Ctrl')

@@ -2,16 +2,14 @@
  * @fileoverview Generated OpenAPI Angular service for Hospital Analytics Platform.
  */
 
-import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
+import { Service } from '@angular/core';
+import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { UserResponse } from '../model/user-response';
 import { UserRoleUpdate } from '../model/user-role-update';
 import { UserStatusUpdate } from '../model/user-status-update';
 
-import { BASE_PATH } from '../variables';
-import { Configuration } from '../configuration';
 import { BaseService } from '../api.base.service';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
@@ -20,14 +18,6 @@ import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
  */
 @Service()
 export class AdminUsersService extends BaseService {
-  /** Angular HttpClient used to dispatch REST requests. */
-  protected readonly httpClient = inject(HttpClient);
-
-  /** Initializes the service with optional base path and OpenAPI configuration. */
-  constructor() {
-    super(inject(BASE_PATH, { optional: true }), inject(Configuration, { optional: true }));
-  }
-
   /**
    * List Users
    * Lists hospital platform users with optional role filtering and email search.  Args:     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.     limit (int): Pagination batch size limit (1 - 200). Defaults to 50.     offset (int): Pagination record offset. Defaults to 0.     role (str | None): Optional clinical role filter. Defaults to None.     search (str | None): Optional email search substring. Defaults to None.  Returns:     list[User]: Filtered list of registered user profiles.
@@ -58,6 +48,21 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<UserResponse[]>;
+  /**
+   * List Users
+   * Lists hospital platform users with optional role filtering and email search.  Args:     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.     limit (int): Pagination batch size limit (1 - 200). Defaults to 50.     offset (int): Pagination record offset. Defaults to 0.     role (str | None): Optional clinical role filter. Defaults to None.     search (str | None): Optional email search substring. Defaults to None.  Returns:     list[User]: Filtered list of registered user profiles.
+   * @endpoint get /api/v1/admin/users/
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param role Parameter `role`.
+   * @param search Parameter `search`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listUsersApiV1AdminUsersGet(
     limit?: number,
     offset?: number,
@@ -73,6 +78,21 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<UserResponse[]>>;
+  /**
+   * List Users
+   * Lists hospital platform users with optional role filtering and email search.  Args:     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.     limit (int): Pagination batch size limit (1 - 200). Defaults to 50.     offset (int): Pagination record offset. Defaults to 0.     role (str | None): Optional clinical role filter. Defaults to None.     search (str | None): Optional email search substring. Defaults to None.  Returns:     list[User]: Filtered list of registered user profiles.
+   * @endpoint get /api/v1/admin/users/
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param role Parameter `role`.
+   * @param search Parameter `search`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listUsersApiV1AdminUsersGet(
     limit?: number,
     offset?: number,
@@ -88,6 +108,24 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<UserResponse[]>>;
+  /**
+   * List Users
+   * Lists hospital platform users with optional role filtering and email search.  Args:     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.     limit (int): Pagination batch size limit (1 - 200). Defaults to 50.     offset (int): Pagination record offset. Defaults to 0.     role (str | None): Optional clinical role filter. Defaults to None.     search (str | None): Optional email search substring. Defaults to None.  Returns:     list[User]: Filtered list of registered user profiles.
+   * @endpoint get /api/v1/admin/users/
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param role Parameter `role`.
+   * @param search Parameter `search`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public listUsersApiV1AdminUsersGet(
     limit?: number,
     offset?: number,
@@ -103,7 +141,7 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -228,6 +266,21 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<UserResponse[]>;
+  /**
+   * List Users
+   * Lists hospital platform users with optional role filtering and email search.  Args:     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.     limit (int): Pagination batch size limit (1 - 200). Defaults to 50.     offset (int): Pagination record offset. Defaults to 0.     role (str | None): Optional clinical role filter. Defaults to None.     search (str | None): Optional email search substring. Defaults to None.  Returns:     list[User]: Filtered list of registered user profiles.
+   * @endpoint get /api/v1/admin/users
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param role Parameter `role`.
+   * @param search Parameter `search`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listUsersApiV1AdminUsersGet_1(
     limit?: number,
     offset?: number,
@@ -243,6 +296,21 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<UserResponse[]>>;
+  /**
+   * List Users
+   * Lists hospital platform users with optional role filtering and email search.  Args:     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.     limit (int): Pagination batch size limit (1 - 200). Defaults to 50.     offset (int): Pagination record offset. Defaults to 0.     role (str | None): Optional clinical role filter. Defaults to None.     search (str | None): Optional email search substring. Defaults to None.  Returns:     list[User]: Filtered list of registered user profiles.
+   * @endpoint get /api/v1/admin/users
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param role Parameter `role`.
+   * @param search Parameter `search`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listUsersApiV1AdminUsersGet_1(
     limit?: number,
     offset?: number,
@@ -258,6 +326,24 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<UserResponse[]>>;
+  /**
+   * List Users
+   * Lists hospital platform users with optional role filtering and email search.  Args:     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.     limit (int): Pagination batch size limit (1 - 200). Defaults to 50.     offset (int): Pagination record offset. Defaults to 0.     role (str | None): Optional clinical role filter. Defaults to None.     search (str | None): Optional email search substring. Defaults to None.  Returns:     list[User]: Filtered list of registered user profiles.
+   * @endpoint get /api/v1/admin/users
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param role Parameter `role`.
+   * @param search Parameter `search`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public listUsersApiV1AdminUsersGet_1(
     limit?: number,
     offset?: number,
@@ -273,7 +359,7 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -394,6 +480,19 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<UserResponse>;
+  /**
+   * Update User Role
+   * Updates the clinical or administrative role assignment for a target user.  Args:     user_id (UUID): Target user identifier.     payload (UserRoleUpdate): Desired new clinical role string.     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.  Returns:     User: The updated user profile entity.  Raises:     HTTPException: 400 if the role is invalid, 404 if the user is not found.
+   * @endpoint put /api/v1/admin/users/{user_id}/role
+   * @param userId Parameter `userId`.
+   * @param userRoleUpdate Parameter `userRoleUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public updateUserRoleApiV1AdminUsersUserIdRolePut(
     userId: string,
     userRoleUpdate: UserRoleUpdate,
@@ -407,6 +506,19 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<UserResponse>>;
+  /**
+   * Update User Role
+   * Updates the clinical or administrative role assignment for a target user.  Args:     user_id (UUID): Target user identifier.     payload (UserRoleUpdate): Desired new clinical role string.     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.  Returns:     User: The updated user profile entity.  Raises:     HTTPException: 400 if the role is invalid, 404 if the user is not found.
+   * @endpoint put /api/v1/admin/users/{user_id}/role
+   * @param userId Parameter `userId`.
+   * @param userRoleUpdate Parameter `userRoleUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public updateUserRoleApiV1AdminUsersUserIdRolePut(
     userId: string,
     userRoleUpdate: UserRoleUpdate,
@@ -420,6 +532,22 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<UserResponse>>;
+  /**
+   * Update User Role
+   * Updates the clinical or administrative role assignment for a target user.  Args:     user_id (UUID): Target user identifier.     payload (UserRoleUpdate): Desired new clinical role string.     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.  Returns:     User: The updated user profile entity.  Raises:     HTTPException: 400 if the role is invalid, 404 if the user is not found.
+   * @endpoint put /api/v1/admin/users/{user_id}/role
+   * @param userId Parameter `userId`.
+   * @param userRoleUpdate Parameter `userRoleUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public updateUserRoleApiV1AdminUsersUserIdRolePut(
     userId: string,
     userRoleUpdate: UserRoleUpdate,
@@ -444,7 +572,7 @@ export class AdminUsersService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -537,6 +665,19 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<UserResponse>;
+  /**
+   * Update User Status
+   * Activates or suspends a hospital user platform account.  Prevents administrators from suspending their own active account.  Args:     user_id (UUID): Target user identifier.     payload (UserStatusUpdate): New active flag state.     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.  Returns:     User: The updated user profile entity.  Raises:     HTTPException: 400 if administrator attempts self-suspension, 404 if not found.
+   * @endpoint put /api/v1/admin/users/{user_id}/status
+   * @param userId Parameter `userId`.
+   * @param userStatusUpdate Parameter `userStatusUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public updateUserStatusApiV1AdminUsersUserIdStatusPut(
     userId: string,
     userStatusUpdate: UserStatusUpdate,
@@ -550,6 +691,19 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<UserResponse>>;
+  /**
+   * Update User Status
+   * Activates or suspends a hospital user platform account.  Prevents administrators from suspending their own active account.  Args:     user_id (UUID): Target user identifier.     payload (UserStatusUpdate): New active flag state.     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.  Returns:     User: The updated user profile entity.  Raises:     HTTPException: 400 if administrator attempts self-suspension, 404 if not found.
+   * @endpoint put /api/v1/admin/users/{user_id}/status
+   * @param userId Parameter `userId`.
+   * @param userStatusUpdate Parameter `userStatusUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public updateUserStatusApiV1AdminUsersUserIdStatusPut(
     userId: string,
     userStatusUpdate: UserStatusUpdate,
@@ -563,6 +717,22 @@ export class AdminUsersService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<UserResponse>>;
+  /**
+   * Update User Status
+   * Activates or suspends a hospital user platform account.  Prevents administrators from suspending their own active account.  Args:     user_id (UUID): Target user identifier.     payload (UserStatusUpdate): New active flag state.     db (AsyncSession): PostgreSQL async database session.     current_user (User): Requesting administrator user.  Returns:     User: The updated user profile entity.  Raises:     HTTPException: 400 if administrator attempts self-suspension, 404 if not found.
+   * @endpoint put /api/v1/admin/users/{user_id}/status
+   * @param userId Parameter `userId`.
+   * @param userStatusUpdate Parameter `userStatusUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public updateUserStatusApiV1AdminUsersUserIdStatusPut(
     userId: string,
     userStatusUpdate: UserStatusUpdate,
@@ -587,7 +757,7 @@ export class AdminUsersService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,

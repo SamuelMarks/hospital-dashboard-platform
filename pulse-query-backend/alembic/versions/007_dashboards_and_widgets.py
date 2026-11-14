@@ -20,9 +20,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-  """
-  Apply migration: Create dashboards and widgets tables.
-  """
+  """Apply migration: Create dashboards and widgets tables."""
   op.create_table(
     "dashboards",
     sa.Column("id", sa.UUID(), nullable=False),
@@ -48,9 +46,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-  """
-  Revert migration: Drop widgets and dashboards tables.
-  """
+  """Revert migration: Drop widgets and dashboards tables."""
   op.drop_index(op.f("ix_widgets_dashboard_id"), table_name="widgets")
   op.drop_table("widgets")
   op.drop_index(op.f("ix_dashboards_name"), table_name="dashboards")

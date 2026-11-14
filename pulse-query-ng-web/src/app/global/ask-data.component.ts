@@ -58,6 +58,87 @@ import { QueryCartService } from './query-cart.service';
         display: flex;
         flex-direction: column;
       }
+      .ask-data-toolbar {
+        border-bottom: 1px solid var(--sys-surface-border);
+        padding: 0 24px;
+        position: relative;
+        z-index: 10;
+        width: 100%;
+        background: var(--sys-surface);
+        color: var(--sys-text-primary);
+      }
+      .toolbar-brand-icon {
+        margin-right: 12px;
+        color: var(--sys-primary);
+      }
+      .toolbar-title-group {
+        display: flex;
+        flex-direction: column;
+        line-height: 1.15;
+      }
+      .toolbar-title {
+        font-size: 1rem;
+        font-weight: 500;
+      }
+      .toolbar-subtitle {
+        font-size: 0.75rem;
+        font-weight: 400;
+        color: var(--sys-text-secondary);
+      }
+      .toolbar-spacer {
+        flex: 1 1 auto;
+      }
+      .toolbar-controls {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .cart-btn-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        margin-right: 4px;
+      }
+      .state-overlay {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+      }
+      .state-spinner {
+        margin-bottom: 16px;
+      }
+      .state-caption {
+        font-size: 0.875rem;
+        color: var(--sys-text-secondary);
+      }
+      .error-icon-lg {
+        font-size: 36px;
+        width: 36px;
+        height: 36px;
+        margin-bottom: 8px;
+        color: var(--sys-error);
+      }
+      .error-title {
+        font-size: 0.875rem;
+        font-weight: 500;
+        margin-bottom: 8px;
+        color: var(--sys-error);
+      }
+      .error-detail {
+        font-size: 0.75rem;
+        max-width: 384px;
+        margin-bottom: 16px;
+        color: var(--sys-text-secondary);
+      }
+      .builder-fill {
+        height: 100%;
+        width: 100%;
+        display: block;
+      }
       .center-overlay {
         position: absolute;
         inset: 0;

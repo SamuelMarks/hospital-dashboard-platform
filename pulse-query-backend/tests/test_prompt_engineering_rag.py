@@ -37,12 +37,22 @@ MOCK_TEMPLATES: list[JsonObject] = [
 
 @pytest.fixture
 def mock_retriever() -> TemplateRetriever:
-  """Fixture to provide a retriever loaded with mock templates."""
+  """
+  Fixture to provide a retriever loaded with mock templates.
+
+  Returns:
+      TemplateRetriever: Initialized `TemplateRetriever` loaded with synthetic templates.
+  """
   return TemplateRetriever(templates_source=MOCK_TEMPLATES)
 
 
 def test_tokenizer_logic(mock_retriever: TemplateRetriever) -> None:
-  """Verify tokenizer removes punctuation and stop words."""
+  """
+  Verify tokenizer removes punctuation and stop words.
+
+  Args:
+      mock_retriever (TemplateRetriever): Pre-indexed few-shot template retriever test fixture.
+  """
   text = "The quick brown Fox, jumps!"
   tokens = mock_retriever._tokenize(text)
   expected = {"quick", "brown", "fox", "jumps"}
@@ -50,7 +60,12 @@ def test_tokenizer_logic(mock_retriever: TemplateRetriever) -> None:
 
 
 def test_jaccard_similarity_calculation(mock_retriever: TemplateRetriever) -> None:
-  """Verify calculation of Jaccard index."""
+  """
+  Verify calculation of Jaccard index.
+
+  Args:
+      mock_retriever (TemplateRetriever): Pre-indexed few-shot template retriever test fixture.
+  """
   set_a = {"a", "b", "c"}
   set_b = {"a", "c", "d"}
   score = mock_retriever._calculate_jaccard_similarity(set_a, set_b)
@@ -58,7 +73,12 @@ def test_jaccard_similarity_calculation(mock_retriever: TemplateRetriever) -> No
 
 
 def test_retriever_finds_relevant_matches(mock_retriever: TemplateRetriever) -> None:
-  """Verify searching."""
+  """
+  Verify searching.
+
+  Args:
+      mock_retriever (TemplateRetriever): Pre-indexed few-shot template retriever test fixture.
+  """
   query = "bed availability"
   results = mock_retriever.find_relevant_examples(query, limit=1)
   assert len(results) == 1
@@ -68,7 +88,11 @@ def test_retriever_finds_relevant_matches(mock_retriever: TemplateRetriever) -> 
 def test_strategy_build_messages_with_examples(mock_retriever: TemplateRetriever) -> None:
   """
   Verify the Strategy correctly formats the found examples into the prompt.
+
   NOTE: We match a term that exists in the MOCK_TEMPLATES description ('congestion').
+
+  Args:
+      mock_retriever (TemplateRetriever): Pre-indexed few-shot template retriever test fixture.
   """
   strategy = FewShotRAGStrategy(retriever=mock_retriever)
 
@@ -99,14 +123,24 @@ def test_strategy_fallback_no_matches() -> None:
 
 
 def test_retriever_loads_empty_when_file_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-  """Missing template file should yield empty list."""
+  """
+  Missing template file should yield empty list.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr("app.services.prompt_engineering.few_shot_rag.os.path.exists", lambda *_: False)
   retriever = TemplateRetriever()
   assert retriever.templates == []
 
 
 def test_retriever_loads_empty_on_json_error(monkeypatch: pytest.MonkeyPatch) -> None:
-  """JSON errors should be swallowed and return empty list."""
+  """
+  JSON errors should be swallowed and return empty list.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr("app.services.prompt_engineering.few_shot_rag.os.path.exists", lambda *_: True)
   monkeypatch.setattr(builtins, "open", mock_open(read_data="[]"))
   monkeypatch.setattr(
@@ -119,6 +153,11 @@ def test_retriever_loads_empty_on_json_error(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_jaccard_similarity_empty_tokens(mock_retriever: TemplateRetriever) -> None:
-  """Empty token sets should return 0.0."""
+  """
+  Empty token sets should return 0.0.
+
+  Args:
+      mock_retriever (TemplateRetriever): Pre-indexed few-shot template retriever test fixture.
+  """
   score = mock_retriever._calculate_jaccard_similarity(set(), {"a"})
   assert score == 0.0

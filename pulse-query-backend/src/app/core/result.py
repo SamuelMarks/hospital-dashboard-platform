@@ -11,14 +11,17 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Generic, Never, TypeVar
+from typing import Never, TypeVar
 
 from fastapi import HTTPException
 
 from app.schemas.json_types import JsonValue
 
+T_co = TypeVar("T_co", covariant=True)
 T = TypeVar("T")
+D = TypeVar("D")
 U = TypeVar("U")
+E_co = TypeVar("E_co", covariant=True)
 E = TypeVar("E")
 F = TypeVar("F")
 
@@ -120,15 +123,15 @@ class AppError:
 
 
 @dataclass(frozen=True, slots=True)
-class Ok(Generic[T]):
+class Ok[T_co]:
   """
-  Represents a successful computation containing a typed value `T`.
+  Represents a successful computation containing a typed value `T_co`.
 
   Attributes:
-      value (T): The wrapped success payload.
+      value (T_co): The wrapped success payload.
   """
 
-  value: T
+  value: T_co
 
   def is_ok(self) -> bool:
     """
@@ -148,48 +151,48 @@ class Ok(Generic[T]):
     """
     return False
 
-  def unwrap_or(self, default: T) -> T:
+  def unwrap_or(self, default: D) -> T_co | D:
     """
     Returns the contained `Ok` value, ignoring the fallback `default`.
 
     Args:
-        default (T): Fallback value (unused for `Ok`).
+        default (D): Fallback value (unused for `Ok`).
 
     Returns:
-        T: The wrapped `value`.
+        T_co | D: The wrapped `value`.
     """
     return self.value
 
-  def map(self, op: Callable[[T], U]) -> Ok[U]:
+  def map(self, op: Callable[[T_co], U]) -> Ok[U]:
     """
-    Maps a `Result[T, E]` to `Result[U, E]` by applying `op` to the contained `Ok` value.
+    Maps a `Result[T_co, E]` to `Result[U, E]` by applying `op` to the contained `Ok` value.
 
     Args:
-        op (Callable[[T], U]): Transformation function applied to `self.value`.
+        op (Callable[[T_co], U]): Transformation function applied to `self.value`.
 
     Returns:
         Ok[U]: New `Ok` wrapping `op(self.value)`.
     """
     return Ok(op(self.value))
 
-  def map_err(self, op: Callable[[Never], F]) -> Ok[T]:
+  def map_err(self, op: Callable[[Never], F]) -> Ok[T_co]:
     """
-    Maps a `Result[T, E]` to `Result[T, F]`, leaving `Ok` untouched.
+    Maps a `Result[T_co, E]` to `Result[T_co, F]`, leaving `Ok` untouched.
 
     Args:
         op (Callable[[Never], F]): Error transformation function (unused for `Ok`).
 
     Returns:
-        Ok[T]: `Ok(self.value)`.
+        Ok[T_co]: `Ok(self.value)`.
     """
     return Ok(self.value)
 
-  def and_then(self, op: Callable[[T], Result[U, E]]) -> Result[U, E]:
+  def and_then(self, op: Callable[[T_co], Result[U, E]]) -> Result[U, E]:
     """
     Chains another `Result`-returning operation onto the contained `Ok` value.
 
     Args:
-        op (Callable[[T], Result[U, E]]): Continuation function returning a `Result`.
+        op (Callable[[T_co], Result[U, E]]): Continuation function returning a `Result`.
 
     Returns:
         Result[U, E]: The result of calling `op(self.value)`.
@@ -198,15 +201,15 @@ class Ok(Generic[T]):
 
 
 @dataclass(frozen=True, slots=True)
-class Err(Generic[E]):
+class Err[E_co]:
   """
-  Represents a failed computation containing a typed error `E`.
+  Represents a failed computation containing a typed error `E_co`.
 
   Attributes:
-      error (E): The wrapped error payload.
+      error (E_co): The wrapped error payload.
   """
 
-  error: E
+  error: E_co
 
   def is_ok(self) -> bool:
     """
@@ -238,7 +241,7 @@ class Err(Generic[E]):
     """
     return default
 
-  def map(self, op: Callable[[Never], U]) -> Err[E]:
+  def map(self, op: Callable[[Never], U]) -> Err[E_co]:
     """
     Leaves the `Err` value untouched when mapping over the success type.
 
@@ -246,31 +249,31 @@ class Err(Generic[E]):
         op (Callable[[Never], U]): Success transformation function (unused for `Err`).
 
     Returns:
-        Err[E]: `Err(self.error)`.
+        Err[E_co]: `Err(self.error)`.
     """
     return Err(self.error)
 
-  def map_err(self, op: Callable[[E], F]) -> Err[F]:
+  def map_err(self, op: Callable[[E_co], F]) -> Err[F]:
     """
-    Maps a `Result[T, E]` to `Result[T, F]` by applying `op` to the contained `Err` value.
+    Maps a `Result[T, E_co]` to `Result[T, F]` by applying `op` to the contained `Err` value.
 
     Args:
-        op (Callable[[E], F]): Transformation function applied to `self.error`.
+        op (Callable[[E_co], F]): Transformation function applied to `self.error`.
 
     Returns:
         Err[F]: New `Err` wrapping `op(self.error)`.
     """
     return Err(op(self.error))
 
-  def and_then(self, op: Callable[[Never], Result[U, E]]) -> Err[E]:
+  def and_then(self, op: Callable[[Never], Result[U, F]]) -> Err[E_co]:
     """
     Short-circuits a chained operation, propagating the existing `Err`.
 
     Args:
-        op (Callable[[Never], Result[U, E]]): Continuation function (unused for `Err`).
+        op (Callable[[Never], Result[U, F]]): Continuation function (unused for `Err`).
 
     Returns:
-        Err[E]: `Err(self.error)`.
+        Err[E_co]: `Err(self.error)`.
     """
     return Err(self.error)
 
@@ -279,7 +282,7 @@ Result = Ok[T] | Err[E]
 AppResult = Result[T, AppError]
 
 
-def unwrap_or_raise_http(result: AppResult[T], headers: dict[str, str] | None = None) -> T:
+def unwrap_or_raise_http[T](result: AppResult[T], headers: dict[str, str] | None = None) -> T:
   """
   Unwraps an `AppResult[T]` value or raises a FastAPI `HTTPException` from `AppError`.
 

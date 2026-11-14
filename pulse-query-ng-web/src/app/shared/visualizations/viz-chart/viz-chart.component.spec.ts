@@ -9,21 +9,6 @@ import { VizChartComponent } from './viz-chart.component';
 import { By } from '@angular/platform-browser';
 import { vi } from 'vitest';
 
-// MOCK: @material/material-color-utilities
-vi.mock('@material/material-color-utilities', () => ({
-  argbFromHex: () => 0xffffffff,
-  hexFromArgb: () => '#ffffff',
-  themeFromSourceColor: () => ({
-    schemes: {
-      light: new Proxy({}, { get: () => 0xffffffff }),
-      dark: new Proxy({}, { get: () => 0xffffffff }),
-    },
-  }),
-  Scheme: class {},
-  Theme: class {},
-  __esModule: true,
-}));
-
 describe('VizChartComponent', () => {
   let component: VizChartComponent;
   let fixture: ComponentFixture<VizChartComponent>;

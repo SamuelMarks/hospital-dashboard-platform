@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.healthplatform.pulsequery.api.models.AdminSettingsResponse
 import io.healthplatform.pulsequery.api.models.AdminSettingsUpdateRequest
 import io.ktor.client.HttpClient
@@ -68,12 +66,12 @@ open class AdminApi : ApiClient {
      * Get system-wide admin settings like API keys and visible models.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return AdminSettingsResponse
+     * @return Result<AdminSettingsResponse>
      */
     open suspend fun readAdminSettingsApiV1AdminSettingsGet(
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<AdminSettingsResponse> {
+    ): Result<AdminSettingsResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -92,11 +90,11 @@ open class AdminApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -105,13 +103,13 @@ open class AdminApi : ApiClient {
      * @param adminSettingsUpdateRequest Updated administrative settings payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return AdminSettingsResponse
+     * @return Result<AdminSettingsResponse>
      */
     open suspend fun writeAdminSettingsApiV1AdminSettingsPut(
         adminSettingsUpdateRequest: AdminSettingsUpdateRequest,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<AdminSettingsResponse> {
+    ): Result<AdminSettingsResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = adminSettingsUpdateRequest
@@ -129,10 +127,10 @@ open class AdminApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

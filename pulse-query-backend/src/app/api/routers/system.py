@@ -44,6 +44,7 @@ async def get_system_health(
 ) -> SystemHealthResponse:
   """
   Queries live health states for PostgreSQL, DuckDB, data ingestion, templates, and LLM configuration.
+
   Returns HTTP 503 Service Unavailable with the full SystemHealthResponse payload whenever
   `summary.status != "healthy"`.
 
@@ -77,6 +78,7 @@ async def get_system_diagnostics(
 ) -> SystemDiagnosticsResponse:
   """
   Provides in-depth diagnostics, environment checks, and actionable troubleshooting guides.
+
   Requires an authenticated user session.
 
   Args:
@@ -103,6 +105,7 @@ async def trigger_reingest(
 ) -> ReingestResponse:
   """
   Forces reload of all CSV datasets from the data folder into DuckDB tables.
+
   Requires administrative privileges.
 
   Args:

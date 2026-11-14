@@ -20,7 +20,6 @@ import io.healthplatform.pulsequery.core.model.ProcessorId
 import io.healthplatform.pulsequery.core.model.ProcessorSelectionOption
 import io.healthplatform.pulsequery.core.model.VisualizationType
 import io.healthplatform.pulsequery.core.model.WidgetSourceType
-import io.healthplatform.pulsequery.core.result.asResult
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
@@ -49,22 +48,29 @@ class WizardViewModel(
     private val dashboardsApi: DashboardsApi? = null,
     private val aiApi: AiApi? = null
 ) {
+    /** Current templates api property. */
     private val currentTemplatesApi: TemplatesApi
         get() = templatesApi ?: AppContainer.templatesApi
 
+    /** Current dashboards api property. */
     private val currentDashboardsApi: DashboardsApi
         get() = dashboardsApi ?: AppContainer.dashboardsApi
 
+    /** Current ai api property. */
     private val currentAiApi: AiApi
         get() = aiApi ?: AppContainer.aiApi
 
+    /** State property. */
     private val _state = MutableStateFlow<WizardState>(WizardState.Loading)
 
     /** StateFlow exposing current immutable wizard state to observing UI layers. */
     val state: StateFlow<WizardState> = _state.asStateFlow()
 
+    /** All templates property. */
     private var allTemplates: List<TemplateResponse> = emptyList()
+    /** All categories property. */
     private var allCategories: List<String> = emptyList()
+    /** Cached processors property. */
     private var cachedProcessors: List<ProcessorSelectionOption> = listOf(ProcessorSelectionOption.SQL_DEFAULT)
 
     init {
@@ -81,7 +87,6 @@ class WizardViewModel(
         scope.launch {
             runResultPulseAsync {
                 currentAiApi.listAvailableModelsApiV1AiModelsGet(includeSql = true, discoverOllama = true)
-                    .asResult()
             }.fold(
                 onSuccess = { models ->
                     val mapped = models.map { mapModelInfoToProcessorSelection(it) }
@@ -114,7 +119,7 @@ class WizardViewModel(
         _state.value = WizardState.Loading
         scope.launch {
             runResultPulseAsync {
-                currentTemplatesApi.listTemplatesApiV1TemplatesGet(limit = 100).asResult()
+                currentTemplatesApi.listTemplatesApiV1TemplatesGet(limit = 100)
             }.fold(
                 onSuccess = { templates ->
                     allTemplates = templates
@@ -436,7 +441,7 @@ class WizardViewModel(
                 currentDashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost(
                     dashboardId = dashboardId,
                     widgetIn = widgetIn
-                ).asResult()
+                )
             }.fold(
                 onSuccess = { created ->
                     _state.value = WizardState.Success(created)

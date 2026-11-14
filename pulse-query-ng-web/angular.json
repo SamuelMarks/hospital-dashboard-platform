@@ -18,7 +18,11 @@
       "sourceRoot": "src",
       "prefix": "app",
       "i18n": {
-        "sourceLocale": "en-US"
+        "sourceLocale": "en-US",
+        "locales": {
+          "es": "src/locale/messages.es.xlf",
+          "fr": "src/locale/messages.fr.xlf"
+        }
       },
       "architect": {
         "build": {
@@ -58,6 +62,7 @@
               ]
             },
             "production": {
+              "localize": true,
               "budgets": [
                 {
                   "type": "initial",
@@ -99,21 +104,17 @@
           "builder": "@angular/build:unit-test",
           "options": {
             "tsConfig": "tsconfig.spec.json",
-            "runnerConfig": true,
+            "runnerConfig": "vitest.config.ts",
+            "isolate": true,
+            "setupFiles": ["src/test-utils/vitest-setup-entry.ts"],
             "coverage": true,
-            "coverageExclude": [
-              "src/app/api-client/**",
-              "src/test-utils/**",
-              "**/*.html",
-              "src/app/shared/components/undo-redo-buttons.component.ts",
-              "src/app/shared/components/onboarding/onboarding-wizard.component.ts"
-            ]
+            "coverageExclude": ["src/test-utils/**"]
           }
         },
         "lint": {
           "builder": "@angular-eslint/builder:lint",
           "options": {
-            "lintFilePatterns": ["src/**/*.ts", "src/**/*.html", "e2e/**/*.ts"]
+            "lintFilePatterns": ["src/**/*.ts", "src/**/*.html", "../e2e/**/*.ts"]
           }
         }
       }

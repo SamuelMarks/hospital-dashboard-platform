@@ -289,12 +289,42 @@ export class WidgetBuilderComponent implements OnInit {
   }
 
   /**
+   * Updates the search query from `WidgetBuilderMarketplaceStepComponent` two-way `searchQuery` model.
+   *
+   * @param query - Updated search string.
+   */
+  onSearchQueryChange(query: string): void {
+    this.builderStore.setSearchQuery(query);
+  }
+
+  /**
    * Toggles the active template category filter and reloads templates.
    *
    * @param cat - The category name to toggle.
    */
   toggleCategory(cat: string): void {
     this.builderStore.toggleCategory(cat);
+  }
+
+  /**
+   * Applies category model updates from `WidgetBuilderMarketplaceStepComponent`.
+   *
+   * @param category - Active category or `null`.
+   */
+  onSelectedCategoryChange(category: string | null): void {
+    this.selectedCategory.set(category);
+    this.loadTemplates();
+  }
+
+  /**
+   * Applies visualization model updates from `WidgetBuilderVisualizeStepComponent`.
+   *
+   * @param vizId - Selected visualization type ID or `undefined`.
+   */
+  onSelectedVisualizationChange(vizId: string | undefined): void {
+    if (vizId) {
+      this.updateVizType(vizId);
+    }
   }
 
   /**

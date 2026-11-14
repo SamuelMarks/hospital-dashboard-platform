@@ -2,16 +2,14 @@
  * @fileoverview Generated OpenAPI Angular service for Hospital Analytics Platform.
  */
 
-import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
+import { Service } from '@angular/core';
+import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { TemplateCreate } from '../model/template-create';
 import { TemplateResponse } from '../model/template-response';
 import { TemplateUpdate } from '../model/template-update';
 
-import { BASE_PATH } from '../variables';
-import { Configuration } from '../configuration';
 import { BaseService } from '../api.base.service';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
@@ -20,14 +18,6 @@ import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
  */
 @Service()
 export class TemplatesService extends BaseService {
-  /** Angular HttpClient used to dispatch REST requests. */
-  protected readonly httpClient = inject(HttpClient);
-
-  /** Initializes the service with optional base path and OpenAPI configuration. */
-  constructor() {
-    super(inject(BASE_PATH, { optional: true }), inject(Configuration, { optional: true }));
-  }
-
   /**
    * Create Template
    * Register a new analytics template in the system.  Args:     template_in (TemplateCreate): Validated template payload.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Returns:     WidgetTemplate: The persisted template object.
@@ -50,6 +40,17 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<TemplateResponse>;
+  /**
+   * Create Template
+   * Register a new analytics template in the system.  Args:     template_in (TemplateCreate): Validated template payload.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Returns:     WidgetTemplate: The persisted template object.
+   * @endpoint post /api/v1/templates/
+   * @param templateCreate Parameter `templateCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public createTemplateApiV1TemplatesPost(
     templateCreate: TemplateCreate,
     token?: string,
@@ -61,6 +62,17 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<TemplateResponse>>;
+  /**
+   * Create Template
+   * Register a new analytics template in the system.  Args:     template_in (TemplateCreate): Validated template payload.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Returns:     WidgetTemplate: The persisted template object.
+   * @endpoint post /api/v1/templates/
+   * @param templateCreate Parameter `templateCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public createTemplateApiV1TemplatesPost(
     templateCreate: TemplateCreate,
     token?: string,
@@ -72,6 +84,20 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<TemplateResponse>>;
+  /**
+   * Create Template
+   * Register a new analytics template in the system.  Args:     template_in (TemplateCreate): Validated template payload.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Returns:     WidgetTemplate: The persisted template object.
+   * @endpoint post /api/v1/templates/
+   * @param templateCreate Parameter `templateCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public createTemplateApiV1TemplatesPost(
     templateCreate: TemplateCreate,
     token?: string,
@@ -89,7 +115,7 @@ export class TemplatesService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -180,6 +206,17 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown>;
+  /**
+   * Delete Template
+   * Hard delete a template from the registry.  Args:     template_id (UUID): The unique ID of the template.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Raises:     HTTPException: 404 if not found.
+   * @endpoint delete /api/v1/templates/{template_id}
+   * @param templateId Parameter `templateId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public deleteTemplateApiV1TemplatesTemplateIdDelete(
     templateId: string,
     token?: string,
@@ -191,6 +228,17 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<unknown>>;
+  /**
+   * Delete Template
+   * Hard delete a template from the registry.  Args:     template_id (UUID): The unique ID of the template.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Raises:     HTTPException: 404 if not found.
+   * @endpoint delete /api/v1/templates/{template_id}
+   * @param templateId Parameter `templateId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public deleteTemplateApiV1TemplatesTemplateIdDelete(
     templateId: string,
     token?: string,
@@ -202,6 +250,20 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<unknown>>;
+  /**
+   * Delete Template
+   * Hard delete a template from the registry.  Args:     template_id (UUID): The unique ID of the template.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Raises:     HTTPException: 404 if not found.
+   * @endpoint delete /api/v1/templates/{template_id}
+   * @param templateId Parameter `templateId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public deleteTemplateApiV1TemplatesTemplateIdDelete(
     templateId: string,
     token?: string,
@@ -219,7 +281,7 @@ export class TemplatesService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -296,6 +358,17 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<TemplateResponse>;
+  /**
+   * Get Template
+   * Retrieve details for a specific template.  Args:     template_id (UUID): The unique ID of the template.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Returns:     WidgetTemplate: The requested template.  Raises:     HTTPException: 404 if not found.
+   * @endpoint get /api/v1/templates/{template_id}
+   * @param templateId Parameter `templateId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getTemplateApiV1TemplatesTemplateIdGet(
     templateId: string,
     token?: string,
@@ -307,6 +380,17 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<TemplateResponse>>;
+  /**
+   * Get Template
+   * Retrieve details for a specific template.  Args:     template_id (UUID): The unique ID of the template.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Returns:     WidgetTemplate: The requested template.  Raises:     HTTPException: 404 if not found.
+   * @endpoint get /api/v1/templates/{template_id}
+   * @param templateId Parameter `templateId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getTemplateApiV1TemplatesTemplateIdGet(
     templateId: string,
     token?: string,
@@ -318,6 +402,20 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<TemplateResponse>>;
+  /**
+   * Get Template
+   * Retrieve details for a specific template.  Args:     template_id (UUID): The unique ID of the template.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Returns:     WidgetTemplate: The requested template.  Raises:     HTTPException: 404 if not found.
+   * @endpoint get /api/v1/templates/{template_id}
+   * @param templateId Parameter `templateId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getTemplateApiV1TemplatesTemplateIdGet(
     templateId: string,
     token?: string,
@@ -335,7 +433,7 @@ export class TemplatesService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -421,6 +519,19 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<TemplateResponse[]>;
+  /**
+   * List Templates
+   * Retrieve a list of available widget templates with filtering and pagination.  Args:     db (AsyncSession): Database session dependency.     category (Optional[str]): Filter templates by category name.     search (Optional[str]): Case-insensitive search term for title or description.     limit (int): Maximum number of records to return.     current_user (User): Authenticated user dependency.  Returns:     List[WidgetTemplate]: Filtered list of templates.
+   * @endpoint get /api/v1/templates/
+   * @param category Filter templates by category
+   * @param search Search title or description
+   * @param limit Max records to return
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listTemplatesApiV1TemplatesGet(
     category?: string,
     search?: string,
@@ -434,6 +545,19 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<TemplateResponse[]>>;
+  /**
+   * List Templates
+   * Retrieve a list of available widget templates with filtering and pagination.  Args:     db (AsyncSession): Database session dependency.     category (Optional[str]): Filter templates by category name.     search (Optional[str]): Case-insensitive search term for title or description.     limit (int): Maximum number of records to return.     current_user (User): Authenticated user dependency.  Returns:     List[WidgetTemplate]: Filtered list of templates.
+   * @endpoint get /api/v1/templates/
+   * @param category Filter templates by category
+   * @param search Search title or description
+   * @param limit Max records to return
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listTemplatesApiV1TemplatesGet(
     category?: string,
     search?: string,
@@ -447,6 +571,22 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<TemplateResponse[]>>;
+  /**
+   * List Templates
+   * Retrieve a list of available widget templates with filtering and pagination.  Args:     db (AsyncSession): Database session dependency.     category (Optional[str]): Filter templates by category name.     search (Optional[str]): Case-insensitive search term for title or description.     limit (int): Maximum number of records to return.     current_user (User): Authenticated user dependency.  Returns:     List[WidgetTemplate]: Filtered list of templates.
+   * @endpoint get /api/v1/templates/
+   * @param category Filter templates by category
+   * @param search Search title or description
+   * @param limit Max records to return
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public listTemplatesApiV1TemplatesGet(
     category?: string,
     search?: string,
@@ -460,7 +600,7 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -568,6 +708,18 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<TemplateResponse>;
+  /**
+   * Update Template
+   * Update an existing template\&#39;s definition.  Args:     template_id (UUID): The unique ID of the template.     template_in (TemplateUpdate): Partial update payload.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Returns:     WidgetTemplate: The updated template.  Raises:     HTTPException: 404 if not found.
+   * @endpoint put /api/v1/templates/{template_id}
+   * @param templateId Parameter `templateId`.
+   * @param templateUpdate Parameter `templateUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public updateTemplateApiV1TemplatesTemplateIdPut(
     templateId: string,
     templateUpdate: TemplateUpdate,
@@ -580,6 +732,18 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<TemplateResponse>>;
+  /**
+   * Update Template
+   * Update an existing template\&#39;s definition.  Args:     template_id (UUID): The unique ID of the template.     template_in (TemplateUpdate): Partial update payload.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Returns:     WidgetTemplate: The updated template.  Raises:     HTTPException: 404 if not found.
+   * @endpoint put /api/v1/templates/{template_id}
+   * @param templateId Parameter `templateId`.
+   * @param templateUpdate Parameter `templateUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public updateTemplateApiV1TemplatesTemplateIdPut(
     templateId: string,
     templateUpdate: TemplateUpdate,
@@ -592,6 +756,21 @@ export class TemplatesService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<TemplateResponse>>;
+  /**
+   * Update Template
+   * Update an existing template\&#39;s definition.  Args:     template_id (UUID): The unique ID of the template.     template_in (TemplateUpdate): Partial update payload.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Returns:     WidgetTemplate: The updated template.  Raises:     HTTPException: 404 if not found.
+   * @endpoint put /api/v1/templates/{template_id}
+   * @param templateId Parameter `templateId`.
+   * @param templateUpdate Parameter `templateUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public updateTemplateApiV1TemplatesTemplateIdPut(
     templateId: string,
     templateUpdate: TemplateUpdate,
@@ -615,7 +794,7 @@ export class TemplatesService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,

@@ -90,11 +90,52 @@ export const CLINICAL_PALETTES: ClinicalPalette[] = [
   templateUrl: './theme-color-picker.dialog.html',
   styles: [
     `
+      .dialog-header-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-right: 8px;
+      }
+      .dialog-title-inline {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
       .theme-dialog-content {
         min-width: 440px;
         max-width: 90vw;
+        padding-top: 12px;
+        padding-bottom: 12px;
+      }
+      .dialog-intro {
+        font-size: 0.875rem;
+        color: var(--sys-text-secondary);
+        margin: 0 0 16px;
+      }
+      .section-block {
+        margin-bottom: 16px;
+      }
+      .section-eyebrow {
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--sys-text-secondary);
+        margin-bottom: 8px;
+        display: block;
+      }
+      .palettes-stack {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 8px;
       }
       .palette-card {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 8px;
+        border-radius: 8px;
+        background-color: var(--sys-surface-variant);
         cursor: pointer;
         transition:
           transform 0.15s ease,
@@ -113,10 +154,74 @@ export const CLINICAL_PALETTES: ClinicalPalette[] = [
         border-radius: 50%;
         flex-shrink: 0;
       }
+      .palette-meta {
+        flex: 1;
+        min-width: 0;
+      }
+      .palette-name {
+        font-weight: 500;
+        font-size: 0.875rem;
+        color: var(--sys-on-surface);
+      }
+      .palette-desc {
+        font-size: 0.75rem;
+        color: var(--sys-text-secondary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .palette-hex-badge {
+        font-size: 0.75rem;
+        font-family: monospace;
+        color: var(--sys-text-secondary);
+        padding: 2px 8px;
+        border-radius: 4px;
+        background-color: var(--sys-surface);
+      }
+      .custom-seed-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .color-picker-swatch {
+        width: 40px;
+        height: 40px;
+        border-radius: 4px;
+        border: 1px solid var(--sys-surface-border);
+        cursor: pointer;
+        padding: 0;
+      }
+      .hex-form-field {
+        flex: 1;
+      }
       .preview-box {
         border-radius: 8px;
         padding: 12px;
+        border: 1px solid var(--sys-surface-border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
         transition: background-color 0.2s ease;
+      }
+      .preview-label {
+        font-weight: 500;
+        font-size: 0.875rem;
+      }
+      .preview-hex {
+        font-family: monospace;
+        font-size: 0.75rem;
+      }
+      .dialog-actions-row {
+        gap: 8px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .palette-card,
+        .preview-box {
+          transition: none;
+        }
+        .palette-card:hover {
+          transform: none;
+        }
       }
     `,
   ],
@@ -154,7 +259,7 @@ export class ThemeColorPickerDialogComponent {
   /** Computed accessible foreground color (`--sys-on-primary`) for the live preview box. */
   readonly previewTextColor = computed(() => {
     const vars = generateThemeVariables(this.selectedColor(), false);
-    return vars['--sys-on-primary'] ?? '#ffffff';
+    return vars['--sys-on-primary'];
   });
 
   /** Saving state indicator. */

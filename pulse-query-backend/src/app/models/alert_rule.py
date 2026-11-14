@@ -11,7 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database.postgres import Base
 
 
-class AlertSeverity(str, enum.Enum):
+class AlertSeverity(enum.StrEnum):
   """Severity classification for bed occupancy alerts."""
 
   INFO = "INFO"
@@ -42,5 +42,10 @@ class AlertRule(Base):
   created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
   def __repr__(self) -> str:
-    """Return distinct string representation of AlertRule."""
+    """
+    Return distinct string representation of AlertRule.
+
+    Returns:
+        str: Formatted `AlertRule` debug representation.
+    """
     return f"<AlertRule {self.unit_category} >= {self.threshold_percentage}% [{self.severity}]>"

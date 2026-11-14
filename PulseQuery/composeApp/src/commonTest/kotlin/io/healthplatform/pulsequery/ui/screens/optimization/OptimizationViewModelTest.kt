@@ -5,6 +5,10 @@
 package io.healthplatform.pulsequery.ui.screens.optimization
 
 import io.healthplatform.pulsequery.api.apis.OptimizationApi
+import io.healthplatform.pulsequery.core.error.PulseQueryError
+import io.healthplatform.pulsequery.core.error.UiErrorKey
+import io.healthplatform.pulsequery.core.error.UiMessage
+import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.model.InstitutionId
 import io.healthplatform.pulsequery.core.model.OptimizationUseCaseType
 import io.healthplatform.pulsequery.core.model.QuickActionId
@@ -13,6 +17,9 @@ import io.healthplatform.pulsequery.di.AppContainer
 import io.healthplatform.pulsequery.ml.LiteRtModelDescriptor
 import io.healthplatform.pulsequery.ml.LiteRtModelManager
 import io.healthplatform.pulsequery.ml.LiteRtRuntimeState
+import io.healthplatform.pulsequery.ml.computeSha256Hex
+import io.healthplatform.pulsequery.ui.components.formatResolvedUiMessage
+import io.healthplatform.pulsequery.ui.components.toStringResource
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -33,6 +40,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/** Mock solution json property. */
 private const val MOCK_SOLUTION_JSON = """
 {
   "use_case": "service_unit",
@@ -81,17 +89,25 @@ private const val MOCK_SOLUTION_JSON = """
  */
 class OptimizationViewModelTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(ContentNegotiation) {
@@ -99,6 +115,14 @@ class OptimizationViewModelTest {
         }
     }
 
+    /**
+     * Executes create success mock engine.
+     *
+     * @param sessionHasSolution Session has solution input.
+     * @param quickActionHasSolution Quick action has solution input.
+     * @param sessionHasNullIterations Session has null iterations input.
+     * @return Resulting create success mock engine value.
+     */
     private fun createSuccessMockEngine(
         sessionHasSolution: Boolean = true,
         quickActionHasSolution: Boolean = true,
@@ -144,12 +168,33 @@ class OptimizationViewModelTest {
         )
     }
 
+    /** Verifies [LiteRtModelManager], [computeSha256Hex], [PulseQueryError.Ml], and [UiErrorKey] mappings. */
     @Test
     fun testLiteRtModelManagerLifecycleAndValidation() {
         val manager = LiteRtModelManager()
         assertNull(manager.state.value.activeModel)
+        assertNull(manager.state.value.lastError)
         assertEquals(0, manager.state.value.hotLoadCount)
         assertTrue(LiteRtRuntimeState.DEFAULT_LITERT_MODELS.isNotEmpty())
+        assertEquals(
+            "960cd360fae4125c8e1378be88ff945d1e86aa750de74a532df80ee00767106c",
+            LiteRtRuntimeState.MEDGEMMA_4B_INT4_SHA256
+        )
+
+        // FIPS 180-4 / NIST SHA-256 test vectors (empty, short "abc", and >=56-byte multi-block padding branch)
+        assertEquals(
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            computeSha256Hex(byteArrayOf())
+        )
+        assertEquals(
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            computeSha256Hex("abc".encodeToByteArray())
+        )
+        val sixtyBytes = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq".encodeToByteArray()
+        assertEquals(
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+            computeSha256Hex(sixtyBytes)
+        )
 
         assertFalse(manager.isValidSha256Hex("short"))
         assertFalse(manager.isValidSha256Hex("z".repeat(64)))
@@ -160,14 +205,18 @@ class OptimizationViewModelTest {
         assertTrue(loadOk.isSuccess)
         assertEquals("litert-medgemma-4b-int4", manager.state.value.activeModel?.modelId)
         assertEquals(1, manager.state.value.hotLoadCount)
+        assertNull(manager.state.value.lastError)
 
-        // Hot-load unknown model
+        // Hot-load unknown model -> PulseQueryError.Ml.ModelNotFound + LITERT_MODEL_NOT_FOUND
         val loadMissing = manager.hotLoadModelResult("nonexistent-model")
         assertTrue(loadMissing.isFailure)
-        assertNotNull(manager.state.value.lastErrorMessage)
+        assertTrue(loadMissing.exceptionOrNull() is PulseQueryError.Ml.ModelNotFound)
+        assertNotNull(manager.state.value.lastError)
+        assertEquals(UiErrorKey.LITERT_MODEL_NOT_FOUND, manager.state.value.lastError?.key)
 
-        // Register custom artifact (valid, activateImmediately = true and false)
-        val validDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        // Register custom artifact backed by real bytes and verify SHA-256 byte integrity (both match and mismatch)
+        val samplePayload = "LITERTLM_SAMPLE_INT4_WEIGHTS".encodeToByteArray()
+        val validDigest = computeSha256Hex(samplePayload)
         val customDesc = LiteRtModelDescriptor(
             modelId = "custom-gemma-tpu-int4",
             displayName = "Custom TPU Gemma",
@@ -177,22 +226,121 @@ class OptimizationViewModelTest {
             targetPlatforms = listOf("android_arm64")
         )
         assertTrue(manager.registerCustomArtifactResult(customDesc, activateImmediately = false).isSuccess)
-        assertTrue(manager.registerCustomArtifactResult(customDesc, activateImmediately = true).isSuccess)
+        assertNull(manager.state.value.lastError)
+        assertTrue(manager.verifyArtifactBytesResult(customDesc, samplePayload).isSuccess)
+        assertTrue(manager.hotLoadModelResult("custom-gemma-tpu-int4", artifactBytes = samplePayload).isSuccess)
         assertEquals("custom-gemma-tpu-int4", manager.state.value.activeModel?.modelId)
 
-        // Register custom artifact with invalid SHA-256 and activateImmediately = true to hit hotLoadModelResult checksum failure
+        // Corrupted bytes fail SHA-256 verification with ChecksumMismatch + LITERT_CHECKSUM_MISMATCH
+        val tamperedRes = manager.hotLoadModelResult(
+            "custom-gemma-tpu-int4",
+            artifactBytes = "TAMPERED_BYTES".encodeToByteArray()
+        )
+        assertTrue(tamperedRes.isFailure)
+        assertTrue(tamperedRes.exceptionOrNull() is PulseQueryError.Ml.ChecksumMismatch)
+        assertEquals(UiErrorKey.LITERT_CHECKSUM_MISMATCH, manager.state.value.lastError?.key)
+
+        assertTrue(manager.registerCustomArtifactResult(customDesc, activateImmediately = true).isSuccess)
+
+        // Malformed SHA-256 checksum fails both verifyArtifactBytesResult and hotLoadModelResult
         val badChecksumDesc = customDesc.copy(modelId = "corrupt-sha-model", sha256Checksum = "invalid-sha")
-        assertTrue(manager.registerCustomArtifactResult(badChecksumDesc, activateImmediately = true).isFailure)
+        assertTrue(manager.verifyArtifactBytesResult(badChecksumDesc, samplePayload).isFailure)
+        assertEquals(UiErrorKey.LITERT_CHECKSUM_INVALID, manager.state.value.lastError?.key)
+        val badLoadRes = manager.registerCustomArtifactResult(badChecksumDesc, activateImmediately = true)
+        assertTrue(badLoadRes.isFailure)
+        assertTrue(badLoadRes.exceptionOrNull() is PulseQueryError.Ml.InvalidChecksumFormat)
 
-        // Register custom artifact with blank modelId
+        // Register custom artifact with blank modelId -> InvalidDescriptor + LITERT_DESCRIPTOR_INVALID
         val blankIdDesc = customDesc.copy(modelId = "   ")
-        assertTrue(manager.registerCustomArtifactResult(blankIdDesc, activateImmediately = false).isFailure)
+        val blankRes = manager.registerCustomArtifactResult(blankIdDesc, activateImmediately = false)
+        assertTrue(blankRes.isFailure)
+        assertTrue(blankRes.exceptionOrNull() is PulseQueryError.Ml.InvalidDescriptor)
+        assertEquals(UiErrorKey.LITERT_DESCRIPTOR_INVALID, manager.state.value.lastError?.key)
 
-        // Unload active model
+        // Unload active model clears activeModel and error state
         manager.unloadActiveModel()
         assertNull(manager.state.value.activeModel)
+        assertNull(manager.state.value.lastError)
     }
 
+    /** Verifies 100% coverage of [UiMessage], [toUiMessage], [toStringResource], and [formatResolvedUiMessage]. */
+    @Test
+    fun testUiMessageAndUiMessageStringsCoverage() {
+        val defaultRes = UiMessage.Resource(UiErrorKey.UNKNOWN_ERROR)
+        assertEquals(UiErrorKey.UNKNOWN_ERROR, defaultRes.key)
+        assertTrue(defaultRes.args.isEmpty())
+
+        val argsRes = UiMessage.Resource(UiErrorKey.UNKNOWN_ERROR, args = listOf("a"))
+        assertEquals(listOf("a"), argsRes.args)
+
+        val serverDetail = UiMessage.ServerDetail(UiErrorKey.OPTIMIZATION_FAILED, "detail")
+        assertEquals(UiErrorKey.OPTIMIZATION_FAILED, serverDetail.key)
+        assertEquals("detail", serverDetail.detail)
+
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.OPTIMIZATION_FAILED, "boom"),
+            PulseQueryError.General("Unknown error occurred", RuntimeException("boom"))
+                .toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)
+        )
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.OPTIMIZATION_FAILED, "Explicit general message"),
+            PulseQueryError.General("Explicit general message", null)
+                .toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)
+        )
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.OPTIMIZATION_FAILED),
+            PulseQueryError.General("Unknown error occurred", RuntimeException("   "))
+                .toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)
+        )
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.OPTIMIZATION_FAILED),
+            PulseQueryError.General("   ", RuntimeException()).toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)
+        )
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.OPTIMIZATION_FAILED),
+            PulseQueryError.General("Unknown error occurred", null).toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)
+        )
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.OPTIMIZATION_FAILED),
+            RuntimeException().toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)
+        )
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.OPTIMIZATION_FAILED),
+            RuntimeException("").toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)
+        )
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.OPTIMIZATION_FAILED),
+            RuntimeException("Optimization failed").toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)
+        )
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.OPTIMIZATION_FAILED, "Distinct detail"),
+            RuntimeException("Distinct detail").toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)
+        )
+
+        UiErrorKey.entries.forEach { key ->
+            assertNotNull(key.toStringResource())
+        }
+        assertEquals(
+            "Base",
+            formatResolvedUiMessage("Base", UiMessage.Resource(UiErrorKey.UNKNOWN_ERROR))
+        )
+        assertEquals(
+            "Server returned 503",
+            formatResolvedUiMessage(
+                "Server returned %1\$s",
+                UiMessage.Resource(UiErrorKey.CHAT_STREAM_HTTP_ERROR, listOf("503"))
+            )
+        )
+        assertEquals(
+            "Prefix: 500",
+            formatResolvedUiMessage(
+                "Prefix: ",
+                UiMessage.ServerDetail(UiErrorKey.ADMIN_LOAD_SETTINGS_PREFIX, "500")
+            )
+        )
+    }
+
+    /** Verifies view model initialization quick actions session and survey flows. */
     @Test
     fun testViewModelInitializationQuickActionsSessionAndSurveyFlows() = runTest {
         val client = createClient(createSuccessMockEngine(sessionHasSolution = true))
@@ -228,10 +376,12 @@ class OptimizationViewModelTest {
         assertTrue(vm.hotLoadLiteRtModel("litert-medgemma-4b-int4").isSuccess)
         assertNotNull(vm.state.value.activeLiteRtModel)
         assertTrue(vm.hotLoadLiteRtModel("unknown-litert").isFailure)
+        assertEquals(UiErrorKey.LITERT_MODEL_NOT_FOUND, vm.state.value.errorMessage?.key)
 
         // Empty prompt validation failure
         vm.updatePrompt("   ")
         assertTrue(vm.performSubmitPrompt().isFailure)
+        assertEquals(UiErrorKey.OPTIMIZATION_FAILED, vm.state.value.errorMessage?.key)
 
         // Create session (first turn) and iterate session (second turn) across use cases
         for (uc in OptimizationUseCaseType.entries) {
@@ -278,6 +428,7 @@ class OptimizationViewModelTest {
         )
     }
 
+    /** Verifies view model failure branches and wrapper functions. */
     @Test
     fun testViewModelFailureBranchesAndWrapperFunctions() = runTest {
         val failEngine = MockEngine {
@@ -291,16 +442,52 @@ class OptimizationViewModelTest {
         val vm = OptimizationViewModel(scope = this, optimizationApi = failApi)
 
         assertTrue(vm.performInitializeWorkspace().isFailure)
-        assertNotNull(vm.state.value.errorMessage)
+        assertEquals(UiErrorKey.OPTIMIZATION_FAILED, vm.state.value.errorMessage?.key)
 
         assertTrue(vm.performExecuteQuickAction(QuickActionId("patient_days_by_unit")).isFailure)
-        assertNotNull(vm.state.value.errorMessage)
+        assertEquals(UiErrorKey.QUICK_ACTION_FAILED, vm.state.value.errorMessage?.key)
 
         assertTrue(vm.performSubmitPrompt().isFailure)
-        assertNotNull(vm.state.value.errorMessage)
+        assertEquals(UiErrorKey.OPTIMIZATION_FAILED, vm.state.value.errorMessage?.key)
 
         assertTrue(vm.performSubmitSurvey(SurveyScore(5), SurveyScore(5), SurveyScore(5), "").isFailure)
-        assertNotNull(vm.state.value.errorMessage)
+        assertEquals(UiErrorKey.SURVEY_SUBMISSION_FAILED, vm.state.value.errorMessage?.key)
+
+        // Fallback stateless solve fails after session creation succeeds (latestSolution == null),
+        // and iterate fails when activeSession is already populated
+        val partialSessionJson =
+            """{"id":"sess-p","user_id":"u-1","use_case":"service_unit","institution_id":"stanford_childrens",""" +
+                """"title":"Partial","latest_solution":null,"iterations":[],"created_at":"2026-10-30T00:00:00Z",""" +
+                """"updated_at":"2026-10-30T00:00:00Z"}"""
+        val partialFailEngine = MockEngine { req ->
+            if (req.url.encodedPath.endsWith("/sessions") && req.method == io.ktor.http.HttpMethod.Post) {
+                respond(
+                    content = partialSessionJson,
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            } else {
+                respond(
+                    content = """{"detail":"Downstream solver error"}""",
+                    status = HttpStatusCode.InternalServerError,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            }
+        }
+        val partialApi = OptimizationApi(baseUrl = "http://localhost", httpClient = createClient(partialFailEngine))
+        val vmPartial = OptimizationViewModel(scope = this, optimizationApi = partialApi)
+        assertTrue(vmPartial.performSubmitPrompt().isFailure)
+
+        val existingSession = io.healthplatform.pulsequery.api.infrastructure.ApiClient.JSON_DEFAULT.decodeFromString(
+            io.healthplatform.pulsequery.api.models.OptimizationSessionResponse.serializer(),
+            partialSessionJson
+        )
+        val vmIterFail = OptimizationViewModel(
+            scope = this,
+            optimizationApi = failApi,
+            initialState = OptimizationUiState(activeSession = existingSession)
+        )
+        assertTrue(vmIterFail.performSubmitPrompt().isFailure)
 
         // Also exercise non-suspending launch wrappers
         val okClient = createClient(createSuccessMockEngine())

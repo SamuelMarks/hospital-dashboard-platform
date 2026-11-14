@@ -19,7 +19,7 @@ import json
 import logging
 from threading import Lock
 import time
-from typing import Generic, TypeVar
+from typing import TypeVar
 
 from app.core.config import settings
 from app.schemas.execution import HttpRunnerResultDict, SqlRunnerResultDict, WidgetExecutionErrorDict
@@ -32,15 +32,11 @@ T = TypeVar("T")
 type WidgetCachePayload = SqlRunnerResultDict | HttpRunnerResultDict | WidgetExecutionErrorDict | JsonObject
 
 
-class ResultCacheService(Generic[T]):
-  """
-  Singleton service managing the lifecycle of cached analytics results.
-  """
+class ResultCacheService[T]:
+  """Singleton service managing the lifecycle of cached analytics results."""
 
   def __init__(self) -> None:
-    """
-    Initialize the cache storage and synchronization lock.
-    """
+    """Initialize the cache storage and synchronization lock."""
     self._cache: OrderedDict[str, tuple[float, T]] = OrderedDict()
     self._lock = Lock()
     self._ttl = settings.CACHE_TTL_SECONDS
@@ -80,6 +76,7 @@ class ResultCacheService(Generic[T]):
   def get(self, key: str) -> T | None:
     """
     Retrieve an item from the cache if it exists and hasn't expired.
+
     Updates the LRU position of the item (moves to end).
 
     Args:
@@ -108,6 +105,7 @@ class ResultCacheService(Generic[T]):
   def set(self, key: str, value: T) -> None:
     """
     Store an item in the cache.
+
     Enforces Size limits and LRU capacity.
 
     Args:
@@ -137,9 +135,7 @@ class ResultCacheService(Generic[T]):
       logger.debug(f"Cache SET for key: {key[:8]}...")
 
   def clear(self) -> None:
-    """
-    Flushes all items from the cache.
-    """
+    """Flushes all items from the cache."""
     with self._lock:
       self._cache.clear()
       logger.info("Cache flushed.")

@@ -12,20 +12,6 @@ import { ThemeService } from '../theme/theme.service';
 import { MatDialog } from '@angular/material/dialog';
 import { signal } from '@angular/core';
 
-vi.mock('@material/material-color-utilities', () => ({
-  argbFromHex: () => 0xffffffff,
-  hexFromArgb: () => '#ffffff',
-  themeFromSourceColor: () => ({
-    schemes: {
-      light: new Proxy({}, { get: () => 0xffffffff }),
-      dark: new Proxy({}, { get: () => 0xffffffff }),
-    },
-  }),
-  Scheme: class {},
-  Theme: class {},
-  __esModule: true,
-}));
-
 describe('KeyboardShortcutsService', () => {
   let service: KeyboardShortcutsService;
   let mockThemeService: {
@@ -116,11 +102,14 @@ describe('KeyboardShortcutsService', () => {
     expect(shortcuts.has('view')).toBe(true);
   });
 
-  it('should show help (set isHelpVisible to true)', async () => {
+  it('should show help (set isHelpVisible to true) and reset when dialog closes', async () => {
     expect(service.isHelpVisible()).toBe(false);
     service.showHelp();
     expect(service.isHelpVisible()).toBe(true);
-    await new Promise((r) => setTimeout(r, 20));
+    await vi.waitFor(() => {
+      expect(mockDialog.open).toHaveBeenCalledTimes(1);
+    });
+    expect(service.isHelpVisible()).toBe(false);
   });
 
   it('should hide help', () => {

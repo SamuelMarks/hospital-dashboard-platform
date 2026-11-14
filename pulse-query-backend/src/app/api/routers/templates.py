@@ -180,6 +180,7 @@ async def instantiate_template(
 ) -> TemplateInstantiateResponse:
   """
   Instantiates a widget template on the backend by substituting schema defaults
+
   and user-supplied parameter values into `sql_template`.
 
   Args:

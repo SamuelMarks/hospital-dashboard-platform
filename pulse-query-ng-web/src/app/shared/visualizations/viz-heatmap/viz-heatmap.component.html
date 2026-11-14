@@ -42,12 +42,30 @@
     <div class="legend-bar"></div>
     <span i18n>High Load</span>
   </div>
+
+  <table class="sr-only-table" data-testid="viz-heatmap-a11y-table">
+    <caption i18n>
+      Heatmap matrix summary
+    </caption>
+    <thead>
+      <tr>
+        <th scope="col" i18n>Row</th>
+        @for (hx of m.xHeaders; track hx) {
+          <th scope="col">{{ hx }}</th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (hy of m.yHeaders; track hy) {
+        <tr>
+          <th scope="row">{{ hy }}</th>
+          @for (hx of m.xHeaders; track hx) {
+            <td>{{ getCellTooltip(m, hx, hy) }}</td>
+          }
+        </tr>
+      }
+    </tbody>
+  </table>
 } @else {
-  <div
-    i18n
-    class="flex items-center justify-center h-full"
-    style="color: var(--sys-text-secondary)"
-  >
-    No Data
-  </div>
+  <div i18n class="viz-empty-state">No Data</div>
 }

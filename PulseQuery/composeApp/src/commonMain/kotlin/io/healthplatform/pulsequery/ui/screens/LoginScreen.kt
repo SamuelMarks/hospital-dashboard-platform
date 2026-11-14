@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -225,6 +226,7 @@ private fun LoginPrimaryButtonContent(
  * @param onSave Callback invoked with the updated URL string when saved.
  */
 @Composable
+@NonRestartableComposable
 private fun LoginSettingsDialog(
     initialUrl: String,
     onDismiss: () -> Unit,

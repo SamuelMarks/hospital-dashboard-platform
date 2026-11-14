@@ -18,19 +18,51 @@
 
 package io.healthplatform.pulsequery.api.models
 
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectSerializer
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectWriter
+import io.healthplatform.pulsequery.api.infrastructure.optField
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
- * Payload for updating a widget. Note: Polymorphism is relaxed on Updates because 'type' is often immutable or missing in partial PATCH requests. We allow a loose dict for config, but individual fields are validated if matched.  Attributes:     title (Optional[str]): New title.     visualization (Optional[str]): New visualization type.     config (Optional[Dict]): Partial configuration updates.
+ * Payload for updating a widget.
  *
- * @property title * @param subtitle Optional subtitle or caption explaining what the widget measures or displays.
- * @property visualization * @param config
+ * @property title `title` property value.
+ * @property subtitle Optional subtitle or caption explaining what the widget measures or displays.
+ * @property visualization `visualization` property value.
+ * @property config `config` property value.
  */
-@Serializable
+@Serializable(with = WidgetUpdate.Codec::class)
 data class WidgetUpdate(
     @SerialName(value = "title") val title: kotlin.String? = null,
     @SerialName(value = "subtitle") val subtitle: kotlin.String? = null,
     @SerialName(value = "visualization") val visualization: kotlin.String? = null,
-    @SerialName(value = "config") val config: kotlinx.serialization.json.JsonObject? = null
-)
+    @SerialName(value = "config") val config: JsonObject? = null
+) {
+    /** JSON object codec for [WidgetUpdate]. */
+    object Codec : JsonObjectSerializer<WidgetUpdate>(
+        "io.healthplatform.pulsequery.api.models.WidgetUpdate"
+    ) {
+        private val strNullSer = String.serializer().nullable
+        private val objNullSer = JsonObject.serializer().nullable
+
+        override fun fromJsonObject(json: Json, obj: JsonObject): WidgetUpdate =
+            WidgetUpdate(
+                title = obj.optField(json, "title", strNullSer, null),
+                subtitle = obj.optField(json, "subtitle", strNullSer, null),
+                visualization = obj.optField(json, "visualization", strNullSer, null),
+                config = obj.optField(json, "config", objNullSer, null)
+            )
+
+        override fun writeFields(writer: JsonObjectWriter, value: WidgetUpdate) {
+            writer.put("title", strNullSer, value.title, null)
+            writer.put("subtitle", strNullSer, value.subtitle, null)
+            writer.put("visualization", strNullSer, value.visualization, null)
+            writer.put("config", objNullSer, value.config, null)
+        }
+    }
+}

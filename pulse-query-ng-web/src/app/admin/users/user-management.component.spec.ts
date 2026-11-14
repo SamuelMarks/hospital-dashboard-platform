@@ -3,7 +3,10 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
+import { MatSelect, MatSelectChange } from '@angular/material/select';
+import { MatSlideToggle, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -54,6 +57,8 @@ describe('UserManagementComponent', () => {
       ],
     }).compileComponents();
 
+    TestBed.runInInjectionContext(() => new UserManagementComponent());
+    TestBed.flushEffects();
     fixture = TestBed.createComponent(UserManagementComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -137,5 +142,107 @@ describe('UserManagementComponent', () => {
     expect(component.getRoleBadgeClass('SUPER_ADMIN')).toBe('role-admin');
     expect(component.getRoleBadgeClass('DATA_ANALYST')).toBe('role-analyst');
     expect(component.getRoleBadgeClass('ATTENDING_PHYSICIAN')).toBe('role-clinical');
+  });
+
+  it('should render loading, error, fallback locale, and trigger all DOM template events', () => {
+    const hostEl = fixture.nativeElement as HTMLElement;
+
+    // Render loading bar and error banner
+    component.isLoading.set(true);
+    component.errorMessage.set('Temporary user load error');
+    fixture.detectChanges();
+    expect(hostEl.querySelector('[data-testid="loading-bar"]')).toBeTruthy();
+    expect(hostEl.querySelector('[data-testid="error-message"]')?.textContent).toContain(
+      'Temporary user load error',
+    );
+
+    // Render user with empty language_preference to cover @else locale branch
+    const physicianNoLang: UserResponse = {
+      id: 'u3',
+      email: 'physician@hospital.org',
+      role: 'ATTENDING_PHYSICIAN',
+      is_admin: false,
+      is_active: true,
+      language_preference: '',
+    };
+    component.isLoading.set(false);
+    component.errorMessage.set(null);
+    component.users.set([adminUser, nurseUser, physicianNoLang]);
+    TestBed.flushEffects();
+    fixture.detectChanges();
+
+    const languageCells = Array.from(
+      hostEl.querySelectorAll<HTMLElement>('[data-testid="language-cell"]'),
+    ).map((el) => el.textContent?.trim());
+    expect(languageCells).toEqual(['EN', 'ES', 'EN']);
+
+    // Trigger <form> (submit)
+    adminUsersServiceMock.listUsersApiV1AdminUsersGet.mockClear();
+    const formEl = hostEl.querySelector<HTMLFormElement>('form');
+    expect(formEl).toBeTruthy();
+    formEl?.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(adminUsersServiceMock.listUsersApiV1AdminUsersGet).toHaveBeenCalledTimes(1);
+
+    // Trigger [data-testid="search-input"] (keyup.enter)
+    const searchInput = hostEl.querySelector<HTMLInputElement>('[data-testid="search-input"]');
+    expect(searchInput).toBeTruthy();
+    searchInput?.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    fixture.detectChanges();
+    expect(adminUsersServiceMock.listUsersApiV1AdminUsersGet).toHaveBeenCalledTimes(2);
+
+    // Trigger [data-testid="search-btn"] (click)
+    const searchBtn = hostEl.querySelector<HTMLButtonElement>('[data-testid="search-btn"]');
+    expect(searchBtn).toBeTruthy();
+    searchBtn?.click();
+    fixture.detectChanges();
+    expect(adminUsersServiceMock.listUsersApiV1AdminUsersGet).toHaveBeenCalledTimes(3);
+
+    // Trigger [data-testid="role-filter-select"] (selectionChange)
+    const roleFilterSelect = fixture.debugElement
+      .query(By.css('[data-testid="role-filter-select"]'))
+      .injector.get(MatSelect);
+    roleFilterSelect.selectionChange.emit(new MatSelectChange(roleFilterSelect, 'CHARGE_NURSE'));
+    fixture.detectChanges();
+    expect(component.roleFilter()).toBe('CHARGE_NURSE');
+    expect(adminUsersServiceMock.listUsersApiV1AdminUsersGet).toHaveBeenCalledTimes(4);
+
+    // Trigger [data-testid="apply-filters-btn"] (click)
+    const applyFiltersBtn = hostEl.querySelector<HTMLButtonElement>(
+      '[data-testid="apply-filters-btn"]',
+    );
+    expect(applyFiltersBtn).toBeTruthy();
+    applyFiltersBtn?.click();
+    fixture.detectChanges();
+    expect(adminUsersServiceMock.listUsersApiV1AdminUsersGet).toHaveBeenCalledTimes(5);
+
+    // Trigger [data-testid="user-role-select"] (selectionChange)
+    const userRoleSelects = fixture.debugElement.queryAll(
+      By.css('[data-testid="user-role-select"]'),
+    );
+    const nurseRoleSelect = userRoleSelects[1]?.injector.get(MatSelect);
+    expect(nurseRoleSelect).toBeTruthy();
+    if (nurseRoleSelect) {
+      nurseRoleSelect.selectionChange.emit(
+        new MatSelectChange(nurseRoleSelect, 'DEPARTMENT_CHAIR'),
+      );
+    }
+    fixture.detectChanges();
+    expect(adminUsersServiceMock.updateUserRoleApiV1AdminUsersUserIdRolePut).toHaveBeenCalledWith(
+      'u2',
+      { role: 'DEPARTMENT_CHAIR' },
+    );
+
+    // Trigger [data-testid="status-toggle"] (change)
+    const statusToggles = fixture.debugElement.queryAll(By.css('[data-testid="status-toggle"]'));
+    const nurseToggle = statusToggles[1]?.injector.get(MatSlideToggle);
+    expect(nurseToggle).toBeTruthy();
+    if (nurseToggle) {
+      nurseToggle.change.emit(new MatSlideToggleChange(nurseToggle, true));
+    }
+    fixture.detectChanges();
+    expect(
+      adminUsersServiceMock.updateUserStatusApiV1AdminUsersUserIdStatusPut,
+    ).toHaveBeenCalledWith('u2', { is_active: true });
   });
 });

@@ -82,9 +82,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-  """
-  Revert migration: Drop chat history tables.
-  """
+  """Revert migration: Drop chat history tables."""
   op.drop_index(op.f("ix_messages_conversation_id"), table_name="messages")
   op.drop_table("messages")
   op.drop_index(op.f("ix_conversations_user_id"), table_name="conversations")

@@ -4,7 +4,6 @@
 package io.healthplatform.pulsequery.ui.screens.benchmarks
 
 import io.healthplatform.pulsequery.api.apis.BenchmarksApi
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.di.AppContainer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -18,6 +17,7 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -33,17 +33,25 @@ import kotlin.test.assertNull
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class BenchmarksViewModelTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(ContentNegotiation) {
@@ -51,6 +59,7 @@ class BenchmarksViewModelTest {
         }
     }
 
+    /** Verifies models and ui state properties. */
     @Test
     fun testModelsAndUiStateProperties() {
         val sqlItem = SqlBenchmarkItem(
@@ -99,6 +108,7 @@ class BenchmarksViewModelTest {
         assertNull(stateCopy.errorMessage)
     }
 
+    /** Verifies select tab and load benchmarks success with fallbacks. */
     @Test
     fun testSelectTabAndLoadBenchmarksSuccessWithFallbacks() = runTest {
         val sqlJson = """
@@ -171,6 +181,7 @@ class BenchmarksViewModelTest {
         assertEquals("Hospital Wide", loadedState.mpaxBenchmarks[2].targetService)
     }
 
+    /** Verifies load benchmarks with raw string values and failures. */
     @Test
     fun testLoadBenchmarksWithRawStringValuesAndFailures() = runTest {
         val engine = MockEngine {
@@ -184,31 +195,29 @@ class BenchmarksViewModelTest {
 
         // Subclass BenchmarksApi to return custom Map<String, JsonElement> values
         val customApi = object : BenchmarksApi(baseUrl = "http://localhost", httpClient = baseClient) {
-            override suspend fun getSqlBenchmarksApiV1BenchmarksSqlGet(): HttpResponse<List<Map<String, kotlinx.serialization.json.JsonElement>>> {
-                val baseResp = super.getSqlBenchmarksApiV1BenchmarksSqlGet()
-                return HttpResponse(
-                    response = baseResp.response,
-                    provider = object : io.healthplatform.pulsequery.api.infrastructure.BodyProvider<List<Map<String, kotlinx.serialization.json.JsonElement>>> {
-                        override suspend fun body(
-                            response: io.ktor.client.statement.HttpResponse
-                        ): List<Map<String, kotlinx.serialization.json.JsonElement>> =
-                            listOf(
-                                mapOf(
-                                    "theme" to kotlinx.serialization.json.JsonPrimitive("RawTheme"),
-                                    "sql" to kotlinx.serialization.json.JsonPrimitive("SELECT 2")
-                                )
-                            )
-                        override suspend fun <V : Any> typedBody(
-                            response: io.ktor.client.statement.HttpResponse,
-                            type: io.ktor.util.reflect.TypeInfo
-                        ): V = throw UnsupportedOperationException()
-                    }
+            override suspend fun getSqlBenchmarksApiV1BenchmarksSqlGet(): Result<List<Map<String, kotlinx.serialization.json.JsonElement>>> =
+                Result.success(
+                    listOf(
+                        mapOf(
+                            "theme" to JsonPrimitive("RawTheme"),
+                            "sql" to JsonPrimitive("SELECT 2")
+                        )
+                    )
                 )
-            }
         }
         val vmCustom = BenchmarksViewModel(scope = this, benchmarksApi = customApi)
         vmCustom.performLoadBenchmarks()
         assertEquals("RawTheme", vmCustom.state.value.sqlBenchmarks.first().theme)
+
+        // SQL benchmarks succeed while optimization benchmarks fail
+        val partialFailApi = object : BenchmarksApi(baseUrl = "http://localhost", httpClient = baseClient) {
+            /** Test stub override implementation. */
+            override suspend fun getOptimizationBenchmarksApiV1BenchmarksOptimizationGet(): Result<List<Map<String, kotlinx.serialization.json.JsonElement>>> =
+                Result.failure(IllegalStateException("Optimization benchmarks offline"))
+        }
+        val vmPartialFail = BenchmarksViewModel(scope = this, benchmarksApi = partialFailApi)
+        vmPartialFail.performLoadBenchmarks()
+        assertEquals("Optimization benchmarks offline", vmPartialFail.state.value.errorMessage)
 
         // Failure with message
         val engineFailMsg = MockEngine { throw IllegalStateException("Benchmarks offline") }

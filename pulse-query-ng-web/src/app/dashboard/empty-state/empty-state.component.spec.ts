@@ -71,24 +71,29 @@ describe('EmptyStateComponent', () => {
   });
 
   it('should open wizard on template card click', () => {
-    // Find first card (Wizard)
-    const card = fixture.debugElement.queryAll(By.css('.action-card'))[0];
-    card?.triggerEventHandler('click', null);
+    const btn = fixture.debugElement.queryAll(By.css('.card-action-btn'))[0];
+    btn?.triggerEventHandler('click', null);
 
     expect(mockStore.toggleEditMode).toHaveBeenCalled(); // Should auto-enable edit
-    expect(mockDialog.open).toHaveBeenCalledWith(WidgetBuilderComponent, expect.anything());
+    expect(mockDialog.open).toHaveBeenCalledWith(WidgetBuilderComponent, {
+      data: { dashboardId: 'd1' },
+      width: '1200px',
+      maxWidth: '95vw',
+      height: '90vh',
+      panelClass: 'no-padding-dialog',
+    });
   });
 
   it('should open AI sidebar on AI card click', () => {
-    const card = fixture.debugElement.queryAll(By.css('.action-card'))[1];
-    card?.triggerEventHandler('click', null);
+    const btn = fixture.debugElement.queryAll(By.css('.card-action-btn'))[1];
+    btn?.triggerEventHandler('click', null);
 
     expect(mockAskData.open).toHaveBeenCalled();
   });
 
   it('should trigger seeder on sample card click', () => {
-    const card = fixture.debugElement.queryAll(By.css('.action-card'))[2];
-    card?.triggerEventHandler('click', null);
+    const btn = fixture.debugElement.queryAll(By.css('.card-action-btn'))[2];
+    btn?.triggerEventHandler('click', null);
 
     expect(mockStore.createDefaultDashboard).toHaveBeenCalled();
   });
@@ -126,8 +131,52 @@ describe('EmptyStateComponent', () => {
 
   it('should not load samples when loading', () => {
     mockStore.isLoading.set(true);
+    fixture.detectChanges();
+
+    const sampleBtn = fixture.debugElement.queryAll(By.css('.card-action-btn'))[2];
+    const rawBtn: unknown = sampleBtn?.nativeElement;
+    expect(rawBtn).toBeInstanceOf(HTMLButtonElement);
+    if (rawBtn instanceof HTMLButtonElement) {
+      expect(rawBtn.disabled).toBe(true);
+      expect(rawBtn.textContent?.trim()).toBe('Loading...');
+    }
+
     component.loadSamples();
     expect(mockStore.createDefaultDashboard).not.toHaveBeenCalled();
+
+    mockStore.isLoading.set(false);
+    fixture.detectChanges();
+    if (rawBtn instanceof HTMLButtonElement) {
+      expect(rawBtn.disabled).toBe(false);
+      expect(rawBtn.textContent?.trim()).toBe('Auto-Fill');
+    }
+  });
+
+  it('should open wizard when clicking the primary hero add widget button in DOM', () => {
+    const primaryAddBtn = fixture.debugElement.query(
+      By.css('[data-testid="empty-state-primary-add-btn"]'),
+    );
+    expect(primaryAddBtn).toBeTruthy();
+    primaryAddBtn.triggerEventHandler('click', new MouseEvent('click'));
+
+    expect(mockStore.toggleEditMode).toHaveBeenCalledTimes(1);
+    expect(mockDialog.open).toHaveBeenCalledWith(WidgetBuilderComponent, {
+      data: { dashboardId: 'd1' },
+      width: '1200px',
+      maxWidth: '95vw',
+      height: '90vh',
+      panelClass: 'no-padding-dialog',
+    });
+  });
+
+  it('should enable drag and drop gallery when clicking the hero gallery button in DOM', () => {
+    const dragGalleryBtn = fixture.debugElement.query(
+      By.css('[data-testid="empty-state-drag-gallery-btn"]'),
+    );
+    expect(dragGalleryBtn).toBeTruthy();
+    dragGalleryBtn.triggerEventHandler('click', new MouseEvent('click'));
+
+    expect(mockStore.toggleEditMode).toHaveBeenCalledTimes(1);
   });
 
   it('should toggle edit mode when enableDragAndDropGallery is called and not in edit mode', () => {

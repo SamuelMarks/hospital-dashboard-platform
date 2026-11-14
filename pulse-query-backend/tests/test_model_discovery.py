@@ -56,7 +56,12 @@ def test_ollama_parsing_errors() -> None:
 
 
 def test_ollama_env_update(tmp_path: Path) -> None:
-  """Verify the script writes to the env file correctly."""
+  """
+  Verify the script writes to the env file correctly.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   env_file = tmp_path / ".env"
   env_file.write_text("DEBUG=True")
 
@@ -86,7 +91,13 @@ def test_ollama_env_update(tmp_path: Path) -> None:
 
 
 def test_inspect_cloud_keys_and_main(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-  """Verify inspect_cloud_keys and main() branches with and without local models / cloud keys."""
+  """
+  Verify inspect_cloud_keys and main() branches with and without local models / cloud keys.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   for k in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY", "MISTRAL_API_KEY", "XAI_API_KEY"):
     monkeypatch.delenv(k, raising=False)
 

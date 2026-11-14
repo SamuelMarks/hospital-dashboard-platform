@@ -1,73 +1,72 @@
 /**
- * @fileoverview Conversation thread component rendering chat messages, multi-model
- * arena candidate comparisons, inline SQL execution previews, model connection health, and message composition.
+ * @fileoverview Conversation thread component orchestrating message history, inline DuckDB
+ * SQL previews, and single-responsibility child views (`ChatEmptyPromptsComponent`,
+ * `CandidateArenaGridComponent`, and `ConversationComposerComponent`).
  */
+
+import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   DestroyRef,
-  inject,
-  viewChild,
   ElementRef,
   effect,
+  inject,
   signal,
+  viewChild,
 } from '@angular/core';
-import { FormRoot, FormField, form, disabled } from '@angular/forms/signals';
-import { DatePipe } from '@angular/common';
+import { MatCardModule } from '@angular/material/card';
+import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
-import { HttpErrorResponse } from '@angular/common/http';
 import { retry } from 'rxjs/operators';
 
-// Material
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatCardModule } from '@angular/material/card';
-import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSnackBar } from '@angular/material/snack-bar';
-import { MatChipsModule } from '@angular/material/chips';
-import { MatTooltipModule } from '@angular/material/tooltip';
-
-// Core
-import { ChatStore } from '../chat.store';
-import { AskDataService } from '../../global/ask-data.service';
-import { QueryCartService } from '../../global/query-cart.service';
-import { VizMarkdownComponent } from '../../shared/visualizations/viz-markdown/viz-markdown.component';
-import { SqlSnippetComponent } from './sql-snippet.component';
 import {
-  MessageResponse,
   MessageCandidateResponse,
+  MessageResponse,
   ModelInfo,
   SqlPreviewPayload,
 } from '../../api-client';
+import { AskDataService } from '../../global/ask-data.service';
+import { QueryCartService } from '../../global/query-cart.service';
+import { VizMarkdownComponent } from '../../shared/visualizations/viz-markdown/viz-markdown.component';
 import {
-  VizTableComponent,
   TableDataSet,
+  VizTableComponent,
 } from '../../shared/visualizations/viz-table/viz-table.component';
 import { ArenaSqlService } from '../arena-sql.service';
+import { ChatStore } from '../chat.store';
+import {
+  CandidateArenaGridComponent,
+  isDirectSqlCandidateItem,
+  stripFencedSqlBlocks,
+} from './candidate-arena-grid.component';
+import { ChatEmptyPromptsComponent } from './chat-empty-prompts.component';
+import {
+  ConversationComposerComponent,
+  formatModelStatusTooltip,
+  resolveModelStatusClass,
+} from './conversation-composer.component';
+import { SqlSnippetComponent } from './sql-snippet.component';
 
 /** Interactive conversation thread component displaying messages, arena candidates, and SQL previews. */
 @Component({
   selector: 'app-conversation',
   imports: [
-    FormRoot,
-    FormField,
     DatePipe,
-    MatButtonModule,
-    MatIconModule,
-    MatInputModule,
-    MatFormFieldModule,
-    MatProgressSpinnerModule,
     MatCardModule,
+    MatIconModule,
     MatProgressBarModule,
-    MatChipsModule,
-    MatTooltipModule,
+    MatProgressSpinnerModule,
     VizMarkdownComponent,
     VizTableComponent,
     SqlSnippetComponent,
+    ChatEmptyPromptsComponent,
+    CandidateArenaGridComponent,
+    ConversationComposerComponent,
   ],
-
   templateUrl: './conversation.component.html',
   styles: [
     `
@@ -90,22 +89,6 @@ import { ArenaSqlService } from '../arena-sql.service';
         display: flex;
         flex-direction: column;
         gap: 24px;
-      }
-      .empty-state-wrapper {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        height: 100%;
-        color: var(--sys-text-secondary);
-        user-select: none;
-      }
-      .icon-hero {
-        font-size: 64px;
-        height: 64px;
-        width: 64px;
-        margin-bottom: 16px;
-        opacity: 0.5;
       }
       .message-row {
         display: flex;
@@ -149,63 +132,6 @@ import { ArenaSqlService } from '../arena-sql.service';
         text-align: right;
         color: inherit;
       }
-      .arena-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 12px;
-        border-bottom: 1px solid var(--sys-surface-border);
-        padding-bottom: 8px;
-        width: 100%;
-      }
-      .mat-label-small {
-        font-size: 11px;
-        text-transform: uppercase;
-        font-weight: 500;
-        letter-spacing: 0.5px;
-      }
-      .candidates-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-        gap: 16px;
-        width: 100%;
-        min-width: 0;
-      }
-      .candidate-item {
-        border: 1px solid var(--sys-outline-variant);
-        border-radius: 8px;
-        background-color: var(--sys-background);
-        overflow-x: auto;
-        overflow-y: hidden;
-        min-width: 0;
-        max-width: 100%;
-        display: flex;
-        flex-direction: column;
-      }
-      .candidate-meta {
-        background-color: var(--sys-surface-variant);
-        padding: 8px 12px;
-        font-size: 11px;
-        font-weight: 500;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        color: var(--sys-on-surface-variant);
-      }
-      .candidate-body {
-        padding: 12px;
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        min-width: 0;
-        max-width: 100%;
-        overflow-x: auto;
-      }
-      .candidate-actions {
-        padding: 8px;
-        border-top: 1px solid var(--sys-surface-border);
-      }
       .error-container {
         display: flex;
         align-items: center;
@@ -233,22 +159,6 @@ import { ArenaSqlService } from '../arena-sql.service';
         min-width: 80px;
         min-height: 60px;
       }
-      .composer-container {
-        flex-shrink: 0;
-        padding: 16px;
-        background-color: var(--sys-surface);
-        border-top: 1px solid var(--sys-surface-border);
-        position: relative;
-        z-index: 10;
-      }
-      .group-badge {
-        background-color: var(--sys-secondary-container);
-        color: var(--sys-on-secondary-container);
-        padding: 2px 6px;
-        border-radius: 4px;
-        font-size: 10px;
-        font-weight: 700;
-      }
       .table-preview {
         width: 100%;
         max-width: 100%;
@@ -270,29 +180,8 @@ import { ArenaSqlService } from '../arena-sql.service';
         gap: 12px;
         margin-top: 12px;
       }
-      .model-selector {
-        padding-bottom: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .status-dot {
-        display: inline-block;
-        width: 8px;
-        height: 8px;
-        border-radius: 50%;
-        margin-right: 6px;
-      }
-      .status-dot.connected {
-        background-color: #2e7d32;
-      }
-      .status-dot.degraded {
-        background-color: #ef6c00;
-      }
-      .status-dot.error {
-        background-color: #c62828;
+      .mt-2 {
+        margin-top: 8px;
       }
     `,
   ],
@@ -317,12 +206,13 @@ export class ConversationComponent {
 
   /** Reference to the scroll container. */
   readonly scrollContainer = viewChild<ElementRef<HTMLElement>>('scrollContainer');
-  /** Input text model. */
+  /** Two-way bound composer text signal passed to `ConversationComposerComponent`. */
   readonly inputText = signal('');
-  /** Signal Form binding the chat composer textarea. */
-  readonly composerForm = form(this.inputText, (f) => {
-    disabled(f, () => this.store.isGenerating());
-  });
+  /** Suggested clinical starter prompts shown in `ChatEmptyPromptsComponent`. */
+  readonly starterPrompts: readonly string[] = [
+    'Show average length of stay by unit',
+    'Which units have the highest bed occupancy today?',
+  ];
 
   /** Signal map for candidate and message SQL preview results. */
   readonly candidateResults = signal<Record<string, TableDataSet | null>>({});
@@ -348,9 +238,26 @@ export class ConversationComponent {
   }
 
   /**
+   * Sends a starter prompt selected from `ChatEmptyPromptsComponent`.
+   *
+   * @param prompt - Selected starter prompt text.
+   */
+  onStarterPromptSelected(prompt: string): void {
+    this.store.sendMessage(prompt);
+  }
+
+  /**
+   * Forwards a submitted message from `ConversationComposerComponent` to `ChatStore`.
+   *
+   * @param text - Trimmed prompt string emitted by the composer.
+   */
+  onComposerSend(text: string): void {
+    this.store.sendMessage(text);
+  }
+
+  /**
    * Seeds `candidateResults` and `candidateErrors` from `msg.sql_preview` and `cand.sql_preview`
-   * payloads returned by the backend so inline query outputs (such as `SELECT 'gemma:2b' AS model;`)
-   * are immediately visible without manual execution.
+   * payloads returned by the backend.
    *
    * @param msgs - Active conversation message list.
    */
@@ -415,30 +322,23 @@ export class ConversationComponent {
   }
 
   /**
-   * Returns a CSS class (`'connected'`, `'degraded'`, or `'error'`) for a model's connection status dot.
+   * Returns a CSS class (`'connected'`, `'degraded'`, or `'error'`) for a model's status dot.
    *
    * @param model - The `ModelInfo` item to inspect.
    * @returns CSS class name for the status indicator.
    */
   modelStatusClass(model: ModelInfo): string {
-    const st = model.status || 'connected';
-    if (st === 'connected') return 'connected';
-    if (st === 'degraded' || st === 'unconfigured') return 'degraded';
-    return 'error';
+    return resolveModelStatusClass(model);
   }
 
   /**
-   * Builds a localized tooltip string describing a model's provider type, connection status, latency, and remediation.
+   * Builds a tooltip string describing a model's provider, status, latency, and remediation.
    *
    * @param model - The `ModelInfo` item to describe.
    * @returns Tooltip text for the model chip.
    */
   modelStatusTooltip(model: ModelInfo): string {
-    const status = model.status || 'connected';
-    const latency = model.latency_ms != null ? ` (${model.latency_ms}ms)` : '';
-    const err = model.error_message ? ` — ${model.error_message}` : '';
-    const rem = model.remediation ? ` | Fix: ${model.remediation}` : '';
-    return `${model.provider.toUpperCase()}: ${status}${latency}${err}${rem}`;
+    return formatModelStatusTooltip(model);
   }
 
   /**
@@ -452,7 +352,7 @@ export class ConversationComponent {
     this.send();
   }
 
-  /** Sends the current message. */
+  /** Sends the current `inputText` message via `ChatStore`. */
   send(): void {
     const text = this.inputText().trim();
     if (!text) return;
@@ -462,10 +362,6 @@ export class ConversationComponent {
 
   /**
    * Cleans message content by removing embedded SQL fenced blocks when a separate SQL snippet exists.
-   *
-   * If stripping the fenced SQL block leaves no prose text (for example when a model replies
-   * solely with a `SELECT` block), falls back to a concise localized summary so the chat bubble
-   * never renders an empty markdown section above the suggested query and output preview.
    *
    * @param msg - The message response object to clean.
    * @returns Cleaned markdown string without redundant SQL blocks.
@@ -490,7 +386,7 @@ export class ConversationComponent {
    * @returns Cleaned string without fenced SQL blocks.
    */
   cleanContentSimple(txt: string | null | undefined): string {
-    return (txt || '').replace(/```sql[\s\S]*?```/gi, '').trim();
+    return stripFencedSqlBlocks(txt);
   }
 
   /**
@@ -679,15 +575,14 @@ export class ConversationComponent {
    * @returns True when the candidate was executed directly on DuckDB without an LLM model.
    */
   isDirectSqlCandidate(cand: MessageCandidateResponse): boolean {
-    const name = (cand.model_name || '').trim().toUpperCase();
-    return name === 'SQL' || name.startsWith('SQL [NO MODEL]');
+    return isDirectSqlCandidateItem(cand);
   }
 
   /**
    * Checks whether a message was produced exclusively by a direct `SQL [no model]` execution.
    *
    * @param msg - The message response to inspect.
-   * @returns True when the message is a direct SQL execution result and should not show `'Suggested Query'`.
+   * @returns True when the message is a direct SQL execution result.
    */
   isDirectSqlMessage(msg: MessageResponse): boolean {
     if (msg.candidates && msg.candidates.length === 1) {

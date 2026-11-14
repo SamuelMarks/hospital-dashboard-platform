@@ -2,12 +2,10 @@
  * @fileoverview Generated OpenAPI Angular service for Hospital Analytics Platform.
  */
 
-import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
+import { Service } from '@angular/core';
+import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
-import { BASE_PATH } from '../variables';
-import { Configuration } from '../configuration';
 import { BaseService } from '../api.base.service';
 
 /**
@@ -15,14 +13,6 @@ import { BaseService } from '../api.base.service';
  */
 @Service()
 export class DefaultService extends BaseService {
-  /** Angular HttpClient used to dispatch REST requests. */
-  protected readonly httpClient = inject(HttpClient);
-
-  /** Initializes the service with optional base path and OpenAPI configuration. */
-  constructor() {
-    super(inject(BASE_PATH, { optional: true }), inject(Configuration, { optional: true }));
-  }
-
   /**
    * Root
    * Health check endpoint for the API root.
@@ -41,6 +31,15 @@ export class DefaultService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<Record<string, string | null>>;
+  /**
+   * Root
+   * Health check endpoint for the API root.
+   * @endpoint get /
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public rootGet(
     observe?: 'response',
     reportProgress?: boolean,
@@ -50,6 +49,15 @@ export class DefaultService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<Record<string, string | null>>>;
+  /**
+   * Root
+   * Health check endpoint for the API root.
+   * @endpoint get /
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public rootGet(
     observe?: 'events',
     reportProgress?: boolean,
@@ -59,6 +67,18 @@ export class DefaultService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<Record<string, string | null>>>;
+  /**
+   * Root
+   * Health check endpoint for the API root.
+   * @endpoint get /
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public rootGet(
     observe: 'body' | 'events' | 'response' = 'body',
     reportProgress = false,

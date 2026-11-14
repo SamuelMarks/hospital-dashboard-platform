@@ -91,6 +91,7 @@ def is_valid_processor_identifier(processor: str) -> bool:
 class WidgetLayout(BaseModel):
   """
   Common layout and metadata properties shared by all widget configurations.
+
   Used by the frontend grid system and header captions.
 
   Attributes:
@@ -185,6 +186,7 @@ SQLWidgetConfig = SqlConfig
 class HttpConfig(WidgetLayout):
   """
   Configuration schema for HTTP-type widgets.
+
   Enforces the presence of a valid URL and standard HTTP properties.
 
   Attributes:
@@ -225,6 +227,7 @@ class TextConfig(WidgetLayout):
 class WidgetCreateSql(BaseModel):
   """
   Payload for creating a SQL Widget.
+
   Strictly enforces `type="SQL"` and `config` matching SqlConfig.
   """
 
@@ -242,6 +245,7 @@ class WidgetCreateSql(BaseModel):
 class WidgetCreateHttp(BaseModel):
   """
   Payload for creating an HTTP Widget.
+
   Strictly enforces `type="HTTP"` and `config` matching HttpConfig.
   """
 
@@ -259,6 +263,7 @@ class WidgetCreateHttp(BaseModel):
 class WidgetCreateText(BaseModel):
   """
   Payload for creating a Text Widget.
+
   Strictly enforces `type="TEXT"` and `config` matching TextConfig.
   """
 
@@ -323,6 +328,7 @@ def parse_widget_config_result(
 def parse_sql_config_lenient(raw_config: Mapping[str, JsonValue]) -> SqlConfig:
   """
   Parses a stored or partial SQL widget configuration dictionary into a typed `SqlConfig` instance
+
   without raising on empty queries for legacy or partial update records.
 
   Args:
@@ -359,6 +365,7 @@ def parse_sql_config_lenient(raw_config: Mapping[str, JsonValue]) -> SqlConfig:
 class WidgetUpdate(BaseModel):
   """
   Payload for updating a widget.
+
   Note: Polymorphism is relaxed on Updates because 'type' is often immutable or missing
   in partial PATCH requests. We allow a typed JSON object for config, and individual fields
   are validated if matched.

@@ -6,6 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { GlobalErrorHandler } from './global-error.handler';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Injector } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { of } from 'rxjs';
 import { vi, type MockInstance } from 'vitest';
@@ -65,8 +66,12 @@ describe('GlobalErrorHandler', () => {
 
     expect(mockSnackBar.open).toHaveBeenCalledWith(
       expect.stringMatching(/Simple string error/),
-      expect.anything(),
-      expect.anything(),
+      'Reload',
+      {
+        duration: 8000,
+        politeness: 'assertive',
+        panelClass: ['snackbar-critical'],
+      },
     );
   });
 
@@ -75,8 +80,12 @@ describe('GlobalErrorHandler', () => {
 
     expect(mockSnackBar.open).toHaveBeenCalledWith(
       expect.stringMatching(/Promise failed/),
-      expect.anything(),
-      expect.anything(),
+      'Reload',
+      {
+        duration: 8000,
+        politeness: 'assertive',
+        panelClass: ['snackbar-critical'],
+      },
     );
   });
 
@@ -90,7 +99,11 @@ describe('GlobalErrorHandler', () => {
     expect(mockSnackBar.open).toHaveBeenCalledWith(
       expect.stringMatching(/Unknown runtime exception/),
       'Reload',
-      expect.anything(),
+      {
+        duration: 8000,
+        politeness: 'assertive',
+        panelClass: ['snackbar-critical'],
+      },
     );
   });
 
@@ -116,5 +129,20 @@ describe('GlobalErrorHandler', () => {
     handler.handleError(new Error('Reload Test'));
     expect(reloadSpy).toHaveBeenCalled();
     reloadSpy.mockRestore();
+  });
+
+  it('should no-op safely in reloadApp when document.defaultView is null (SSR)', () => {
+    const ssrDoc = document.implementation.createHTMLDocument('ssr');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        GlobalErrorHandler,
+        { provide: MatSnackBar, useValue: mockSnackBar },
+        { provide: DOCUMENT, useValue: ssrDoc },
+        Injector,
+      ],
+    });
+    const ssrHandler = TestBed.inject(GlobalErrorHandler);
+    expect(() => ssrHandler.reloadApp()).not.toThrow();
   });
 });

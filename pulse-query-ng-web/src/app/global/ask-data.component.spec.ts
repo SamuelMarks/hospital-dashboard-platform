@@ -10,40 +10,11 @@ import { DashboardsService, WidgetResponse } from '../api-client';
 import { AuthService } from '../core/auth/auth.service';
 import { of, throwError } from 'rxjs';
 import { By } from '@angular/platform-browser';
-import {
-  signal,
-  WritableSignal,
-  PLATFORM_ID,
-  Component,
-  input,
-  output,
-  NO_ERRORS_SCHEMA,
-} from '@angular/core';
+import { signal, WritableSignal, PLATFORM_ID } from '@angular/core';
 import { SqlBuilderComponent } from '../editors/sql-builder.component';
-import { readTemplate } from '../../test-utils/component-resources';
 import { createMockDashboard } from '../../test-utils/mock-factories';
 import { vi } from 'vitest';
 import { MatSnackBar } from '@angular/material/snack-bar';
-
-/** Mock SQL builder component for unit testing `AskDataComponent`. */
-@Component({
-  selector: 'app-sql-builder',
-  template: '<div data-testid="mock-sql-builder"></div>',
-})
-class MockSqlBuilderComponent {
-  /** Dashboard ID input. */
-  readonly dashboardId = input<string | undefined>();
-  /** Widget ID input. */
-  readonly widgetId = input<string | undefined>();
-  /** Initial SQL input. */
-  readonly initialSql = input<string | undefined>();
-  /** Initial tab index input. */
-  readonly initialTab = input<number | undefined>();
-  /** Enable cart input. */
-  readonly enableCart = input<boolean | undefined>();
-  /** Save to cart output. */
-  readonly saveToCart = output<string>();
-}
 
 const MOCK_DASH_ID = 'temp-dash-123';
 const MOCK_WIDGET_ID = 'temp-widget-456';
@@ -124,21 +95,17 @@ describe('AskDataComponent', () => {
         { provide: PLATFORM_ID, useValue: 'browser' },
       ],
     })
-      .overrideComponent(AskDataComponent, {
-        remove: { imports: [SqlBuilderComponent] },
-        add: { imports: [MockSqlBuilderComponent] },
-      })
-      .overrideComponent(AskDataComponent, {
-        set: {
-          template: readTemplate('./ask-data.component.html'),
-          templateUrl: undefined,
-          schemas: [NO_ERRORS_SCHEMA],
-        },
+      .overrideComponent(SqlBuilderComponent, {
+        set: { template: '<div data-testid="mock-sql-builder"></div>', imports: [] },
       })
       .compileComponents();
 
     fixture = TestBed.createComponent(AskDataComponent);
     component = fixture.componentInstance;
+  });
+
+  afterEach(() => {
+    fixture?.destroy();
   });
 
   describe('Initialization', () => {
@@ -321,7 +288,7 @@ describe('AskDataComponent', () => {
   describe('ngOnDestroy', () => {
     it('should clean up scratchpad on destroy if scratchpadIds exists', () => {
       component.scratchpadIds.set({ dashboardId: MOCK_DASH_ID, widgetId: MOCK_WIDGET_ID });
-      component.ngOnDestroy();
+      fixture.destroy();
       expect(mockDashApi.deleteDashboardApiV1DashboardsDashboardIdDelete).toHaveBeenCalledWith(
         MOCK_DASH_ID,
       );
@@ -329,7 +296,7 @@ describe('AskDataComponent', () => {
 
     it('should do nothing on destroy if scratchpadIds is null', () => {
       component.scratchpadIds.set(null);
-      component.ngOnDestroy();
+      fixture.destroy();
       expect(mockDashApi.deleteDashboardApiV1DashboardsDashboardIdDelete).not.toHaveBeenCalled();
     });
 
@@ -339,8 +306,8 @@ describe('AskDataComponent', () => {
         throwError(() => 'Delete Error'),
       );
       component.scratchpadIds.set({ dashboardId: MOCK_DASH_ID, widgetId: MOCK_WIDGET_ID });
-      component.ngOnDestroy();
-      expect(consoleSpy).toHaveBeenCalledWith('Failed to clean up scratchpad', expect.anything());
+      fixture.destroy();
+      expect(consoleSpy).toHaveBeenCalledWith('Failed to clean up scratchpad', 'Delete Error');
       consoleSpy.mockRestore();
     });
   });
@@ -356,11 +323,67 @@ describe('AskDataComponent', () => {
       );
     });
 
+    it('should handle saveToCart output emitted from app-sql-builder and bind pendingSql', () => {
+      mockDashApi.listDashboardsApiV1DashboardsGet.mockReturnValue(
+        of([
+          createMockDashboard({
+            id: MOCK_DASH_ID,
+            name: 'Scratchpad (Temp)',
+            owner_id: 'u1',
+            widgets: [makeWidget({ id: MOCK_WIDGET_ID, title: 'AdHoc Query' })],
+          }),
+        ]),
+      );
+      mockAskService.pendingSql.set('SELECT id FROM hospital_data');
+      fixture.detectChanges();
+      isAuthenticatedSig.set(true);
+      fixture.detectChanges();
+      TestBed.flushEffects();
+      fixture.detectChanges();
+
+      const builderDe = fixture.debugElement.query(By.directive(SqlBuilderComponent));
+      expect(builderDe).toBeTruthy();
+      const builderInstance = builderDe.componentInstance as SqlBuilderComponent;
+      builderInstance.saveToCart.emit('SELECT id FROM hospital_data');
+
+      expect(mockCartService.add).toHaveBeenCalledWith('SELECT id FROM hospital_data');
+      expect(mockSnackBar.open).toHaveBeenCalledWith(
+        'Query saved to Cart. Open dashboard editor to use.',
+        'OK',
+        { duration: 3000 },
+      );
+    });
+
     it('should change cart icon and active class when count > 0', () => {
       mockCartService.count.set(1);
       fixture.detectChanges();
       const cartBtn = fixture.debugElement.query(By.css('.cart-btn'));
       expect(cartBtn.classes['active']).toBeTruthy();
+    });
+  });
+
+  describe('Close actions', () => {
+    it('should call vis.close when toolbar close button is clicked', () => {
+      fixture.detectChanges();
+      const rootEl = fixture.nativeElement as HTMLElement;
+      const closeBtn = rootEl.querySelector<HTMLButtonElement>('[data-testid="close-btn"]');
+      expect(closeBtn).toBeTruthy();
+      closeBtn?.click();
+      expect(mockAskService.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('should call vis.close when error state close button is clicked', () => {
+      component.loadingContext.set(false);
+      component.contextError.set('Scratchpad error');
+      fixture.detectChanges();
+
+      const rootEl = fixture.nativeElement as HTMLElement;
+      const errorCloseBtn = rootEl.querySelector<HTMLButtonElement>(
+        '[data-testid="error-state"] button',
+      );
+      expect(errorCloseBtn).toBeTruthy();
+      errorCloseBtn?.click();
+      expect(mockAskService.close).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -396,16 +419,8 @@ describe('AskDataComponent - Platform Server', () => {
         { provide: PLATFORM_ID, useValue: 'server' }, // Set platform to server
       ],
     })
-      .overrideComponent(AskDataComponent, {
-        remove: { imports: [SqlBuilderComponent] },
-        add: { imports: [MockSqlBuilderComponent] },
-      })
-      .overrideComponent(AskDataComponent, {
-        set: {
-          template: readTemplate('./ask-data.component.html'),
-          templateUrl: undefined,
-          schemas: [NO_ERRORS_SCHEMA],
-        },
+      .overrideComponent(SqlBuilderComponent, {
+        set: { template: '<div data-testid="mock-sql-builder"></div>', imports: [] },
       })
       .compileComponents();
 

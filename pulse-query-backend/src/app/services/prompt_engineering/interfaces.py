@@ -23,6 +23,7 @@ class PromptStrategy(ABC):
   def get_strategy_name(self) -> str:
     """
     Returns the unique identifier for this strategy.
+
     Used for logging usage in the `experiment_logs` table.
 
     Returns:

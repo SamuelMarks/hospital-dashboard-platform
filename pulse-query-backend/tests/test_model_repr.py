@@ -1,6 +1,4 @@
-"""
-Tests for ORM model `__repr__`, database persistence round-trips, and relational invariants.
-"""
+"""Tests for ORM model `__repr__`, database persistence round-trips, and relational invariants."""
 
 import uuid
 
@@ -87,7 +85,12 @@ def test_refresh_token_repr() -> None:
 
 @pytest.mark.asyncio
 async def test_dashboard_widget_and_feedback_model_invariants(db_session: AsyncSession) -> None:
-  """Verifies DB persistence, default generation, relationships, and cascade delete on ORM models."""
+  """
+  Verifies DB persistence, default generation, relationships, and cascade delete on ORM models.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   owner = User(email=f"orm_owner_{uuid.uuid4()}@example.com", hashed_password="pw")
   collaborator = User(email=f"orm_collab_{uuid.uuid4()}@example.com", hashed_password="pw")
   db_session.add_all([owner, collaborator])

@@ -88,9 +88,9 @@ test.describe("Alert Rules Management & Benchmark Scenarios Flows", () => {
     await expect(mpaxTab).toBeVisible({ timeout: 15000 });
     await mpaxTab.click();
 
-    // Click on the first MPAX scenario card if present
+    // Click on the first MPAX scenario launch button if present
     const scenarioCard = page
-      .locator('.benchmarks-container [role="button"]')
+      .locator('[data-testid="btn-launch-scenario"]')
       .first();
     if ((await scenarioCard.count()) > 0) {
       await scenarioCard.click();

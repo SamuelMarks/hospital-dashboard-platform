@@ -26,7 +26,8 @@ import kotlinx.serialization.Serializable
  * Schema for DuckDB analytics engine status.
  *
  * @property status Storage and query engine status (e.g. ready, error).
- * @property path * @param tables Map of table names to row counts.
+ * @property path `path` property value.
+ * @property tables Map of table names to row counts.
  * @property totalTables Total number of registered analytics tables.
  * @property error */
 @Serializable

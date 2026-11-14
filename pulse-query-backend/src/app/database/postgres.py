@@ -71,9 +71,7 @@ def compile_uuid_sqlite(
 
 
 def register_sqlite_type_compilers() -> None:
-  """
-  Registers SQLite dialect type compilers for PostgreSQL `JSONB` and `UUID` column types.
-  """
+  """Registers SQLite dialect type compilers for PostgreSQL `JSONB` and `UUID` column types."""
   compiles(JSONB, "sqlite")(compile_jsonb_sqlite)
   compiles(UUID, "sqlite")(compile_uuid_sqlite)
 
@@ -130,7 +128,7 @@ async def validate_postgres_connection(raise_on_error: bool = False) -> Postgres
       database=settings.POSTGRES_DB,
       error_message=error_str,
     )
-    logger.error(f"\n{banner}")
+    logger.exception(f"\n{banner}")
     diagnostics_registry.postgres_status = PostgresDiagnosticState(
       status="error",
       latency_ms=latency,
@@ -204,6 +202,7 @@ _EVOLUTIONARY_SCHEMA_COLUMNS: tuple[tuple[str, str, str], ...] = (
 def ensure_schema_columns(sync_conn: Connection) -> list[str]:
   """
   Idempotently inspects existing relational tables and adds any missing evolutionary
+
   ORM columns (such as `messages.status` or `users.role`) when upgrading an already-populated
   database cluster.
 
@@ -230,6 +229,7 @@ def ensure_schema_columns(sync_conn: Connection) -> list[str]:
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
   """
   Dependency to provide a database session per HTTP request.
+
   Closes the session automatically via yield/finally.
 
   Yields:

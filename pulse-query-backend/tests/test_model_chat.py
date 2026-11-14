@@ -1,6 +1,4 @@
-"""
-Tests for Chat Persistence Models.
-"""
+"""Tests for Chat Persistence Models."""
 
 import uuid
 
@@ -35,6 +33,10 @@ async def chat_user(db_session: AsyncSession) -> User:
 async def test_candidates_relationship(db_session: AsyncSession, chat_user: User) -> None:
   """
   Verify Message -> Candidates One-to-Many logic.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
   """
   conv = Conversation(user_id=chat_user.id, title="Candidate Test")
   db_session.add(conv)

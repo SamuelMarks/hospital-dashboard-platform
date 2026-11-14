@@ -21,9 +21,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-  """
-  Apply migration: Add message_candidates table for Arena Chat.
-  """
+  """Apply migration: Add message_candidates table for Arena Chat."""
   op.create_table(
     "message_candidates",
     sa.Column("id", postgresql.UUID(as_uuid=True), nullable=False),
@@ -44,8 +42,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-  """
-  Revert migration.
-  """
+  """Revert migration."""
   op.drop_index(op.f("ix_message_candidates_message_id"), table_name="message_candidates")
   op.drop_table("message_candidates")

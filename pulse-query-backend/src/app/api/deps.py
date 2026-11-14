@@ -17,6 +17,7 @@ from jose import JWTError, jwt
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.requests import HTTPConnection
 
 from app.core.config import settings
 from app.core.i18n import get_translated_message
@@ -121,28 +122,72 @@ async def _resolve_user_from_token(token: str, db: AsyncSession) -> User:
   return unwrap_or_raise_http(res, headers=headers)
 
 
+_QUERY_TOKEN_ALLOWED_SUFFIXES: tuple[str, ...] = (
+  "/stream",
+  "/export",
+  "/export/pdf",
+)
+
+
+def _get_http_connection(connection: HTTPConnection) -> HTTPConnection:
+  """
+  FastAPI sub-dependency returning the active Starlette `HTTPConnection` (HTTP `Request` or `WebSocket`).
+
+  Args:
+      connection (HTTPConnection): Injected Starlette HTTP or WebSocket connection.
+
+  Returns:
+      HTTPConnection: Active Starlette connection instance.
+  """
+  return connection
+
+
+def _is_query_token_permitted(connection: HTTPConnection | None) -> bool:
+  """
+  Checks whether a `?token=` query-string credential is permitted for `connection`.
+
+  Query-string bearer tokens are restricted strictly to SSE stream endpoints, WebSocket
+  upgrades (`/ws/`), and direct browser file exports (`/export/pdf`) to prevent token
+  leakage in standard REST URL logs and `Referer` headers.
+
+  Args:
+      connection (HTTPConnection | None): Active Starlette HTTP/WebSocket connection, or `None` in direct unit calls.
+
+  Returns:
+      bool: `True` if query-string token authentication is allowed on this route.
+  """
+  if connection is None:
+    return True
+  path = connection.url.path
+  return "/ws/" in path or path.endswith(_QUERY_TOKEN_ALLOWED_SUFFIXES)
+
+
 async def get_current_user(
   db: Annotated[AsyncSession, Depends(get_db)],
   header_token: Annotated[str | None, Depends(oauth2_scheme)] = None,
-  token: Annotated[str | None, Query(description="JWT token query parameter for direct browser downloads")] = None,
+  token: Annotated[str | None, Query(description="JWT token query parameter for stream/export upgrades")] = None,
+  connection: Annotated[HTTPConnection | None, Depends(_get_http_connection)] = None,
 ) -> User:
   """
   Dependency that resolves the current authenticated user from a JWT token.
 
-  Accepts either Authorization Bearer header or a URL query token to support browser downloads.
+  Accepts Authorization Bearer header on all routes, and restricts `?token=` query tokens
+  strictly to WebSocket, SSE streaming, and direct browser export endpoints.
 
   Args:
       db (AsyncSession): The database session dependency.
       header_token (str | None): The OAuth2 access token extracted from the request header.
       token (str | None): Optional JWT token supplied via URL query string.
+      connection (HTTPConnection | None): Active HTTP or WebSocket connection context.
 
   Returns:
       User: The SQLAlchemy model instance of the authenticated user.
 
   Raises:
-      HTTPException: 401 Unauthorized if token invalid/expired, 400 if user inactive.
+      HTTPException: 401 Unauthorized if token missing/disallowed/invalid, 400 if user inactive.
   """
-  active_token = header_token or token
+  allowed_query_token = token if _is_query_token_permitted(connection) else None
+  active_token = header_token or allowed_query_token
   if not active_token:
     raise HTTPException(
       status_code=status.HTTP_401_UNAUTHORIZED,
@@ -158,21 +203,25 @@ get_current_user_from_header_or_query = get_current_user
 async def get_optional_current_user(
   db: Annotated[AsyncSession, Depends(get_db)],
   header_token: Annotated[str | None, Depends(oauth2_scheme)] = None,
-  token: Annotated[str | None, Query(description="JWT token query parameter for direct browser downloads")] = None,
+  token: Annotated[str | None, Query(description="JWT token query parameter for stream/export upgrades")] = None,
+  connection: Annotated[HTTPConnection | None, Depends(_get_http_connection)] = None,
 ) -> User | None:
   """
-  Dependency that resolves the current authenticated user if a token is provided,
+  Dependency that resolves the current authenticated user if a permitted token is provided,
+
   or returns `None` when no credentials are supplied.
 
   Args:
       db (AsyncSession): The database session dependency.
       header_token (str | None): Optional OAuth2 access token extracted from the request header.
       token (str | None): Optional JWT token supplied via URL query string.
+      connection (HTTPConnection | None): Active HTTP or WebSocket connection context.
 
   Returns:
       User | None: Authenticated `User` model instance if a valid token is present, otherwise `None`.
   """
-  active_token = header_token or token
+  allowed_query_token = token if _is_query_token_permitted(connection) else None
+  active_token = header_token or allowed_query_token
   if not active_token:
     return None
   return await _resolve_user_from_token(active_token, db)

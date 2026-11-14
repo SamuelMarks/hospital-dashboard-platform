@@ -43,6 +43,11 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /**
+     * Executes setup analytics mock.
+     *
+     * @param mode Mode input.
+     */
     private fun setupAnalyticsMock(mode: String) {
         val mockEngine = createUnconfinedMockEngine { request ->
             when {
@@ -120,6 +125,7 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         AppContainer.setHttpClientForTest(client)
     }
 
+    /** Verifies analytics pure helpers. */
     @Test
     fun testAnalyticsPureHelpers() {
         assertEquals("SELECT 1", resolveAnalyticsQueryText("SELECT 1", "N/A"))
@@ -142,7 +148,7 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
         val existingVm = io.healthplatform.pulsequery.ui.screens.analytics.AnalyticsViewModel(scope = scope)
         setupAnalyticsMock("records")
-        retryDatabaseAndLoadAnalytics(existingVm, "Fallback")
+        retryDatabaseAndLoadAnalytics(existingVm)
         AppContainer.resetForTest()
     }
 
@@ -187,7 +193,7 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
     @Test
     fun testAnalyticsScreenEmptyState() = runComposeUiTest {
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val mockEngine = MockEngine { request ->
+        val mockEngine = createUnconfinedMockEngine { request ->
             if (request.url.encodedPath.contains("/api/v1/analytics/llm")) {
                 gate.await()
                 respond(
@@ -256,9 +262,7 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
     @Test
     fun testAnalyticsScreenDatabaseUnhealthyAndRetry() = runComposeUiTest {
         setupAnalyticsMock("db_unhealthy")
-        kotlinx.coroutines.runBlocking {
-            AppContainer.networkHealthRepository.checkHealth()
-        }
+        io.healthplatform.pulsequery.checkHealthUnconfined()
         val vm = io.healthplatform.pulsequery.ui.screens.analytics.AnalyticsViewModel(
             scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
         )

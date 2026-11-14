@@ -14,9 +14,7 @@ client = TestClient(app)
 
 
 def test_openapi_endpoint_status() -> None:
-  """
-  Verify the standard /openapi.json endpoint returns 200 OK.
-  """
+  """Verify the standard /openapi.json endpoint returns 200 OK."""
   response = client.get("/api/v1/openapi.json")
   assert response.status_code == 200
   assert response.headers["content-type"] == "application/json"
@@ -25,6 +23,7 @@ def test_openapi_endpoint_status() -> None:
 def test_openapi_contains_critical_paths() -> None:
   """
   Verify that key business endpoints and schemas are exposed in the specification.
+
   Specific attention is paid to the 'refresh' endpoint which involves complex types.
   """
   schema = app.openapi()
@@ -94,8 +93,6 @@ def test_openapi_contains_critical_paths() -> None:
 
 
 def test_openapi_version_matches() -> None:
-  """
-  Verify the API version in schema matches configuration.
-  """
+  """Verify the API version in schema matches configuration."""
   schema = app.openapi()
   assert schema["info"]["title"] == "Hospital Analytics Platform"

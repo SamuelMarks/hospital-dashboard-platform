@@ -1,5 +1,6 @@
 """
 Alembic migration replacing legacy MPAX Arena tables with the LLM + JAX + MPAX
+
 Hospital Operations Optimization Platform tables (`optimization_sessions`,
 `optimization_iterations`, and `optimization_surveys`).
 

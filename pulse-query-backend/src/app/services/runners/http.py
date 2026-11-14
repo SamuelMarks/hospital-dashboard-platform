@@ -22,9 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 class HttpClientManager:
-  """
-  Thread-safe lifecycle manager for the shared, SSRF-hardened `httpx.AsyncClient` pool.
-  """
+  """Thread-safe lifecycle manager for the shared, SSRF-hardened `httpx.AsyncClient` pool."""
 
   def __init__(self) -> None:
     """Initializes the synchronization lock and null client reference."""
@@ -45,9 +43,7 @@ class HttpClientManager:
       return self._client
 
   async def close_client(self) -> None:
-    """
-    Closes and resets the shared `httpx.AsyncClient` connection pool if open.
-    """
+    """Closes and resets the shared `httpx.AsyncClient` connection pool if open."""
     with self._lock:
       client = self._client
       self._client = None
@@ -69,9 +65,7 @@ def get_shared_http_client() -> httpx.AsyncClient:
 
 
 async def close_shared_http_client() -> None:
-  """
-  Closes and resets the shared `httpx.AsyncClient` connection pool if open.
-  """
+  """Closes and resets the shared `httpx.AsyncClient` connection pool if open."""
   await http_client_manager.close_client()
 
 
@@ -211,7 +205,7 @@ async def execute_http_result(
 
   except httpx.HTTPStatusError as e:
     error_msg = f"HTTP Error {e.response.status_code}: {e.response.reason_phrase}"
-    logger.error(f"HTTP Widget Status Error: {raw_url} - {error_msg}")
+    logger.exception(f"HTTP Widget Status Error: {raw_url} - {error_msg}")
     return Err(
       AppError(
         code=ErrorCode.HTTP_EXECUTION_ERROR,
@@ -223,7 +217,7 @@ async def execute_http_result(
 
   except httpx.RequestError as e:
     error_msg = f"Connection error: {e!s}"
-    logger.error(f"HTTP Widget Connection Error: {raw_url} - {error_msg}")
+    logger.exception(f"HTTP Widget Connection Error: {raw_url} - {error_msg}")
     return Err(
       AppError(
         code=ErrorCode.HTTP_EXECUTION_ERROR,

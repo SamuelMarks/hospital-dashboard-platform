@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.healthplatform.pulsequery.api.models.UserResponse
 import io.healthplatform.pulsequery.api.models.UserRoleUpdate
 import io.healthplatform.pulsequery.api.models.UserStatusUpdate
@@ -73,7 +71,7 @@ open class AdminUsersApi : ApiClient {
      * @param search Optional email search substring (optional)
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return kotlin.collections.List<UserResponse>
+     * @return Result<kotlin.collections.List<UserResponse>>
      */
     open suspend fun listUsersApiV1AdminUsersGet(
         limit: kotlin.Int? = 50,
@@ -82,7 +80,7 @@ open class AdminUsersApi : ApiClient {
         search: kotlin.String? = null,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<UserResponse>> {
+    ): Result<kotlin.collections.List<UserResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -105,11 +103,11 @@ open class AdminUsersApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -121,7 +119,7 @@ open class AdminUsersApi : ApiClient {
      * @param search Optional email search substring (optional)
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return kotlin.collections.List<UserResponse>
+     * @return Result<kotlin.collections.List<UserResponse>>
      */
     open suspend fun listUsersApiV1AdminUsersGet_0(
         limit: kotlin.Int? = 50,
@@ -130,7 +128,7 @@ open class AdminUsersApi : ApiClient {
         search: kotlin.String? = null,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<UserResponse>> {
+    ): Result<kotlin.collections.List<UserResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -153,11 +151,11 @@ open class AdminUsersApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -167,14 +165,14 @@ open class AdminUsersApi : ApiClient {
      * @param userRoleUpdate Desired clinical role update payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return UserResponse
+     * @return Result<UserResponse>
      */
     open suspend fun updateUserRoleApiV1AdminUsersUserIdRolePut(
         userId: kotlin.String,
         userRoleUpdate: UserRoleUpdate,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<UserResponse> {
+    ): Result<UserResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = userRoleUpdate
@@ -192,11 +190,11 @@ open class AdminUsersApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -206,14 +204,14 @@ open class AdminUsersApi : ApiClient {
      * @param userStatusUpdate Account status update payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return UserResponse
+     * @return Result<UserResponse>
      */
     open suspend fun updateUserStatusApiV1AdminUsersUserIdStatusPut(
         userId: kotlin.String,
         userStatusUpdate: UserStatusUpdate,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<UserResponse> {
+    ): Result<UserResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = userStatusUpdate
@@ -231,10 +229,10 @@ open class AdminUsersApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

@@ -54,6 +54,7 @@ def sanitize_date_literal(value: SqlScalar | JsonValue, fallback: str = "") -> s
 def process_global_filters(sql: str, global_params: Mapping[str, JsonValue] | None = None) -> str:
   """
   Injects global dashboard filter values into SQL placeholders safely.
+
   Allows a single query to be reused across different departments/dates.
 
   Args:
@@ -125,6 +126,7 @@ def interpolate_template_parameters(
 ) -> str:
   """
   Substitutes `{{key}}` and `{{ key }}` handlebars placeholders in a SQL template
+
   using schema defaults and optional runtime parameter overrides.
 
   Args:
@@ -146,9 +148,7 @@ def interpolate_template_parameters(
           resolved_values[key] = details.get("default")
 
   if isinstance(param_overrides, Mapping):
-    for key, val in param_overrides.items():
-      if val is not None:
-        resolved_values[key] = val
+    resolved_values.update({key: val for key, val in param_overrides.items() if val is not None})
 
   for key, val in resolved_values.items():
     str_val = str(val).replace("'", "''")

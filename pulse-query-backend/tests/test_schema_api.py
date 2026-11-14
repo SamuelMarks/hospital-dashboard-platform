@@ -19,9 +19,7 @@ SCHEMA_ENDPOINT = "/api/v1/schema/"
 
 @pytest.mark.asyncio
 async def test_get_schema_success() -> None:
-  """
-  Test happy path for fetching database schema.
-  """
+  """Test happy path for fetching database schema."""
   # 1. Mock Authentication
   mock_user = MagicMock()
   app.dependency_overrides[get_current_user] = lambda: mock_user
@@ -50,9 +48,7 @@ async def test_get_schema_success() -> None:
 
 @pytest.mark.asyncio
 async def test_get_schema_unauthorized() -> None:
-  """
-  Test that the schema endpoint requires a valid session.
-  """
+  """Test that the schema endpoint requires a valid session."""
   app.dependency_overrides = {}
 
   async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as ac:

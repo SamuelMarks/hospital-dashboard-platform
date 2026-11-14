@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.healthplatform.pulsequery.api.models.ExperimentResponse
 import io.healthplatform.pulsequery.api.models.ModelInfo
 import io.healthplatform.pulsequery.api.models.SQLExecutionRequest
@@ -71,12 +69,12 @@ open class AiApi : ApiClient {
      * Executes SQL (read-only) and returns a small preview result. Intended for Arena candidate comparison in the UI.
      * @param sqLExecutionRequest SQL execution request payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return SQLExecutionResponse
+     * @return Result<SQLExecutionResponse>
      */
     open suspend fun executeSqlPreviewApiV1AiExecutePost(
         sqLExecutionRequest: SQLExecutionRequest,
         token: kotlin.String? = null
-    ): HttpResponse<SQLExecutionResponse> {
+    ): Result<SQLExecutionResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = sqLExecutionRequest
@@ -93,11 +91,11 @@ open class AiApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -105,12 +103,12 @@ open class AiApi : ApiClient {
      * Generates SQL usage the Multi-LLM Arena.  This endpoint: 1. Broadcasts the prompt to all configured LLMs. 2. Persists the results as an Experiment. 3. Returns a list of candidates so the frontend can display a comparison view.  Args:     request (SQLGenerationRequest): The prompt payload.     current_user (User): Authenticated user.     db (AsyncSession): Database session for logging.  Returns:     ExperimentResponse: Object containing experiment ID and list of candidate SQLs.
      * @param sqLGenerationRequest Natural language SQL generation request payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return ExperimentResponse
+     * @return Result<ExperimentResponse>
      */
     open suspend fun generateSqlComparisonApiV1AiGeneratePost(
         sqLGenerationRequest: SQLGenerationRequest,
         token: kotlin.String? = null
-    ): HttpResponse<ExperimentResponse> {
+    ): Result<ExperimentResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = sqLGenerationRequest
@@ -127,11 +125,11 @@ open class AiApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -141,14 +139,14 @@ open class AiApi : ApiClient {
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param includeSql Whether to include the SQL [no model] processor option (optional, default to false)
      * @param discoverOllama Whether to dynamically query Ollama /api/tags (optional, default to false)
-     * @return kotlin.collections.List<ModelInfo>
+     * @return Result<kotlin.collections.List<ModelInfo>>
      */
     open suspend fun listAvailableModelsApiV1AiModelsGet(
         showAll: kotlin.Boolean? = false,
         token: kotlin.String? = null,
         includeSql: kotlin.Boolean? = false,
         discoverOllama: kotlin.Boolean? = false
-    ): HttpResponse<kotlin.collections.List<ModelInfo>> {
+    ): Result<kotlin.collections.List<ModelInfo>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -169,10 +167,10 @@ open class AiApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

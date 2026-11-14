@@ -53,6 +53,7 @@ describe('AppConfig', () => {
     const configInstance = apiConfigFactory();
     expect(configInstance).toBeInstanceOf(Configuration);
     expect(configInstance.basePath).toBe(environment.apiUrl);
+    expect(configInstance.withCredentials).toBe(true);
 
     // Test the injected instance via Module
     const injectedConfig = TestBed.inject(Configuration);

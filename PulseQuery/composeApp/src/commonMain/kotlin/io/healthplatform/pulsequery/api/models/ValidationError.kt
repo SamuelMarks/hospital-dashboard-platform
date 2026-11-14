@@ -25,7 +25,8 @@ import kotlinx.serialization.Serializable
 /**
  *
  *
- * @property loc * @param msg
+ * @property loc `loc` property value.
+ * @property msg `msg` property value.
  * @property type */
 @Serializable
 data class ValidationError(

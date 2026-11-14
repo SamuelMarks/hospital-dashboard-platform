@@ -9,18 +9,21 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Validates the KeyValueStorage SQL queries using an in-memory JVM SQLite Driver.
  */
 class KeyValueStorageTest {
 
+    /** Database property. */
     private lateinit var database: PulseQueryDatabase
+    /** Storage property. */
     private lateinit var storage: KeyValueStorage
 
+    /** Executes setup. */
     @BeforeTest
     fun setup() {
-        // Initialize an in-memory SQLite database specifically for JVM tests
         val driver: SqlDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         PulseQueryDatabase.Schema.create(driver)
         database = PulseQueryDatabase(driver)
@@ -28,24 +31,24 @@ class KeyValueStorageTest {
     }
 
     /**
-     * Verifies that values can be written to and read from the cache table.
+     * Verifies that values can be written to and read from the cache table via [Result].
      */
     @Test
     fun testSaveAndGetConfig() {
-        storage.save("auth_token", "abc-123")
-        val result = storage.get("auth_token")
+        assertTrue(storage.saveResult("auth_token", "abc-123").isSuccess)
+        val result = storage.getResult("auth_token").getOrNull()
 
         assertEquals("abc-123", result, "Storage should return the exact value saved.")
     }
 
     /**
-     * Verifies that clearing a config successfully removes it from the table.
+     * Verifies that clearing a config successfully removes it from the table via [Result].
      */
     @Test
     fun testClearConfig() {
-        storage.save("theme", "dark")
-        storage.remove("theme")
-        val result = storage.get("theme")
+        assertTrue(storage.saveResult("theme", "dark").isSuccess)
+        assertTrue(storage.removeResult("theme").isSuccess)
+        val result = storage.getResult("theme").getOrNull()
 
         assertNull(result, "Storage should return null after the key is deleted.")
     }

@@ -12,6 +12,7 @@ It handles:
 
 import logging
 import re
+from typing import ClassVar
 import uuid
 
 from sqlalchemy import select
@@ -27,13 +28,11 @@ logger = logging.getLogger(__name__)
 
 
 class ProvisioningService:
-  """
-  Service responsible for creating default asset structures for users.
-  """
+  """Service responsible for creating default asset structures for users."""
 
   DEFAULT_DASHBOARD_NAME = "Hospital Command Center"
 
-  DEFAULT_WIDGET_BLUEPRINTS: dict[str, str] = {
+  DEFAULT_WIDGET_BLUEPRINTS: ClassVar[dict[str, str]] = {
     "Capacity Forecasting": "7-day Simple Moving Average (SMA) forecast of unit census to anticipate capacity surges.",
     "Elective Impact": "Correlation between Monday elective surgical volume and Wednesday inpatient bed scarcity.",
     "Predictive Availability": "Probability of open bed availability on target future days given high current utilization.",
@@ -69,6 +68,7 @@ class ProvisioningService:
   async def provision_new_user(self, db: AsyncSession, user: User) -> None:
     """
     Creates the default 'Hospital Command Center' dashboard for a new user.
+
     This is called during the Registration transaction.
 
     Args:
@@ -81,6 +81,7 @@ class ProvisioningService:
   async def restore_defaults(self, db: AsyncSession, user: User) -> Dashboard:
     """
     Re-creates the default dashboard for an existing user.
+
     Handles name collisions by appending '(Restored)' or version numbers to prevent data loss.
 
     Args:
@@ -101,6 +102,7 @@ class ProvisioningService:
   async def _get_safe_dashboard_name(self, db: AsyncSession, user_id: uuid.UUID, base_name: str) -> str:
     """
     Calculates a non-conflicting name for the new dashboard.
+
     E.g. "Hospital Command Center" -> "Hospital Command Center (Restored)" -> "Hospital Command Center (Restored 1)"
 
     Args:
@@ -249,7 +251,7 @@ class ProvisioningService:
     """
     return self.determine_visual_type(template)
 
-  DEFAULT_WIDGET_CHART_CONFIGS: dict[str, JsonObject] = {
+  DEFAULT_WIDGET_CHART_CONFIGS: ClassVar[dict[str, JsonObject]] = {
     "Bed Turnover Time": {
       "xKey": "unit",
       "yKey": "avg_turnover_minutes",
@@ -266,6 +268,7 @@ class ProvisioningService:
   def _build_config(self, template: WidgetTemplate, viz_type: str) -> JsonObject:
     """
     Constructs the widget configuration dictionary.
+
     Injects default parameter values into the SQL to ensure it executes without user input,
     and attaches a descriptive subtitle/caption and chart metadata when available.
 

@@ -3,6 +3,7 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { signal } from '@angular/core';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
@@ -14,9 +15,8 @@ import {
   QuickActionDefinitionSchema,
   QuickActionExecutionResponse,
 } from '../api-client';
-import { readTemplate } from '../../test-utils/component-resources';
-import { createMockInputEvent } from '../../test-utils/mock-factories';
-import { OptimizationComponent } from './optimization.component';
+import { OptimizationComponent, OptimizationSurveyFormModel } from './optimization.component';
+import { OptimizationSurveyFormComponent } from './optimization-survey-form.component';
 import { OptimizationStore } from './optimization.store';
 
 describe('OptimizationComponent', () => {
@@ -39,6 +39,7 @@ describe('OptimizationComponent', () => {
     isSubmittingSurvey: ReturnType<typeof signal<boolean>>;
     error: ReturnType<typeof signal<string | null>>;
     surveySuccessMessage: ReturnType<typeof signal<string | null>>;
+    activeSession: ReturnType<typeof signal<null>>;
     initializeWorkspace: ReturnType<typeof vi.fn>;
     selectUseCase: ReturnType<typeof vi.fn>;
     selectInstitution: ReturnType<typeof vi.fn>;
@@ -94,6 +95,7 @@ describe('OptimizationComponent', () => {
       isSubmittingSurvey: signal<boolean>(false),
       error: signal<string | null>(null),
       surveySuccessMessage: signal<string | null>(null),
+      activeSession: signal(null),
       initializeWorkspace: vi.fn(),
       selectUseCase: vi.fn(),
       selectInstitution: vi.fn(),
@@ -119,16 +121,7 @@ describe('OptimizationComponent', () => {
           },
         },
       ],
-    })
-      .overrideComponent(OptimizationComponent, {
-        set: {
-          template: readTemplate('./optimization.component.html'),
-          styles: [],
-          templateUrl: undefined,
-          styleUrl: undefined,
-        },
-      })
-      .compileComponents();
+    }).compileComponents();
 
     fixture = TestBed.createComponent(OptimizationComponent);
     component = fixture.componentInstance;
@@ -174,6 +167,44 @@ describe('OptimizationComponent', () => {
     component.onApplySuggestion('Reserve 6 beds');
     expect(component.promptModel().prompt).toBe('Reserve 6 beds');
     expect(mockStore.submitPrompt).toHaveBeenCalledWith('Reserve 6 beds');
+
+    const qaBar = fixture.debugElement.query(By.css('app-optimization-quick-actions-bar'));
+    qaBar.triggerEventHandler('promptChange', 'Updated via child');
+    expect(component.promptModel().prompt).toBe('Updated via child');
+    qaBar.triggerEventHandler('executeQuickAction', 'patient_days_by_unit');
+    qaBar.triggerEventHandler('submitPrompt', undefined);
+    qaBar.triggerEventHandler('applySuggestion', 'Suggested via child');
+
+    const sidebar = fixture.debugElement.query(By.css('app-optimization-session-sidebar'));
+    sidebar.triggerEventHandler('replayPrompt', 'Replayed prompt');
+    expect(mockStore.submitPrompt).toHaveBeenCalledWith('Replayed prompt');
+
+    // Exercise activeSession when store defines a signal getter
+    (mockStore as Record<string, unknown>)['activeSession'] = signal(null);
+    expect(component.activeSession()).toBeNull();
+
+    // Exercise header DOM triggers (btn-toggle-survey, use-case pills, institution/model selectionChange)
+    fixture.debugElement
+      .query(By.css('[data-testid="select-institution"]'))
+      .triggerEventHandler('selectionChange', { value: 'stanford_childrens' });
+    fixture.debugElement
+      .query(By.css('[data-testid="select-model"]'))
+      .triggerEventHandler('selectionChange', { value: 'gemini-2.5-pro' });
+    fixture.debugElement
+      .query(By.css('[data-testid="tab-use-case-service-unit"]'))
+      .triggerEventHandler('click', new Event('click'));
+    fixture.debugElement
+      .query(By.css('[data-testid="tab-use-case-surgical"]'))
+      .triggerEventHandler('click', new Event('click'));
+    fixture.debugElement
+      .query(By.css('[data-testid="tab-use-case-staffing"]'))
+      .triggerEventHandler('click', new Event('click'));
+    fixture.debugElement
+      .query(By.css('[data-testid="btn-toggle-survey"]'))
+      .triggerEventHandler('click', new Event('click'));
+    fixture.detectChanges();
+    const surveyComp = fixture.debugElement.query(By.css('app-optimization-survey-form'));
+    surveyComp.triggerEventHandler('submitSurvey', undefined);
   });
 
   it('should submit valid prompt and skip invalid empty prompt', () => {
@@ -189,17 +220,20 @@ describe('OptimizationComponent', () => {
     expect(mockStore.submitPrompt).toHaveBeenCalledWith('Open 10 beds on PCU 360');
   });
 
-  it('should toggle survey panel, extract event value, and submit survey', () => {
+  it('should toggle survey panel, bind Signal Form survey fields, and submit survey', () => {
     fixture.detectChanges();
     expect(component.showSurveyPanel()).toBe(false);
     component.toggleSurveyPanel();
     fixture.detectChanges();
     expect(component.showSurveyPanel()).toBe(true);
 
-    const ev = createMockInputEvent('Much faster than email');
-    expect(component.getEventValue(ev)).toBe('Much faster than email');
+    const feedbackInput = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="input-survey-feedback"]',
+    ) as HTMLInputElement;
+    feedbackInput.value = 'Much faster than email';
+    feedbackInput.dispatchEvent(new Event('input'));
+    expect(component.surveyModel().qualitativeFeedback).toBe('Much faster than email');
 
-    component.surveyFeedback.set('Much faster than email');
     component.onSubmitSurvey();
     expect(mockStore.submitSurvey).toHaveBeenCalledWith({
       use_case: 'service_unit',
@@ -209,6 +243,29 @@ describe('OptimizationComponent', () => {
       interpretability_score: 5,
       qualitative_feedback: 'Much faster than email',
     });
+  });
+
+  it('should update surveyModel when OptimizationSurveyFormComponent emits surveyModelChange', () => {
+    fixture.detectChanges();
+    component.toggleSurveyPanel();
+    fixture.detectChanges();
+    expect(component.showSurveyPanel()).toBe(true);
+
+    const updatedSurveyModel: OptimizationSurveyFormModel = {
+      roleCategory: 'Nurse Leader',
+      scoreManual: 4,
+      scoreTech: 5,
+      scoreInterpretability: 4,
+      qualitativeFeedback: 'Clear trade-off table',
+    };
+
+    const surveyFormDebugEl = fixture.debugElement.query(
+      By.directive(OptimizationSurveyFormComponent),
+    );
+    surveyFormDebugEl.triggerEventHandler('surveyModelChange', updatedSurveyModel);
+    fixture.detectChanges();
+
+    expect(component.surveyModel()).toEqual(updatedSurveyModel);
   });
 
   it('should render DES baseline tables across Use Case 1, Use Case 2, and Use Case 3 as well as Quick Action and Explanation cards', () => {

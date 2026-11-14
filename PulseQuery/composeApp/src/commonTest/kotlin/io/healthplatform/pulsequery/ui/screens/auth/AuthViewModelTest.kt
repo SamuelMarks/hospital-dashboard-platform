@@ -28,17 +28,26 @@ import kotlin.test.assertTrue
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AuthViewModelTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @param expectSuccess Expect success input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine, expectSuccess: Boolean = true): HttpClient = HttpClient(engine) {
         this.expectSuccess = expectSuccess
         install(ContentNegotiation) {
@@ -46,6 +55,11 @@ class AuthViewModelTest {
         }
     }
 
+    /**
+     * Executes await idle.
+     *
+     * @param vm Vm input.
+     */
     private suspend fun awaitIdle(vm: AuthViewModel) {
         var attempts = 0
         while (vm.state.value.isLoading && attempts < 200) {
@@ -55,6 +69,7 @@ class AuthViewModelTest {
         kotlinx.coroutines.delay(10)
     }
 
+    /** User json property. */
     private val userJson = """
         {
             "id": "u-1",
@@ -65,6 +80,7 @@ class AuthViewModelTest {
         }
     """.trimIndent()
 
+    /** Token json property. */
     private val tokenJson = """
         {
             "access_token": "jwt-123",
@@ -72,6 +88,7 @@ class AuthViewModelTest {
         }
     """.trimIndent()
 
+    /** Verifies auth ui state and field mutations. */
     @Test
     fun testAuthUiStateAndFieldMutations() {
         val state = AuthUiState(
@@ -96,8 +113,9 @@ class AuthViewModelTest {
         assertTrue(state.showSettingsDialog)
     }
 
+    /** Verifies input mutations and settings dialog. */
     @Test
-    fun testInputMutationsAndSettingsDialog() = kotlinx.coroutines.runBlocking {
+    fun testInputMutationsAndSettingsDialog() = io.healthplatform.pulsequery.runAsyncTest {
         val vm = AuthViewModel(scope = this)
         vm.updateEmail("doc@stanford.edu")
         vm.updatePassword("password123")
@@ -123,8 +141,9 @@ class AuthViewModelTest {
         assertEquals("https://new.pulsequery.io", AppContainer.currentBaseUrl)
     }
 
+    /** Verifies login validation success and profile failure. */
     @Test
-    fun testLoginValidationSuccessAndProfileFailure() = kotlinx.coroutines.runBlocking {
+    fun testLoginValidationSuccessAndProfileFailure() = io.healthplatform.pulsequery.runAsyncTest {
         var registerStatus = HttpStatusCode.Created
         var meStatus = HttpStatusCode.OK
         val engine = MockEngine { req ->
@@ -192,8 +211,9 @@ class AuthViewModelTest {
         assertEquals("ProfileErr", vm.state.value.errorMessage)
     }
 
+    /** Verifies login error formatting branches. */
     @Test
-    fun testLoginErrorFormattingBranches() = kotlinx.coroutines.runBlocking {
+    fun testLoginErrorFormattingBranches() = io.healthplatform.pulsequery.runAsyncTest {
         var throwableToThrow: Throwable = IllegalStateException("401 Invalid")
         val engine = MockEngine { throw throwableToThrow }
         val api = AuthApi(baseUrl = "http://localhost", httpClient = createClient(engine))
@@ -244,8 +264,9 @@ class AuthViewModelTest {
         assertEquals("Registration failed: AuthErr", vm.state.value.errorMessage)
     }
 
+    /** Verifies register validation success and failures. */
     @Test
-    fun testRegisterValidationSuccessAndFailures() = kotlinx.coroutines.runBlocking {
+    fun testRegisterValidationSuccessAndFailures() = io.healthplatform.pulsequery.runAsyncTest {
         var responseStatus = HttpStatusCode.Created
         val engine = MockEngine {
             respond(

@@ -1,6 +1,4 @@
-"""
-SQLAlchemy model for persistent refresh tokens and session revocation.
-"""
+"""SQLAlchemy model for persistent refresh tokens and session revocation."""
 
 import uuid
 from datetime import datetime
@@ -39,5 +37,10 @@ class RefreshToken(Base):
   user = relationship("app.models.user.User", lazy="selectin")
 
   def __repr__(self) -> str:
-    """Return distinct string representation of the RefreshToken."""
+    """
+    Return distinct string representation of the RefreshToken.
+
+    Returns:
+        str: Formatted `RefreshToken` debug representation.
+    """
     return f"<RefreshToken user_id={self.user_id} revoked={self.is_revoked}>"

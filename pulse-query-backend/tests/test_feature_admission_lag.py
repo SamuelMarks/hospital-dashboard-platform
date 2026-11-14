@@ -19,10 +19,15 @@ DATA_FILE = os.path.join(os.path.dirname(__file__), "../data/initial_templates.j
 
 @pytest.fixture
 def admission_lag_template() -> JsonObject:
-  """Loads the 'Admission Lag' template definition from `initial_templates.json`."""
+  """
+  Loads the 'Admission Lag' template definition from `initial_templates.json`.
+
+  Returns:
+      JsonObject: Dictionary definition of the admission-lag SQL template.
+  """
   if not os.path.exists(DATA_FILE):
     pytest.fail(f"Templates file not found at {DATA_FILE}")
-  with open(DATA_FILE, "r") as f:
+  with open(DATA_FILE) as f:
     data: list[JsonObject] = json.load(f)
   tmpl = next((t for t in data if t["title"] == "Admission Lag"), None)
   assert tmpl is not None
@@ -31,7 +36,13 @@ def admission_lag_template() -> JsonObject:
 
 @pytest.fixture
 def db_conn() -> Generator[duckdb.DuckDBPyConnection, None, None]:
-  """Provides an in-memory DuckDB connection seeded with multi-day admission lag records."""
+  """
+  Provides an in-memory DuckDB connection seeded with multi-day admission lag records.
+
+  Yields:
+      Generator[duckdb.DuckDBPyConnection, None, None]:
+          In-memory DuckDB connection populated with synthetic clinical test rows.
+  """
   conn = duckdb.connect(":memory:")
 
   # ADDED: Visit_Type column required by SQL template
@@ -73,6 +84,10 @@ def test_admission_lag_first_appearance_logic(
 ) -> None:
   """
   Verifies that the SQL aggregates by Visit_ID to find the first census event.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+      admission_lag_template (JsonObject): Parsed emergency admission-lag widget template.
   """
   sql = str(admission_lag_template["sql_template"])
   results = db_conn.execute(sql).fetchall()

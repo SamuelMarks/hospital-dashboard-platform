@@ -25,10 +25,14 @@ import kotlinx.serialization.Serializable
 /**
  * Full state of an iterative Hospital Optimization session including its history of turns.  Attributes:     id (str): Session UUID string.     user_id (str): Owner user UUID string.     use_case (OptimizationUseCase): Session optimization use case.     institution_id (str): Partner hospital institution ID.     title (str): Session title.     latest_solution (OptimizationSolutionPayload | None): Most recent JAX/MPAX solution payload.     iterations (list[OptimizationIterationResponse]): Chronological list of conversational turns.     created_at (datetime): Session creation timestamp.     updated_at (datetime): Session last update timestamp.
  *
- * @property id * @param userId
- * @property useCase * @param institutionId
- * @property title * @param createdAt
- * @property updatedAt * @param latestSolution
+ * @property id `id` property value.
+ * @property userId `userId` property value.
+ * @property useCase `useCase` property value.
+ * @property institutionId `institutionId` property value.
+ * @property title `title` property value.
+ * @property createdAt `createdAt` property value.
+ * @property updatedAt `updatedAt` property value.
+ * @property latestSolution `latestSolution` property value.
  * @property iterations */
 @Serializable
 data class OptimizationSessionResponse(

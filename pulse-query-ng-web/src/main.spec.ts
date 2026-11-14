@@ -4,15 +4,6 @@
 
 import { vi } from 'vitest';
 
-vi.mock('@material/material-color-utilities', () => ({
-  argbFromHex: () => 0xffffffff,
-  hexFromArgb: () => '#ffffff',
-  themeFromSourceColor: () => ({ schemes: { light: {}, dark: {} } }),
-  Scheme: class {},
-  Theme: class {},
-  __esModule: true,
-}));
-
 vi.mock('@angular/platform-browser', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@angular/platform-browser')>();
   const { vi } = await import('vitest');

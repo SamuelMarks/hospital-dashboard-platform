@@ -70,6 +70,7 @@ export interface ExpressListener {
    *
    * @param port - Port number or string to bind.
    * @param cb - Optional callback invoked once listening or on error.
+   * @returns Underlying Node HTTP server handle.
    */
   listen(port: string | number, cb?: (error?: Error) => void): unknown;
 }

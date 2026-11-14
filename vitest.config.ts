@@ -27,6 +27,11 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "jsdom",
+    server: {
+      deps: {
+        inline: [/@material\/material-color-utilities/],
+      },
+    },
     setupFiles: ["src/test-utils/vitest-setup-entry.ts"],
     include: ["src/**/*.spec.ts"],
     coverage: {

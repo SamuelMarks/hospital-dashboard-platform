@@ -1,6 +1,4 @@
-"""
-Error-path coverage for dashboard router.
-"""
+"""Error-path coverage for dashboard router."""
 
 import uuid
 
@@ -237,6 +235,7 @@ async def test_delete_widget_success(client: AsyncClient) -> None:
 async def test_reload_dashboard_with_widgets_not_found(db_session: AsyncSession) -> None:
   """
   Verifies `DashboardService._reload_dashboard_with_widgets_result` returns `Err(RESOURCE_NOT_FOUND)`
+
   when the target dashboard UUID does not exist in `db_session`.
 
   Args:
@@ -328,7 +327,13 @@ async def test_dashboards_SQL_validation_errors_on_create_and_update(
 
 @pytest.mark.asyncio
 async def test_dashboards_widget_update_and_reorder_branches(client: AsyncClient, db_session: AsyncSession) -> None:
-  """Verifies HTTP/SQL widget creation, updates with/without SQL query, and reorder with/without group."""
+  """
+  Verifies HTTP/SQL widget creation, updates with/without SQL query, and reorder with/without group.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   from app.core.security import create_access_token
   from app.models.dashboard import Dashboard, Widget
   from app.models.user import User

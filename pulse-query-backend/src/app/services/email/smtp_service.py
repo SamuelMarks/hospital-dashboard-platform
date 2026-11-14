@@ -78,6 +78,9 @@ class SmtpEmailService:
     Args:
         recipient (str): Target email address.
         reset_token (str): Single-use password reset token.
+
+    Raises:
+        Exception: Re-raises underlying SMTP or network transport errors after logging.
     """
     reset_url = f"{self.frontend_url}/reset-password?token={reset_token}"
 
@@ -106,6 +109,6 @@ class SmtpEmailService:
     try:
       await asyncio.to_thread(self._send_sync, msg, recipient)
       logger.info(f"Password reset email sent to {recipient}")
-    except Exception as e:
-      logger.error(f"Failed to send password reset email to {recipient}: {e}")
+    except Exception:
+      logger.exception(f"Failed to send password reset email to {recipient}")
       raise

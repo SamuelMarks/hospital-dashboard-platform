@@ -20,7 +20,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
-from app.database.duckdb import DuckDBReadableConnectionProtocol, duckdb_manager
+from app.database.duckdb import (
+  DuckDBReadableConnectionProtocol,
+  duckdb_manager,
+)
 from app.models.dashboard import Dashboard, Widget
 from app.schemas.execution import (
   EarlyWidgetErrorPayload,
@@ -59,12 +62,15 @@ def is_supported_widget_type(widget_type: str) -> TypeGuard[WidgetTypeLiteral]:
 
 
 class DuckDBCursorFactoryProtocol(Protocol):
-  """
-  Structural protocol representing a DuckDB connection or test proxy providing `.cursor()` and `.close()`.
-  """
+  """Structural protocol representing a DuckDB connection or test proxy providing `.cursor()` and `.close()`."""
 
-  def cursor(self) -> DuckDBCursorProtocol:
-    """Returns a DuckDB cursor instance."""
+  def cursor(self) -> DuckDBCursorProtocol | duckdb.DuckDBPyConnection:
+    """
+    Returns a DuckDB cursor instance.
+
+    Returns:
+        DuckDBCursorProtocol | duckdb.DuckDBPyConnection: Active DuckDB query cursor.
+    """
 
   def close(self) -> None:
     """Closes the connection."""
@@ -90,13 +96,14 @@ SqlRunnerCallable = Callable[
   [DuckDBCursorProtocol, Mapping[str, JsonValue]], SqlRunnerResultDict | WidgetExecutionErrorDict | JsonObject
 ]
 HttpRunnerCallable = Callable[..., Awaitable[HttpRunnerResultDict | WidgetExecutionErrorDict | JsonObject]]
-ConnFactoryCallable = Callable[[], DuckDBReadableConnectionProtocol | DuckDBCursorFactoryProtocol]
+ConnFactoryOutcome = (
+  AppResult[DuckDBReadableConnectionProtocol] | AppResult[DuckDBCursorFactoryProtocol] | DuckDBCursorFactoryProtocol
+)
+ConnFactoryCallable = Callable[[], ConnFactoryOutcome]
 
 
 class ExecutionService:
-  """
-  Domain service orchestrating widget and dashboard data refresh operations.
-  """
+  """Domain service orchestrating widget and dashboard data refresh operations."""
 
   def extract_token(self, auth_header: str | None) -> str | None:
     """
@@ -116,7 +123,7 @@ class ExecutionService:
     self,
     widgets_info: list[tuple[Widget, JsonObject, str]],
     sql_runner_fn: SqlRunnerCallable = run_sql_widget,
-    conn_factory: ConnFactoryCallable = duckdb_manager.get_readonly_connection,
+    conn_factory: ConnFactoryCallable = duckdb_manager.get_readonly_connection_result,
     cache_svc: ResultCacheService[WidgetCachePayload] = cache_service,
   ) -> dict[UUID, WidgetCachePayload]:
     """
@@ -125,7 +132,7 @@ class ExecutionService:
     Args:
         widgets_info (list[tuple[Widget, JsonObject, str]]): Tuples of `(Widget, InjectedConfig, CacheKey)`.
         sql_runner_fn (SqlRunnerCallable): SQL runner function.
-        conn_factory (ConnFactoryCallable): Connection factory returning a DuckDB connection.
+        conn_factory (ConnFactoryCallable): Connection factory returning an `AppResult` or DuckDB connection.
         cache_svc (ResultCacheService[WidgetCachePayload]): Result cache service instance.
 
     Returns:
@@ -134,7 +141,16 @@ class ExecutionService:
     batch_results: dict[UUID, WidgetCachePayload] = {}
     with duckdb_manager.read_write_lock():
       try:
-        with contextlib.closing(conn_factory()) as active_conn:
+        raw_conn_out = conn_factory()
+        if isinstance(raw_conn_out, Err):
+          logger.error(f"DuckDB Execution Error: {raw_conn_out.error.message}")
+          for widget, _, _ in widgets_info:
+            err_payload: WidgetExecutionErrorDict = {"error": "Internal Database Error"}
+            batch_results[widget.id] = err_payload
+          return batch_results
+        active_target: DuckDBCursorFactoryProtocol = raw_conn_out.value if isinstance(raw_conn_out, Ok) else raw_conn_out
+
+        with contextlib.closing(active_target) as active_conn:
           cursor = active_conn.cursor()
 
           for widget, config, cache_key in widgets_info:
@@ -144,12 +160,12 @@ class ExecutionService:
             if not res.get("error"):
               cache_svc.set(cache_key, res)
 
-      except (duckdb.Error, RuntimeError, ValueError, TypeError, OSError) as e:
-        logger.error(f"DuckDB Execution Error: {e}")
+      except (duckdb.Error, RuntimeError, ValueError, TypeError, OSError):
+        logger.exception("DuckDB Execution Error")
         for widget, _, _ in widgets_info:
           if widget.id not in batch_results:
-            err_payload: WidgetExecutionErrorDict = {"error": "Internal Database Error"}
-            batch_results[widget.id] = err_payload
+            err_fallback: WidgetExecutionErrorDict = {"error": "Internal Database Error"}
+            batch_results[widget.id] = err_fallback
 
     return batch_results
 
@@ -161,6 +177,7 @@ class ExecutionService:
   ) -> ClassifiedDashboardWidgets:
     """
     Partitions dashboard widgets into an immutable `ClassifiedDashboardWidgets` containing cached results,
+
     SQL batch queue, and HTTP batch queue.
 
     Args:
@@ -214,7 +231,7 @@ class ExecutionService:
     authorization: str | None = None,
     http_runner_fn: HttpRunnerCallable = run_http_widget,
     sql_runner_fn: SqlRunnerCallable = run_sql_widget,
-    conn_factory: ConnFactoryCallable = duckdb_manager.get_readonly_connection,
+    conn_factory: ConnFactoryCallable = duckdb_manager.get_readonly_connection_result,
     cache_svc: ResultCacheService[WidgetCachePayload] = cache_service,
   ) -> AppResult[dict[UUID, WidgetCachePayload]]:
     """
@@ -276,7 +293,12 @@ class ExecutionService:
     """
     with duckdb_manager.read_write_lock():
       try:
-        with contextlib.closing(conn_factory()) as active_conn:
+        raw_conn_out = conn_factory()
+        if isinstance(raw_conn_out, Err):
+          conn_err: WidgetExecutionErrorDict = {"error": raw_conn_out.error.message}
+          return conn_err
+        active_target: DuckDBCursorFactoryProtocol = raw_conn_out.value if isinstance(raw_conn_out, Ok) else raw_conn_out
+        with contextlib.closing(active_target) as active_conn:
           cursor = active_conn.cursor()
           return sql_runner_fn(cursor, run_config)
       except (duckdb.Error, RuntimeError, ValueError, TypeError, OSError) as e:
@@ -385,6 +407,7 @@ class ExecutionService:
   ) -> AppResult[SingleWidgetPreparationOutcome]:
     """
     Prepares `SingleWidgetPreparationOutcome` (`PreparedSqlQuery` or `EarlyWidgetErrorPayload`)
+
     for a single SQL widget execution, or returns `Err(AppError)` for request-level validation errors.
 
     Args:
@@ -457,7 +480,7 @@ class ExecutionService:
     processor: str | None = None,
     http_runner_fn: HttpRunnerCallable = run_http_widget,
     sql_runner_fn: SqlRunnerCallable = run_sql_widget,
-    conn_factory: ConnFactoryCallable = duckdb_manager.get_readonly_connection,
+    conn_factory: ConnFactoryCallable = duckdb_manager.get_readonly_connection_result,
     cache_svc: ResultCacheService[WidgetCachePayload] = cache_service,
   ) -> AppResult[dict[UUID, WidgetCachePayload]]:
     """

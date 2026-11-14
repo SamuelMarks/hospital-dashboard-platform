@@ -48,12 +48,14 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class EditWidgetDialogTest : BaseComposeTest() {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Verifies helper functions and payload builders. */
     @Test
     fun testHelperFunctionsAndPayloadBuilders() {
         assertEquals(7, AVAILABLE_VISUALIZATIONS.size)
@@ -230,6 +232,7 @@ class EditWidgetDialogTest : BaseComposeTest() {
         assertEquals("false", sqlExistingKeyUpdate.config?.get("allow_natural_text")?.jsonPrimitive?.content)
     }
 
+    /** Verifies edit widget dialog ui interactions and save. */
     @Test
     fun testEditWidgetDialogUiInteractionsAndSave() = runComposeUiTest {
         val mockEngine = createUnconfinedMockEngine { request ->
@@ -318,6 +321,7 @@ class EditWidgetDialogTest : BaseComposeTest() {
         assertTrue(dismissed)
     }
 
+    /** Verifies edit widget dialog save error and default api. */
     @Test
     fun testEditWidgetDialogSaveErrorAndDefaultApi() = runComposeUiTest {
         val failEngine = createUnconfinedMockEngine {

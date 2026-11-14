@@ -9,9 +9,7 @@ from typing import Protocol
 
 
 class EmailNotificationService(Protocol):
-  """
-  Protocol defining asynchronous transactional email dispatch operations.
-  """
+  """Protocol defining asynchronous transactional email dispatch operations."""
 
   async def send_password_reset_email(self, recipient: str, reset_token: str) -> None:
     """

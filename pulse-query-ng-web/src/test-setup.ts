@@ -1,45 +1,12 @@
 /**
- * @fileoverview Test configuration setup for the Angular application.
- * This file is the entry point for the test runner (Vitest).
- * It initializes the Angular testing environment and sets up global browser mocks.
+ * @fileoverview Global Vitest + Angular v22 AOT test setup providing JSDOM browser API shims
+ * (`matchMedia`, CodeMirror 6 `Range` geometry, and deterministic `Storage` implementations).
  */
 
-import '@angular/localize/init';
-import { TestBed } from '@angular/core/testing';
-import {
-  BrowserDynamicTestingModule,
-  platformBrowserDynamicTesting,
-} from '@angular/platform-browser-dynamic/testing';
-import { ComponentRef, Input, Output, ViewChild } from '@angular/core';
-import { SIGNAL, signalSetFn } from '@angular/core/primitives/signals';
-import { ResourceLoader } from '@angular/compiler';
-import { mkdirSync } from 'fs';
-import { dirname, resolve } from 'path';
-import { fileURLToPath } from 'url';
-import { beforeAll, beforeEach, vi } from 'vitest';
-import {
-  resourceLoader,
-  resolveComponentResourcesForTests,
-} from './test-utils/component-resources';
-
-// Global mock to avoid ESM resolution issues in Node for material-color-utilities.
-vi.mock('@material/material-color-utilities', () => ({
-  argbFromHex: () => 0xffffffff,
-  hexFromArgb: () => '#ffffff',
-  themeFromSourceColor: () => ({
-    schemes: {
-      light: new Proxy({}, { get: () => 0xffffffff }),
-      dark: new Proxy({}, { get: () => 0xffffffff }),
-    },
-  }),
-  Scheme: class {},
-  Theme: class {},
-  __esModule: true,
-}));
+import { vi } from 'vitest';
 
 /**
- * Global Mock for `window.matchMedia`.
- * Fixes generic Material/CDK component instantiation.
+ * Global mock for `window.matchMedia` supporting Angular Material / CDK breakpoint observers in JSDOM.
  */
 Object.defineProperty(globalThis, 'matchMedia', {
   configurable: true,
@@ -57,213 +24,65 @@ Object.defineProperty(globalThis, 'matchMedia', {
 });
 
 /**
- * Mock DOM Rect APIs for CodeMirror 6 in JSDOM.
+ * Builds a zero-sized `DOMRect` compatible with CodeMirror 6 layout measurement in JSDOM.
  *
- * @returns Empty `DOMRectList` from a detached `div` element.
+ * @returns Zero-geometry `DOMRect` object.
  */
+function createZeroDomRect(): DOMRect {
+  return {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    toJSON: (): Record<string, never> => ({}),
+  };
+}
+
 if (typeof Range !== 'undefined') {
   Range.prototype.getClientRects = (): DOMRectList =>
     document.createElement('div').getClientRects();
-
-  Range.prototype.getBoundingClientRect = (): DOMRect =>
-    ({
-      x: 0,
-      y: 0,
-      width: 0,
-      height: 0,
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      toJSON: () => ({}),
-    }) as DOMRect;
+  Range.prototype.getBoundingClientRect = createZeroDomRect;
 }
 
-// Initialize the Angular testing environment
-TestBed.initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDynamicTesting());
-
-// --- Resource loader for templateUrl/styleUrls in Node/JSDOM ---
-const testSetupDir = dirname(fileURLToPath(import.meta.url));
-const appRoot = resolve(testSetupDir, '..');
-const coverageRoots = new Set([appRoot, process.cwd()]);
-for (const root of coverageRoots) {
-  mkdirSync(resolve(root, 'coverage', '.tmp'), { recursive: true });
-}
-
-TestBed.configureCompiler({
-  providers: [{ provide: ResourceLoader, useValue: resourceLoader }],
-});
-
-let componentsNeedingResources: unknown[] = [];
-
-beforeAll(async () => {
-  const [
-    { ToolbarComponent },
-    { DashboardLayoutComponent },
-    { TemplateWizardComponent },
-    { WidgetBuilderComponent },
-  ] = await Promise.all([
-    import('./app/dashboard/toolbar.component'),
-    import('./app/dashboard/dashboard-layout.component'),
-    import('./app/dashboard/template-wizard/template-wizard.component'),
-    import('./app/dashboard/widget-builder/widget-builder.component'),
-  ]);
-
-  componentsNeedingResources = [
-    ToolbarComponent,
-    DashboardLayoutComponent,
-    TemplateWizardComponent,
-    WidgetBuilderComponent,
-  ];
-  componentsNeedingResources.forEach((cmp) => void cmp);
-});
-
-beforeEach(async () => {
-  TestBed.configureCompiler({
-    providers: [{ provide: ResourceLoader, useValue: resourceLoader }],
-  });
-  await resolveComponentResourcesForTests();
-});
-
-const originalCompileComponents = TestBed.compileComponents.bind(TestBed);
-TestBed.compileComponents = async (): Promise<void> => {
-  await resolveComponentResourcesForTests();
-  await originalCompileComponents();
-};
-
-// --- Signal input/output/viewChild compatibility for JIT tests ---
-const PROP_METADATA_KEY = '__prop__metadata__';
-const SIGNAL_PROP_CACHE = Symbol('SIGNAL_PROP_CACHE');
-
-Object.defineProperty(Function.prototype, 'propMetadata', {
-  configurable: true,
-  get() {
-    if (typeof this !== 'function' || this === Function.prototype || this === Object) {
-      return undefined;
-    }
-    if (Object.prototype.hasOwnProperty.call(this, SIGNAL_PROP_CACHE)) {
-      return Reflect.get(this, SIGNAL_PROP_CACHE) as unknown;
-    }
-
-    const existingMeta = Object.prototype.hasOwnProperty.call(this, PROP_METADATA_KEY)
-      ? (Reflect.get(this, PROP_METADATA_KEY) as Record<string, unknown[]>)
-      : {};
-    const baseMeta: Record<string, unknown[]> = { ...existingMeta };
-
-    const src = Function.prototype.toString.call(this);
-    const inputRegex = new RegExp(
-      '(?:this\\.|__publicField\\(\\s*this\\s*,\\s*[\'"]|\\b)(\\w+)[\'"]?\\s*(?:,|=)[^;\\n]*?\\b(?:input|model)\\)?(?:\\.required\\)?)?\\s*\\(([^;\\n]*)',
-      'gm',
-    );
-    let match: RegExpExecArray | null;
-    while ((match = inputRegex.exec(src)) !== null) {
-      const propName = match[1] as string;
-      const args = match[2] as string;
-      const aliasMatch = /alias\s*:\s*['"]([^'"]+)['"]/.exec(args);
-      if (!baseMeta[propName]) {
-        baseMeta[propName] = [
-          new Input({
-            isSignal: true,
-            alias: aliasMatch?.[1],
-          } as Parameters<typeof Input>[0]),
-        ];
-      }
-    }
-
-    const outputRegex = new RegExp(
-      '(?:this\\.|__publicField\\(\\s*this\\s*,\\s*[\'"]|\\b)(\\w+)[\'"]?\\s*(?:,|=)[^;\\n]*?\\boutput\\)?\\s*\\(([^;\\n]*)',
-      'gm',
-    );
-    while ((match = outputRegex.exec(src)) !== null) {
-      const propName = match[1] as string;
-      const args = match[2] as string;
-      const aliasMatch = /alias\s*:\s*['"]([^'"]+)['"]/.exec(args);
-      if (!baseMeta[propName]) {
-        baseMeta[propName] = [new Output(aliasMatch?.[1])];
-      }
-    }
-
-    const viewChildRegex = new RegExp(
-      '(?:this\\.|__publicField\\(\\s*this\\s*,\\s*[\'"]|\\b)(\\w+)[\'"]?\\s*(?:,|=)[^;\\n]*?\\bviewChild\\)?(?:\\.required\\)?)?\\s*\\(\\s*[\'"]([^\'"]+)[\'"]',
-      'gm',
-    );
-    while ((match = viewChildRegex.exec(src)) !== null) {
-      const propName = match[1] as string;
-      const selector = match[2] as string;
-      if (!baseMeta[propName]) {
-        baseMeta[propName] = [
-          new ViewChild(selector, { isSignal: true } as Parameters<typeof ViewChild>[1]),
-        ];
-      }
-    }
-
-    const result = Object.keys(baseMeta).length > 0 ? baseMeta : undefined;
-    Object.defineProperty(this, SIGNAL_PROP_CACHE, {
-      value: result,
-      configurable: true,
-    });
-    return result;
-  },
-});
-
-interface SignalNodeLike {
-  applyValueToInputSignal?: (node: SignalNodeLike, value: unknown) => void;
-}
-
-const originalSetInput = ComponentRef.prototype.setInput;
-ComponentRef.prototype.setInput = function (name: string, value: unknown) {
-  try {
-    return originalSetInput.call(this, name, value);
-  } catch (err) {
-    const instance = (this as ComponentRef<unknown>).instance as
-      Record<string, unknown> | undefined;
-    if (instance && Object.prototype.hasOwnProperty.call(instance, name)) {
-      const current = instance[name];
-      if (typeof current === 'function') {
-        const node = Reflect.get(current, SIGNAL) as SignalNodeLike | undefined;
-        if (node) {
-          if (typeof node.applyValueToInputSignal === 'function') {
-            node.applyValueToInputSignal(node, value);
-          } else {
-            signalSetFn(node as Parameters<typeof signalSetFn>[0], value);
-          }
-        }
-      } else {
-        instance[name] = value;
-      }
-      return;
-    }
-    throw err;
-  }
-};
-
-const storageMock: Storage = (() => {
+/**
+ * Creates an in-memory Web `Storage` implementation for deterministic JSDOM unit tests.
+ *
+ * @returns Isolated `Storage`-compatible key-value store.
+ */
+export function createInMemoryStorage(): Storage {
   let store: Record<string, string> = {};
   return {
-    getItem: (key: string) => store[key] || null,
-    setItem: (key: string, value: string) => {
-      store[key] = value.toString();
+    getItem: (key: string): string | null => store[key] ?? null,
+    setItem: (key: string, value: string): void => {
+      store[key] = String(value);
     },
-    removeItem: (key: string) => {
+    removeItem: (key: string): void => {
       delete store[key];
     },
-    clear: () => {
+    clear: (): void => {
       store = {};
     },
-    get length() {
+    get length(): number {
       return Object.keys(store).length;
     },
-    key: (idx: number) => Object.keys(store)[idx] || null,
+    key: (idx: number): string | null => Object.keys(store)[idx] ?? null,
   };
-})();
+}
+
+const localStorageMock = createInMemoryStorage();
+const sessionStorageMock = createInMemoryStorage();
 
 Object.defineProperty(globalThis, 'localStorage', {
-  value: storageMock,
+  value: localStorageMock,
   writable: true,
   configurable: true,
 });
 Object.defineProperty(globalThis, 'sessionStorage', {
-  value: storageMock,
+  value: sessionStorageMock,
   writable: true,
   configurable: true,
 });

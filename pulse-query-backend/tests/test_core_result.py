@@ -1,6 +1,4 @@
-"""
-Unit tests for `app.core.result` (`Ok`, `Err`, `Result`, `ErrorCode`, `AppError`, `unwrap_or_raise_http`).
-"""
+"""Unit tests for `app.core.result` (`Ok`, `Err`, `Result`, `ErrorCode`, `AppError`, `unwrap_or_raise_http`)."""
 
 import pytest
 from fastapi import HTTPException

@@ -3,7 +3,7 @@
  */
 
 import { Observable } from 'rxjs';
-import { ExecutionService } from '../api-client';
+import { ExecutionService, SQLExecutionResponse } from '../api-client';
 
 /**
  * Execution payload returned for a `SQL` widget.
@@ -119,15 +119,35 @@ export interface WidgetLayoutPatch {
 }
 
 /**
+ * Discriminated union of structured widget data payloads.
+ */
+export type WidgetDataPayload = SqlWidgetData | HttpWidgetData | TextWidgetData | ErrorWidgetData;
+
+/**
  * Union of widget execution payloads stored in `DashboardStore.dataMap`.
  */
 export type WidgetExecutionPayload =
-  | SqlWidgetData
-  | HttpWidgetData
-  | TextWidgetData
-  | ErrorWidgetData
-  | Record<string, unknown>
-  | undefined;
+  WidgetDataPayload | SQLExecutionResponse | Record<string, unknown> | unknown[] | null | undefined;
+
+/**
+ * Type guard checking whether an unknown value is a non-null, non-array plain object record.
+ *
+ * @param val - Candidate value to check.
+ * @returns True if `val` is a plain `Record<string, unknown>`.
+ */
+function isPlainExecutionRecord(val: unknown): val is Record<string, unknown> {
+  return val !== null && typeof val === 'object' && !Array.isArray(val);
+}
+
+/**
+ * Type guard checking whether an unknown value is an array of `unknown` items.
+ *
+ * @param val - Candidate value to check.
+ * @returns True if `val` is an `unknown[]`.
+ */
+function isUnknownArray(val: unknown): val is unknown[] {
+  return Array.isArray(val);
+}
 
 /**
  * Runtime type-guard parser converting an untyped dashboard refresh response into `Record<string, WidgetExecutionPayload>`.
@@ -136,18 +156,17 @@ export type WidgetExecutionPayload =
  * @returns Validated map of widget IDs to `WidgetExecutionPayload` values.
  */
 export function parseDashboardExecutionMap(raw: unknown): Record<string, WidgetExecutionPayload> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+  if (!isPlainExecutionRecord(raw)) {
     return {};
   }
-  const entries = Object.entries(raw as Record<string, unknown>);
   const parsed: Record<string, WidgetExecutionPayload> = {};
-  for (const [key, val] of entries) {
-    if (val !== null && typeof val === 'object' && !Array.isArray(val)) {
-      parsed[key] = { ...(val as Record<string, unknown>) };
-    } else if (val === undefined) {
-      parsed[key] = undefined;
+  for (const [key, val] of Object.entries(raw)) {
+    if (isPlainExecutionRecord(val)) {
+      parsed[key] = { ...val };
+    } else if (isUnknownArray(val)) {
+      parsed[key] = [...val];
     } else {
-      parsed[key] = val as WidgetExecutionPayload;
+      parsed[key] = undefined;
     }
   }
   return parsed;
@@ -175,10 +194,15 @@ export function extractWidgetExecutionPayload(
  * @returns Array of string column names, or an empty array when unavailable.
  */
 export function extractWidgetColumns(payload: WidgetExecutionPayload): string[] {
-  if (!payload || typeof payload !== 'object' || !('columns' in payload)) {
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    Array.isArray(payload) ||
+    !('columns' in payload)
+  ) {
     return [];
   }
-  const cols = payload['columns'];
+  const cols = payload.columns;
   if (!Array.isArray(cols)) {
     return [];
   }

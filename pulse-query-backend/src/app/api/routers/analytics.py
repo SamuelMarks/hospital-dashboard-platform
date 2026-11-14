@@ -41,7 +41,7 @@ async def get_capacity_alerts(
   logger.debug(f"Evaluating capacity alerts for user={current_user.id}")
   res = await analytics_service.get_capacity_alerts_result(
     db=db,
-    conn_factory=duckdb_manager.get_readonly_connection,
+    conn_factory=duckdb_manager.get_readonly_connection_result,
   )
   return unwrap_or_raise_http(res)
 

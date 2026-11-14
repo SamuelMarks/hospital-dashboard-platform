@@ -3,6 +3,7 @@
  * analytical templates that can be dragged onto a dashboard.
  */
 import { Component, OnInit, inject, signal, computed } from '@angular/core';
+import { FormField, form } from '@angular/forms/signals';
 import { DragDropModule } from '@angular/cdk/drag-drop';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
@@ -14,7 +15,6 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatExpansionModule } from '@angular/material/expansion';
 
 import { TemplatesService, TemplateResponse } from '../../api-client';
-import { extractEventInputValue } from '../../shared/utils/dom-event.utils';
 import {
   SkeletonLoaderComponent,
   SkeletonVariant,
@@ -27,6 +27,7 @@ import { TemplateConfigurationService } from '../template-configuration.service'
 @Component({
   selector: 'app-widget-gallery',
   imports: [
+    FormField,
     DragDropModule,
     MatCardModule,
     MatIconModule,
@@ -159,21 +160,72 @@ import { TemplateConfigurationService } from '../template-configuration.service'
         min-height: 160px;
         opacity: 0.85;
       }
+      .gallery-heading {
+        font-size: 1.125rem;
+        font-weight: 500;
+        margin: 0 0 16px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .gallery-search-field {
+        width: 100%;
+      }
+      .gallery-search-icon {
+        color: var(--sys-text-secondary);
+      }
+      .gallery-loading-box {
+        display: flex;
+        justify-content: center;
+        padding: 32px;
+      }
+      .category-group {
+        margin-bottom: 24px;
+      }
+      .category-heading {
+        font-size: 0.75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 8px;
+        padding: 0 4px;
+        color: var(--sys-text-secondary);
+      }
+      .drag-item-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .drag-item-title {
+        font-weight: 500;
+        font-size: 0.875rem;
+      }
+      .drag-item-handle {
+        font-size: 16px;
+        width: 16px;
+        height: 16px;
+        color: var(--sys-text-secondary);
+      }
+      .drag-item-desc {
+        font-size: 0.75rem;
+        color: var(--sys-text-secondary);
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .empty-gallery-hint {
+        text-align: center;
+        font-size: 0.875rem;
+        margin-top: 32px;
+        font-style: italic;
+        color: var(--sys-text-secondary);
+      }
     `,
   ],
   templateUrl: './widget-gallery.component.html',
 })
 export class WidgetGalleryComponent implements OnInit {
-  /**
-   * Extracts the string value from a DOM input event.
-   *
-   * @param event - The DOM input event.
-   * @returns Current string value of the target HTMLInputElement.
-   */
-  getEventValue(event: Event): string {
-    return extractEventInputValue(event);
-  }
-
   /** Backend templates API service. */
   private readonly templatesApi = inject(TemplatesService);
   /** Shared template configuration service for inferring visualization types. */
@@ -184,6 +236,8 @@ export class WidgetGalleryComponent implements OnInit {
   readonly loading = signal(true);
   /** Current search query string used to filter templates. */
   readonly searchQuery = signal('');
+  /** Signal Form field bound to `searchQuery`. */
+  readonly searchField = form(this.searchQuery);
 
   /**
    * Infers the skeleton variant (`'table'`, `'chart'`, `'metric'`, or `'pie'`) for a template's drag silhouette.

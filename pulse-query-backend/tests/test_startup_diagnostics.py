@@ -1,12 +1,10 @@
-"""
-Unit tests for backend startup diagnostics and configuration hygiene.
-"""
+"""Unit tests for backend startup diagnostics and configuration hygiene."""
 
 import os
 from pathlib import Path
+from typing import ClassVar
 from unittest.mock import AsyncMock, MagicMock
 
-import duckdb
 import pytest
 
 from app.core.diagnostics import (
@@ -89,7 +87,7 @@ def test_check_configuration_hygiene() -> None:
     """Stub settings object with default insecure `SECRET_KEY` and empty `LLM_SWARM`."""
 
     SECRET_KEY = "CHANGEME_IN_PROD_SUPER_SECRET_KEY"
-    LLM_SWARM: list[dict[str, str]] = []
+    LLM_SWARM: ClassVar[list[dict[str, str]]] = []
 
   warnings = check_configuration_hygiene(_InsecureNoSwarm())
   assert any("Insecure default SECRET_KEY" in w for w in warnings)
@@ -100,7 +98,7 @@ def test_check_configuration_hygiene() -> None:
     """Stub settings object with custom production `SECRET_KEY` and populated `LLM_SWARM`."""
 
     SECRET_KEY = "a-very-secure-custom-key-for-production"
-    LLM_SWARM = [{"provider": "openai", "name": "GPT-4o", "model": "gpt-4o"}]
+    LLM_SWARM: ClassVar[list[dict[str, str]]] = [{"provider": "openai", "name": "GPT-4o", "model": "gpt-4o"}]
 
   warnings_secure = check_configuration_hygiene(_CustomSettings())
   assert not warnings_secure
@@ -109,7 +107,12 @@ def test_check_configuration_hygiene() -> None:
 
 @pytest.mark.asyncio
 async def test_validate_postgres_connection_success(monkeypatch: pytest.MonkeyPatch) -> None:
-  """`validate_postgres_connection` should record connected status on valid query."""
+  """
+  `validate_postgres_connection` should record connected status on valid query.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   from tests.typed_test_doubles import ExcTb, ExcType, ExcVal, TypedAsyncContextManager
 
   dummy_conn = AsyncMock()
@@ -130,7 +133,12 @@ async def test_validate_postgres_connection_success(monkeypatch: pytest.MonkeyPa
 
 @pytest.mark.asyncio
 async def test_validate_postgres_connection_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-  """`validate_postgres_connection` should catch errors and raise when configured."""
+  """
+  `validate_postgres_connection` should catch errors and raise when configured.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   from tests.typed_test_doubles import ExcTb, ExcType, ExcVal
 
   class _FailingContext:
@@ -186,10 +194,19 @@ def test_validate_duckdb_storage_memory_success() -> None:
 
 
 def test_validate_duckdb_storage_with_tables(tmp_path: Path) -> None:
-  """`validate_duckdb_storage` should report tables and row counts."""
+  """
+  `validate_duckdb_storage` should report tables and row counts.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
+  from app.core.result import Ok
+
   db_file = str(tmp_path / "test_diag.duckdb")
   mgr = DuckDBManager(db_file)
-  conn = mgr.get_connection()
+  conn_res = mgr.get_connection_result()
+  assert isinstance(conn_res, Ok)
+  conn = conn_res.value
   conn.execute("CREATE TABLE sample (id INT); INSERT INTO sample VALUES (1), (2);")
   conn.close()
 
@@ -200,7 +217,12 @@ def test_validate_duckdb_storage_with_tables(tmp_path: Path) -> None:
 
 
 def test_validate_duckdb_storage_parent_dir_creation_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-  """`validate_duckdb_storage` should report error when directory creation fails."""
+  """
+  `validate_duckdb_storage` should report error when directory creation fails.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   mgr = DuckDBManager("/nonexistent_forbidden_dir_12345/data.duckdb")
 
   def _failing_makedirs(_path: str | Path, exist_ok: bool = False) -> None:
@@ -224,29 +246,61 @@ def test_validate_duckdb_storage_parent_dir_creation_failure(monkeypatch: pytest
 
 
 def test_validate_duckdb_storage_connection_exception(monkeypatch: pytest.MonkeyPatch) -> None:
-  """`validate_duckdb_storage` should catch connection or query errors."""
+  """
+  `validate_duckdb_storage` should catch `Err` from `get_connection_result` and catalog query errors.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
+  from app.core.result import AppError, Err, ErrorCode, Ok
+
   mgr = DuckDBManager(":memory:")
 
-  def _failing_get_conn() -> duckdb.DuckDBPyConnection:
-    """
-    Raises a simulated `duckdb.IOException`.
-
-    Returns:
-        duckdb.DuckDBPyConnection: Never returns.
-
-    Raises:
-        duckdb.IOException: Always raised.
-    """
-    raise duckdb.IOException("File is locked by another process")
-
-  monkeypatch.setattr(mgr, "get_connection", _failing_get_conn)
+  monkeypatch.setattr(
+    mgr,
+    "get_connection_result",
+    lambda: Err(AppError(code=ErrorCode.DUCKDB_STORAGE_ERROR, message="File is locked by another process")),
+  )
   res = mgr.validate_duckdb_storage()
   assert res["status"] == "error"
   assert "File is locked" in str(res["error"])
 
+  class _ExplodingConn:
+    """Stub connection that raises RuntimeError on SHOW TABLES."""
+
+    def execute(self, _query: str) -> MagicMock:
+      """
+      Raise RuntimeError during SHOW TABLES.
+
+      Args:
+          _query (str): Ignored SQL query string accepted by the test double.
+
+      Returns:
+          MagicMock: Simulated cursor or connection result returned after query execution.
+
+      Raises:
+          RuntimeError: Simulated `RuntimeError` raised intentionally to verify error handling.
+      """
+      raise RuntimeError("corrupted catalog")
+
+    def close(self) -> None:
+      """No-op close."""
+
+  monkeypatch.setattr(mgr, "get_connection_result", lambda: Ok(_ExplodingConn()))
+  res_cat = mgr.validate_duckdb_storage()
+  assert res_cat["status"] == "error"
+  assert "corrupted catalog" in str(res_cat["error"])
+
 
 def test_validate_duckdb_storage_table_count_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
-  """`validate_duckdb_storage` should handle table row count query exceptions gracefully."""
+  """
+  `validate_duckdb_storage` should handle table row count query exceptions gracefully.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
+  from app.core.result import Ok
+
   mgr = DuckDBManager(":memory:")
 
   class _MockConn:
@@ -274,7 +328,7 @@ def test_validate_duckdb_storage_table_count_fallback(monkeypatch: pytest.Monkey
     def close(self) -> None:
       """No-op close hook."""
 
-  monkeypatch.setattr(mgr, "get_connection", lambda: _MockConn())
+  monkeypatch.setattr(mgr, "get_connection_result", lambda: Ok(_MockConn()))
 
   res = mgr.validate_duckdb_storage()
   assert res["status"] == "ready"

@@ -22,11 +22,14 @@ DATA_FILE = os.path.join(os.path.dirname(__file__), "../data/initial_templates.j
 def volatility_template() -> JsonObject:
   """
   Loads compliance with the Day-of-Week Volatility template definition from JSON.
+
+  Returns:
+      JsonObject: Dictionary definition of the day-of-week volatility SQL template.
   """
   if not os.path.exists(DATA_FILE):
     pytest.fail(f"Templates file not found at {DATA_FILE}")
 
-  with open(DATA_FILE, "r") as f:
+  with open(DATA_FILE) as f:
     data: list[JsonObject] = json.load(f)
 
   # Find the specific template by title
@@ -40,6 +43,10 @@ def volatility_template() -> JsonObject:
 def db_conn() -> Generator[duckdb.DuckDBPyConnection, None, None]:
   """
   Creates an in-memory DuckDB instance seeded with contrasting volatility patterns.
+
+  Yields:
+      Generator[duckdb.DuckDBPyConnection, None, None]:
+          In-memory DuckDB connection populated with synthetic clinical test rows.
   """
   conn = duckdb.connect(":memory:")
 
@@ -86,7 +93,12 @@ def db_conn() -> Generator[duckdb.DuckDBPyConnection, None, None]:
 def test_volatility_calculation_and_ranking(db_conn: duckdb.DuckDBPyConnection, volatility_template: JsonObject) -> None:
   """
   Verify that the 'Volatile_Ward' is ranked higher than 'Stable_Ward' due to
+
   higher standard deviation, and that the calculated SD and CV values are correct.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+      volatility_template (JsonObject): Parsed day-of-week census volatility widget template.
   """
   raw_sql = str(volatility_template["sql_template"])
 
@@ -122,7 +134,12 @@ def test_volatility_calculation_and_ranking(db_conn: duckdb.DuckDBPyConnection, 
 def test_volatility_filter_small_units(db_conn: duckdb.DuckDBPyConnection, volatility_template: JsonObject) -> None:
   """
   Verify that units below the average census threshold are excluded to prevent
+
   small N noise (e.g. going from 1 to 2 patients is 100% growth but statistically irrelevant).
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+      volatility_template (JsonObject): Parsed day-of-week census volatility widget template.
   """
   raw_sql = str(volatility_template["sql_template"])
 

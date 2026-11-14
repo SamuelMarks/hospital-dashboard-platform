@@ -1,7 +1,7 @@
 /**
  * @fileoverview Markdown text editor component for configuring and saving TEXT dashboard widgets.
  */
-import { Component, input, output, signal, linkedSignal, inject } from '@angular/core';
+import { Component, input, model, signal, linkedSignal, inject } from '@angular/core';
 import { FormRoot, FormField, form, required } from '@angular/forms/signals';
 import { DashboardsService, WidgetUpdate } from '../api-client';
 import { extractApiErrorMessage } from '../core/error.utils';
@@ -67,11 +67,14 @@ import { finalize } from 'rxjs';
         color: var(--sys-on-error-container);
         font-size: 13px;
       }
+      .btn-spinner {
+        margin-right: 8px;
+      }
     `,
   ],
   template: `
     <form [formRoot]="form" (submit)="save()">
-      <mat-form-field appearance="outline" class="flex-grow">
+      <mat-form-field appearance="outline">
         <mat-label i18n>Markdown Content</mat-label>
         <textarea
           matInput
@@ -79,9 +82,9 @@ import { finalize } from 'rxjs';
           i18n-placeholder
           placeholder="# Header
 
-**Bold Text**
+      **Bold Text**
 
-- List Item"
+      - List Item"
         ></textarea>
         <mat-hint i18n>Supports basic Markdown syntax.</mat-hint>
       </mat-form-field>
@@ -104,7 +107,7 @@ import { finalize } from 'rxjs';
         @if (isRunning()) {
           <mat-spinner
             diameter="18"
-            class="mr-2"
+            class="btn-spinner"
             i18n-aria-label
             aria-label="Saving markdown content"
           ></mat-spinner>
@@ -126,11 +129,8 @@ export class TextEditorComponent {
   /** Target widget ID being edited. */
   readonly widgetId = input<string>('');
 
-  /** Initial markdown content loaded into the editor. */
-  readonly initialContent = input<string>('');
-
-  /** Emits the updated markdown string after a successful save. */
-  readonly contentChange = output<string>();
+  /** Two-way bound markdown content string for the editor (`[(content)]`). */
+  readonly content = model<string>('');
 
   /** Whether a save request is currently in flight. */
   readonly isRunning = signal(false);
@@ -138,8 +138,8 @@ export class TextEditorComponent {
   /** Localized error message when saving markdown content fails, or `null`. */
   readonly saveError = signal<string | null>(null);
 
-  /** Reactive signal model synchronized with `initialContent`. */
-  readonly formModel = linkedSignal(() => ({ content: this.initialContent() }));
+  /** Reactive signal model synchronized with `content`. */
+  readonly formModel = linkedSignal(() => ({ content: this.content() }));
 
   /** Signal-based form instance enforcing required markdown content. */
   readonly form = form(this.formModel, (f) => {
@@ -153,12 +153,11 @@ export class TextEditorComponent {
     const val = this.formModel().content;
     this.saveError.set(null);
     if (this.widgetId() === LOCAL_DRAFT_WIDGET_ID) {
-      this.contentChange.emit(val);
+      this.content.set(val);
       return;
     }
 
     this.isRunning.set(true);
-
     const update: WidgetUpdate = {
       config: { content: val },
     };
@@ -167,7 +166,7 @@ export class TextEditorComponent {
       .updateWidgetApiV1DashboardsWidgetsWidgetIdPut(this.widgetId(), update)
       .pipe(finalize(() => this.isRunning.set(false)))
       .subscribe({
-        next: () => this.contentChange.emit(val),
+        next: () => this.content.set(val),
         error: (err: unknown) => {
           this.logger.error('Failed to save text widget', err);
           this.saveError.set(extractApiErrorMessage(err, $localize`Failed to save text widget`));

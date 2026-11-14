@@ -1,15 +1,14 @@
 /**
- * @fileoverview Reusable single-field text input modal dialog component.
+ * @fileoverview Reusable single-field text input modal dialog component powered by Signal Forms.
  */
 
 import { Component, computed, signal, inject } from '@angular/core';
-import { form, required } from '@angular/forms/signals';
+import { FormField, FormRoot, form, required } from '@angular/forms/signals';
 import { MatDialogRef, MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatIconModule } from '@angular/material/icon';
-import { extractEventInputValue } from '../../utils/dom-event.utils';
 
 /**
  * Input configuration payload passed into `PromptDialogComponent`.
@@ -30,8 +29,15 @@ export interface PromptDialogData {
  */
 @Component({
   selector: 'app-prompt-dialog',
-  imports: [MatDialogModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatIconModule],
-
+  imports: [
+    FormRoot,
+    FormField,
+    MatDialogModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatIconModule,
+  ],
   template: `
     <div class="dialog-title-row">
       <h2 mat-dialog-title>{{ data.title }}</h2>
@@ -48,15 +54,14 @@ export interface PromptDialogData {
     </div>
     <mat-dialog-content>
       @if (data.message) {
-        <p class="mb-4 text-sm text-secondary">{{ data.message }}</p>
+        <p class="prompt-message">{{ data.message }}</p>
       }
-      <form (submit)="$event.preventDefault(); save()">
-        <mat-form-field appearance="outline" class="w-full">
+      <form [formRoot]="promptForm" (submit)="save()">
+        <mat-form-field appearance="outline" class="prompt-field">
           <mat-label>{{ data.label || defaultLabel }}</mat-label>
           <input
             matInput
-            [value]="value()"
-            (input)="setValue(getEventValue($event))"
+            [formField]="promptForm.value"
             cdkFocusInitial
             (keydown.enter)="$event.preventDefault(); save()"
           />
@@ -83,10 +88,12 @@ export interface PromptDialogData {
         align-items: center;
         justify-content: space-between;
       }
-      .text-secondary {
+      .prompt-message {
+        margin: 0 0 16px;
+        font-size: 0.875rem;
         color: var(--sys-text-secondary);
       }
-      .w-full {
+      .prompt-field {
         width: 100%;
       }
     `,
@@ -95,16 +102,6 @@ export interface PromptDialogData {
 export class PromptDialogComponent {
   /** Localized fallback label when `data.label` is omitted. */
   readonly defaultLabel = $localize`Value`;
-
-  /**
-   * Extracts the current string value from a native DOM input event.
-   *
-   * @param event - DOM input event dispatched by the text field.
-   * @returns Current string value of the target `HTMLInputElement`.
-   */
-  getEventValue(event: Event): string {
-    return extractEventInputValue(event);
-  }
 
   /** Injected dialog configuration data containing the title, label, and initial value. */
   readonly data = inject<PromptDialogData>(MAT_DIALOG_DATA);

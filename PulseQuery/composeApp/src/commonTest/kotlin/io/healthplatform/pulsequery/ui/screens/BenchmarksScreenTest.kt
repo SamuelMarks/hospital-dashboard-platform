@@ -36,12 +36,14 @@ import kotlin.test.assertTrue
  */
 class BenchmarksScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -97,6 +99,7 @@ class BenchmarksScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
         AppContainer.setHttpClientForTest(client)
     }
 
+    /** Verifies benchmarks pure helpers. */
     @Test
     fun testBenchmarksPureHelpers() {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
@@ -123,6 +126,7 @@ class BenchmarksScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
         assertEquals("Unknown", resolveBenchmarksErrorMessage(null, "Unknown"))
     }
 
+    /** Verifies benchmarks screen success and tab switch. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testBenchmarksScreenSuccessAndTabSwitch() = runComposeUiTest {
@@ -171,6 +175,7 @@ class BenchmarksScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
         onNodeWithContentDescription("Refresh Benchmarks").performClick()
     }
 
+    /** Verifies benchmarks screen empty state. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testBenchmarksScreenEmptyState() = runComposeUiTest {
@@ -191,6 +196,7 @@ class BenchmarksScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
         onNodeWithText("No MPAX benchmarks available.").assertIsDisplayed()
     }
 
+    /** Verifies benchmarks screen error state. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testBenchmarksScreenErrorState() = runComposeUiTest {

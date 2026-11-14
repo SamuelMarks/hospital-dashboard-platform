@@ -18,20 +18,55 @@
 
 package io.healthplatform.pulsequery.api.models
 
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectSerializer
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectWriter
+import io.healthplatform.pulsequery.api.infrastructure.optField
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Payload for updating an existing template. Partial fields allowed.
  *
- * @property title * @param description
- * @property sqlTemplate * @param category
- * @property parametersSchema */
-@Serializable
+ * @property title `title` property value.
+ * @property description `description` property value.
+ * @property sqlTemplate `sqlTemplate` property value.
+ * @property category `category` property value.
+ * @property parametersSchema `parametersSchema` property value.
+ */
+@Serializable(with = TemplateUpdate.Codec::class)
 data class TemplateUpdate(
     @SerialName(value = "title") val title: kotlin.String? = null,
     @SerialName(value = "description") val description: kotlin.String? = null,
     @SerialName(value = "sql_template") val sqlTemplate: kotlin.String? = null,
     @SerialName(value = "category") val category: kotlin.String? = null,
-    @SerialName(value = "parameters_schema") val parametersSchema: kotlinx.serialization.json.JsonObject? = null
-)
+    @SerialName(value = "parameters_schema") val parametersSchema: JsonObject? = null
+) {
+    /** JSON object codec for [TemplateUpdate]. */
+    object Codec : JsonObjectSerializer<TemplateUpdate>(
+        "io.healthplatform.pulsequery.api.models.TemplateUpdate"
+    ) {
+        private val strNullSer = String.serializer().nullable
+        private val objNullSer = JsonObject.serializer().nullable
+
+        override fun fromJsonObject(json: Json, obj: JsonObject): TemplateUpdate =
+            TemplateUpdate(
+                title = obj.optField(json, "title", strNullSer, null),
+                description = obj.optField(json, "description", strNullSer, null),
+                sqlTemplate = obj.optField(json, "sql_template", strNullSer, null),
+                category = obj.optField(json, "category", strNullSer, null),
+                parametersSchema = obj.optField(json, "parameters_schema", objNullSer, null)
+            )
+
+        override fun writeFields(writer: JsonObjectWriter, value: TemplateUpdate) {
+            writer.put("title", strNullSer, value.title, null)
+            writer.put("description", strNullSer, value.description, null)
+            writer.put("sql_template", strNullSer, value.sqlTemplate, null)
+            writer.put("category", strNullSer, value.category, null)
+            writer.put("parameters_schema", objNullSer, value.parametersSchema, null)
+        }
+    }
+}

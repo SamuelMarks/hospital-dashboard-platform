@@ -6,7 +6,7 @@ import { inject, Service } from '@angular/core';
 import { DashboardResponse } from '../api-client';
 import { safeStorage } from '../core/storage.utils';
 import { DATE_NOW } from '../core/time.token';
-import { WidgetExecutionPayload } from './dashboard.models';
+import { parseDashboardExecutionMap, type WidgetExecutionPayload } from './dashboard.models';
 
 /**
  * Serialized snapshot of a dashboard and its last known widget execution results.
@@ -22,6 +22,29 @@ export interface DashboardOfflineSnapshot {
 
 /** LocalStorage key prefix used for persisted dashboard offline snapshots. */
 const CACHE_KEY_PREFIX = 'pulse_dashboard_snapshot_';
+
+/**
+ * Runtime type guard verifying whether a parsed JSON value contains a valid `DashboardResponse` root.
+ *
+ * @param val - Parsed JSON candidate.
+ * @returns True if `val` has a valid `dashboard` object with non-empty string `id`.
+ */
+function isOfflineSnapshotRecord(val: unknown): val is {
+  dashboard: DashboardResponse;
+  dataMap?: unknown;
+  savedAt?: unknown;
+} {
+  return (
+    typeof val === 'object' &&
+    val !== null &&
+    'dashboard' in val &&
+    typeof val.dashboard === 'object' &&
+    val.dashboard !== null &&
+    'id' in val.dashboard &&
+    typeof val.dashboard.id === 'string' &&
+    val.dashboard.id.length > 0
+  );
+}
 
 /**
  * Service encapsulating local storage serialization and retrieval for offline dashboard mode.
@@ -63,11 +86,11 @@ export class DashboardOfflineCacheService {
       return null;
     }
     try {
-      const parsed = JSON.parse(raw) as Partial<DashboardOfflineSnapshot>;
-      if (parsed && typeof parsed === 'object' && parsed.dashboard && parsed.dashboard.id) {
+      const parsed: unknown = JSON.parse(raw);
+      if (isOfflineSnapshotRecord(parsed)) {
         return {
           dashboard: parsed.dashboard,
-          dataMap: parsed.dataMap ?? {},
+          dataMap: parseDashboardExecutionMap(parsed.dataMap),
           savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : '',
         };
       }

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import io.healthplatform.pulsequery.createUnconfinedMockEngine
 import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.ui.components.asComposeString
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -46,6 +47,12 @@ class AdminScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /**
+     * Executes setup mock api.
+     *
+     * @param successLoad Success load input.
+     * @param successSave Success save input.
+     */
     private fun setupMockApi(successLoad: Boolean = true, successSave: Boolean = true) {
         val mockEngine = createUnconfinedMockEngine { request ->
             val path = request.url.encodedPath.removeSuffix("/")
@@ -91,6 +98,7 @@ class AdminScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
         AppContainer.setHttpClientForTest(client)
     }
 
+    /** Verifies admin helper functions. */
     @Test
     fun testAdminHelperFunctions() {
         assertTrue(canAddApiKey("openai", "sk-123"))
@@ -200,7 +208,7 @@ class AdminScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
                     io.healthplatform.pulsequery.ui.screens.admin.AdminViewModel(scope = scope)
                 }
                 val state by vm.state.collectAsState()
-                capturedError = state.errorMessage
+                capturedError = state.errorMessage?.asComposeString()
                 loadedKeyCount = state.apiKeys.size
                 AdminScreen(viewModel = vm)
             }

@@ -204,9 +204,9 @@
         }
       </button>
       <mat-divider></mat-divider>
-      <div class="px-4 py-2 text-xs">
-        <span i18n class="text-xs text-secondary mb-2 block">Seed Color</span>
-        <div class="flex gap-2 flex-wrap">
+      <div class="seed-menu-section">
+        <span i18n class="seed-menu-label">Seed Color</span>
+        <div class="seed-dots-row">
           @for (color of presetColors; track color) {
             <button
               type="button"
@@ -218,9 +218,7 @@
               [attr.aria-label]="getColorAriaLabel(color)"
             ></button>
           }
-          <div
-            class="color-dot relative overflow-hidden bg-gray-200 flex items-center justify-center border border-gray-300"
-          >
+          <div class="color-dot custom-color-dot">
             <mat-icon
               aria-hidden="true"
               style="font-size: 16px; width: 16px; height: 16px; color: #666"
@@ -228,7 +226,7 @@
             >
             <input
               type="color"
-              class="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+              class="custom-color-input"
               [value]="themeService.seedColor()"
               (input)="onColorPickerChange($event)"
               i18n-aria-label

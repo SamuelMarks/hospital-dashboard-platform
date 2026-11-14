@@ -1,14 +1,14 @@
 """
 Authentication API Router.
 
-Handles user registration, login, token rotation, session revocation,
-password reset flows, and profile management by delegating domain logic
-to `AuthService`.
+Handles user registration, login, `HttpOnly; Secure; SameSite=Strict` refresh-cookie
+rotation, session revocation, password reset flows, and profile management by
+delegating domain logic to `AuthService`.
 """
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, status
+from fastapi import APIRouter, Body, Cookie, Depends, Header, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +29,46 @@ from app.services.email import EmailNotificationService, get_email_service
 
 router = APIRouter()
 
+REFRESH_COOKIE_NAME = "pulse_refresh_token"
+REFRESH_COOKIE_PATH = "/api/v1/auth"
+REFRESH_COOKIE_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
+
+
+def _set_refresh_token_cookie(response: Response, refresh_token: str | None) -> None:
+  """
+  Attaches a hardened `HttpOnly; Secure; SameSite=Strict` refresh token cookie to `response`.
+
+  Args:
+      response (Response): Outgoing FastAPI HTTP response.
+      refresh_token (str | None): Issued or rotated refresh token JWT string.
+  """
+  if refresh_token:
+    response.set_cookie(
+      key=REFRESH_COOKIE_NAME,
+      value=refresh_token,
+      httponly=True,
+      secure=True,
+      samesite="strict",
+      max_age=REFRESH_COOKIE_MAX_AGE_SECONDS,
+      path=REFRESH_COOKIE_PATH,
+    )
+
+
+def _clear_refresh_token_cookie(response: Response) -> None:
+  """
+  Expires the `HttpOnly; Secure; SameSite=Strict` refresh token cookie on `response`.
+
+  Args:
+      response (Response): Outgoing FastAPI HTTP response.
+  """
+  response.delete_cookie(
+    key=REFRESH_COOKIE_NAME,
+    path=REFRESH_COOKIE_PATH,
+    httponly=True,
+    secure=True,
+    samesite="strict",
+  )
+
 
 @router.post("/register", response_model=UserResponse)
 async def register_user(
@@ -46,9 +86,6 @@ async def register_user(
 
   Returns:
       User: The newly created user object.
-
-  Raises:
-      HTTPException: If email already exists.
   """
   res = await auth_service.register_user_result(user_in, db, accept_language=accept_language)
   return unwrap_or_raise_http(res)
@@ -56,23 +93,22 @@ async def register_user(
 
 @router.post("/login", response_model=Token)
 async def login_access_token(
+  response: Response,
   form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
   db: Annotated[AsyncSession, Depends(get_db)],
   accept_language: str | None = Header(None, alias="Accept-Language"),
 ) -> Token:
   """
-  OAuth2 compatible token login, issuing an access and refresh token pair.
+  OAuth2 compatible token login issuing an access token and setting an `HttpOnly; Secure; SameSite=Strict` refresh cookie.
 
   Args:
-      form_data (OAuth2PasswordRequestForm): Login credentials (username=email).
+      response (Response): Outgoing FastAPI HTTP response for setting the `HttpOnly` refresh cookie.
+      form_data (OAuth2PasswordRequestForm): Login credentials (`username=email`).
       db (AsyncSession): Database session.
       accept_language (str | None): Optional HTTP `Accept-Language` header for localized error messages.
 
   Returns:
       Token: Access and refresh tokens.
-
-  Raises:
-      HTTPException: 400 on invalid credentials or inactive user.
   """
   res = await auth_service.login_access_token_result(
     username=form_data.username,
@@ -80,44 +116,61 @@ async def login_access_token(
     db=db,
     accept_language=accept_language,
   )
-  return unwrap_or_raise_http(res)
+  token = unwrap_or_raise_http(res)
+  _set_refresh_token_cookie(response, token.refresh_token)
+  return token
 
 
 @router.post("/refresh", response_model=Token)
 async def refresh_access_token(
-  payload: RefreshTokenRequest,
+  response: Response,
   db: Annotated[AsyncSession, Depends(get_db)],
+  payload: Annotated[RefreshTokenRequest | None, Body()] = None,
+  refresh_cookie: Annotated[str | None, Cookie(alias=REFRESH_COOKIE_NAME)] = None,
 ) -> Token:
   """
-  Rotates refresh token and issues a new access and refresh token pair.
+  Rotates an active refresh token supplied via `HttpOnly` cookie (or native client JSON body)
+
+  and issues a new access token and rotated `HttpOnly; Secure; SameSite=Strict` refresh cookie.
 
   Args:
-      payload (RefreshTokenRequest): Active refresh token.
+      response (Response): Outgoing FastAPI HTTP response for rotating the `HttpOnly` refresh cookie.
       db (AsyncSession): PostgreSQL async database session.
+      payload (RefreshTokenRequest | None): Optional JSON refresh token body for native mobile/desktop clients.
+      refresh_cookie (str | None): `HttpOnly` refresh token cookie sent by browser clients.
 
   Returns:
       Token: New rotated access and refresh tokens.
-
-  Raises:
-      HTTPException: 401 if refresh token is invalid, expired, or revoked.
   """
-  res = await auth_service.refresh_access_token_result(payload, db)
-  return unwrap_or_raise_http(res)
+  effective_token = (payload.refresh_token if payload and payload.refresh_token else None) or refresh_cookie
+  res = await auth_service.refresh_access_token_result(
+    RefreshTokenRequest(refresh_token=effective_token),
+    db,
+  )
+  rotated = unwrap_or_raise_http(res)
+  _set_refresh_token_cookie(response, rotated.refresh_token)
+  return rotated
 
 
 @router.post("/revoke", status_code=status.HTTP_204_NO_CONTENT)
 async def revoke_session(
-  payload: RefreshTokenRequest,
+  response: Response,
   db: Annotated[AsyncSession, Depends(get_db)],
+  payload: Annotated[RefreshTokenRequest | None, Body()] = None,
+  refresh_cookie: Annotated[str | None, Cookie(alias=REFRESH_COOKIE_NAME)] = None,
 ) -> None:
   """
-  Revokes an active refresh token session.
+  Revokes an active refresh token session from cookie or JSON body and clears the `HttpOnly` cookie.
 
   Args:
-      payload (RefreshTokenRequest): Refresh token to revoke.
+      response (Response): Outgoing FastAPI HTTP response for expiring the `HttpOnly` refresh cookie.
       db (AsyncSession): PostgreSQL async database session.
+      payload (RefreshTokenRequest | None): Optional JSON refresh token body for native clients.
+      refresh_cookie (str | None): `HttpOnly` refresh token cookie sent by browser clients.
   """
-  await auth_service.revoke_session_result(payload, db)
+  effective_token = (payload.refresh_token if payload and payload.refresh_token else None) or refresh_cookie
+  await auth_service.revoke_session_result(RefreshTokenRequest(refresh_token=effective_token), db)
+  _clear_refresh_token_cookie(response)
 
 
 @router.post("/forgot-password", response_model=PasswordResetResponse)
@@ -155,10 +208,6 @@ async def reset_password(
 
   Returns:
       PasswordResetResponse: Success confirmation message.
-
-  Raises:
-      HTTPException: 400 if reset token is invalid or expired.
-      HTTPException: 404 if the user cannot be located.
   """
   res = await auth_service.reset_password_result(payload, db)
   return unwrap_or_raise_http(res)

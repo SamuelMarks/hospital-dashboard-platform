@@ -55,10 +55,11 @@ enum class VizIncompatibilityReason {
 /**
  * Structured validation report returned by [VizCompatibilityValidator.validateSqlResultForVisualization].
  *
- * @property visualization Resolved canonical [VisualizationType].
- * @property isCompatible True if the SQL dataset is applicable to [visualization].
- * @property reason Optional [VizIncompatibilityReason] when [isCompatible] is false.
- * @property suggestedVisualizations Recommended alternative [VisualizationType] options.
+ *
+ * @property visualization Visualization value.
+ * @property isCompatible Is compatible value.
+ * @property reason Reason value.
+ * @property suggestedVisualizations Suggested visualizations value.
  */
 data class VizValidationReport(
     val visualization: VisualizationType,

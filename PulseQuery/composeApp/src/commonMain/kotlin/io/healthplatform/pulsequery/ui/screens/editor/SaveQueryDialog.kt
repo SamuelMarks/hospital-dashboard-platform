@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,13 @@ import pulsequery.composeapp.generated.resources.widget_saved_to_dashboard_succe
 
 /**
  * Target destination when saving a SQL query from [EditorScreen].
+ *
+ * @property destination Destination value.
+ * @property title Title value.
+ * @property category Category value.
+ * @property description Description value.
+ * @property visualization Visualization value.
+ * @property dashboards Dashboards value.
  */
 enum class SaveQueryDestination {
     /** Save directly onto an existing dashboard as a SQL widget. */
@@ -134,6 +142,7 @@ class SaveQueryDialogStateHolder(
     private val scope: CoroutineScope,
     private val editorViewModel: EditorViewModel = EditorViewModel(scope = scope)
 ) {
+    /** State property. */
     private val _state = MutableStateFlow(SaveQueryDialogUiState())
 
     /** Reactive [StateFlow] of the current [SaveQueryDialogUiState]. */
@@ -324,6 +333,7 @@ internal fun resolveSelectedDashboardLabel(
  * @param stateHolder Optional [SaveQueryDialogStateHolder] override for testing.
  */
 @Composable
+@NonRestartableComposable
 fun SaveQueryDialog(
     sql: String,
     onDismiss: () -> Unit,
@@ -336,10 +346,6 @@ fun SaveQueryDialog(
         resolveSaveQueryStateHolder(sql, stateHolder, scope, viewModel)
     }
     val state by holder.state.collectAsState()
-
-    var dashboardMenuExpanded by remember { mutableStateOf(false) }
-    var vizMenuExpanded by remember { mutableStateOf(false) }
-    val visualizations = listOf("table", "bar_chart", "line_chart", "metric", "pie")
 
     val widgetSuccessMsg = stringResource(Res.string.widget_saved_to_dashboard_success)
     val templateSuccessMsg = stringResource(Res.string.template_registered_success)
@@ -360,126 +366,7 @@ fun SaveQueryDialog(
             )
         },
         text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = state.destination == SaveQueryDestination.DASHBOARD_WIDGET,
-                        onClick = { holder.updateDestination(SaveQueryDestination.DASHBOARD_WIDGET) },
-                        label = { Text(stringResource(Res.string.dashboard_widget_dest)) }
-                    )
-                    FilterChip(
-                        selected = state.destination == SaveQueryDestination.TEMPLATE,
-                        onClick = { holder.updateDestination(SaveQueryDestination.TEMPLATE) },
-                        label = { Text(stringResource(Res.string.template_library_dest)) }
-                    )
-                }
-
-                OutlinedTextField(
-                    value = state.title,
-                    onValueChange = { holder.updateTitle(it) },
-                    label = { Text(stringResource(Res.string.title_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (state.destination == SaveQueryDestination.DASHBOARD_WIDGET) {
-                    val dashboardButtonLabel = resolveSelectedDashboardLabel(
-                        dashboards = state.dashboards,
-                        selectedDashboardId = state.selectedDashboardId,
-                        isLoadingDashboards = state.isLoadingDashboards,
-                        selectPrompt = stringResource(Res.string.save_query_select_target_dashboard),
-                        loadingPrompt = stringResource(Res.string.save_query_loading_dashboards)
-                    )
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { dashboardMenuExpanded = true },
-                            enabled = state.dashboards.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = dashboardButtonLabel,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                Icons.Default.ArrowDropDown,
-                                contentDescription = stringResource(Res.string.save_query_expand_dashboard_desc)
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = dashboardMenuExpanded,
-                            onDismissRequest = { dashboardMenuExpanded = false }
-                        ) {
-                            state.dashboards.forEach { dash ->
-                                DropdownMenuItem(
-                                    text = { Text(dash.name) },
-                                    onClick = {
-                                        holder.selectDashboard(dash.id)
-                                        dashboardMenuExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { vizMenuExpanded = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = stringResource(Res.string.save_query_visualization_fmt, state.visualization),
-                                modifier = Modifier.weight(1f)
-                            )
-                            Icon(
-                                Icons.Default.ArrowDropDown,
-                                contentDescription = stringResource(Res.string.save_query_expand_visualization_desc)
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = vizMenuExpanded,
-                            onDismissRequest = { vizMenuExpanded = false }
-                        ) {
-                            visualizations.forEach { viz ->
-                                DropdownMenuItem(
-                                    text = { Text(viz) },
-                                    onClick = {
-                                        holder.updateVisualization(viz)
-                                        vizMenuExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = state.category,
-                        onValueChange = { holder.updateCategory(it) },
-                        label = { Text(stringResource(Res.string.category_label)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = state.description,
-                        onValueChange = { holder.updateDescription(it) },
-                        label = { Text(stringResource(Res.string.description_label)) },
-                        minLines = 2,
-                        maxLines = 4,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                state.error?.let { err ->
-                    Text(
-                        text = err,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                    )
-                }
-            }
+            SaveQueryDialogBodyContent(state = state, holder = holder)
         },
         confirmButton = {
             Button(
@@ -505,6 +392,158 @@ fun SaveQueryDialog(
             }
         }
     )
+}
+
+/**
+ * Renders the destination chips, title field, dashboard/visualization menus, or template metadata fields
+ * inside [SaveQueryDialog].
+ *
+ * @param state Current [SaveQueryDialogUiState].
+ * @param holder Active [SaveQueryDialogStateHolder].
+ */
+@Composable
+private fun SaveQueryDialogBodyContent(
+    state: SaveQueryDialogUiState,
+    holder: SaveQueryDialogStateHolder
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = state.destination == SaveQueryDestination.DASHBOARD_WIDGET,
+                onClick = { holder.updateDestination(SaveQueryDestination.DASHBOARD_WIDGET) },
+                label = { Text(stringResource(Res.string.dashboard_widget_dest)) }
+            )
+            FilterChip(
+                selected = state.destination == SaveQueryDestination.TEMPLATE,
+                onClick = { holder.updateDestination(SaveQueryDestination.TEMPLATE) },
+                label = { Text(stringResource(Res.string.template_library_dest)) }
+            )
+        }
+
+        OutlinedTextField(
+            value = state.title,
+            onValueChange = { holder.updateTitle(it) },
+            label = { Text(stringResource(Res.string.title_label)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (state.destination == SaveQueryDestination.DASHBOARD_WIDGET) {
+            SaveQueryDashboardFieldsSection(state = state, holder = holder)
+        } else {
+            OutlinedTextField(
+                value = state.category,
+                onValueChange = { holder.updateCategory(it) },
+                label = { Text(stringResource(Res.string.category_label)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = state.description,
+                onValueChange = { holder.updateDescription(it) },
+                label = { Text(stringResource(Res.string.description_label)) },
+                minLines = 2,
+                maxLines = 4,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        state.error?.let { err ->
+            Text(
+                text = err,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+    }
+}
+
+/**
+ * Renders target dashboard and visualization dropdown selectors when saving as a dashboard widget.
+ *
+ * @param state Current [SaveQueryDialogUiState].
+ * @param holder Active [SaveQueryDialogStateHolder].
+ */
+@Composable
+private fun SaveQueryDashboardFieldsSection(
+    state: SaveQueryDialogUiState,
+    holder: SaveQueryDialogStateHolder
+) {
+    var dashboardMenuExpanded by remember { mutableStateOf(false) }
+    var vizMenuExpanded by remember { mutableStateOf(false) }
+    val visualizations = listOf("table", "bar_chart", "line_chart", "metric", "pie")
+
+    val dashboardButtonLabel = resolveSelectedDashboardLabel(
+        dashboards = state.dashboards,
+        selectedDashboardId = state.selectedDashboardId,
+        isLoadingDashboards = state.isLoadingDashboards,
+        selectPrompt = stringResource(Res.string.save_query_select_target_dashboard),
+        loadingPrompt = stringResource(Res.string.save_query_loading_dashboards)
+    )
+    Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { dashboardMenuExpanded = true },
+            enabled = state.dashboards.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = dashboardButtonLabel,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                Icons.Default.ArrowDropDown,
+                contentDescription = stringResource(Res.string.save_query_expand_dashboard_desc)
+            )
+        }
+        DropdownMenu(
+            expanded = dashboardMenuExpanded,
+            onDismissRequest = { dashboardMenuExpanded = false }
+        ) {
+            state.dashboards.forEach { dash ->
+                DropdownMenuItem(
+                    text = { Text(dash.name) },
+                    onClick = {
+                        holder.selectDashboard(dash.id)
+                        dashboardMenuExpanded = false
+                    }
+                )
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { vizMenuExpanded = true },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = stringResource(Res.string.save_query_visualization_fmt, state.visualization),
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                Icons.Default.ArrowDropDown,
+                contentDescription = stringResource(Res.string.save_query_expand_visualization_desc)
+            )
+        }
+        DropdownMenu(
+            expanded = vizMenuExpanded,
+            onDismissRequest = { vizMenuExpanded = false }
+        ) {
+            visualizations.forEach { viz ->
+                DropdownMenuItem(
+                    text = { Text(viz) },
+                    onClick = {
+                        holder.updateVisualization(viz)
+                        vizMenuExpanded = false
+                    }
+                )
+            }
+        }
+    }
 }
 
 /**

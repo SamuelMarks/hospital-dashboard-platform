@@ -25,8 +25,10 @@ import kotlinx.serialization.Serializable
 /**
  * API Response model for a Conversation metadata wrapper.
  *
- * @property id * @param userId
- * @property createdAt * @param updatedAt
+ * @property id `id` property value.
+ * @property userId `userId` property value.
+ * @property createdAt `createdAt` property value.
+ * @property updatedAt `updatedAt` property value.
  * @property title */
 @Serializable
 data class ConversationResponse(

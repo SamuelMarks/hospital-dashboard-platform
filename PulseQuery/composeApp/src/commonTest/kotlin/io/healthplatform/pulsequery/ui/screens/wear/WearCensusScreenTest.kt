@@ -3,11 +3,13 @@
  */
 package io.healthplatform.pulsequery.ui.screens.wear
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.runComposeUiTest
 import io.healthplatform.pulsequery.api.models.AlertRuleResponse
 import io.healthplatform.pulsequery.api.models.AlertSeverity
@@ -34,12 +36,14 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class WearCensusScreenTest : BaseComposeTest() {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Verifies build wear alert accessibility description. */
     @Test
     fun testBuildWearAlertAccessibilityDescription() {
         assertEquals("Alert: Pediatric ICU", buildWearAlertAccessibilityDescription("Pediatric ICU"))
@@ -58,6 +62,7 @@ class WearCensusScreenTest : BaseComposeTest() {
         )
     }
 
+    /** Verifies wear census screen renders glanceable kpis and alerts. */
     @Test
     fun testWearCensusScreenRendersGlanceableKPIsAndAlerts() = runComposeUiTest {
         val mockEngine = createUnconfinedMockEngine { request ->
@@ -94,8 +99,17 @@ class WearCensusScreenTest : BaseComposeTest() {
         onNodeWithContentDescription("Refresh Wear Data").performClick()
     }
 
+    /** Verifies wear alert card and exit callback. */
     @Test
     fun testWearAlertCardAndExitCallback() = runComposeUiTest {
+        val mockEngine = createUnconfinedMockEngine {
+            respond("[]", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+        }
+        AppContainer.setHttpClientForTest(
+            HttpClient(mockEngine) {
+                install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+            }
+        )
         var exitCalled = false
         val sampleAlert = AlertRuleResponse(
             id = "a-1",
@@ -111,7 +125,7 @@ class WearCensusScreenTest : BaseComposeTest() {
         }
 
         onNodeWithText("NICU").assertExists()
-        onNodeWithText("Exit").performClick()
+        onNodeWithText("Exit").performSemanticsAction(SemanticsActions.OnClick)
         assertTrue(exitCalled)
     }
 }

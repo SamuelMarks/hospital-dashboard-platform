@@ -25,7 +25,12 @@ BASE_URL = "/api/v1/analytics/alert-rules"
 
 @pytest.fixture
 def mock_auth_user() -> Generator[MagicMock, None, None]:
-  """Provides a mock authenticated user overriding get_current_user."""
+  """
+  Provides a mock authenticated user overriding get_current_user.
+
+  Yields:
+      Generator[MagicMock, None, None]: Mocked authenticated user while FastAPI dependency overrides remain active.
+  """
   user = MagicMock(spec=User)
   user.id = uuid.uuid4()
   user.email = "analyst@hospital.org"
@@ -41,7 +46,13 @@ def mock_auth_user() -> Generator[MagicMock, None, None]:
 
 @pytest.mark.asyncio
 async def test_alert_rules_crud_lifecycle(client: AsyncClient, mock_auth_user: MagicMock) -> None:
-  """Test full create, read, update, list, and delete lifecycle of an AlertRule."""
+  """
+  Test full create, read, update, list, and delete lifecycle of an AlertRule.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      mock_auth_user (MagicMock): Mocked authenticated user injected via FastAPI dependency overrides.
+  """
   # 1. Initially empty or existing rules
   res_list = await client.get(BASE_URL)
   assert res_list.status_code == 200
@@ -104,7 +115,13 @@ async def test_alert_rules_crud_lifecycle(client: AsyncClient, mock_auth_user: M
 
 @pytest.mark.asyncio
 async def test_alert_rules_validation_errors(client: AsyncClient, mock_auth_user: MagicMock) -> None:
-  """Test validation constraints on alert rule creation."""
+  """
+  Test validation constraints on alert rule creation.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      mock_auth_user (MagicMock): Mocked authenticated user injected via FastAPI dependency overrides.
+  """
   _ = mock_auth_user
   # Threshold > 100
   res_over = await client.post(
@@ -142,7 +159,13 @@ async def test_alert_rules_validation_errors(client: AsyncClient, mock_auth_user
 
 @pytest.mark.asyncio
 async def test_alert_rules_not_found_branches(client: AsyncClient, mock_auth_user: MagicMock) -> None:
-  """Test 404 error responses for non-existent alert rule operations."""
+  """
+  Test 404 error responses for non-existent alert rule operations.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      mock_auth_user (MagicMock): Mocked authenticated user injected via FastAPI dependency overrides.
+  """
   non_existent_id = uuid.uuid4()
   # Get non-existent
   res_get = await client.get(f"{BASE_URL}/{non_existent_id}")

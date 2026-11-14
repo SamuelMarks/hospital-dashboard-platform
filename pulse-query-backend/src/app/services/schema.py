@@ -13,9 +13,11 @@ from typing import Protocol, TypedDict
 
 import duckdb
 
-from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
+from app.core.result import AppError, AppResult, Err, ErrorCode, Ok, unwrap_or_raise_http
 from app.database.duckdb import (
   DuckDBConnectionProtocol,
+  DuckDBManager,
+  DuckDBReadableConnectionProtocol,
   PooledReadOnlyDuckDBConnectionProxy,
   ReadOnlyDuckDBConnectionProxy,
   duckdb_manager,
@@ -34,6 +36,7 @@ _CANONICAL_HOSPITAL_TABLES: dict[str, int] = {
 def _quote_describe_identifier(table_name: str) -> str:
   """
   Formats a table identifier (either unqualified `<table_name>` or schema-qualified
+
   `jaeb.<table_name>`) for safe execution in a DuckDB `DESCRIBE` statement.
 
   Args:
@@ -54,6 +57,7 @@ def _quote_describe_identifier(table_name: str) -> str:
 def _list_tables_and_views(conn: DuckDBConnectionProtocol) -> list[tuple[SqlScalar, ...]]:
   """
   Retrieves base tables and views (`table_type IN ('BASE TABLE', 'VIEW')`) from `information_schema.tables`
+
   across both `main` and `jaeb` catalogs/schemas on real DuckDB connections, or falls back to `SHOW TABLES`
   for lightweight protocol test doubles.
 
@@ -82,6 +86,7 @@ def _list_tables_and_views(conn: DuckDBConnectionProtocol) -> list[tuple[SqlScal
 def _prioritize_hospital_tables(raw_tables: Sequence[tuple[SqlScalar, ...]]) -> list[tuple[SqlScalar, ...]]:
   """
   Orders DuckDB table rows so canonical hospital analytical tables
+
   (`hospital_data`, `synthetic_hospital_data`, `Synthetic_hospital_data_transfers`, `patients`)
   appear first, retains attached Jaeb clinical tables (`jaeb.*`), and filters out unrelated
   foreign tables (such as `gdietdata_master14`) when at least one canonical hospital table is present.
@@ -123,12 +128,15 @@ class TableSchemaDict(TypedDict):
 class DuckDBManagerProtocol(Protocol):
   """Protocol describing the DuckDB connection manager interface required by `SchemaService`."""
 
-  def get_readonly_connection(self) -> DuckDBConnectionProtocol:
+  def get_readonly_connection_result(
+    self,
+  ) -> AppResult[DuckDBReadableConnectionProtocol] | AppResult[DuckDBConnectionProtocol] | DuckDBConnectionProtocol:
     """
-    Opens and returns a read-only DuckDB connection.
+    Opens and returns a read-only DuckDB connection wrapped in `AppResult`.
 
     Returns:
-        DuckDBConnectionProtocol: Read-only DuckDB connection.
+        AppResult[DuckDBReadableConnectionProtocol] | AppResult[DuckDBConnectionProtocol] | DuckDBConnectionProtocol:
+            Read-only DuckDB connection result.
     """
     ...
 
@@ -136,18 +144,33 @@ class DuckDBManagerProtocol(Protocol):
 class SchemaService:
   """
   Service class for inspecting the DuckDB schema.
+
   Provides methods to retrieve schema information in both text (for LLM context)
   and JSON (for UI builders) formats.
   """
 
-  def __init__(self, manager: DuckDBManagerProtocol | None = None) -> None:
+  def __init__(self, manager: DuckDBManagerProtocol | DuckDBManager | None = None) -> None:
     """
     Initialize the SchemaService with the global DuckDB manager.
 
     Args:
-        manager (DuckDBManagerProtocol | None): Optional DuckDB manager override.
+        manager (DuckDBManagerProtocol | DuckDBManager | None): Optional DuckDB manager override.
     """
-    self.manager: DuckDBManagerProtocol = manager if manager is not None else duckdb_manager
+    self.manager: DuckDBManagerProtocol | DuckDBManager = manager if manager is not None else duckdb_manager
+
+  def _acquire_readonly_conn_result(self) -> AppResult[DuckDBConnectionProtocol]:
+    """
+    Acquires a read-only connection from `self.manager` and normalizes it into `AppResult[DuckDBConnectionProtocol]`.
+
+    Returns:
+        AppResult[DuckDBConnectionProtocol]: `Ok(conn)` or `Err(AppError)`.
+    """
+    raw_out = self.manager.get_readonly_connection_result()
+    if isinstance(raw_out, Err):
+      return raw_out
+    if isinstance(raw_out, Ok):
+      return Ok(raw_out.value)
+    return Ok(raw_out)
 
   def get_schema_context_result(self, conn: DuckDBConnectionProtocol | None = None) -> AppResult[str]:
     """
@@ -160,7 +183,19 @@ class SchemaService:
         AppResult[str]: `Ok(schema_string)` on success, or `Err(AppError)` on DuckDB failure.
     """
     owns_conn = conn is None
-    active_conn: DuckDBConnectionProtocol = conn if conn is not None else self.manager.get_readonly_connection()
+    if conn is not None:
+      active_conn = conn
+    else:
+      conn_res = self._acquire_readonly_conn_result()
+      if isinstance(conn_res, Err):
+        return Err(
+          AppError(
+            code=ErrorCode.DATABASE_UNAVAILABLE,
+            message=f"Error retrieving schema: {conn_res.error.message}",
+            status_code=500,
+          )
+        )
+      active_conn = conn_res.value
     nl = chr(10)
     try:
       tables = _prioritize_hospital_tables(_list_tables_and_views(active_conn))
@@ -284,6 +319,7 @@ class SchemaService:
   def get_schema_context_string(self, conn: DuckDBConnectionProtocol | None = None) -> str:
     """
     Generates a condensed text representation of the database schema and available
+
     analytical extensions (UDFs) specifically formatted for LLM System Prompts.
 
     Args:
@@ -312,6 +348,7 @@ class SchemaService:
   def get_schema_json(self, conn: DuckDBConnectionProtocol | None = None) -> list[TableSchemaDict]:
     """
     Returns structured JSON representation of the database schema.
+
     Useful for the Frontend SQL Builder UI to display available columns.
 
     Args:
@@ -322,7 +359,9 @@ class SchemaService:
     """
     owns_conn = conn is None
     with duckdb_manager.read_write_lock():
-      active_conn: DuckDBConnectionProtocol = conn if conn is not None else self.manager.get_readonly_connection()
+      active_conn: DuckDBConnectionProtocol = (
+        conn if conn is not None else unwrap_or_raise_http(self._acquire_readonly_conn_result())
+      )
       try:
         tables_list: list[TableSchemaDict] = []
         tables = _prioritize_hospital_tables(_list_tables_and_views(active_conn))
@@ -330,12 +369,8 @@ class SchemaService:
         for (table_name,) in tables:
           t_str = str(table_name)
           describe_ident = _quote_describe_identifier(t_str)
-          cols_data: list[ColumnSchemaDict] = []
           columns = active_conn.execute(f"DESCRIBE {describe_ident}").fetchall()
-
-          for col in columns:
-            cols_data.append({"name": str(col[0]), "type": str(col[1])})
-
+          cols_data: list[ColumnSchemaDict] = [{"name": str(col[0]), "type": str(col[1])} for col in columns]
           tables_list.append({"table_name": t_str, "columns": cols_data})
         return tables_list
       finally:

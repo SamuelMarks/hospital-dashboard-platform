@@ -1,6 +1,4 @@
-"""
-Tests for system health API, diagnostics router, and exception handlers.
-"""
+"""Tests for system health API, diagnostics router, and exception handlers."""
 
 import json
 import os
@@ -21,7 +19,12 @@ client = TestClient(main_module.app)
 
 
 def test_get_system_health_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
-  """GET /api/v1/system/health should return 200 OK when Postgres, DuckDB datasets, and templates are populated."""
+  """
+  GET /api/v1/system/health should return 200 OK when Postgres, DuckDB datasets, and templates are populated.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr(
     "app.services.system_service.validate_postgres_connection",
     AsyncMock(return_value={"status": "connected", "latency_ms": 1.0, "details": "ok", "error": None}),
@@ -64,7 +67,12 @@ def test_get_system_health_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_get_system_health_strict_mode_when_critical(monkeypatch: pytest.MonkeyPatch) -> None:
-  """GET /api/v1/system/health?strict=true should return 503 with full SystemHealthResponse when critical."""
+  """
+  GET /api/v1/system/health?strict=true should return 503 with full SystemHealthResponse when critical.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr(
     "app.services.system_service.validate_postgres_connection",
     AsyncMock(return_value={"status": "error", "latency_ms": None, "details": None, "error": "down"}),
@@ -81,7 +89,12 @@ def test_get_system_health_strict_mode_when_critical(monkeypatch: pytest.MonkeyP
 
 
 def test_get_system_health_returns_503_when_datasets_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-  """GET /api/v1/system/health should return 503 when DuckDB has 0 tables or missing clinical tables."""
+  """
+  GET /api/v1/system/health should return 503 when DuckDB has 0 tables or missing clinical tables.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr(
     "app.services.system_service.validate_postgres_connection",
     AsyncMock(return_value={"status": "connected", "latency_ms": 1.0, "details": "ok", "error": None}),
@@ -119,7 +132,12 @@ def test_get_system_health_returns_503_when_datasets_empty(monkeypatch: pytest.M
 
 
 def test_get_system_health_returns_503_when_templates_empty(monkeypatch: pytest.MonkeyPatch) -> None:
-  """GET /api/v1/system/health should return 503 when PostgreSQL has 0 templates."""
+  """
+  GET /api/v1/system/health should return 503 when PostgreSQL has 0 templates.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr(
     "app.services.system_service.validate_postgres_connection",
     AsyncMock(return_value={"status": "connected", "latency_ms": 1.0, "details": "ok", "error": None}),
@@ -153,7 +171,12 @@ def test_get_system_health_returns_503_when_templates_empty(monkeypatch: pytest.
 
 
 def test_get_system_health_returns_503_when_duckdb_error(monkeypatch: pytest.MonkeyPatch) -> None:
-  """GET /api/v1/system/health should return 503 critical when DuckDB storage validation fails."""
+  """
+  GET /api/v1/system/health should return 503 critical when DuckDB storage validation fails.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr(
     "app.services.system_service.validate_postgres_connection",
     AsyncMock(return_value={"status": "connected", "latency_ms": 1.0, "details": "ok", "error": None}),
@@ -184,7 +207,12 @@ def test_get_system_health_returns_503_when_duckdb_error(monkeypatch: pytest.Mon
 
 @pytest.mark.asyncio
 async def test_query_template_count_branches(monkeypatch: pytest.MonkeyPatch) -> None:
-  """_query_template_count should support explicit db session, AsyncSessionLocal, auto-seeding, retry, and registry fallback."""
+  """
+  _query_template_count should support explicit db session, AsyncSessionLocal, auto-seeding, retry, and registry fallback.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   from sqlalchemy.exc import SQLAlchemyError
 
   from app.services.system_service import system_diagnostics_service
@@ -232,7 +260,12 @@ async def test_query_template_count_branches(monkeypatch: pytest.MonkeyPatch) ->
   assert await system_diagnostics_service._query_template_count(db=None) == 11
 
   def _failing_session_local() -> None:
-    """Raises RuntimeError to test fallback."""
+    """
+    Raises RuntimeError to test fallback.
+
+    Raises:
+        RuntimeError: Simulated `RuntimeError` raised intentionally to verify error handling.
+    """
     raise RuntimeError("no db")
 
   monkeypatch.setattr("app.services.system_service.AsyncSessionLocal", _failing_session_local)
@@ -286,7 +319,12 @@ def test_trigger_reingest_endpoint_forbidden_for_non_admin() -> None:
 
 
 def test_trigger_reingest_endpoint_admin(monkeypatch: pytest.MonkeyPatch) -> None:
-  """POST /api/v1/system/reingest should invoke CSV auto-ingestion for admin users."""
+  """
+  POST /api/v1/system/reingest should invoke CSV auto-ingestion for admin users.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   mock_admin = MagicMock()
   mock_admin.is_admin = True
   mock_admin.language_preference = "en"
@@ -319,7 +357,12 @@ async def test_run_reingest_result_propagates_err() -> None:
 
     @staticmethod
     def ingest_all_csvs_result() -> AppResult[dict[str, int]]:
-      """Returns an `Err` indicating ingestion failure."""
+      """
+      Returns an `Err` indicating ingestion failure.
+
+      Returns:
+          AppResult[dict[str, int]]: Simulated `AppResult` mapping ingested table names to row counts.
+      """
       return Err(AppError(code=ErrorCode.DUCKDB_STORAGE_ERROR, message="disk full", status_code=500))
 
   res = await system_diagnostics_service.run_reingest_result(
@@ -356,7 +399,13 @@ async def test_duckdb_database_exception_handler() -> None:
 
 @pytest.mark.asyncio
 async def test_template_seeder_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """TemplateSeeder should handle missing file, empty list, and malformed JSON."""
+  """
+  TemplateSeeder should handle missing file, empty list, and malformed JSON.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   nonexistent_file = str(tmp_path / "nonexistent.json")
   monkeypatch.setattr("app.services.template_seeder.DATA_FILE", nonexistent_file)
   await TemplateSeeder.seed_defaults()
@@ -376,7 +425,13 @@ async def test_template_seeder_edge_cases(tmp_path: Path, monkeypatch: pytest.Mo
 
 
 def test_data_ingestion_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """DataIngestionService should handle missing data directory and ingestion errors."""
+  """
+  DataIngestionService should handle missing data directory and ingestion errors.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   empty_dir = str(tmp_path / "empty_data_dir")
   monkeypatch.setattr("app.services.data_ingestion.DATA_DIR", empty_dir)
   monkeypatch.setattr("app.services.data_ingestion.DEFAULT_CSV_PATH", os.path.join(empty_dir, "hospital_data.csv"))

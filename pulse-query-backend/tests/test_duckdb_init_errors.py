@@ -1,6 +1,4 @@
-"""
-Tests for DuckDB initialization, macro registration, and error paths.
-"""
+"""Tests for DuckDB initialization, macro registration, and error paths."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -111,14 +109,20 @@ def test_create_hospital_macros_handles_existing_udf() -> None:
 
 
 def test_create_hospital_macros_handles_execute_errors(caplog: pytest.LogCaptureFixture) -> None:
-  """Unexpected macro registration errors should be caught and logged with exception type."""
+  """
+  Unexpected macro registration errors should be caught and logged with exception type.
+
+  Args:
+      caplog (pytest.LogCaptureFixture): Pytest log capture fixture inspecting emitted log records.
+  """
   import logging
 
   caplog.set_level(logging.ERROR)
   conn = _ConnWithExecuteFailure()
   create_hospital_macros(conn)
   assert conn.execute_calls == 1
-  assert "Failed to register DuckDB macros (RuntimeError): boom" in caplog.text
+  assert "Failed to register DuckDB macros (RuntimeError)" in caplog.text
+  assert "RuntimeError: boom" in caplog.text
 
 
 def test_init_duckdb_on_startup_registers_macros_and_closes_connection(
@@ -127,7 +131,12 @@ def test_init_duckdb_on_startup_registers_macros_and_closes_connection(
 ) -> None:
   """
   Verifies `init_duckdb_on_startup` registers executable clinical macros (`SAFE_DIV`, `IS_BOTTLENECK`)
+
   against a real DuckDB instance and guarantees connection closure even if macro setup raises.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
   """
   temp_db = str(tmp_path / "startup_macros.duckdb")
   monkeypatch.setattr(duckdb_manager, "db_path", temp_db)
@@ -144,8 +153,10 @@ def test_init_duckdb_on_startup_registers_macros_and_closes_connection(
     check_conn.close()
 
   # Also verify finally block closes connection when create_hospital_macros raises
+  from app.core.result import Ok
+
   mock_conn = MagicMock()
-  monkeypatch.setattr(duckdb_manager, "get_connection", lambda: mock_conn)
+  monkeypatch.setattr(duckdb_manager, "get_connection_result", lambda: Ok(mock_conn))
   monkeypatch.setattr(
     duckdb_init,
     "create_hospital_macros",

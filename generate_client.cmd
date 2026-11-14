@@ -87,7 +87,7 @@ if exist "%FRONTEND_DEST%" rmdir /S /Q "%FRONTEND_DEST%"
 if not exist "%FRONTEND_DEST%" mkdir "%FRONTEND_DEST%"
 
 echo Step 3: Generating Angular TypeScript Client...
-call npx -y @openapitools/openapi-generator-cli generate -i "%SCHEMA_FILE%" -g typescript-angular -o "%FRONTEND_DEST%" --additional-properties=ngVersion=17.0.0,fileNaming=kebab-case --skip-validate-spec
+call npx -y @openapitools/openapi-generator-cli generate -i "%SCHEMA_FILE%" -g typescript-angular -t "%SCRIPT_DIR%\config\openapi-templates\typescript-angular" -o "%FRONTEND_DEST%" --additional-properties=ngVersion=22.0.0,fileNaming=kebab-case --skip-validate-spec
 if errorlevel 1 exit /b 1
 if exist "%FRONTEND_DEST%\git_push.sh" del /F /Q "%FRONTEND_DEST%\git_push.sh"
 
@@ -95,7 +95,7 @@ echo Step 4: Generating Kotlin Multiplatform (KMP) Client...
 if exist "%TMP_KMP_DIR%" rmdir /S /Q "%TMP_KMP_DIR%"
 if not exist "%TMP_KMP_DIR%" mkdir "%TMP_KMP_DIR%"
 
-call npx -y @openapitools/openapi-generator-cli generate -i "%SCHEMA_FILE%" -g kotlin --library multiplatform -o "%TMP_KMP_DIR%" --additional-properties=packageName=io.healthplatform.pulsequery.api,collectionType=list,dateLibrary=kotlinx-datetime --skip-validate-spec
+call npx -y @openapitools/openapi-generator-cli generate -i "%SCHEMA_FILE%" -g kotlin --library multiplatform -t "%SCRIPT_DIR%\config\openapi-templates\kotlin-multiplatform" -o "%TMP_KMP_DIR%" --additional-properties=packageName=io.healthplatform.pulsequery.api,collectionType=list,dateLibrary=kotlinx-datetime --skip-validate-spec
 if errorlevel 1 exit /b 1
 
 if exist "%KMP_DEST%\apis" rmdir /S /Q "%KMP_DEST%\apis"

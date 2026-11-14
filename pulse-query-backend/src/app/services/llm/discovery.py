@@ -1,6 +1,4 @@
-"""
-Ollama, `gemma-4-sql`, Gemini, and `any-llm` model discovery utilities and processor metadata helpers.
-"""
+"""Ollama, `gemma-4-sql`, Gemini, and `any-llm` model discovery utilities and processor metadata helpers."""
 
 from collections.abc import Mapping, Sequence
 import asyncio
@@ -132,6 +130,7 @@ def normalize_ollama_tag_key(model_id: str) -> str:
 def _ollama_model_sort_key(model: ModelInfo) -> tuple[int, str]:
   """
   Computes a sort priority key for local Ollama models so lightweight CPU-friendly models
+
   (`gemma:2b`, `llama3.2:1b`, `phi4-mini`) appear before 26B/27B parameter models (`gemma2:27b`, `gemma4:26b`).
 
   Args:
@@ -167,6 +166,7 @@ def _normalize_ollama_root_url(raw_host: str | None) -> str:
 def _parse_configured_model_entry(entry: str) -> tuple[str, str, str] | None:
   """
   Parses a `provider:model` or `provider/model` (with optional `|Display Name`) string.
+
   Guards against filesystem directory paths (such as `/mnt/data/ollama_models`) and normalizes
   legacy Ollama choice-model aliases.
 
@@ -307,24 +307,25 @@ def build_gemma4_sql_model_info(admin_settings: AdminSettingsResponse | None = N
 async def discover_ollama_models_result(
   ollama_api_base: str | None = None,
   http_client: httpx.AsyncClient | None = None,
+  http_client_cls: type[httpx.AsyncClient] = httpx.AsyncClient,
 ) -> AppResult[list[ModelInfo]]:
   """
   Queries the Ollama `/api/tags` endpoint to dynamically discover locally available Ollama models,
+
   prioritizing lightweight CPU-compatible models ahead of 26B/27B parameter models.
 
   Args:
       ollama_api_base (str | None): Optional override for the Ollama server base URL.
       http_client (httpx.AsyncClient | None): Optional pre-configured async HTTP client for testing.
+      http_client_cls (type[httpx.AsyncClient]): Async HTTP client class used when `http_client` is None.
 
   Returns:
       AppResult[list[ModelInfo]]: `Ok` containing discovered Ollama `ModelInfo` items, or `Err(AppError)`.
   """
-  from app.services import llm_client as llm_mod
-
   root_url = _normalize_ollama_root_url(ollama_api_base)
   tags_url = f"{root_url}/api/tags"
   owns_client = http_client is None
-  client = http_client if http_client is not None else llm_mod.httpx.AsyncClient(timeout=3.0)
+  client = http_client if http_client is not None else http_client_cls(timeout=3.0)
   try:
     try:
       resp = await client.get(tags_url)

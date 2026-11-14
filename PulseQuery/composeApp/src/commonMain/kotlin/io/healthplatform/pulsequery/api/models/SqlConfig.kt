@@ -18,8 +18,15 @@
 
 package io.healthplatform.pulsequery.api.models
 
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectSerializer
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectWriter
+import io.healthplatform.pulsequery.api.infrastructure.optField
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Configuration schema for SQL-type widgets (including natural-text-enabled SQL widgets).
@@ -38,17 +45,12 @@ import kotlinx.serialization.Serializable
  * @property subtitle Optional subtitle or caption explaining what the widget measures or displays.
  * @property description Optional description or clinical guidance for the widget.
  */
-@Serializable
+@Serializable(with = SqlConfig.Codec::class)
 data class SqlConfig(
-    // The raw SQL query to execute.
     @SerialName(value = "query") val query: kotlin.String = "",
-    // Grid X position
     @SerialName(value = "x") val x: kotlin.Int? = 0,
-    // Grid Y position
     @SerialName(value = "y") val y: kotlin.Int? = 0,
-    // Grid Width (cols)
     @SerialName(value = "w") val w: kotlin.Int? = 6,
-    // Grid Height (rows)
     @SerialName(value = "h") val h: kotlin.Int? = 4,
     @SerialName(value = "xKey") val xKey: kotlin.String? = null,
     @SerialName(value = "yKey") val yKey: kotlin.String? = null,
@@ -58,4 +60,48 @@ data class SqlConfig(
     @SerialName(value = "placeholder_text") val placeholderText: kotlin.String? = null,
     @SerialName(value = "subtitle") val subtitle: kotlin.String? = null,
     @SerialName(value = "description") val description: kotlin.String? = null
-)
+) {
+    /** JSON object codec for [SqlConfig]. */
+    object Codec : JsonObjectSerializer<SqlConfig>(
+        "io.healthplatform.pulsequery.api.models.SqlConfig"
+    ) {
+        private val strSer = String.serializer()
+        private val strNullSer = String.serializer().nullable
+        private val intNullSer = Int.serializer().nullable
+        private val boolSer = Boolean.serializer()
+
+        override fun fromJsonObject(json: Json, obj: JsonObject): SqlConfig =
+            SqlConfig(
+                query = obj.optField(json, "query", strSer, ""),
+                x = obj.optField(json, "x", intNullSer, 0),
+                y = obj.optField(json, "y", intNullSer, 0),
+                w = obj.optField(json, "w", intNullSer, 6),
+                h = obj.optField(json, "h", intNullSer, 4),
+                xKey = obj.optField(json, "xKey", strNullSer, null),
+                yKey = obj.optField(json, "yKey", strNullSer, null),
+                allowNaturalText = obj.optField(json, "allow_natural_text", boolSer, false),
+                processor = obj.optField(json, "processor", strSer, "SQL"),
+                naturalTextPrompt = obj.optField(json, "natural_text_prompt", strNullSer, null),
+                placeholderText = obj.optField(json, "placeholder_text", strNullSer, null),
+                subtitle = obj.optField(json, "subtitle", strNullSer, null),
+                description = obj.optField(json, "description", strNullSer, null)
+            )
+
+        /** Writes [value] fields into [writer]. */
+        override fun writeFields(writer: JsonObjectWriter, value: SqlConfig) {
+            writer.put("query", strSer, value.query, "")
+            writer.put("x", intNullSer, value.x, 0)
+            writer.put("y", intNullSer, value.y, 0)
+            writer.put("w", intNullSer, value.w, 6)
+            writer.put("h", intNullSer, value.h, 4)
+            writer.put("xKey", strNullSer, value.xKey, null)
+            writer.put("yKey", strNullSer, value.yKey, null)
+            writer.put("allow_natural_text", boolSer, value.allowNaturalText, false)
+            writer.put("processor", strSer, value.processor, "SQL")
+            writer.put("natural_text_prompt", strNullSer, value.naturalTextPrompt, null)
+            writer.put("placeholder_text", strNullSer, value.placeholderText, null)
+            writer.put("subtitle", strNullSer, value.subtitle, null)
+            writer.put("description", strNullSer, value.description, null)
+        }
+    }
+}

@@ -19,6 +19,7 @@ PermissionLevel = Literal["OWNER", "EDIT", "VIEW"]
 class WidgetBase(BaseModel):
   """
   Base properties for a Widget.
+
   Used for shared attribute definitions if needed.
   """
 
@@ -30,9 +31,7 @@ class WidgetBase(BaseModel):
 
 
 class WidgetResponse(WidgetBase):
-  """
-  API Response model for a persisted Widget.
-  """
+  """API Response model for a persisted Widget."""
 
   id: UUID
   dashboard_id: UUID
@@ -56,6 +55,7 @@ class DashboardCreate(DashboardBase):
 class DashboardResponse(DashboardBase):
   """
   API Response model for a Dashboard.
+
   Includes the nested list of Widgets and permission level.
   """
 
@@ -68,18 +68,14 @@ class DashboardResponse(DashboardBase):
 
 
 class DashboardShareCreate(BaseModel):
-  """
-  Payload for sharing a dashboard with another user by email.
-  """
+  """Payload for sharing a dashboard with another user by email."""
 
   user_email: str
   permission_level: str = "VIEW"
 
 
 class DashboardShareResponse(BaseModel):
-  """
-  API Response model for an active dashboard share.
-  """
+  """API Response model for an active dashboard share."""
 
   id: UUID
   dashboard_id: UUID
@@ -94,9 +90,7 @@ class DashboardShareResponse(BaseModel):
 
 
 class WidgetReorderItem(BaseModel):
-  """
-  Represents a single widget's new position.
-  """
+  """Represents a single widget's new position."""
 
   id: UUID
   order: int
@@ -104,8 +98,6 @@ class WidgetReorderItem(BaseModel):
 
 
 class WidgetReorderRequest(BaseModel):
-  """
-  Bulk update payload for persisting drag-and-drop results.
-  """
+  """Bulk update payload for persisting drag-and-drop results."""
 
   items: list[WidgetReorderItem]

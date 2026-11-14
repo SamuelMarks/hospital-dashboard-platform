@@ -18,19 +18,53 @@
 
 package io.healthplatform.pulsequery.api.models
 
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectSerializer
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectWriter
+import io.healthplatform.pulsequery.api.infrastructure.optField
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
- * Payload for updating an existing clinical alert rule with partial attributes.  Attributes:     unit_category (str | None): Updated unit or department category.     threshold_percentage (float | None): Updated trigger percentage.     severity (AlertSeverity | None): Updated severity classification.     is_active (bool | None): Updated active evaluation flag.
+ * Payload for updating an existing clinical alert rule with partial attributes.
  *
- * @property unitCategory * @param thresholdPercentage
- * @property severity * @param isActive
+ * @property unitCategory `unitCategory` property value.
+ * @property thresholdPercentage `thresholdPercentage` property value.
+ * @property severity `severity` property value.
+ * @property isActive `isActive` property value.
  */
-@Serializable
+@Serializable(with = AlertRuleUpdate.Codec::class)
 data class AlertRuleUpdate(
     @SerialName(value = "unit_category") val unitCategory: kotlin.String? = null,
     @SerialName(value = "threshold_percentage") val thresholdPercentage: kotlin.Double? = null,
     @SerialName(value = "severity") val severity: AlertSeverity? = null,
     @SerialName(value = "is_active") val isActive: kotlin.Boolean? = null
-)
+) {
+    /** JSON object codec for [AlertRuleUpdate]. */
+    object Codec : JsonObjectSerializer<AlertRuleUpdate>(
+        "io.healthplatform.pulsequery.api.models.AlertRuleUpdate"
+    ) {
+        private val strNullSer = String.serializer().nullable
+        private val dblNullSer = Double.serializer().nullable
+        private val sevNullSer = AlertSeverity.serializer().nullable
+        private val boolNullSer = Boolean.serializer().nullable
+
+        override fun fromJsonObject(json: Json, obj: JsonObject): AlertRuleUpdate =
+            AlertRuleUpdate(
+                unitCategory = obj.optField(json, "unit_category", strNullSer, null),
+                thresholdPercentage = obj.optField(json, "threshold_percentage", dblNullSer, null),
+                severity = obj.optField(json, "severity", sevNullSer, null),
+                isActive = obj.optField(json, "is_active", boolNullSer, null)
+            )
+
+        override fun writeFields(writer: JsonObjectWriter, value: AlertRuleUpdate) {
+            writer.put("unit_category", strNullSer, value.unitCategory, null)
+            writer.put("threshold_percentage", dblNullSer, value.thresholdPercentage, null)
+            writer.put("severity", sevNullSer, value.severity, null)
+            writer.put("is_active", boolNullSer, value.isActive, null)
+        }
+    }
+}

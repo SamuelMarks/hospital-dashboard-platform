@@ -1,50 +1,39 @@
 <div class="benchmarks-container">
   <div class="header">
-    <h1 i18n class="text-2xl font-light mb-1">Benchmark Datasets</h1>
-    <p i18n style="color: var(--sys-text-secondary)">
+    <h1 i18n class="page-title">Benchmark Datasets</h1>
+    <p i18n class="page-subtitle">
       Explore the gold-standard Text-to-SQL and JAX/MPAX Hospital Operations Optimization scenarios.
     </p>
   </div>
 
   @if (error()) {
-    <div
-      role="alert"
-      class="error-box p-4 mb-6 border-l-4 rounded"
-      style="
-        background-color: var(--sys-error-container);
-        color: var(--sys-on-error-container);
-        border-color: var(--sys-error);
-      "
-    >
-      <mat-icon aria-hidden="true" class="align-middle mr-2">error</mat-icon>
+    <div role="alert" class="error-box">
+      <mat-icon aria-hidden="true" class="error-icon">error</mat-icon>
       {{ error() }}
     </div>
   }
 
   @if (progress()?.active) {
-    <mat-card
-      class="progress-card p-4 mb-6 shadow-sm"
-      style="background-color: var(--sys-primary-container); color: var(--sys-on-primary-container)"
-    >
-      <div class="flex items-center justify-between mb-2">
-        <div class="flex items-center gap-2">
-          <mat-icon aria-hidden="true" style="color: var(--sys-primary)">refresh</mat-icon>
-          <strong i18n class="text-sm font-semibold">
+    <mat-card class="progress-card">
+      <div class="progress-header">
+        <div class="progress-title-row">
+          <mat-icon aria-hidden="true" class="progress-icon">refresh</mat-icon>
+          <strong i18n class="progress-model">
             Active Benchmark Run: {{ progress()?.current_model }}
           </strong>
         </div>
-        <span class="text-xs font-mono" style="color: var(--sys-text-secondary)">
+        <span class="progress-counter">
           {{ progress()?.completed }} / {{ progress()?.total }} ({{ progressPercent() }}%)
         </span>
       </div>
       <mat-progress-bar
         mode="determinate"
         [value]="progressPercent()"
-        class="mb-2"
+        class="progress-bar"
         i18n-aria-label
         aria-label="Benchmark execution progress"
       ></mat-progress-bar>
-      <div class="flex justify-between text-xs" style="color: var(--sys-text-secondary)">
+      <div class="progress-meta">
         <span i18n>Status: {{ progress()?.status }}</span>
         @if ((progress()?.eta_seconds || 0) > 0) {
           <span i18n>Est. Time Remaining: {{ progress()?.eta_seconds }}s</span>
@@ -54,12 +43,7 @@
   }
 
   @if (loading()) {
-    <div
-      class="loading flex justify-center py-12"
-      role="status"
-      aria-live="polite"
-      [attr.aria-busy]="loading()"
-    >
+    <div class="loading-box" role="status" aria-live="polite" [attr.aria-busy]="loading()">
       <mat-progress-spinner
         mode="indeterminate"
         diameter="40"
@@ -70,39 +54,19 @@
   } @else {
     <mat-tab-group animationDuration="0ms">
       <mat-tab i18n-label label="Text-to-SQL ({{ sqlCount() }})">
-        <div class="tab-content pt-4">
-          <div class="grid grid-cols-1 gap-6">
+        <div class="tab-content">
+          <div class="sql-grid">
             @for (item of sqlBenchmarks(); track item.question) {
               @if (item.question) {
-                <mat-card
-                  class="p-4 border"
-                  style="
-                    background-color: var(--sys-surface);
-                    border-color: var(--sys-surface-border);
-                  "
-                >
-                  <div class="flex justify-between items-start mb-2">
-                    <h3 class="font-bold text-lg" style="color: var(--sys-primary)">
-                      {{ item.theme }}
-                    </h3>
-                    <span
-                      class="px-2 py-1 text-xs font-bold rounded-full"
-                      style="
-                        background-color: var(--sys-surface-variant);
-                        color: var(--sys-on-surface-variant);
-                      "
-                      >{{ item.complexity }}</span
-                    >
+                <mat-card class="benchmark-card">
+                  <div class="card-header-row">
+                    <h3 class="sql-card-title">{{ item.theme }}</h3>
+                    <span class="complexity-pill">{{ item.complexity }}</span>
                   </div>
-                  <p class="mb-4" style="color: var(--sys-text-primary)">{{ item.question }}</p>
+                  <p class="card-body-text">{{ item.question }}</p>
 
-                  <div class="mb-2">
-                    <strong
-                      i18n
-                      class="text-xs uppercase tracking-wider"
-                      style="color: var(--sys-text-secondary)"
-                      >Gold SQL</strong
-                    >
+                  <div class="gold-sql-heading">
+                    <strong i18n class="gold-sql-label">Gold SQL</strong>
                   </div>
                   <app-sql-snippet [sql]="item.gold_sql"></app-sql-snippet>
                 </mat-card>
@@ -113,50 +77,27 @@
       </mat-tab>
 
       <mat-tab i18n-label label="Hospital Optimization ({{ optimizationCount() }})">
-        <div class="tab-content pt-4">
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="tab-content">
+          <div class="opt-grid">
             @for (item of optimizationBenchmarks(); track item.id) {
-              <mat-card
-                class="p-4 border flex flex-col cursor-pointer transition-colors"
-                style="
-                  background-color: var(--sys-surface);
-                  border-color: var(--sys-surface-border);
-                "
-                tabindex="0"
-                role="button"
-                (click)="launchOptimizationScenario(item)"
-                (keydown.enter)="launchOptimizationScenario(item)"
-                (keydown.space)="launchOptimizationScenario(item); $event.preventDefault()"
-              >
-                <div class="flex justify-between items-start mb-2">
-                  <h3
-                    class="font-bold text-sm truncate pr-2"
-                    style="color: var(--sys-primary)"
-                    [title]="item.theme"
-                  >
-                    {{ item.theme }}
+              <mat-card class="benchmark-card scenario-card">
+                <div class="card-header-row">
+                  <h3 class="scenario-title" [title]="item.theme">
+                    <button
+                      type="button"
+                      class="scenario-launch-btn"
+                      data-testid="btn-launch-scenario"
+                      (click)="launchOptimizationScenario(item)"
+                    >
+                      {{ item.theme }}
+                    </button>
                   </h3>
-                  <span
-                    class="px-2 py-1 text-xs font-bold rounded-full flex-shrink-0"
-                    style="
-                      background-color: var(--sys-surface-variant);
-                      color: var(--sys-on-surface-variant);
-                    "
-                    >{{ item.complexity }}</span
-                  >
+                  <span class="complexity-pill">{{ item.complexity }}</span>
                 </div>
 
-                <p class="text-sm mb-4 flex-grow" style="color: var(--sys-text-primary)">
-                  {{ item.prompt }}
-                </p>
+                <p class="scenario-prompt">{{ item.prompt }}</p>
 
-                <div
-                  class="grid grid-cols-2 gap-2 text-xs mt-auto p-2 rounded"
-                  style="
-                    background-color: var(--sys-surface-variant);
-                    color: var(--sys-on-surface-variant);
-                  "
-                >
+                <div class="scenario-meta-grid">
                   <div i18n>
                     <strong>Use Case:</strong>
                     {{ item.use_case || 'service_unit' }}

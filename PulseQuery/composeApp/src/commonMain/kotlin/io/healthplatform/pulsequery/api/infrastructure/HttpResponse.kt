@@ -32,11 +32,11 @@ open class HttpResponse<T : Any>(
     val headers: Map<String, List<String>> = response.headers.mapEntries()
 
     /**
-     * Deserializes and returns the response payload of type [T].
+     * Deserializes and returns the response payload of type [T] for internal `asResult()` bridging.
      *
      * @return Deserialized body instance.
      */
-    suspend fun body(): T = provider.body(response)
+    internal suspend fun body(): T = provider.body(response)
 
     /**
      * Safely deserializes the response payload of type [T] wrapped in a [Result].
@@ -46,13 +46,13 @@ open class HttpResponse<T : Any>(
     suspend fun safeBody(): Result<T> = asResult()
 
     /**
-     * Deserializes the response payload into an explicit target [type].
+     * Deserializes the response payload into an explicit target [type] for internal [safeTypedBody] bridging.
      *
      * @param V Target return type.
      * @param type Reflection [TypeInfo] describing [V].
      * @return Deserialized instance of [V].
      */
-    suspend fun <V : Any> typedBody(type: TypeInfo): V = provider.typedBody(response, type)
+    internal suspend fun <V : Any> typedBody(type: TypeInfo): V = provider.typedBody(response, type)
 
     /**
      * Safely deserializes the response payload into an explicit target [type] wrapped in a [Result].
@@ -84,6 +84,8 @@ open class HttpResponse<T : Any>(
  * Strategy interface for extracting and transforming typed payloads from a Ktor HTTP response.
  *
  * @param T Deserialized payload type.
+ *
+ * @param response Response value.
  */
 interface BodyProvider<T : Any> {
     /**

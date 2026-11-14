@@ -11,7 +11,6 @@ import io.healthplatform.pulsequery.api.models.UserStatusUpdate
 import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.model.ClinicalRole
 import io.healthplatform.pulsequery.core.model.UserId
-import io.healthplatform.pulsequery.core.result.asResult
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
@@ -25,7 +24,14 @@ import kotlinx.coroutines.launch
  * UI State representation for the Administrator User Management interface.
  */
 sealed interface UserManagementUiState {
-    /** State indicating users are currently being loaded from the backend API. */
+    /**
+     * State indicating users are currently being loaded from the backend API.
+     *
+     * @property users Users value.
+     * @property allUsers All users value.
+     * @property searchQuery Search query value.
+     * @property selectedRole Selected role value.
+     */
     data object Loading : UserManagementUiState
 
     /**
@@ -62,9 +68,11 @@ class UserManagementViewModel(
     private val scope: CoroutineScope,
     private val adminUsersApi: AdminUsersApi? = null
 ) {
+    /** Current admin users api property. */
     private val currentAdminUsersApi: AdminUsersApi
         get() = adminUsersApi ?: AppContainer.adminUsersApi
 
+    /** State property. */
     private val _state = MutableStateFlow<UserManagementUiState>(UserManagementUiState.Loading)
 
     /** Exposes read-only StateFlow of user management state for UI observation. */
@@ -90,7 +98,7 @@ class UserManagementViewModel(
     suspend fun performLoadUsers() {
         _state.value = UserManagementUiState.Loading
         runResultPulseAsync {
-            currentAdminUsersApi.listUsersApiV1AdminUsersGet(limit = 100).asResult()
+            currentAdminUsersApi.listUsersApiV1AdminUsersGet(limit = 100)
         }.fold(
             onSuccess = { users ->
                 _state.value = UserManagementUiState.Success(
@@ -119,7 +127,7 @@ class UserManagementViewModel(
                 currentAdminUsersApi.updateUserRoleApiV1AdminUsersUserIdRolePut(
                     userId = userId,
                     userRoleUpdate = UserRoleUpdate(role = newRole)
-                ).asResult()
+                )
             }.fold(
                 onSuccess = { updated ->
                     val newAllUsers = current.allUsers.map { if (it.id == userId) updated else it }
@@ -148,7 +156,7 @@ class UserManagementViewModel(
                 currentAdminUsersApi.updateUserStatusApiV1AdminUsersUserIdStatusPut(
                     userId = userId,
                     userStatusUpdate = UserStatusUpdate(isActive = newStatus)
-                ).asResult()
+                )
             }.fold(
                 onSuccess = { updated ->
                     val newAllUsers = current.allUsers.map { if (it.id == userId) updated else it }

@@ -2,16 +2,14 @@
  * @fileoverview Generated OpenAPI Angular service for Hospital Analytics Platform.
  */
 
-import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
+import { Service } from '@angular/core';
+import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { AdminSettingsResponse } from '../model/admin-settings-response';
 import { AdminSettingsUpdateRequest } from '../model/admin-settings-update-request';
 import { LlmConnectionTestRequest, LlmProviderHealthResponse } from '../model/model-info';
 
-import { BASE_PATH } from '../variables';
-import { Configuration } from '../configuration';
 import { BaseService } from '../api.base.service';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
@@ -20,14 +18,6 @@ import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
  */
 @Service()
 export class AdminService extends BaseService {
-  /** Angular HttpClient used to dispatch REST requests. */
-  protected readonly httpClient = inject(HttpClient);
-
-  /** Initializes the service with optional base path and OpenAPI configuration. */
-  constructor() {
-    super(inject(BASE_PATH, { optional: true }), inject(Configuration, { optional: true }));
-  }
-
   /**
    * Read Admin Settings
    * Get system-wide admin settings like API keys and visible models.
@@ -50,6 +40,17 @@ export class AdminService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<AdminSettingsResponse>;
+  /**
+   * Read Admin Settings
+   * Get system-wide admin settings like API keys and visible models.
+   * @endpoint get /api/v1/admin/settings
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public readAdminSettingsApiV1AdminSettingsGet(
     token?: string,
     acceptLanguage?: string,
@@ -61,6 +62,17 @@ export class AdminService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<AdminSettingsResponse>>;
+  /**
+   * Read Admin Settings
+   * Get system-wide admin settings like API keys and visible models.
+   * @endpoint get /api/v1/admin/settings
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public readAdminSettingsApiV1AdminSettingsGet(
     token?: string,
     acceptLanguage?: string,
@@ -72,6 +84,20 @@ export class AdminService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<AdminSettingsResponse>>;
+  /**
+   * Read Admin Settings
+   * Get system-wide admin settings like API keys and visible models.
+   * @endpoint get /api/v1/admin/settings
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public readAdminSettingsApiV1AdminSettingsGet(
     token?: string,
     acceptLanguage?: string,
@@ -83,7 +109,7 @@ export class AdminService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -170,6 +196,18 @@ export class AdminService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<AdminSettingsResponse>;
+  /**
+   * Write Admin Settings
+   * Update system-wide admin settings like API keys and visible models.
+   * @endpoint put /api/v1/admin/settings
+   * @param adminSettingsUpdateRequest Parameter `adminSettingsUpdateRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public writeAdminSettingsApiV1AdminSettingsPut(
     adminSettingsUpdateRequest: AdminSettingsUpdateRequest,
     token?: string,
@@ -182,6 +220,18 @@ export class AdminService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<AdminSettingsResponse>>;
+  /**
+   * Write Admin Settings
+   * Update system-wide admin settings like API keys and visible models.
+   * @endpoint put /api/v1/admin/settings
+   * @param adminSettingsUpdateRequest Parameter `adminSettingsUpdateRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public writeAdminSettingsApiV1AdminSettingsPut(
     adminSettingsUpdateRequest: AdminSettingsUpdateRequest,
     token?: string,
@@ -194,6 +244,21 @@ export class AdminService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<AdminSettingsResponse>>;
+  /**
+   * Write Admin Settings
+   * Update system-wide admin settings like API keys and visible models.
+   * @endpoint put /api/v1/admin/settings
+   * @param adminSettingsUpdateRequest Parameter `adminSettingsUpdateRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public writeAdminSettingsApiV1AdminSettingsPut(
     adminSettingsUpdateRequest: AdminSettingsUpdateRequest,
     token?: string,
@@ -212,7 +277,7 @@ export class AdminService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -306,6 +371,17 @@ export class AdminService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<LlmProviderHealthResponse>;
+  /**
+   * Test Llm Connection
+   * Tests connectivity and optional 1-token smoke inference for an LLM provider or model configuration.
+   * @endpoint post /api/v1/admin/llm/test-connection
+   * @param llmConnectionTestRequest Parameter `llmConnectionTestRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public testLlmConnectionApiV1AdminLlmTestConnectionPost(
     llmConnectionTestRequest: LlmConnectionTestRequest,
     token?: string,
@@ -317,6 +393,17 @@ export class AdminService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<LlmProviderHealthResponse>>;
+  /**
+   * Test Llm Connection
+   * Tests connectivity and optional 1-token smoke inference for an LLM provider or model configuration.
+   * @endpoint post /api/v1/admin/llm/test-connection
+   * @param llmConnectionTestRequest Parameter `llmConnectionTestRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public testLlmConnectionApiV1AdminLlmTestConnectionPost(
     llmConnectionTestRequest: LlmConnectionTestRequest,
     token?: string,
@@ -328,6 +415,20 @@ export class AdminService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<LlmProviderHealthResponse>>;
+  /**
+   * Test Llm Connection
+   * Tests connectivity and optional 1-token smoke inference for an LLM provider or model configuration.
+   * @endpoint post /api/v1/admin/llm/test-connection
+   * @param llmConnectionTestRequest Parameter `llmConnectionTestRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public testLlmConnectionApiV1AdminLlmTestConnectionPost(
     llmConnectionTestRequest: LlmConnectionTestRequest,
     token?: string,
@@ -345,7 +446,7 @@ export class AdminService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
       'token',

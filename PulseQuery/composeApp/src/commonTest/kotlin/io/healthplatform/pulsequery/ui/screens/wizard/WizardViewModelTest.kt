@@ -6,6 +6,7 @@ package io.healthplatform.pulsequery.ui.screens.wizard
 import io.healthplatform.pulsequery.api.models.TemplateResponse
 import io.healthplatform.pulsequery.api.models.WidgetResponse
 import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.runAsyncTest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -18,7 +19,6 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
@@ -47,10 +47,14 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class WizardViewModelTest {
 
+    /** Scheduler property. */
     private val testScheduler = TestCoroutineScheduler()
+    /** Dispatcher property. */
     private val testDispatcher = StandardTestDispatcher(testScheduler)
+    /** Scope property. */
     private val testScope = TestScope(testDispatcher)
 
+    /** Sample templates json property. */
     private val sampleTemplatesJson = """
         [
           {
@@ -87,6 +91,7 @@ class WizardViewModelTest {
         ]
     """.trimIndent()
 
+    /** Sample widget response json property. */
     private val sampleWidgetResponseJson = """
         {
           "id": "wid-999",
@@ -100,6 +105,12 @@ class WizardViewModelTest {
         }
     """.trimIndent()
 
+    /**
+     * Executes configure mock engine.
+     *
+     * @param templatesStatusCode Templates status code input.
+     * @param widgetStatusCode Widget status code input.
+     */
     private fun configureMockEngine(
         templatesStatusCode: HttpStatusCode = HttpStatusCode.OK,
         widgetStatusCode: HttpStatusCode = HttpStatusCode.OK
@@ -140,47 +151,52 @@ class WizardViewModelTest {
         AppContainer.setHttpClientForTest(client)
     }
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         Dispatchers.resetMain()
         AppContainer.resetForTest()
     }
 
+    /** Verifies load templates success. */
     @Test
-    fun testLoadTemplatesSuccess() = runBlocking {
+    fun testLoadTemplatesSuccess() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
         val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
         val state = withTimeout(5000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
 
-        assertIs<WizardState.TemplateSelection>(state)
+        assertIs<WizardState.TemplateSelection>(state).let {}
         assertEquals(2, state.templates.size)
         assertEquals(listOf("Availability", "Census"), state.categories)
         assertNull(state.selectedCategory)
         assertEquals("", state.searchQuery)
     }
 
+    /** Verifies load templates failure. */
     @Test
-    fun testLoadTemplatesFailure() = runBlocking {
+    fun testLoadTemplatesFailure() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine(templatesStatusCode = HttpStatusCode.InternalServerError)
         val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
         val state = withTimeout(5000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
 
-        assertIs<WizardState.Error>(state)
+        assertIs<WizardState.Error>(state).let {}
         assertTrue(state.message.isNotEmpty())
     }
 
+    /** Verifies select category and search filter. */
     @Test
-    fun testSelectCategoryAndSearchFilter() = runBlocking {
+    fun testSelectCategoryAndSearchFilter() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
         val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
         withTimeout(5000) {
@@ -190,7 +206,7 @@ class WizardViewModelTest {
         // Filter by category
         viewModel.selectCategory("Census")
         var state = viewModel.state.value
-        assertIs<WizardState.TemplateSelection>(state)
+        assertIs<WizardState.TemplateSelection>(state).let {}
         assertEquals("Census", state.selectedCategory)
         assertEquals(1, state.filteredTemplates.size)
         assertEquals("Census Overview", state.filteredTemplates[0].title)
@@ -198,25 +214,26 @@ class WizardViewModelTest {
         // Reset category
         viewModel.selectCategory(null)
         state = viewModel.state.value
-        assertIs<WizardState.TemplateSelection>(state)
+        assertIs<WizardState.TemplateSelection>(state).let {}
         assertEquals(2, state.filteredTemplates.size)
 
         // Search query
         viewModel.updateSearchQuery("Predictive")
         state = viewModel.state.value
-        assertIs<WizardState.TemplateSelection>(state)
+        assertIs<WizardState.TemplateSelection>(state).let {}
         assertEquals(1, state.filteredTemplates.size)
         assertEquals("Predictive Availability", state.filteredTemplates[0].title)
 
         // No matches
         viewModel.updateSearchQuery("NonExistentQuery")
         state = viewModel.state.value
-        assertIs<WizardState.TemplateSelection>(state)
+        assertIs<WizardState.TemplateSelection>(state).let {}
         assertTrue(state.filteredTemplates.isEmpty())
     }
 
+    /** Verifies select template and parameter configuration. */
     @Test
-    fun testSelectTemplateAndParameterConfiguration() = runBlocking {
+    fun testSelectTemplateAndParameterConfiguration() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
         val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
         val state = withTimeout(5000) {
@@ -228,7 +245,7 @@ class WizardViewModelTest {
 
         viewModel.selectTemplate(template)
         var configState = viewModel.state.value
-        assertIs<WizardState.ParameterConfiguration>(configState)
+        assertIs<WizardState.ParameterConfiguration>(configState).let {}
         assertEquals("Predictive Availability", configState.widgetTitle)
         assertEquals("bar_chart", configState.visualization)
         assertEquals(2, configState.parameterFields.size)
@@ -253,12 +270,13 @@ class WizardViewModelTest {
         // Back to templates
         viewModel.backToTemplates()
         val backState = viewModel.state.value
-        assertIs<WizardState.TemplateSelection>(backState)
+        assertIs<WizardState.TemplateSelection>(backState).let {}
         assertEquals("Availability", backState.selectedCategory)
     }
 
+    /** Verifies submit widget validation failure. */
     @Test
-    fun testSubmitWidgetValidationFailure() = runBlocking {
+    fun testSubmitWidgetValidationFailure() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
         val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
         val state = withTimeout(5000) {
@@ -277,13 +295,14 @@ class WizardViewModelTest {
 
         assertFalse(successCalled)
         val failedState = viewModel.state.value
-        assertIs<WizardState.ParameterConfiguration>(failedState)
+        assertIs<WizardState.ParameterConfiguration>(failedState).let {}
         assertTrue(failedState.fieldErrors.containsKey("title"))
         assertTrue(failedState.fieldErrors.containsKey("target_ward"))
     }
 
+    /** Verifies submit widget success. */
     @Test
-    fun testSubmitWidgetSuccess() = runBlocking {
+    fun testSubmitWidgetSuccess() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
         val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
         val state = withTimeout(5000) {
@@ -302,12 +321,13 @@ class WizardViewModelTest {
 
         assertNotNull(createdWidget)
         assertEquals("wid-999", createdWidget.id)
-        assertIs<WizardState.Success>(successState)
+        assertIs<WizardState.Success>(successState).let {}
         assertEquals("wid-999", successState.widget.id)
     }
 
+    /** Verifies submit widget failure. */
     @Test
-    fun testSubmitWidgetFailure() = runBlocking {
+    fun testSubmitWidgetFailure() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine(widgetStatusCode = HttpStatusCode.InternalServerError)
         val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
         val state = withTimeout(5000) {
@@ -325,10 +345,11 @@ class WizardViewModelTest {
         }
 
         assertFalse(successCalled)
-        assertIs<WizardState.Error>(errorState)
+        assertIs<WizardState.Error>(errorState).let {}
         assertTrue(errorState.message.isNotEmpty())
     }
 
+    /** Verifies extract parameter fields variations. */
     @Test
     fun testExtractParameterFieldsVariations() {
         val viewModel = WizardViewModel(dashboardId = "test", scope = testScope)
@@ -359,6 +380,7 @@ class WizardViewModelTest {
         assertFalse(fields[0].isRequired)
     }
 
+    /** Verifies substitute parameters. */
     @Test
     fun testSubstituteParameters() {
         val viewModel = WizardViewModel(dashboardId = "test", scope = testScope)
@@ -369,8 +391,9 @@ class WizardViewModelTest {
         assertEquals("SELECT * FROM data WHERE ward = 'ICU' AND cap > 10;", result)
     }
 
+    /** Verifies custom sql widget creation. */
     @Test
-    fun testCustomSqlWidgetCreation(): Unit = runBlocking {
+    fun testCustomSqlWidgetCreation() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
         val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
         withTimeout(15000) {
@@ -398,8 +421,9 @@ class WizardViewModelTest {
         assertEquals("wid-999", created.id)
     }
 
+    /** Verifies custom http widget creation. */
     @Test
-    fun testCustomHttpWidgetCreation(): Unit = runBlocking {
+    fun testCustomHttpWidgetCreation() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
         val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
         withTimeout(15000) {
@@ -424,8 +448,9 @@ class WizardViewModelTest {
         assertNotNull(created)
     }
 
+    /** Verifies custom text widget creation. */
     @Test
-    fun testCustomTextWidgetCreation(): Unit = runBlocking {
+    fun testCustomTextWidgetCreation() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
         val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
         withTimeout(15000) {
@@ -450,8 +475,9 @@ class WizardViewModelTest {
         assertNotNull(created)
     }
 
+    /** Verifies custom widget validation errors. */
     @Test
-    fun testCustomWidgetValidationErrors(): Unit = runBlocking {
+    fun testCustomWidgetValidationErrors() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
         val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
         withTimeout(15000) {
@@ -471,8 +497,9 @@ class WizardViewModelTest {
         assertTrue(state.fieldErrors.containsKey("content"))
     }
 
+    /** Verifies all remaining wizard branches. */
     @Test
-    fun testAllRemainingWizardBranches(): Unit = runBlocking {
+    fun testAllRemainingWizardBranches() = io.healthplatform.pulsequery.runAsyncTest {
         val customTemplatesApi = io.healthplatform.pulsequery.api.apis.TemplatesApi(
             baseUrl = "http://localhost",
             httpClient = HttpClient(MockEngine {
@@ -695,7 +722,7 @@ class WizardViewModelTest {
             mapOf("i1" to "42", "i2" to "bad", "n1" to "3.5", "n2" to "bad", "s1" to "O'Reilly"),
             fields
         )
-        assertEquals("SELECT 42, 0, 3.5, 0.0, 'O''Reilly'", subbed)
+        assertEquals("SELECT 42, 0, 3.5, ${0.0}, 'O''Reilly'", subbed)
 
         // Load templates failure with null message and submitWidget failure with null message
         val nullFailClient = HttpClient(MockEngine { throw RuntimeException(null as String?) }) {

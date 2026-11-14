@@ -6,6 +6,8 @@ package io.healthplatform.pulsequery.ui.screens.alertrules
 import io.healthplatform.pulsequery.api.apis.AlertRulesApi
 import io.healthplatform.pulsequery.api.models.AlertSeverity
 import io.healthplatform.pulsequery.awaitIdle
+import io.healthplatform.pulsequery.core.error.UiErrorKey
+import io.healthplatform.pulsequery.core.error.UiMessage
 import io.healthplatform.pulsequery.createUnconfinedMockEngine
 import io.healthplatform.pulsequery.di.AppContainer
 import io.ktor.client.HttpClient
@@ -33,17 +35,25 @@ import kotlin.test.assertTrue
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AlertRulesViewModelTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(ContentNegotiation) {
@@ -51,6 +61,7 @@ class AlertRulesViewModelTest {
         }
     }
 
+    /** Sample rule json property. */
     private val sampleRuleJson = """
         {
             "id": "r-1",
@@ -62,24 +73,28 @@ class AlertRulesViewModelTest {
         }
     """.trimIndent()
 
+    /** Verifies alert rules ui state properties. */
     @Test
     fun testAlertRulesUiStateProperties() {
+        val errMsg = UiMessage.Resource(UiErrorKey.LOAD_ALERT_RULES)
+        val dlgErr = UiMessage.Resource(UiErrorKey.ALERT_RULE_UNIT_REQUIRED)
         val state = AlertRulesUiState(
             rules = emptyList(),
             isLoading = false,
-            errorMessage = "err",
+            errorMessage = errMsg,
             isSaving = true,
-            dialogError = "dErr"
+            dialogError = dlgErr
         )
         assertTrue(state.rules.isEmpty())
         assertFalse(state.isLoading)
-        assertEquals("err", state.errorMessage)
+        assertEquals(errMsg, state.errorMessage)
         assertTrue(state.isSaving)
-        assertEquals("dErr", state.dialogError)
+        assertEquals(dlgErr, state.dialogError)
     }
 
+    /** Verifies load rules success and failure. */
     @Test
-    fun testLoadRulesSuccessAndFailure() = kotlinx.coroutines.runBlocking {
+    fun testLoadRulesSuccessAndFailure() = io.healthplatform.pulsequery.runAsyncTest {
         val engineSuccess = createUnconfinedMockEngine {
             respond(
                 content = "[$sampleRuleJson]",
@@ -105,7 +120,10 @@ class AlertRulesViewModelTest {
         )
         vmFailMsg.loadRules()
         awaitIdle()
-        assertEquals("DB down", vmFailMsg.state.value.errorMessage)
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.LOAD_ALERT_RULES, "DB down"),
+            vmFailMsg.state.value.errorMessage
+        )
 
         // Failure with null message
         val engineFailNull = createUnconfinedMockEngine { throw RuntimeException(null as String?) }
@@ -115,11 +133,15 @@ class AlertRulesViewModelTest {
         )
         vmFailNull.loadRules()
         awaitIdle()
-        assertEquals("Failed to load alert rules", vmFailNull.state.value.errorMessage)
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.LOAD_ALERT_RULES),
+            vmFailNull.state.value.errorMessage
+        )
     }
 
+    /** Verifies delete rule success and failure. */
     @Test
-    fun testDeleteRuleSuccessAndFailure() = kotlinx.coroutines.runBlocking {
+    fun testDeleteRuleSuccessAndFailure() = io.healthplatform.pulsequery.runAsyncTest {
         var deleteCount = 0
         val engine = createUnconfinedMockEngine { req ->
             if (req.method == HttpMethod.Delete) {
@@ -153,7 +175,10 @@ class AlertRulesViewModelTest {
         )
         vmFail1.deleteRule("r-1")
         awaitIdle()
-        assertEquals("Cannot delete", vmFail1.state.value.errorMessage)
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.DELETE_ALERT_RULE, "Cannot delete"),
+            vmFail1.state.value.errorMessage
+        )
 
         // Delete failure with null message
         val engineFailNull = createUnconfinedMockEngine { throw RuntimeException(null as String?) }
@@ -163,11 +188,15 @@ class AlertRulesViewModelTest {
         )
         vmFail2.deleteRule("r-1")
         awaitIdle()
-        assertEquals("Failed to delete rule", vmFail2.state.value.errorMessage)
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.DELETE_ALERT_RULE),
+            vmFail2.state.value.errorMessage
+        )
     }
 
+    /** Verifies create rule validation success and failure. */
     @Test
-    fun testCreateRuleValidationSuccessAndFailure() = kotlinx.coroutines.runBlocking {
+    fun testCreateRuleValidationSuccessAndFailure() = io.healthplatform.pulsequery.runAsyncTest {
         val engine = createUnconfinedMockEngine { req ->
             if (req.method == HttpMethod.Post) {
                 respond(
@@ -190,18 +219,18 @@ class AlertRulesViewModelTest {
 
         // Validation errors
         vm.createRule(unitCategory = "   ", thresholdText = "85")
-        assertEquals("Unit category is required", vm.state.value.dialogError)
+        assertEquals(UiMessage.Resource(UiErrorKey.ALERT_RULE_UNIT_REQUIRED), vm.state.value.dialogError)
         vm.clearDialogError()
         assertNull(vm.state.value.dialogError)
 
         vm.createRule(unitCategory = "ICU", thresholdText = "abc")
-        assertEquals("Threshold must be between 1 and 100", vm.state.value.dialogError)
+        assertEquals(UiMessage.Resource(UiErrorKey.ALERT_RULE_THRESHOLD_RANGE), vm.state.value.dialogError)
 
         vm.createRule(unitCategory = "ICU", thresholdText = "0.5")
-        assertEquals("Threshold must be between 1 and 100", vm.state.value.dialogError)
+        assertEquals(UiMessage.Resource(UiErrorKey.ALERT_RULE_THRESHOLD_RANGE), vm.state.value.dialogError)
 
         vm.createRule(unitCategory = "ICU", thresholdText = "101")
-        assertEquals("Threshold must be between 1 and 100", vm.state.value.dialogError)
+        assertEquals(UiMessage.Resource(UiErrorKey.ALERT_RULE_THRESHOLD_RANGE), vm.state.value.dialogError)
 
         // Success with default severity & onSuccess
         vm.createRule(unitCategory = " ICU ", thresholdText = "85")
@@ -228,7 +257,10 @@ class AlertRulesViewModelTest {
         )
         vmFail1.createRule(unitCategory = "ICU", thresholdText = "85")
         awaitIdle()
-        assertEquals("Duplicate rule", vmFail1.state.value.dialogError)
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.CREATE_ALERT_RULE, "Duplicate rule"),
+            vmFail1.state.value.dialogError
+        )
 
         // Failure with null message
         val engineFailNull = createUnconfinedMockEngine { throw RuntimeException(null as String?) }
@@ -238,11 +270,15 @@ class AlertRulesViewModelTest {
         )
         vmFail2.createRule(unitCategory = "ICU", thresholdText = "85")
         awaitIdle()
-        assertEquals("Creation failed", vmFail2.state.value.dialogError)
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.CREATE_ALERT_RULE),
+            vmFail2.state.value.dialogError
+        )
     }
 
+    /** Verifies update rule validation success and failure. */
     @Test
-    fun testUpdateRuleValidationSuccessAndFailure() = kotlinx.coroutines.runBlocking {
+    fun testUpdateRuleValidationSuccessAndFailure() = io.healthplatform.pulsequery.runAsyncTest {
         val engine = createUnconfinedMockEngine { req ->
             if (req.method == HttpMethod.Put) {
                 respond(
@@ -265,16 +301,16 @@ class AlertRulesViewModelTest {
 
         // Validation errors
         vm.updateRule("r-1", "  ", "80", AlertSeverity.WARNING, true)
-        assertEquals("Unit category is required", vm.state.value.dialogError)
+        assertEquals(UiMessage.Resource(UiErrorKey.ALERT_RULE_UNIT_REQUIRED), vm.state.value.dialogError)
 
         vm.updateRule("r-1", "ICU", "notanumber", AlertSeverity.WARNING, true)
-        assertEquals("Threshold must be between 1 and 100", vm.state.value.dialogError)
+        assertEquals(UiMessage.Resource(UiErrorKey.ALERT_RULE_THRESHOLD_RANGE), vm.state.value.dialogError)
 
         vm.updateRule("r-1", "ICU", "0", AlertSeverity.WARNING, true)
-        assertEquals("Threshold must be between 1 and 100", vm.state.value.dialogError)
+        assertEquals(UiMessage.Resource(UiErrorKey.ALERT_RULE_THRESHOLD_RANGE), vm.state.value.dialogError)
 
         vm.updateRule("r-1", "ICU", "105", AlertSeverity.WARNING, true)
-        assertEquals("Threshold must be between 1 and 100", vm.state.value.dialogError)
+        assertEquals(UiMessage.Resource(UiErrorKey.ALERT_RULE_THRESHOLD_RANGE), vm.state.value.dialogError)
 
         // Success with default callback
         vm.updateRule("r-1", " ICU ", "80", AlertSeverity.WARNING, false)
@@ -297,7 +333,10 @@ class AlertRulesViewModelTest {
         )
         vmFail1.updateRule("r-1", "ICU", "80", AlertSeverity.WARNING, true)
         awaitIdle()
-        assertEquals("Update rejected", vmFail1.state.value.dialogError)
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.UPDATE_ALERT_RULE, "Update rejected"),
+            vmFail1.state.value.dialogError
+        )
 
         // Failure with null message
         val engineFailNull = createUnconfinedMockEngine { throw RuntimeException(null as String?) }
@@ -307,6 +346,9 @@ class AlertRulesViewModelTest {
         )
         vmFail2.updateRule("r-1", "ICU", "80", AlertSeverity.WARNING, true)
         awaitIdle()
-        assertEquals("Update failed", vmFail2.state.value.dialogError)
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.UPDATE_ALERT_RULE),
+            vmFail2.state.value.dialogError
+        )
     }
 }

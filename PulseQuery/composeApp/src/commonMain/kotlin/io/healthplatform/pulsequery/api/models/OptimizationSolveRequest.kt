@@ -18,17 +18,29 @@
 
 package io.healthplatform.pulsequery.api.models
 
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectSerializer
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectWriter
+import io.healthplatform.pulsequery.api.infrastructure.optField
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
- * Stateless request payload for solving any of the three JAX/MPAX clinical optimization models directly.  Attributes:     use_case (OptimizationUseCase): Clinical use case to solve.     institution_id (str): Partner hospital institution profile identifier.     prompt (str | None): Optional natural-language constraint instruction to parse and apply.     model_id (str): LLM or LiteRT model ID used when translating `prompt`.     service_constraints (list[ServiceUnitConstraint]): Explicit Use Case 1 constraints.     surgical_constraints (list[SurgicalScheduleConstraint]): Explicit Use Case 2 constraints.     staffing_constraints (list[StaffingConstraint]): Explicit Use Case 3 constraints.
+ * Stateless request payload for solving any of the three JAX/MPAX clinical optimization models directly.
  *
- * @property useCase * @param institutionId
- * @property prompt * @param modelId
- * @property serviceConstraints * @param surgicalConstraints
- * @property staffingConstraints */
-@Serializable
+ * @property useCase `useCase` property value.
+ * @property institutionId `institutionId` property value.
+ * @property prompt `prompt` property value.
+ * @property modelId `modelId` property value.
+ * @property serviceConstraints `serviceConstraints` property value.
+ * @property surgicalConstraints `surgicalConstraints` property value.
+ * @property staffingConstraints `staffingConstraints` property value.
+ */
+@Serializable(with = OptimizationSolveRequest.Codec::class)
 data class OptimizationSolveRequest(
     @SerialName(value = "use_case") val useCase: OptimizationSolveRequest.UseCase? = UseCase.service_unit,
     @SerialName(value = "institution_id") val institutionId: kotlin.String? = "stanford_childrens",
@@ -38,10 +50,7 @@ data class OptimizationSolveRequest(
     @SerialName(value = "surgical_constraints") val surgicalConstraints: kotlin.collections.List<SurgicalScheduleConstraint>? = null,
     @SerialName(value = "staffing_constraints") val staffingConstraints: kotlin.collections.List<StaffingConstraint>? = null
 ) {
-
     /**
-     *
-     *
      * Values: service_unit,surgical_scheduling,staffing_optimization
      */
     @Serializable
@@ -52,5 +61,37 @@ data class OptimizationSolveRequest(
         @SerialName(value = "surgical_scheduling") surgical_scheduling("surgical_scheduling"),
         /** Enumerated wire option. */
         @SerialName(value = "staffing_optimization") staffing_optimization("staffing_optimization")
+    }
+
+    /** JSON object codec for [OptimizationSolveRequest]. */
+    object Codec : JsonObjectSerializer<OptimizationSolveRequest>(
+        "io.healthplatform.pulsequery.api.models.OptimizationSolveRequest"
+    ) {
+        private val useCaseSer = UseCase.serializer().nullable
+        private val strNullSer = String.serializer().nullable
+        private val svcListSer = ListSerializer(ServiceUnitConstraint.serializer()).nullable
+        private val surgListSer = ListSerializer(SurgicalScheduleConstraint.serializer()).nullable
+        private val staffListSer = ListSerializer(StaffingConstraint.serializer()).nullable
+
+        override fun fromJsonObject(json: Json, obj: JsonObject): OptimizationSolveRequest =
+            OptimizationSolveRequest(
+                useCase = obj.optField(json, "use_case", useCaseSer, UseCase.service_unit),
+                institutionId = obj.optField(json, "institution_id", strNullSer, "stanford_childrens"),
+                prompt = obj.optField(json, "prompt", strNullSer, null),
+                modelId = obj.optField(json, "model_id", strNullSer, "gemini-2.5-pro"),
+                serviceConstraints = obj.optField(json, "service_constraints", svcListSer, null),
+                surgicalConstraints = obj.optField(json, "surgical_constraints", surgListSer, null),
+                staffingConstraints = obj.optField(json, "staffing_constraints", staffListSer, null)
+            )
+
+        override fun writeFields(writer: JsonObjectWriter, value: OptimizationSolveRequest) {
+            writer.put("use_case", useCaseSer, value.useCase, UseCase.service_unit)
+            writer.put("institution_id", strNullSer, value.institutionId, "stanford_childrens")
+            writer.put("prompt", strNullSer, value.prompt, null)
+            writer.put("model_id", strNullSer, value.modelId, "gemini-2.5-pro")
+            writer.put("service_constraints", svcListSer, value.serviceConstraints, null)
+            writer.put("surgical_constraints", surgListSer, value.surgicalConstraints, null)
+            writer.put("staffing_constraints", staffListSer, value.staffingConstraints, null)
+        }
     }
 }

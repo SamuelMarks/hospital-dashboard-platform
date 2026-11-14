@@ -5,6 +5,8 @@ package io.healthplatform.pulsequery.ui.screens.admin
 
 import io.healthplatform.pulsequery.api.apis.AdminApi
 import io.healthplatform.pulsequery.awaitIdle
+import io.healthplatform.pulsequery.core.error.UiErrorKey
+import io.healthplatform.pulsequery.core.error.UiMessage
 import io.healthplatform.pulsequery.createUnconfinedMockEngine
 import io.healthplatform.pulsequery.di.AppContainer
 import io.ktor.client.HttpClient
@@ -32,17 +34,25 @@ import kotlin.test.assertTrue
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AdminViewModelTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(ContentNegotiation) {
@@ -50,6 +60,7 @@ class AdminViewModelTest {
         }
     }
 
+    /** Settings json property. */
     private val settingsJson = """
         {
             "api_keys": {"openai": "sk-123"},
@@ -57,22 +68,25 @@ class AdminViewModelTest {
         }
     """.trimIndent()
 
+    /** Verifies admin ui state properties. */
     @Test
     fun testAdminUiStateProperties() {
+        val errMsg = UiMessage.Resource(UiErrorKey.ADMIN_LOAD_SETTINGS_PREFIX)
         val state = AdminUiState(
             apiKeys = mapOf("k" to "v"),
             visibleModels = listOf("m1"),
             isLoading = false,
-            errorMessage = "err"
+            errorMessage = errMsg
         )
         assertEquals(mapOf("k" to "v"), state.apiKeys)
         assertEquals(listOf("m1"), state.visibleModels)
         assertFalse(state.isLoading)
-        assertEquals("err", state.errorMessage)
+        assertEquals(errMsg, state.errorMessage)
     }
 
+    /** Verifies load settings and local mutations. */
     @Test
-    fun testLoadSettingsAndLocalMutations() = kotlinx.coroutines.runBlocking {
+    fun testLoadSettingsAndLocalMutations() = io.healthplatform.pulsequery.runAsyncTest {
         val engine = createUnconfinedMockEngine {
             respond(
                 content = settingsJson,
@@ -113,16 +127,20 @@ class AdminViewModelTest {
         assertEquals(listOf("claude-3-5-sonnet"), vm.state.value.visibleModels)
     }
 
+    /** Verifies load settings failures. */
     @Test
-    fun testLoadSettingsFailures() = kotlinx.coroutines.runBlocking {
+    fun testLoadSettingsFailures() = io.healthplatform.pulsequery.runAsyncTest {
         val engineMsg = createUnconfinedMockEngine { throw IllegalStateException("Unauthorized") }
         val vm1 = AdminViewModel(
             scope = this,
             adminApi = AdminApi(baseUrl = "http://localhost", httpClient = createClient(engineMsg))
         )
-        vm1.loadSettings("Custom prefix: ")
+        vm1.loadSettings()
         awaitIdle()
-        assertEquals("Custom prefix: Unauthorized", vm1.state.value.errorMessage)
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.ADMIN_LOAD_SETTINGS_PREFIX, "Unauthorized"),
+            vm1.state.value.errorMessage
+        )
 
         val engineNull = createUnconfinedMockEngine { throw RuntimeException(null as String?) }
         val vm2 = AdminViewModel(
@@ -131,11 +149,15 @@ class AdminViewModelTest {
         )
         vm2.loadSettings()
         awaitIdle()
-        assertEquals("Failed to load admin settings: Unknown error", vm2.state.value.errorMessage)
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.ADMIN_LOAD_SETTINGS_PREFIX),
+            vm2.state.value.errorMessage
+        )
     }
 
+    /** Verifies save settings success and failures. */
     @Test
-    fun testSaveSettingsSuccessAndFailures() = kotlinx.coroutines.runBlocking {
+    fun testSaveSettingsSuccessAndFailures() = io.healthplatform.pulsequery.runAsyncTest {
         val engine = createUnconfinedMockEngine {
             respond(
                 content = settingsJson,
@@ -147,7 +169,7 @@ class AdminViewModelTest {
             scope = this,
             adminApi = AdminApi(baseUrl = "http://localhost", httpClient = createClient(engine))
         )
-        val notifications = mutableListOf<String>()
+        val notifications = mutableListOf<UiMessage>()
         val job = launch {
             vm.notifications.collect { notifications.add(it) }
         }
@@ -157,7 +179,7 @@ class AdminViewModelTest {
         awaitIdle(excludeJob = job)
         kotlinx.coroutines.yield()
         assertNull(vm.state.value.errorMessage)
-        assertTrue(notifications.contains("Settings saved successfully"))
+        assertTrue(notifications.contains(UiMessage.Resource(UiErrorKey.ADMIN_SAVE_SETTINGS_SUCCESS)))
 
         // Save failure with message
         val engineFailMsg = createUnconfinedMockEngine { throw IllegalStateException("Write error") }
@@ -165,9 +187,12 @@ class AdminViewModelTest {
             scope = this,
             adminApi = AdminApi(baseUrl = "http://localhost", httpClient = createClient(engineFailMsg))
         )
-        vmFail1.saveSettings(successMessage = "Saved", errorPrefix = "Save err: ")
+        vmFail1.saveSettings()
         awaitIdle(excludeJob = job)
-        assertEquals("Save err: Write error", vmFail1.state.value.errorMessage)
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.ADMIN_SAVE_SETTINGS_PREFIX, "Write error"),
+            vmFail1.state.value.errorMessage
+        )
 
         // Save failure with null message
         val engineFailNull = createUnconfinedMockEngine { throw RuntimeException(null as String?) }
@@ -177,7 +202,10 @@ class AdminViewModelTest {
         )
         vmFail2.saveSettings()
         awaitIdle(excludeJob = job)
-        assertEquals("Failed to save admin settings: Unknown error", vmFail2.state.value.errorMessage)
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.ADMIN_SAVE_SETTINGS_PREFIX),
+            vmFail2.state.value.errorMessage
+        )
 
         job.cancel()
     }

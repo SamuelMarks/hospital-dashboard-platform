@@ -89,6 +89,7 @@ async def get_llm_health(
 ) -> LlmHealthSummaryResponse:
   """
   Probes connection validity across all configured LLM models (`any-llm`, Ollama, `gemma-4-sql`, Gemini)
+
   and verifies read-only DuckDB analytical readiness.
 
   Args:
@@ -164,6 +165,7 @@ async def create_sql_generation_job(
 ) -> ExperimentJobResponse:
   """
   Dispatches an asynchronous Multi-LLM Arena SQL generation job and immediately returns
+
   a `'pending'` `ExperimentJobResponse` for polling via `GET /api/v1/ai/generate/jobs/{job_id}`.
 
   Args:
@@ -187,6 +189,7 @@ async def get_sql_generation_job(
 ) -> ExperimentJobResponse:
   """
   Polls the status of an asynchronous Multi-LLM Arena SQL generation job until `status`
+
   transitions from `'pending'` to `'complete'` (returning the `experiment` record).
 
   Args:
@@ -252,6 +255,7 @@ async def execute_sql_preview(
 ) -> SQLExecutionResponse:
   """
   Executes SQL (read-only) and returns a small preview result.
+
   Intended for Arena candidate comparison in the UI.
 
   Args:
@@ -266,7 +270,7 @@ async def execute_sql_preview(
   res = await sql_generator.execute_sql_preview_result(
     request=request,
     olap_conn=olap_conn,
-    conn_factory=duckdb_manager.get_pooled_readonly_connection,
+    conn_factory=duckdb_manager.get_pooled_readonly_connection_result,
     sql_runner_fn=run_sql_widget,
   )
   return unwrap_or_raise_http(res)

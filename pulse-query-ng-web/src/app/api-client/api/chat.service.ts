@@ -2,8 +2,8 @@
  * @fileoverview Generated OpenAPI Angular service for Hospital Analytics Platform.
  */
 
-import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
+import { Service } from '@angular/core';
+import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { ConversationCreate } from '../model/conversation-create';
@@ -14,8 +14,6 @@ import { MessageCreate } from '../model/message-create';
 import { MessageResponse } from '../model/message-response';
 import { MessageVoteRequest } from '../model/message-vote-request';
 
-import { BASE_PATH } from '../variables';
-import { Configuration } from '../configuration';
 import { BaseService } from '../api.base.service';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
@@ -24,14 +22,6 @@ import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
  */
 @Service()
 export class ChatService extends BaseService {
-  /** Angular HttpClient used to dispatch REST requests. */
-  protected readonly httpClient = inject(HttpClient);
-
-  /** Initializes the service with optional base path and OpenAPI configuration. */
-  constructor() {
-    super(inject(BASE_PATH, { optional: true }), inject(Configuration, { optional: true }));
-  }
-
   /**
    * Create Conversation
    * Create a new conversation and optionally seed the first message.
@@ -54,6 +44,17 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<ConversationDetail>;
+  /**
+   * Create Conversation
+   * Create a new conversation and optionally seed the first message.
+   * @endpoint post /api/v1/chat/
+   * @param conversationCreate Parameter `conversationCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public createConversationApiV1ChatPost(
     conversationCreate: ConversationCreate,
     token?: string,
@@ -65,6 +66,17 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<ConversationDetail>>;
+  /**
+   * Create Conversation
+   * Create a new conversation and optionally seed the first message.
+   * @endpoint post /api/v1/chat/
+   * @param conversationCreate Parameter `conversationCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public createConversationApiV1ChatPost(
     conversationCreate: ConversationCreate,
     token?: string,
@@ -76,6 +88,20 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<ConversationDetail>>;
+  /**
+   * Create Conversation
+   * Create a new conversation and optionally seed the first message.
+   * @endpoint post /api/v1/chat/
+   * @param conversationCreate Parameter `conversationCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public createConversationApiV1ChatPost(
     conversationCreate: ConversationCreate,
     token?: string,
@@ -93,7 +119,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -184,6 +210,17 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<ConversationDetail>;
+  /**
+   * Create Conversation
+   * Create a new conversation and optionally seed the first message.
+   * @endpoint post /api/v1/conversations/
+   * @param conversationCreate Parameter `conversationCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public createConversationApiV1ConversationsPost(
     conversationCreate: ConversationCreate,
     token?: string,
@@ -195,6 +232,17 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<ConversationDetail>>;
+  /**
+   * Create Conversation
+   * Create a new conversation and optionally seed the first message.
+   * @endpoint post /api/v1/conversations/
+   * @param conversationCreate Parameter `conversationCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public createConversationApiV1ConversationsPost(
     conversationCreate: ConversationCreate,
     token?: string,
@@ -206,6 +254,20 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<ConversationDetail>>;
+  /**
+   * Create Conversation
+   * Create a new conversation and optionally seed the first message.
+   * @endpoint post /api/v1/conversations/
+   * @param conversationCreate Parameter `conversationCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public createConversationApiV1ConversationsPost(
     conversationCreate: ConversationCreate,
     token?: string,
@@ -223,7 +285,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -314,6 +376,17 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown>;
+  /**
+   * Delete Conversation
+   * Delete a conversation and its messages.
+   * @endpoint delete /api/v1/chat/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public deleteConversationApiV1ChatConversationIdDelete(
     conversationId: string,
     token?: string,
@@ -325,6 +398,17 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<unknown>>;
+  /**
+   * Delete Conversation
+   * Delete a conversation and its messages.
+   * @endpoint delete /api/v1/chat/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public deleteConversationApiV1ChatConversationIdDelete(
     conversationId: string,
     token?: string,
@@ -336,6 +420,20 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<unknown>>;
+  /**
+   * Delete Conversation
+   * Delete a conversation and its messages.
+   * @endpoint delete /api/v1/chat/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public deleteConversationApiV1ChatConversationIdDelete(
     conversationId: string,
     token?: string,
@@ -353,7 +451,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -430,6 +528,17 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown>;
+  /**
+   * Delete Conversation
+   * Delete a conversation and its messages.
+   * @endpoint delete /api/v1/conversations/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public deleteConversationApiV1ConversationsConversationIdDelete(
     conversationId: string,
     token?: string,
@@ -441,6 +550,17 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<unknown>>;
+  /**
+   * Delete Conversation
+   * Delete a conversation and its messages.
+   * @endpoint delete /api/v1/conversations/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public deleteConversationApiV1ConversationsConversationIdDelete(
     conversationId: string,
     token?: string,
@@ -452,6 +572,20 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<unknown>>;
+  /**
+   * Delete Conversation
+   * Delete a conversation and its messages.
+   * @endpoint delete /api/v1/conversations/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public deleteConversationApiV1ConversationsConversationIdDelete(
     conversationId: string,
     token?: string,
@@ -469,7 +603,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -546,6 +680,17 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<MessageResponse[]>;
+  /**
+   * Get Messages
+   * Return the ordered message history for a conversation.
+   * @endpoint get /api/v1/chat/{conversation_id}/messages
+   * @param conversationId Parameter `conversationId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getMessagesApiV1ChatConversationIdMessagesGet(
     conversationId: string,
     token?: string,
@@ -557,6 +702,17 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<MessageResponse[]>>;
+  /**
+   * Get Messages
+   * Return the ordered message history for a conversation.
+   * @endpoint get /api/v1/chat/{conversation_id}/messages
+   * @param conversationId Parameter `conversationId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getMessagesApiV1ChatConversationIdMessagesGet(
     conversationId: string,
     token?: string,
@@ -568,6 +724,20 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<MessageResponse[]>>;
+  /**
+   * Get Messages
+   * Return the ordered message history for a conversation.
+   * @endpoint get /api/v1/chat/{conversation_id}/messages
+   * @param conversationId Parameter `conversationId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getMessagesApiV1ChatConversationIdMessagesGet(
     conversationId: string,
     token?: string,
@@ -585,7 +755,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -667,6 +837,17 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<MessageResponse[]>;
+  /**
+   * Get Messages
+   * Return the ordered message history for a conversation.
+   * @endpoint get /api/v1/conversations/{conversation_id}/messages
+   * @param conversationId Parameter `conversationId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getMessagesApiV1ConversationsConversationIdMessagesGet(
     conversationId: string,
     token?: string,
@@ -678,6 +859,17 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<MessageResponse[]>>;
+  /**
+   * Get Messages
+   * Return the ordered message history for a conversation.
+   * @endpoint get /api/v1/conversations/{conversation_id}/messages
+   * @param conversationId Parameter `conversationId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getMessagesApiV1ConversationsConversationIdMessagesGet(
     conversationId: string,
     token?: string,
@@ -689,6 +881,20 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<MessageResponse[]>>;
+  /**
+   * Get Messages
+   * Return the ordered message history for a conversation.
+   * @endpoint get /api/v1/conversations/{conversation_id}/messages
+   * @param conversationId Parameter `conversationId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getMessagesApiV1ConversationsConversationIdMessagesGet(
     conversationId: string,
     token?: string,
@@ -706,7 +912,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -790,6 +996,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<MessageResponse>;
+  /**
+   * Get Message
+   * Polls a single message by ID within a conversation until its status transitions from 'pending' to 'complete'.
+   * @endpoint get /api/v1/chat/{conversation_id}/messages/{message_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param messageId Parameter `messageId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getMessageApiV1ChatConversationIdMessagesMessageIdGet(
     conversationId: string,
     messageId: string,
@@ -802,6 +1020,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<MessageResponse>>;
+  /**
+   * Get Message
+   * Polls a single message by ID within a conversation until its status transitions from 'pending' to 'complete'.
+   * @endpoint get /api/v1/chat/{conversation_id}/messages/{message_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param messageId Parameter `messageId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getMessageApiV1ChatConversationIdMessagesMessageIdGet(
     conversationId: string,
     messageId: string,
@@ -814,6 +1044,21 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<MessageResponse>>;
+  /**
+   * Get Message
+   * Polls a single message by ID within a conversation until its status transitions from 'pending' to 'complete'.
+   * @endpoint get /api/v1/chat/{conversation_id}/messages/{message_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param messageId Parameter `messageId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getMessageApiV1ChatConversationIdMessagesMessageIdGet(
     conversationId: string,
     messageId: string,
@@ -837,7 +1082,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -920,6 +1165,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<MessageResponse>;
+  /**
+   * Get Message
+   * Polls a single message by ID within a conversation until its status transitions from 'pending' to 'complete'.
+   * @endpoint get /api/v1/conversations/{conversation_id}/messages/{message_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param messageId Parameter `messageId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getMessageApiV1ConversationsConversationIdMessagesMessageIdGet(
     conversationId: string,
     messageId: string,
@@ -932,6 +1189,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<MessageResponse>>;
+  /**
+   * Get Message
+   * Polls a single message by ID within a conversation until its status transitions from 'pending' to 'complete'.
+   * @endpoint get /api/v1/conversations/{conversation_id}/messages/{message_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param messageId Parameter `messageId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getMessageApiV1ConversationsConversationIdMessagesMessageIdGet(
     conversationId: string,
     messageId: string,
@@ -944,6 +1213,21 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<MessageResponse>>;
+  /**
+   * Get Message
+   * Polls a single message by ID within a conversation until its status transitions from 'pending' to 'complete'.
+   * @endpoint get /api/v1/conversations/{conversation_id}/messages/{message_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param messageId Parameter `messageId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getMessageApiV1ConversationsConversationIdMessagesMessageIdGet(
     conversationId: string,
     messageId: string,
@@ -967,7 +1251,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -1050,6 +1334,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<ConversationResponse[]>;
+  /**
+   * List Conversations
+   * List recent conversations for the current user.
+   * @endpoint get /api/v1/chat/
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listConversationsApiV1ChatGet(
     limit?: number,
     offset?: number,
@@ -1062,6 +1358,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<ConversationResponse[]>>;
+  /**
+   * List Conversations
+   * List recent conversations for the current user.
+   * @endpoint get /api/v1/chat/
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listConversationsApiV1ChatGet(
     limit?: number,
     offset?: number,
@@ -1074,6 +1382,21 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<ConversationResponse[]>>;
+  /**
+   * List Conversations
+   * List recent conversations for the current user.
+   * @endpoint get /api/v1/chat/
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public listConversationsApiV1ChatGet(
     limit?: number,
     offset?: number,
@@ -1086,7 +1409,7 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -1186,6 +1509,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<ConversationResponse[]>;
+  /**
+   * List Conversations
+   * List recent conversations for the current user.
+   * @endpoint get /api/v1/conversations/
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listConversationsApiV1ConversationsGet(
     limit?: number,
     offset?: number,
@@ -1198,6 +1533,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<ConversationResponse[]>>;
+  /**
+   * List Conversations
+   * List recent conversations for the current user.
+   * @endpoint get /api/v1/conversations/
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listConversationsApiV1ConversationsGet(
     limit?: number,
     offset?: number,
@@ -1210,6 +1557,21 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<ConversationResponse[]>>;
+  /**
+   * List Conversations
+   * List recent conversations for the current user.
+   * @endpoint get /api/v1/conversations/
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public listConversationsApiV1ConversationsGet(
     limit?: number,
     offset?: number,
@@ -1222,7 +1584,7 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -1322,6 +1684,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<MessageResponse>;
+  /**
+   * Send Message
+   * Append a user message and generate assistant candidates.
+   * @endpoint post /api/v1/chat/{conversation_id}/messages
+   * @param conversationId Parameter `conversationId`.
+   * @param messageCreate Parameter `messageCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public sendMessageApiV1ChatConversationIdMessagesPost(
     conversationId: string,
     messageCreate: MessageCreate,
@@ -1334,6 +1708,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<MessageResponse>>;
+  /**
+   * Send Message
+   * Append a user message and generate assistant candidates.
+   * @endpoint post /api/v1/chat/{conversation_id}/messages
+   * @param conversationId Parameter `conversationId`.
+   * @param messageCreate Parameter `messageCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public sendMessageApiV1ChatConversationIdMessagesPost(
     conversationId: string,
     messageCreate: MessageCreate,
@@ -1346,6 +1732,21 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<MessageResponse>>;
+  /**
+   * Send Message
+   * Append a user message and generate assistant candidates.
+   * @endpoint post /api/v1/chat/{conversation_id}/messages
+   * @param conversationId Parameter `conversationId`.
+   * @param messageCreate Parameter `messageCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public sendMessageApiV1ChatConversationIdMessagesPost(
     conversationId: string,
     messageCreate: MessageCreate,
@@ -1369,7 +1770,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -1462,6 +1863,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<MessageResponse>;
+  /**
+   * Send Message
+   * Append a user message and generate assistant candidates.
+   * @endpoint post /api/v1/conversations/{conversation_id}/messages
+   * @param conversationId Parameter `conversationId`.
+   * @param messageCreate Parameter `messageCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public sendMessageApiV1ConversationsConversationIdMessagesPost(
     conversationId: string,
     messageCreate: MessageCreate,
@@ -1474,6 +1887,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<MessageResponse>>;
+  /**
+   * Send Message
+   * Append a user message and generate assistant candidates.
+   * @endpoint post /api/v1/conversations/{conversation_id}/messages
+   * @param conversationId Parameter `conversationId`.
+   * @param messageCreate Parameter `messageCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public sendMessageApiV1ConversationsConversationIdMessagesPost(
     conversationId: string,
     messageCreate: MessageCreate,
@@ -1486,6 +1911,21 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<MessageResponse>>;
+  /**
+   * Send Message
+   * Append a user message and generate assistant candidates.
+   * @endpoint post /api/v1/conversations/{conversation_id}/messages
+   * @param conversationId Parameter `conversationId`.
+   * @param messageCreate Parameter `messageCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public sendMessageApiV1ConversationsConversationIdMessagesPost(
     conversationId: string,
     messageCreate: MessageCreate,
@@ -1509,7 +1949,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -1602,6 +2042,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown>;
+  /**
+   * Stream Conversation Tokens
+   * Server-Sent Events (SSE) endpoint streaming real-time LLM token generation.  Args:     conversation_id (UUID): The conversation ID context.     db (AsyncSession): Database session.     current_user (User): Authenticated user owning the conversation.     model_id (Optional[str]): Targeted model ID.  Returns:     StreamingResponse: Text/event-stream containing incremental tokens.
+   * @endpoint get /api/v1/chat/stream/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param modelId Parameter `modelId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public streamConversationTokensApiV1ChatStreamConversationIdGet(
     conversationId: string,
     modelId?: string,
@@ -1614,6 +2066,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<unknown>>;
+  /**
+   * Stream Conversation Tokens
+   * Server-Sent Events (SSE) endpoint streaming real-time LLM token generation.  Args:     conversation_id (UUID): The conversation ID context.     db (AsyncSession): Database session.     current_user (User): Authenticated user owning the conversation.     model_id (Optional[str]): Targeted model ID.  Returns:     StreamingResponse: Text/event-stream containing incremental tokens.
+   * @endpoint get /api/v1/chat/stream/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param modelId Parameter `modelId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public streamConversationTokensApiV1ChatStreamConversationIdGet(
     conversationId: string,
     modelId?: string,
@@ -1626,6 +2090,21 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<unknown>>;
+  /**
+   * Stream Conversation Tokens
+   * Server-Sent Events (SSE) endpoint streaming real-time LLM token generation.  Args:     conversation_id (UUID): The conversation ID context.     db (AsyncSession): Database session.     current_user (User): Authenticated user owning the conversation.     model_id (Optional[str]): Targeted model ID.  Returns:     StreamingResponse: Text/event-stream containing incremental tokens.
+   * @endpoint get /api/v1/chat/stream/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param modelId Parameter `modelId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public streamConversationTokensApiV1ChatStreamConversationIdGet(
     conversationId: string,
     modelId?: string,
@@ -1644,7 +2123,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -1731,6 +2210,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown>;
+  /**
+   * Stream Conversation Tokens
+   * Server-Sent Events (SSE) endpoint streaming real-time LLM token generation.  Args:     conversation_id (UUID): The conversation ID context.     db (AsyncSession): Database session.     current_user (User): Authenticated user owning the conversation.     model_id (Optional[str]): Targeted model ID.  Returns:     StreamingResponse: Text/event-stream containing incremental tokens.
+   * @endpoint get /api/v1/conversations/stream/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param modelId Parameter `modelId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public streamConversationTokensApiV1ConversationsStreamConversationIdGet(
     conversationId: string,
     modelId?: string,
@@ -1743,6 +2234,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<unknown>>;
+  /**
+   * Stream Conversation Tokens
+   * Server-Sent Events (SSE) endpoint streaming real-time LLM token generation.  Args:     conversation_id (UUID): The conversation ID context.     db (AsyncSession): Database session.     current_user (User): Authenticated user owning the conversation.     model_id (Optional[str]): Targeted model ID.  Returns:     StreamingResponse: Text/event-stream containing incremental tokens.
+   * @endpoint get /api/v1/conversations/stream/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param modelId Parameter `modelId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public streamConversationTokensApiV1ConversationsStreamConversationIdGet(
     conversationId: string,
     modelId?: string,
@@ -1755,6 +2258,21 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<unknown>>;
+  /**
+   * Stream Conversation Tokens
+   * Server-Sent Events (SSE) endpoint streaming real-time LLM token generation.  Args:     conversation_id (UUID): The conversation ID context.     db (AsyncSession): Database session.     current_user (User): Authenticated user owning the conversation.     model_id (Optional[str]): Targeted model ID.  Returns:     StreamingResponse: Text/event-stream containing incremental tokens.
+   * @endpoint get /api/v1/conversations/stream/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param modelId Parameter `modelId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public streamConversationTokensApiV1ConversationsStreamConversationIdGet(
     conversationId: string,
     modelId?: string,
@@ -1773,7 +2291,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -1860,6 +2378,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<ConversationResponse>;
+  /**
+   * Update Conversation
+   * Update the title for an existing conversation.
+   * @endpoint put /api/v1/chat/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param conversationUpdate Parameter `conversationUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public updateConversationApiV1ChatConversationIdPut(
     conversationId: string,
     conversationUpdate: ConversationUpdate,
@@ -1872,6 +2402,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<ConversationResponse>>;
+  /**
+   * Update Conversation
+   * Update the title for an existing conversation.
+   * @endpoint put /api/v1/chat/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param conversationUpdate Parameter `conversationUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public updateConversationApiV1ChatConversationIdPut(
     conversationId: string,
     conversationUpdate: ConversationUpdate,
@@ -1884,6 +2426,21 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<ConversationResponse>>;
+  /**
+   * Update Conversation
+   * Update the title for an existing conversation.
+   * @endpoint put /api/v1/chat/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param conversationUpdate Parameter `conversationUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public updateConversationApiV1ChatConversationIdPut(
     conversationId: string,
     conversationUpdate: ConversationUpdate,
@@ -1907,7 +2464,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -2000,6 +2557,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<ConversationResponse>;
+  /**
+   * Update Conversation
+   * Update the title for an existing conversation.
+   * @endpoint put /api/v1/conversations/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param conversationUpdate Parameter `conversationUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public updateConversationApiV1ConversationsConversationIdPut(
     conversationId: string,
     conversationUpdate: ConversationUpdate,
@@ -2012,6 +2581,18 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<ConversationResponse>>;
+  /**
+   * Update Conversation
+   * Update the title for an existing conversation.
+   * @endpoint put /api/v1/conversations/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param conversationUpdate Parameter `conversationUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public updateConversationApiV1ConversationsConversationIdPut(
     conversationId: string,
     conversationUpdate: ConversationUpdate,
@@ -2024,6 +2605,21 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<ConversationResponse>>;
+  /**
+   * Update Conversation
+   * Update the title for an existing conversation.
+   * @endpoint put /api/v1/conversations/{conversation_id}
+   * @param conversationId Parameter `conversationId`.
+   * @param conversationUpdate Parameter `conversationUpdate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public updateConversationApiV1ConversationsConversationIdPut(
     conversationId: string,
     conversationUpdate: ConversationUpdate,
@@ -2047,7 +2643,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -2142,6 +2738,19 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<MessageResponse>;
+  /**
+   * Vote Candidate
+   * Records a user\&#39;s vote for a specific generated candidate.  This selects the chosen candidate by its ID (or matching SQL hash), sets its &#x60;is_selected&#x60; flag to True, and promotes its text and SQL contents to the parent Message object.
+   * @endpoint post /api/v1/chat/{conversation_id}/messages/{message_id}/vote
+   * @param conversationId Parameter `conversationId`.
+   * @param messageId Parameter `messageId`.
+   * @param messageVoteRequest Parameter `messageVoteRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public voteCandidateApiV1ChatConversationIdMessagesMessageIdVotePost(
     conversationId: string,
     messageId: string,
@@ -2155,6 +2764,19 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<MessageResponse>>;
+  /**
+   * Vote Candidate
+   * Records a user\&#39;s vote for a specific generated candidate.  This selects the chosen candidate by its ID (or matching SQL hash), sets its &#x60;is_selected&#x60; flag to True, and promotes its text and SQL contents to the parent Message object.
+   * @endpoint post /api/v1/chat/{conversation_id}/messages/{message_id}/vote
+   * @param conversationId Parameter `conversationId`.
+   * @param messageId Parameter `messageId`.
+   * @param messageVoteRequest Parameter `messageVoteRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public voteCandidateApiV1ChatConversationIdMessagesMessageIdVotePost(
     conversationId: string,
     messageId: string,
@@ -2168,6 +2790,22 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<MessageResponse>>;
+  /**
+   * Vote Candidate
+   * Records a user\&#39;s vote for a specific generated candidate.  This selects the chosen candidate by its ID (or matching SQL hash), sets its &#x60;is_selected&#x60; flag to True, and promotes its text and SQL contents to the parent Message object.
+   * @endpoint post /api/v1/chat/{conversation_id}/messages/{message_id}/vote
+   * @param conversationId Parameter `conversationId`.
+   * @param messageId Parameter `messageId`.
+   * @param messageVoteRequest Parameter `messageVoteRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public voteCandidateApiV1ChatConversationIdMessagesMessageIdVotePost(
     conversationId: string,
     messageId: string,
@@ -2197,7 +2835,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -2292,6 +2930,19 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<MessageResponse>;
+  /**
+   * Vote Candidate
+   * Records a user\&#39;s vote for a specific generated candidate.  This selects the chosen candidate by its ID (or matching SQL hash), sets its &#x60;is_selected&#x60; flag to True, and promotes its text and SQL contents to the parent Message object.
+   * @endpoint post /api/v1/conversations/{conversation_id}/messages/{message_id}/vote
+   * @param conversationId Parameter `conversationId`.
+   * @param messageId Parameter `messageId`.
+   * @param messageVoteRequest Parameter `messageVoteRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public voteCandidateApiV1ConversationsConversationIdMessagesMessageIdVotePost(
     conversationId: string,
     messageId: string,
@@ -2305,6 +2956,19 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<MessageResponse>>;
+  /**
+   * Vote Candidate
+   * Records a user\&#39;s vote for a specific generated candidate.  This selects the chosen candidate by its ID (or matching SQL hash), sets its &#x60;is_selected&#x60; flag to True, and promotes its text and SQL contents to the parent Message object.
+   * @endpoint post /api/v1/conversations/{conversation_id}/messages/{message_id}/vote
+   * @param conversationId Parameter `conversationId`.
+   * @param messageId Parameter `messageId`.
+   * @param messageVoteRequest Parameter `messageVoteRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public voteCandidateApiV1ConversationsConversationIdMessagesMessageIdVotePost(
     conversationId: string,
     messageId: string,
@@ -2318,6 +2982,22 @@ export class ChatService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<MessageResponse>>;
+  /**
+   * Vote Candidate
+   * Records a user\&#39;s vote for a specific generated candidate.  This selects the chosen candidate by its ID (or matching SQL hash), sets its &#x60;is_selected&#x60; flag to True, and promotes its text and SQL contents to the parent Message object.
+   * @endpoint post /api/v1/conversations/{conversation_id}/messages/{message_id}/vote
+   * @param conversationId Parameter `conversationId`.
+   * @param messageId Parameter `messageId`.
+   * @param messageVoteRequest Parameter `messageVoteRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public voteCandidateApiV1ConversationsConversationIdMessagesMessageIdVotePost(
     conversationId: string,
     messageId: string,
@@ -2347,7 +3027,7 @@ export class ChatService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,

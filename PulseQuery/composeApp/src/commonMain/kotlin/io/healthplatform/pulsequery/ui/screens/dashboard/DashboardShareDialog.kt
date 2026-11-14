@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -34,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +53,6 @@ import io.healthplatform.pulsequery.api.apis.DashboardsApi
 import io.healthplatform.pulsequery.api.models.DashboardShareCreate
 import io.healthplatform.pulsequery.api.models.DashboardShareResponse
 import io.healthplatform.pulsequery.core.error.UiErrorKey
-import io.healthplatform.pulsequery.core.result.asResult
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
@@ -104,9 +106,11 @@ class DashboardShareViewModel(
     private val scope: CoroutineScope,
     private val dashboardsApi: DashboardsApi? = null
 ) {
+    /** Current dashboards api property. */
     private val currentDashboardsApi: DashboardsApi
         get() = dashboardsApi ?: AppContainer.dashboardsApi
 
+    /** State property. */
     private val _state = MutableStateFlow(DashboardShareState())
 
     /** Reactive [StateFlow] of the current [DashboardShareState]. */
@@ -145,7 +149,7 @@ class DashboardShareViewModel(
     suspend fun performLoadShares() {
         _state.update { it.copy(isLoading = true, error = null) }
         runResultPulseAsync {
-            currentDashboardsApi.listDashboardSharesApiV1DashboardsDashboardIdSharesGet(dashboardId).asResult()
+            currentDashboardsApi.listDashboardSharesApiV1DashboardsDashboardIdSharesGet(dashboardId)
         }.fold(
             onSuccess = { list ->
                 _state.update { it.copy(shares = list, isLoading = false, error = null) }
@@ -179,7 +183,7 @@ class DashboardShareViewModel(
                 currentDashboardsApi.shareDashboardApiV1DashboardsDashboardIdSharesPost(
                     dashboardId,
                     createReq
-                ).asResult()
+                )
             }.fold(
                 onSuccess = {
                     _state.update { it.copy(inviteEmail = "", isInviting = false, error = null) }
@@ -208,7 +212,7 @@ class DashboardShareViewModel(
                 currentDashboardsApi.deleteDashboardShareApiV1DashboardsDashboardIdSharesShareIdDelete(
                     dashboardId,
                     shareId
-                ).asResult()
+                )
             }.fold(
                 onSuccess = { performLoadShares() },
                 onFailure = { e ->
@@ -244,6 +248,7 @@ internal fun resolveDashboardShareViewModel(
  * @param viewModel Optional [DashboardShareViewModel] override for testing.
  */
 @Composable
+@NonRestartableComposable
 fun DashboardShareDialog(
     dashboardId: String,
     onDismiss: () -> Unit,
@@ -292,10 +297,7 @@ fun DashboardShareContent(
 
     DashboardShareBody(
         state = state,
-        onEmailChange = { resolvedViewModel.updateInviteEmail(it) },
-        onPermissionChange = { resolvedViewModel.updatePermission(it) },
-        onInvite = { resolvedViewModel.inviteUser() },
-        onRevoke = { resolvedViewModel.revokeShare(it) },
+        vm = resolvedViewModel,
         onDismiss = onDismiss
     )
 }
@@ -304,19 +306,13 @@ fun DashboardShareContent(
  * Stateless UI body for [DashboardShareDialog].
  *
  * @param state Current [DashboardShareState].
- * @param onEmailChange Callback when email input changes.
- * @param onPermissionChange Callback when permission chip is selected.
- * @param onInvite Callback when Invite button is clicked.
- * @param onRevoke Callback when a collaborator's revoke button is clicked.
+ * @param vm Active [DashboardShareViewModel] handling invite and revoke actions.
  * @param onDismiss Callback when Done button is clicked.
  */
 @Composable
 fun DashboardShareBody(
     state: DashboardShareState,
-    onEmailChange: (String) -> Unit,
-    onPermissionChange: (String) -> Unit,
-    onInvite: () -> Unit,
-    onRevoke: (String) -> Unit,
+    vm: DashboardShareViewModel,
     onDismiss: () -> Unit
 ) {
     Column(
@@ -326,7 +322,8 @@ fun DashboardShareBody(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.semantics(mergeDescendants = true) { heading() }
         ) {
             Icon(
                 imageVector = Icons.Default.Share,
@@ -344,7 +341,7 @@ fun DashboardShareBody(
 
         OutlinedTextField(
             value = state.inviteEmail,
-            onValueChange = onEmailChange,
+            onValueChange = { vm.updateInviteEmail(it) },
             label = { Text(stringResource(Res.string.share_collaborator_email)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -360,19 +357,22 @@ fun DashboardShareBody(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = state.selectedPermission == "VIEW",
-                    onClick = { onPermissionChange("VIEW") },
-                    label = { Text(stringResource(Res.string.share_permission_view)) }
+                    onClick = { vm.updatePermission("VIEW") },
+                    label = { Text(stringResource(Res.string.share_permission_view)) },
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 )
                 FilterChip(
                     selected = state.selectedPermission == "EDIT",
-                    onClick = { onPermissionChange("EDIT") },
-                    label = { Text(stringResource(Res.string.share_permission_edit)) }
+                    onClick = { vm.updatePermission("EDIT") },
+                    label = { Text(stringResource(Res.string.share_permission_edit)) },
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 )
             }
 
             Button(
-                onClick = onInvite,
-                enabled = state.inviteEmail.isNotBlank() && !state.isInviting
+                onClick = { vm.inviteUser() },
+                enabled = state.inviteEmail.isNotBlank() && !state.isInviting,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             ) {
                 ShareInviteButtonContent(isInviting = state.isInviting)
             }
@@ -392,82 +392,107 @@ fun DashboardShareBody(
         HorizontalDivider()
         Spacer(modifier = Modifier.height(12.dp))
 
-        Text(
-            text = stringResource(Res.string.share_collaborators_count_fmt, state.shares.size),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold
+        DashboardShareCollaboratorsSection(
+            state = state,
+            onRevoke = { vm.revokeShare(it) }
         )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        if (state.isLoading) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(100.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
-        } else if (state.shares.isEmpty()) {
-            Text(
-                text = stringResource(Res.string.share_no_collaborators),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 120.dp)
-            ) {
-                items(state.shares, key = { it.id }) { share ->
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = share.userEmail,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = stringResource(Res.string.share_permission_fmt, share.permissionLevel),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            IconButton(onClick = { onRevoke(share.id) }) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = stringResource(
-                                        Res.string.share_revoke_access_fmt,
-                                        share.userEmail
-                                    ),
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
         Spacer(modifier = Modifier.height(16.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            ) {
                 Text(stringResource(Res.string.done))
+            }
+        }
+    }
+}
+
+/**
+ * Renders the collaborator count heading, loading spinner, empty hint, or collaborator list inside [DashboardShareBody].
+ *
+ * @param state Current [DashboardShareState].
+ * @param onRevoke Callback invoked when a collaborator's revoke button is clicked.
+ */
+@Composable
+private fun DashboardShareCollaboratorsSection(
+    state: DashboardShareState,
+    onRevoke: (String) -> Unit
+) {
+    Text(
+        text = stringResource(Res.string.share_collaborators_count_fmt, state.shares.size),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.semantics { heading() }
+    )
+
+    Spacer(modifier = Modifier.height(8.dp))
+
+    if (state.isLoading) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(100.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator()
+        }
+    } else if (state.shares.isEmpty()) {
+        Text(
+            text = stringResource(Res.string.share_no_collaborators),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    } else {
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 120.dp)
+        ) {
+            items(state.shares, key = { it.id }) { share ->
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = share.userEmail,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = stringResource(Res.string.share_permission_fmt, share.permissionLevel),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = { onRevoke(share.id) },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = stringResource(
+                                    Res.string.share_revoke_access_fmt,
+                                    share.userEmail
+                                ),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
             }
         }
     }

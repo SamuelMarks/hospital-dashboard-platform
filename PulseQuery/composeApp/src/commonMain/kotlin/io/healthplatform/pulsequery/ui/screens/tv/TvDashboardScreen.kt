@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,8 +48,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,6 +61,7 @@ import io.healthplatform.pulsequery.core.model.VisualizationType
 import io.healthplatform.pulsequery.core.result.runCatchingPulse
 import io.healthplatform.pulsequery.ui.components.DashboardGridSkeleton
 import io.healthplatform.pulsequery.ui.components.WidgetSkeletonPlaceholder
+import io.healthplatform.pulsequery.ui.components.asComposeString
 import io.healthplatform.pulsequery.ui.screens.dashboard.extractWidgetSubtitle
 import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
@@ -68,6 +73,39 @@ import pulsequery.composeapp.generated.resources.press_ok_to_inspect
 import pulsequery.composeapp.generated.resources.tv_live_view_subtitle
 import pulsequery.composeapp.generated.resources.tv_wallboard
 import pulsequery.composeapp.generated.resources.use_dpad_to_select
+
+/** Tv surface bg property. */
+private val TV_SURFACE_BG = Color(0xFF0A0E14)
+/** Tv accent green property. */
+private val TV_ACCENT_GREEN = Color(0xFF4CAF50)
+/** Tv subtitle gray property. */
+private val TV_SUBTITLE_GRAY = Color(0xFF90A4AE)
+/** Tv chip bg property. */
+private val TV_CHIP_BG = Color(0xFF1E293B)
+/** Tv card idle bg property. */
+private val TV_CARD_IDLE_BG = Color(0xFF131B26)
+/** Tv card idle border property. */
+private val TV_CARD_IDLE_BORDER = Color(0xFF334155)
+/** Tv card subtitle color property. */
+private val TV_CARD_SUBTITLE_COLOR = Color(0xFF94A3B8)
+/** Tv viz chip bg property. */
+private val TV_VIZ_CHIP_BG = Color(0xFF1E3A2F)
+/** Tv viz chip fg property. */
+private val TV_VIZ_CHIP_FG = Color(0xFF81C784)
+/** Tv feed label color property. */
+private val TV_FEED_LABEL_COLOR = Color(0xFF64748B)
+/** Tv dpad idle color property. */
+private val TV_DPAD_IDLE_COLOR = Color(0xFF475569)
+/** Tv header icon size property. */
+private val TV_HEADER_ICON_SIZE = 40.dp
+/** Tv card width property. */
+private val TV_CARD_WIDTH = 420.dp
+/** Tv card height property. */
+private val TV_CARD_HEIGHT = 340.dp
+/** Tv card title font sp property. */
+private const val TV_CARD_TITLE_FONT_SP = 22
+/** Tv wallboard message font sp property. */
+private const val TV_WALLBOARD_MESSAGE_FONT_SP = 24
 
 /**
  * Resolves the TV wallboard header title, preferring the active dashboard name when available.
@@ -116,10 +154,12 @@ internal fun requestInitialTvCardFocus(
  * @param viewModel Optional [TvDashboardViewModel] instance for state orchestration.
  */
 @Composable
+@NonRestartableComposable
 fun TvDashboardScreen(
-    onExit: () -> Unit = {},
+    onExit: (() -> Unit)? = null,
     viewModel: TvDashboardViewModel? = null
 ) {
+    val resolvedExit = onExit ?: {}
     val coroutineScope = rememberCoroutineScope()
     val vm = remember(viewModel, coroutineScope) {
         viewModel ?: TvDashboardViewModel(scope = coroutineScope)
@@ -132,12 +172,12 @@ fun TvDashboardScreen(
     }
 
     Surface(
-        color = Color(0xFF0A0E14),
+        color = TV_SURFACE_BG,
         modifier = Modifier.fillMaxSize()
     ) {
         TvDashboardContent(
             uiState = uiState,
-            onExit = onExit
+            onExit = resolvedExit
         )
     }
 }
@@ -175,8 +215,8 @@ private fun TvDashboardContent(
                 Icon(
                     imageVector = Icons.Default.Tv,
                     contentDescription = stringResource(Res.string.tv_wallboard),
-                    tint = Color(0xFF4CAF50),
-                    modifier = Modifier.size(40.dp)
+                    tint = TV_ACCENT_GREEN,
+                    modifier = Modifier.size(TV_HEADER_ICON_SIZE)
                 )
                 Column {
                     Text(
@@ -191,14 +231,15 @@ private fun TvDashboardContent(
                     Text(
                         text = stringResource(Res.string.tv_live_view_subtitle),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = Color(0xFF90A4AE)
+                        color = TV_SUBTITLE_GRAY
                     )
                 }
             }
             SuggestionChip(
                 onClick = onExit,
                 label = { Text(stringResource(Res.string.exit_wallboard), color = Color.White) },
-                colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Color(0xFF1E293B))
+                colors = SuggestionChipDefaults.suggestionChipColors(containerColor = TV_CHIP_BG),
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             )
         }
 
@@ -206,19 +247,29 @@ private fun TvDashboardContent(
 
         when {
             uiState.isLoading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    contentAlignment = Alignment.Center
+                ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = Color(0xFF4CAF50), modifier = Modifier.size(64.dp))
+                        CircularProgressIndicator(color = TV_ACCENT_GREEN, modifier = Modifier.size(64.dp))
                         DashboardGridSkeleton()
                     }
                 }
             }
             uiState.errorMessage != null -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { liveRegion = LiveRegionMode.Assertive },
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
-                        text = uiState.errorMessage.orEmpty(),
+                        text = uiState.errorMessage.asComposeString(),
                         color = MaterialTheme.colorScheme.error,
-                        fontSize = 24.sp
+                        fontSize = TV_WALLBOARD_MESSAGE_FONT_SP.sp
                     )
                 }
             }
@@ -229,7 +280,7 @@ private fun TvDashboardContent(
                         Text(
                             stringResource(Res.string.no_telemetry_widgets),
                             color = Color.White,
-                            fontSize = 24.sp
+                            fontSize = TV_WALLBOARD_MESSAGE_FONT_SP.sp
                         )
                     }
                 } else {
@@ -281,17 +332,17 @@ fun TvCardItem(widget: WidgetResponse, isFirst: Boolean = false) {
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isFocused) Color(0xFF1E293B) else Color(0xFF131B26)
+            containerColor = if (isFocused) TV_CHIP_BG else TV_CARD_IDLE_BG
         ),
         modifier = Modifier
-            .width(420.dp)
-            .height(340.dp)
+            .width(TV_CARD_WIDTH)
+            .height(TV_CARD_HEIGHT)
             .focusRequester(focusRequester)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .border(
                 width = if (isFocused) 3.dp else 1.dp,
-                color = if (isFocused) Color(0xFF4CAF50) else Color(0xFF334155),
+                color = if (isFocused) TV_ACCENT_GREEN else TV_CARD_IDLE_BORDER,
                 shape = RoundedCornerShape(16.dp)
             )
             .semantics {
@@ -323,17 +374,18 @@ private fun TvCardItemBody(
             Text(
                 text = widget.title,
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 22.sp,
+                    fontSize = TV_CARD_TITLE_FONT_SP.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 color = Color.White,
-                maxLines = 1
+                maxLines = 1,
+                modifier = Modifier.semantics { heading() }
             )
             extractWidgetSubtitle(widget)?.let { sub ->
                 Text(
                     text = sub,
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF94A3B8),
+                    color = TV_CARD_SUBTITLE_COLOR,
                     maxLines = 2,
                     modifier = Modifier.testTag("widget_subtitle_${widget.id}")
                 )
@@ -342,7 +394,7 @@ private fun TvCardItemBody(
             SuggestionChip(
                 onClick = {},
                 label = { TvVisualizationChipLabel(visualization = widget.visualization) },
-                colors = SuggestionChipDefaults.suggestionChipColors(containerColor = Color(0xFF1E3A2F))
+                colors = SuggestionChipDefaults.suggestionChipColors(containerColor = TV_VIZ_CHIP_BG)
             )
         }
 
@@ -358,7 +410,7 @@ private fun TvCardItemBody(
             Text(
                 text = stringResource(Res.string.live_telemetry_feed),
                 style = MaterialTheme.typography.bodyLarge,
-                color = Color(0xFF64748B)
+                color = TV_FEED_LABEL_COLOR
             )
         }
 
@@ -374,7 +426,7 @@ private fun TvCardItemBody(
                     stringResource(Res.string.use_dpad_to_select)
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isFocused) Color(0xFF4CAF50) else Color(0xFF475569)
+                color = if (isFocused) TV_ACCENT_GREEN else TV_DPAD_IDLE_COLOR
             )
         }
     }
@@ -387,5 +439,5 @@ private fun TvCardItemBody(
  */
 @Composable
 private fun TvVisualizationChipLabel(visualization: String) {
-    Text(visualization.uppercase(), fontSize = 12.sp, color = Color(0xFF81C784))
+    Text(visualization.uppercase(), fontSize = 12.sp, color = TV_VIZ_CHIP_FG)
 }

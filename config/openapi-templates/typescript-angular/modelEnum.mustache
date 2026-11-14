@@ -1,0 +1,25 @@
+/**
+ * @fileoverview Generated OpenAPI enum model for {{{appName}}}.
+ */
+export {};
+
+{{#models}}
+{{#model}}
+/**
+ * {{#description}}{{{.}}}{{/description}}{{^description}}Enumerated constant map for `{{classname}}`.{{/description}}
+ */
+export const {{classname}} = {
+{{#allowableValues}}
+{{#enumVars}}
+  /** Enumerated value `{{{value}}}`. */
+  {{name}}: {{{value}}},
+{{/enumVars}}
+{{/allowableValues}}
+} as const;
+
+/**
+ * Union type of supported `{{classname}}` literal values.
+ */
+export type {{classname}} = (typeof {{classname}})[keyof typeof {{classname}}];
+{{/model}}
+{{/models}}

@@ -1,6 +1,4 @@
-"""
-Tests for Widget Schema Validation.
-"""
+"""Tests for Widget Schema Validation."""
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
@@ -38,9 +36,7 @@ def test_http_config_url_validation() -> None:
 
 
 def test_polymorphic_create_sql() -> None:
-  """
-  Test creation of the Union model with type='SQL'.
-  """
+  """Test creation of the Union model with type='SQL'."""
   payload = {
     "title": "My SQL Widget",
     "type": "SQL",
@@ -55,9 +51,7 @@ def test_polymorphic_create_sql() -> None:
 
 
 def test_polymorphic_create_http() -> None:
-  """
-  Test creation of the Union model with type='HTTP'.
-  """
+  """Test creation of the Union model with type='HTTP'."""
   payload = {
     "title": "My HTTP Widget",
     "type": "HTTP",
@@ -77,9 +71,7 @@ def test_polymorphic_create_http() -> None:
 
 
 def test_polymorphic_create_text() -> None:
-  """
-  Test creation of the Union model with type='TEXT'.
-  """
+  """Test creation of the Union model with type='TEXT'."""
   payload = {
     "title": "Instructions",
     "type": "TEXT",
@@ -94,9 +86,7 @@ def test_polymorphic_create_text() -> None:
 
 
 def test_polymorphic_discriminator_mismatch() -> None:
-  """
-  Test that mixing types (Type=SQL but Config=HTTP) raises a Validation Error.
-  """
+  """Test that mixing types (Type=SQL but Config=HTTP) raises a Validation Error."""
   payload = {
     "title": "Confused Widget",
     "type": "SQL",

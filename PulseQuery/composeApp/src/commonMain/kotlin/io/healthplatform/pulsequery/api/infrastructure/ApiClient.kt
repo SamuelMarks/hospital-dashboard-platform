@@ -8,7 +8,11 @@ import io.healthplatform.pulsequery.api.auth.Authentication
 import io.healthplatform.pulsequery.api.auth.HttpBasicAuth
 import io.healthplatform.pulsequery.api.auth.HttpBearerAuth
 import io.healthplatform.pulsequery.api.auth.OAuth
+import io.healthplatform.pulsequery.api.auth.applyResult
 import io.healthplatform.pulsequery.core.error.PulseQueryError
+import io.healthplatform.pulsequery.core.result.andThenSus
+import io.healthplatform.pulsequery.core.result.asResult
+import io.healthplatform.pulsequery.core.result.runCatchingPulseAsync
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
@@ -44,6 +48,7 @@ open class ApiClient(
     @PublishedApi internal val baseUrl: String
 ) {
 
+    /** Client property. */
     @PublishedApi internal lateinit var client: HttpClient
 
     /**
@@ -193,73 +198,95 @@ open class ApiClient(
     }
 
     /**
-     * Executes a `multipart/form-data` HTTP request.
+     * Executes a `multipart/form-data` HTTP request safely inside a [Result].
      *
      * @param T Type of the request configuration body metadata.
+     * @param R Deserialized response payload type.
      * @param requestConfig Request configuration descriptor.
      * @param body Multipart form parts to transmit.
      * @param authNames Security scheme names required by the endpoint.
-     * @return Raw Ktor [HttpResponse].
+     * @return [Result] containing deserialized [R] or a [PulseQueryError].
      */
-    protected suspend fun <T> multipartFormRequest(
+    protected suspend inline fun <T, reified R : Any> multipartFormRequestResult(
         requestConfig: RequestConfig<T>,
         body: List<PartData>?,
         authNames: List<String>
-    ): HttpResponse {
-        return request(requestConfig, MultiPartFormDataContent(body ?: emptyList()), authNames)
-    }
+    ): Result<R> = executeTypedRequestResult(
+        requestConfig,
+        MultiPartFormDataContent(body ?: emptyList()),
+        typeInfo<MultiPartFormDataContent>(),
+        authNames
+    ).andThenSus { rawResponse -> rawResponse.wrap<R>().asResult() }
 
     /**
-     * Executes an `application/x-www-form-urlencoded` HTTP request.
+     * Executes an `application/x-www-form-urlencoded` HTTP request safely inside a [Result].
      *
      * @param T Type of the request configuration body metadata.
+     * @param R Deserialized response payload type.
      * @param requestConfig Request configuration descriptor.
      * @param body URL-encoded form [Parameters].
      * @param authNames Security scheme names required by the endpoint.
-     * @return Raw Ktor [HttpResponse].
+     * @return [Result] containing deserialized [R] or a [PulseQueryError].
      */
-    protected suspend fun <T> urlEncodedFormRequest(
+    protected suspend inline fun <T, reified R : Any> urlEncodedFormRequestResult(
         requestConfig: RequestConfig<T>,
         body: Parameters?,
         authNames: List<String>
-    ): HttpResponse {
-        return request(requestConfig, FormDataContent(body ?: Parameters.Empty), authNames)
-    }
+    ): Result<R> = executeTypedRequestResult(
+        requestConfig,
+        FormDataContent(body ?: Parameters.Empty),
+        typeInfo<FormDataContent>(),
+        authNames
+    ).andThenSus { rawResponse -> rawResponse.wrap<R>().asResult() }
 
     /**
-     * Executes an `application/json` HTTP request with a reified request body type [B].
+     * Executes an `application/json` HTTP request with a reified request body [B] and returns `Result<R>`.
      *
      * @param T Type of the request configuration body metadata.
      * @param B Serializable request payload type.
+     * @param R Deserialized response payload type.
      * @param requestConfig Request configuration descriptor.
      * @param body Optional JSON serializable request body.
      * @param authNames Security scheme names required by the endpoint.
-     * @return Raw Ktor [HttpResponse].
+     * @return [Result] containing deserialized [R] or a [PulseQueryError].
      */
-    protected suspend inline fun <T, reified B> jsonRequest(
+    protected suspend inline fun <T, reified B, reified R : Any> jsonRequestResult(
         requestConfig: RequestConfig<T>,
         body: B?,
         authNames: List<String>
-    ): HttpResponse = executeTypedRequest(requestConfig, body, typeInfo<B>(), authNames)
+    ): Result<R> = executeTypedRequestResult(
+        requestConfig,
+        body,
+        typeInfo<B>(),
+        authNames
+    ).andThenSus { rawResponse -> rawResponse.wrap<R>().asResult() }
 
     /**
-     * Executes a configured HTTP request with a reified request body type [B].
+     * Executes a configured HTTP request with a reified request body [B] and returns `Result<R>`.
      *
      * @param T Type of the request configuration body metadata.
      * @param B Request payload type.
+     * @param R Deserialized response payload type.
      * @param requestConfig Request configuration descriptor.
      * @param body Optional request payload.
      * @param authNames Security scheme names required by the endpoint.
-     * @return Raw Ktor [HttpResponse].
+     * @return [Result] containing deserialized [R] or a [PulseQueryError].
      */
-    protected suspend inline fun <T, reified B> request(
+    protected suspend inline fun <T, reified B, reified R : Any> requestResult(
         requestConfig: RequestConfig<T>,
         body: B?,
         authNames: List<String>
-    ): HttpResponse = executeTypedRequest(requestConfig, body, typeInfo<B>(), authNames)
+    ): Result<R> = executeTypedRequestResult(
+        requestConfig,
+        body,
+        typeInfo<B>(),
+        authNames
+    ).andThenSus { rawResponse -> rawResponse.wrap<R>().asResult() }
 
     /**
-     * Executes a configured HTTP request against the underlying Ktor [HttpClient] using explicit [bodyType] metadata.
+     * Executes a configured HTTP request safely inside a [Result], propagating [updateForAuth]
+     * failures and wrapping Ktor transport/URL/ContentType errors into [PulseQueryError] while
+     * preserving coroutine [kotlinx.coroutines.CancellationException].
      *
      * @param T Type of the request configuration body metadata.
      * @param B Request payload type.
@@ -267,18 +294,37 @@ open class ApiClient(
      * @param body Optional request payload.
      * @param bodyType Reflection [TypeInfo] describing [B].
      * @param authNames Security scheme names required by the endpoint.
-     * @return Raw Ktor [HttpResponse].
+     * @return [Result] wrapping the Ktor [HttpResponse] or a typed [PulseQueryError].
      */
     @PublishedApi
-    internal suspend fun <T, B> executeTypedRequest(
+    internal suspend fun <T, B> executeTypedRequestResult(
         requestConfig: RequestConfig<T>,
         body: B?,
         bodyType: TypeInfo,
         authNames: List<String>
-    ): HttpResponse {
-        requestConfig.updateForAuth(authNames)
-        val headers = requestConfig.headers
+    ): Result<HttpResponse> {
+        requestConfig.updateForAuth(authNames).onFailure { authErr ->
+            return Result.failure(authErr)
+        }
+        return runCatchingPulseAsync {
+            sendConfiguredKtorRequest(requestConfig, body, bodyType)
+        }
+    }
 
+    /**
+     * Executes send configured ktor request.
+     *
+     * @param requestConfig Request config input.
+     * @param body Body input.
+     * @param bodyType Body type input.
+     * @return Resulting send configured ktor request value.
+     */
+    private suspend fun <T, B> sendConfiguredKtorRequest(
+        requestConfig: RequestConfig<T>,
+        body: B?,
+        bodyType: TypeInfo
+    ): HttpResponse {
+        val headers = requestConfig.headers
         return client.request {
             this.url {
                 this.takeFrom(URLBuilder(baseUrl))
@@ -310,14 +356,16 @@ open class ApiClient(
      *
      * @param T Request configuration body type.
      * @param authNames List of security scheme identifiers.
-     * @return [Result] containing [Unit] if all schemes were applied, or [PulseQueryError.Auth.Undefined] if missing.
+     * @return [Result] containing [Unit] if all schemes were applied, or [PulseQueryError] on failure.
      */
     @PublishedApi
     internal fun <T> RequestConfig<T>.updateForAuth(authNames: List<String>): Result<Unit> {
         for (authName in authNames) {
             val auth = authentications[authName]
                 ?: return Result.failure(PulseQueryError.Auth.Undefined(authName))
-            auth.apply(query, headers)
+            auth.applyResult(query, headers).onFailure { err ->
+                return Result.failure(err)
+            }
         }
         return Result.success(Unit)
     }

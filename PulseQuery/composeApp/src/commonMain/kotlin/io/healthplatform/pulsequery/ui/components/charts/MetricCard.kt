@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
  *
  * @param value Raw floating-point metric value.
  * @return Formatted metric string for display.
+ *
+ * @param ue Ue input.
  */
 internal fun formatMetricValue(value: Float): String {
     return if (value % 1.0f == 0.0f) {

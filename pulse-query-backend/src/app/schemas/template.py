@@ -90,6 +90,7 @@ class TemplateBase(BaseModel):
   def validate_handlebars_match_schema(self) -> "TemplateBase":
     """
     Validates that every variable in the JSON schema 'properties' exists
+
     as a placeholder in the `sql_template`.
 
     Returns:
@@ -116,6 +117,7 @@ class TemplateBase(BaseModel):
 class TemplateCreate(TemplateBase):
   """
   Payload for creating a new template.
+
   Inherits validation from TemplateBase.
   """
 
@@ -123,6 +125,7 @@ class TemplateCreate(TemplateBase):
 class TemplateUpdate(BaseModel):
   """
   Payload for updating an existing template.
+
   Partial fields allowed.
   """
 
@@ -136,6 +139,7 @@ class TemplateUpdate(BaseModel):
 class TemplateResponse(TemplateBase):
   """
   API Response model for a Template.
+
   Include database ID.
   """
 

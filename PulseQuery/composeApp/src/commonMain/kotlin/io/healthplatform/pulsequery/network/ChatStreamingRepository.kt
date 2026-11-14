@@ -30,30 +30,34 @@ sealed interface ChatStreamEvent {
     /**
      * Stream session initiated on the server.
      *
-     * @property conversationId Unique identifier of the active conversation.
+     *
+     * @property conversationId Conversation id value.
      */
     data class StreamStarted(val conversationId: String) : ChatStreamEvent
 
     /**
      * An incremental token chunk emitted by the generating model.
      *
-     * @property token Incremental text token emitted by the model.
+     *
+     * @property token Token value.
      */
     data class TokenChunk(val token: String) : ChatStreamEvent
 
     /**
      * The assistant response generation completed and persisted to storage.
      *
-     * @property messageId Persisted assistant message identifier.
-     * @property content Complete generated response text.
-     * @property sqlSnippet Extracted SQL query snippet, if present.
+     *
+     * @property messageId Message id value.
+     * @property content Content value.
+     * @property sqlSnippet Sql snippet value.
      */
     data class StreamDone(val messageId: String, val content: String, val sqlSnippet: String?) : ChatStreamEvent
 
     /**
      * A fatal failure occurred during streaming.
      *
-     * @property message Human-readable error description.
+     *
+     * @property message Message value.
      */
     data class StreamError(val message: String) : ChatStreamEvent
 }
@@ -148,6 +152,7 @@ class ChatStreamingRepository(
     private val httpClient: HttpClient? = null,
     private val baseUrlProvider: () -> String = { AppContainer.currentBaseUrl }
 ) {
+    /** Json property. */
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /**

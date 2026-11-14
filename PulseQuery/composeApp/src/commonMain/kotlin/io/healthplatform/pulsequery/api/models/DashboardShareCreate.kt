@@ -25,7 +25,8 @@ import kotlinx.serialization.Serializable
 /**
  * Payload for sharing a dashboard with another user by email.
  *
- * @property userEmail * @param permissionLevel
+ * @property userEmail `userEmail` property value.
+ * @property permissionLevel `permissionLevel` property value.
  */
 @Serializable
 data class DashboardShareCreate(

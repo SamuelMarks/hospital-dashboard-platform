@@ -44,6 +44,12 @@ class EditorScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() 
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /**
+     * Executes setup mock api.
+     *
+     * @param success Success input.
+     * @param returnErrorMsg Return error msg input.
+     */
     private fun setupMockApi(success: Boolean = true, returnErrorMsg: Boolean = false) {
         val mockEngine = createUnconfinedMockEngine { request ->
             when {
@@ -268,7 +274,7 @@ class EditorScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() 
      * Verifies [SaveQueryDestination] enum entries and [io.healthplatform.pulsequery.ui.screens.editor.EditorViewModel.saveQuery] localized confirmation messages.
      */
     @Test
-    fun testSaveQueryDestinationEnumValues() = kotlinx.coroutines.runBlocking {
+    fun testSaveQueryDestinationEnumValues() = io.healthplatform.pulsequery.runAsyncTest {
         assertEquals(2, SaveQueryDestination.entries.size)
         assertTrue(SaveQueryDestination.entries.contains(SaveQueryDestination.DASHBOARD_WIDGET))
         assertTrue(SaveQueryDestination.entries.contains(SaveQueryDestination.TEMPLATE))

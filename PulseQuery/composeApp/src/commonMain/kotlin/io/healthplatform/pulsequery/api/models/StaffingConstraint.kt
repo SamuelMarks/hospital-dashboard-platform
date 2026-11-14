@@ -25,8 +25,10 @@ import kotlinx.serialization.Serializable
 /**
  * Mathematical constraint for Use Case 3 (Physician & Nurse Scheduling Optimization).  Attributes:     constraint_type (Literal[\"max_overtime_shifts\", \"max_a_days\", \"min_nurse_to_patient_ratio\", \"float_pool_cap\", \"seasonality_surge_multiplier\"]): Type of staffing rule.     unit (str | None): Target unit or `'ALL'` for cross-unit rules.     provider_role (Literal[\"RN\", \"MD\", \"NP_PA\", \"FLOAT_RN\"]): Clinical provider category.     value (float): Numeric ratio, shift cap, or seasonal multiplier.     rationale (str): Clinical burnout or productivity rationale.
  *
- * @property constraintType * @param unit
- * @property providerRole * @param `value`
+ * @property constraintType `constraintType` property value.
+ * @property unit `unit` property value.
+ * @property providerRole `providerRole` property value.
+ * @property `value` ``value`` property value.
  * @property rationale */
 @Serializable
 data class StaffingConstraint(

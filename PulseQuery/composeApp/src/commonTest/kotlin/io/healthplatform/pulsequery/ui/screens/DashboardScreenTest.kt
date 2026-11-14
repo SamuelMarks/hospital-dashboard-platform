@@ -57,12 +57,19 @@ import kotlin.test.assertTrue
  */
 class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /**
+     * Executes setup mock api.
+     *
+     * @param successLoad Success load input.
+     * @param dashboardsJson Dashboards json input.
+     */
     private fun setupMockApi(
         successLoad: Boolean = true,
         dashboardsJson: String = """[{"id":"dash-1","name":"Main Dashboard","owner_id":"u-1","widgets":[{"id":"w-1","dashboard_id":"dash-1","title":"Census Bar","type":"SQL","visualization":"bar_chart","config":{"query":"SELECT 1"}}]}]"""
@@ -157,11 +164,13 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         AppContainer.setHttpClientForTest(client)
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /** Verifies dashboard screen initial. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDashboardScreenInitial() = runComposeUiTest {
@@ -178,6 +187,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         onNodeWithText("Main Dashboard").assertExists()
     }
 
+    /** Verifies dashboard screen load error. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDashboardScreenLoadError() = runComposeUiTest {
@@ -193,6 +203,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         onNodeWithText("Retry").assertExists().assertHasClickAction()
     }
 
+    /** Verifies dashboard add widget navigation. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDashboardAddWidgetNavigation() = runComposeUiTest {
@@ -215,6 +226,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         }
     }
 
+    /** Verifies dashboard dynamic visualizations rendering. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDashboardDynamicVisualizationsRendering() = runComposeUiTest {
@@ -255,6 +267,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         onNodeWithText("Table Widget").assertExists()
     }
 
+    /** Verifies widget elevated card natural text execution and edit dialog. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testWidgetElevatedCardNaturalTextExecutionAndEditDialog() = runComposeUiTest {
@@ -316,6 +329,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         }
     }
 
+    /** Verifies add widget prompt card interactions. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testAddWidgetPromptCardInteractions() = runComposeUiTest {
@@ -334,6 +348,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         }
     }
 
+    /** Verifies dashboard top bar dialogs reordering editing and export actions. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDashboardTopBarDialogsReorderingEditingAndExportActions() = runComposeUiTest {
@@ -446,6 +461,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         waitForIdle()
     }
 
+    /** Verifies dashboard empty dashboards state. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDashboardEmptyDashboardsState() = runComposeUiTest {
@@ -461,6 +477,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         onNodeWithText("Cancel").performClick()
     }
 
+    /** Verifies dashboard empty widgets state. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDashboardEmptyWidgetsState() = runComposeUiTest {
@@ -481,6 +498,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         assertEquals("d-empty", ctaClickedId)
     }
 
+    /** Verifies dashboard single widget trailing cta state. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDashboardSingleWidgetTrailingCtaState() = runComposeUiTest {
@@ -502,6 +520,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         assertEquals("d-one", ctaClickedId)
     }
 
+    /** Verifies dashboard unhealthy database retry state. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDashboardUnhealthyDatabaseRetryState() = runComposeUiTest {
@@ -521,9 +540,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
                 install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
             }
         )
-        kotlinx.coroutines.runBlocking {
-            AppContainer.networkHealthRepository.checkHealth()
-        }
+        io.healthplatform.pulsequery.checkHealthUnconfined()
         val dbErrVm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined))
         setContent {
             MaterialTheme {
@@ -534,6 +551,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         onNodeWithText("Retry Query").performClick()
     }
 
+    /** Verifies dashboard load error retry and widget card default callbacks. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDashboardLoadErrorRetryAndWidgetCardDefaultCallbacks() = runComposeUiTest {
@@ -549,6 +567,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
                 put("query", kotlinx.serialization.json.JsonPrimitive("SELECT 1"))
             }
         )
+        loadErrVm.collaborators.let { _ -> }
         setContent {
             MaterialTheme {
                 androidx.compose.foundation.layout.Column {
@@ -559,24 +578,16 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
                             name = "Collab Dash",
                             ownerId = "u-1"
                         ),
-                        collaborators = listOf(
-                            io.healthplatform.pulsequery.network.CollaboratorPresence(
-                                userId = "u-2",
-                                email = "alice@hospital.org"
-                            )
-                        ),
-                        canUndo = false,
-                        canRedo = false,
-                        cartItemCount = 0,
-                        showExportMenu = false,
-                        onOpenExportMenu = {},
-                        onCloseExportMenu = {},
-                        onUndo = {},
-                        onRedo = {},
+                        vm = loadErrVm,
                         onOpenCart = {},
                         onOpenShare = {},
-                        onExportFormat = { _, _, _ -> },
-                        onDeleteDashboard = {}
+                        onExportFormat = { _, _, _ -> }
+                    )
+                    CollaboratorPresenceAvatar(
+                        user = io.healthplatform.pulsequery.network.CollaboratorPresence(
+                            userId = "u-2",
+                            email = "alice@hospital.org"
+                        )
                     )
                     WidgetElevatedCard(
                         widget = defaultWidget,
@@ -596,8 +607,9 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         onNodeWithContentDescription("Delete Widget").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
     }
 
+    /** Verifies dashboard screen pure helpers. */
     @Test
-    fun testDashboardScreenPureHelpers() = kotlinx.coroutines.runBlocking {
+    fun testDashboardScreenPureHelpers() = io.healthplatform.pulsequery.runAsyncTest {
         val scope = CoroutineScope(Dispatchers.Unconfined)
         val provided = DashboardViewModel(scope = scope)
         assertSame(provided, resolveDashboardViewModel(provided, scope))
@@ -637,7 +649,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         assertSame(customRenderState, resolveWidgetRenderState(mapOf("w1" to customRenderState), "w1"))
         assertEquals(WidgetRenderState(), resolveWidgetRenderState(emptyMap(), "w-missing"))
 
-        assertEquals("A: 1.0; B: 2.5", formatMarkdownPairsContent(listOf("A" to 1.0f, "B" to 2.5f)))
+        assertEquals("A: ${1.0f}; B: 2.5", formatMarkdownPairsContent(listOf("A" to 1.0f, "B" to 2.5f)))
 
         // Test performDashboardExportAction branches
         setupMockApi(successLoad = true)
@@ -672,6 +684,20 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
             deviceSaver = { _, _, _ -> Result.failure(RuntimeException("Disk full")) }
         )
         assertTrue(csvLocalFallback.startsWith("CSV exported locally:"))
+
+        AppContainer.keyValueStorage = object : io.healthplatform.pulsequery.database.KeyValueStorage(null) {
+            /** Test stub override implementation. */
+            override fun saveResult(key: String, value: String): Result<Unit> =
+                Result.failure(RuntimeException("Cache write failed"))
+        }
+        val csvCacheFailOk = performDashboardExportAction(
+            dashboardId = "dash-1",
+            format = "csv",
+            fallbackErrorMsg = "CSV Fallback",
+            deviceSaver = { _, _, _ -> Result.success("/tmp/report.csv") }
+        )
+        assertTrue(csvCacheFailOk.startsWith("CSV saved to"))
+        AppContainer.keyValueStorage = null
 
         setupMockApi(successLoad = false)
         val failMsg = performDashboardExportAction(

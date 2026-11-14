@@ -8,7 +8,9 @@ import { QueryCartService } from '../../global/query-cart.service';
 import { QueryCartProvisioningService } from '../query-cart-provisioning.service';
 import { DashboardStore } from '../dashboard.store';
 import { QUERY_CART_ITEM_KIND, type QueryCartItem } from '../../global/query-cart.models';
-import { computed, signal, Signal } from '@angular/core';
+import { computed, signal, Signal, ViewContainerRef, WritableSignal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { CdkDragPlaceholder, CdkDragPreview } from '@angular/cdk/drag-drop';
 import { of, throwError } from 'rxjs';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatDialog } from '@angular/material/dialog';
@@ -28,6 +30,7 @@ const makeItem = (overrides: Partial<QueryCartItem> = {}): QueryCartItem => ({
 describe('QueryCartComponent', () => {
   let fixture: ComponentFixture<QueryCartComponent>;
   let component: QueryCartComponent;
+  let itemsSig: WritableSignal<QueryCartItem[]>;
   let mockCart: {
     items: Signal<QueryCartItem[]>;
     count: Signal<number>;
@@ -41,9 +44,10 @@ describe('QueryCartComponent', () => {
   let mockSnackBar: { open: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
+    itemsSig = signal<QueryCartItem[]>([]);
     mockCart = {
-      items: signal<QueryCartItem[]>([]).asReadonly(),
-      count: computed(() => 0),
+      items: itemsSig.asReadonly(),
+      count: computed(() => itemsSig().length),
       clear: vi.fn(),
       remove: vi.fn(),
       rename: vi.fn(),
@@ -74,14 +78,28 @@ describe('QueryCartComponent', () => {
   it('should clear cart via dialog if confirmed', () => {
     mockDialog.open.mockReturnValue({ afterClosed: () => of(true) });
     component.clear();
-    expect(mockDialog.open).toHaveBeenCalledWith(ConfirmDialogComponent, expect.anything());
+    expect(mockDialog.open).toHaveBeenCalledWith(ConfirmDialogComponent, {
+      data: {
+        title: 'Clear Cart',
+        message: 'Remove all saved queries?',
+        isDestructive: true,
+      },
+      restoreFocus: true,
+    });
     expect(mockCart.clear).toHaveBeenCalled();
   });
 
   it('should not clear cart via dialog if not confirmed', () => {
     mockDialog.open.mockReturnValue({ afterClosed: () => of(false) });
     component.clear();
-    expect(mockDialog.open).toHaveBeenCalledWith(ConfirmDialogComponent, expect.anything());
+    expect(mockDialog.open).toHaveBeenCalledWith(ConfirmDialogComponent, {
+      data: {
+        title: 'Clear Cart',
+        message: 'Remove all saved queries?',
+        isDestructive: true,
+      },
+      restoreFocus: true,
+    });
     expect(mockCart.clear).not.toHaveBeenCalled();
   });
 
@@ -95,7 +113,14 @@ describe('QueryCartComponent', () => {
     mockDialog.open.mockReturnValue({ afterClosed: () => of('New') });
     const item = makeItem({ id: 'q1', title: 'Old' });
     component.rename(item);
-    expect(mockDialog.open).toHaveBeenCalledWith(PromptDialogComponent, expect.anything());
+    expect(mockDialog.open).toHaveBeenCalledWith(PromptDialogComponent, {
+      data: {
+        title: 'Rename Query',
+        value: 'Old',
+        label: 'Title',
+      },
+      restoreFocus: true,
+    });
     expect(mockCart.rename).toHaveBeenCalledWith('q1', 'New');
   });
 
@@ -103,7 +128,14 @@ describe('QueryCartComponent', () => {
     mockDialog.open.mockReturnValue({ afterClosed: () => of(null) });
     const item = makeItem({ id: 'q1', title: 'Old' });
     component.rename(item);
-    expect(mockDialog.open).toHaveBeenCalledWith(PromptDialogComponent, expect.anything());
+    expect(mockDialog.open).toHaveBeenCalledWith(PromptDialogComponent, {
+      data: {
+        title: 'Rename Query',
+        value: 'Old',
+        label: 'Title',
+      },
+      restoreFocus: true,
+    });
     expect(mockCart.rename).not.toHaveBeenCalled();
   });
 
@@ -162,6 +194,81 @@ describe('QueryCartComponent', () => {
     mockDialog.open.mockReturnValue({ afterClosed: () => of(false) });
     f2.componentInstance.clear();
     f2.componentInstance.rename(makeItem());
-    delete (document as unknown as Record<string, unknown>)['activeElement'];
+    Reflect.deleteProperty(document, 'activeElement');
+  });
+
+  it('should render non-empty items, handle action button clicks, and instantiate drag templates', () => {
+    itemsSig.set([makeItem({ id: 'q1', title: 'ICU Census', sql: 'SELECT * FROM icu' })]);
+    fixture.detectChanges();
+
+    fixture.componentRef.setInput('dashboardId', 'dash-1');
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('[data-testid="cart-empty"]'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('[data-testid="cart-item-q1"]'))).toBeTruthy();
+
+    mockProvisioning.addToDashboard.mockReturnValue(of({}));
+    mockDialog.open
+      .mockReturnValueOnce({ afterClosed: () => of('Renamed Query') })
+      .mockReturnValueOnce({ afterClosed: () => of(true) });
+
+    const addBtn = fixture.debugElement.query(By.css('[data-testid="add-to-dashboard"]'));
+    expect(addBtn.nativeElement instanceof HTMLButtonElement).toBe(true);
+    if (addBtn.nativeElement instanceof HTMLButtonElement) {
+      addBtn.nativeElement.click();
+    }
+    expect(mockProvisioning.addToDashboard).toHaveBeenCalled();
+
+    const renameBtn = fixture.debugElement.query(By.css('button[aria-label="Rename"]'));
+    if (renameBtn.nativeElement instanceof HTMLButtonElement) {
+      renameBtn.nativeElement.click();
+    }
+    expect(mockCart.rename).toHaveBeenCalledWith('q1', 'Renamed Query');
+
+    const removeBtn = fixture.debugElement.query(By.css('[data-testid="remove-item"]'));
+    if (removeBtn.nativeElement instanceof HTMLButtonElement) {
+      removeBtn.nativeElement.click();
+    }
+    expect(mockCart.remove).toHaveBeenCalledWith('q1');
+
+    const clearBtn = fixture.debugElement.query(By.css('[data-testid="clear-cart"]'));
+    if (clearBtn.nativeElement instanceof HTMLButtonElement) {
+      clearBtn.nativeElement.click();
+    }
+    expect(mockCart.clear).toHaveBeenCalled();
+
+    const vcr = fixture.debugElement.injector.get(ViewContainerRef);
+    const placeholderNodes = fixture.debugElement.queryAllNodes(By.directive(CdkDragPlaceholder));
+    const previewNodes = fixture.debugElement.queryAllNodes(By.directive(CdkDragPreview));
+    expect(placeholderNodes.length).toBe(1);
+    expect(previewNodes.length).toBe(1);
+
+    const placeholderNode = placeholderNodes[0];
+    const previewNode = previewNodes[0];
+    if (!placeholderNode || !previewNode) {
+      throw new Error('Expected CdkDragPlaceholder and CdkDragPreview nodes');
+    }
+
+    const placeholderDir =
+      placeholderNode.injector.get<CdkDragPlaceholder<unknown>>(CdkDragPlaceholder);
+    const previewDir = previewNode.injector.get<CdkDragPreview<unknown>>(CdkDragPreview);
+
+    const placeholderView = vcr.createEmbeddedView(placeholderDir.templateRef);
+    const previewView = vcr.createEmbeddedView(previewDir.templateRef);
+    placeholderView.detectChanges();
+    previewView.detectChanges();
+    fixture.detectChanges();
+
+    const placeholderRoot = placeholderView.rootNodes.find(
+      (n: unknown): n is HTMLElement => n instanceof HTMLElement,
+    );
+    const previewRoot = previewView.rootNodes.find(
+      (n: unknown): n is HTMLElement => n instanceof HTMLElement,
+    );
+    expect(placeholderRoot?.textContent).toContain('ICU Census');
+    expect(previewRoot?.textContent).toContain('Drop to add');
+
+    placeholderView.destroy();
+    previewView.destroy();
   });
 });

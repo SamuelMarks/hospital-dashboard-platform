@@ -8,7 +8,7 @@ diagnostic banners, and maintain an in-memory health registry.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import logging
 from typing import Protocol, TypedDict
 
@@ -20,17 +20,25 @@ logger = logging.getLogger("diagnostics")
 
 
 class SettingsProtocol(Protocol):
-  """
-  Structural protocol representing the application settings inspected during startup hygiene checks.
-  """
+  """Structural protocol representing the application settings inspected during startup hygiene checks."""
 
   @property
   def SECRET_KEY(self) -> str:
-    """Application secret key."""
+    """
+    Application secret key.
+
+    Returns:
+        str: Configured JWT signing secret key.
+    """
 
   @property
   def LLM_SWARM(self) -> Sequence[SwarmConfigDict | Mapping[str, JsonPrimitive]]:
-    """Configured LLM swarm combatant mappings."""
+    """
+    Configured LLM swarm combatant mappings.
+
+    Returns:
+        Sequence[SwarmConfigDict | Mapping[str, JsonPrimitive]]: Active LLM provider entries.
+    """
 
 
 class PostgresStatusDict(TypedDict):
@@ -279,7 +287,7 @@ class DiagnosticWarning:
   message: str
   severity: str
   remediation: str
-  timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+  timestamp: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
   def to_dict(self) -> dict[str, str]:
     """
@@ -298,9 +306,7 @@ class DiagnosticWarning:
 
 
 class DiagnosticsRegistry:
-  """
-  In-memory registry storing system health, component diagnostics, and configuration warnings.
-  """
+  """In-memory registry storing system health, component diagnostics, and configuration warnings."""
 
   def __init__(self) -> None:
     """Initializes an empty diagnostics registry with strongly typed state models."""
@@ -351,7 +357,7 @@ class DiagnosticsRegistry:
     return {
       "status": overall,
       "overall_status": overall,
-      "timestamp": datetime.now(timezone.utc).isoformat(),
+      "timestamp": datetime.now(UTC).isoformat(),
       "postgres": {
         "status": self.postgres_status.status,
         "latency_ms": self.postgres_status.latency_ms,
@@ -361,7 +367,7 @@ class DiagnosticsRegistry:
       "duckdb": {
         "status": self.duckdb_status.status,
         "path": self.duckdb_status.path,
-        "tables": {k: v for k, v in self.duckdb_status.tables.items()},
+        "tables": dict(self.duckdb_status.tables.items()),
         "total_tables": self.duckdb_status.total_tables,
         "error": self.duckdb_status.error,
         "jaeb_duckdb_path": self.duckdb_status.jaeb_duckdb_path,
@@ -374,7 +380,7 @@ class DiagnosticsRegistry:
         "has_default_data": self.data_status.has_default_data,
         "fallback_generated": self.data_status.fallback_generated,
         "missing_files": list(self.data_status.missing_files),
-        "row_counts": {k: v for k, v in self.data_status.row_counts.items()},
+        "row_counts": dict(self.data_status.row_counts.items()),
       },
       "datasets": {
         "status": self.data_status.status,
@@ -383,7 +389,7 @@ class DiagnosticsRegistry:
         "has_default_data": self.data_status.has_default_data,
         "fallback_generated": self.data_status.fallback_generated,
         "missing_files": list(self.data_status.missing_files),
-        "row_counts": {k: v for k, v in self.data_status.row_counts.items()},
+        "row_counts": dict(self.data_status.row_counts.items()),
       },
       "templates": {
         "status": self.template_status.status,
@@ -579,7 +585,7 @@ def check_configuration_hygiene(settings_obj: SettingsProtocol) -> list[str]:
       severity="info",
       remediation="Provide OPENAI_API_KEY, GEMINI_API_KEY, or local Ollama host in .env to enable AI.",
     )
-    logger.info(f"ℹ️ [CONFIG INFO]: {msg}")
+    logger.info(f"[CONFIG INFO]: {msg}")
   else:
     diagnostics_registry.llm_status.mock_mode = False
 

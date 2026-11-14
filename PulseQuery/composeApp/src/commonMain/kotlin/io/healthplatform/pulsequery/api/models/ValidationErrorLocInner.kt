@@ -13,10 +13,24 @@
 
 package io.healthplatform.pulsequery.api.models
 
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectSerializer
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectWriter
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Represents a path segment within a [ValidationError.loc] location array.
  */
-@Serializable
-class ValidationErrorLocInner
+@Serializable(with = ValidationErrorLocInner.Codec::class)
+class ValidationErrorLocInner {
+    /** JSON object codec for [ValidationErrorLocInner]. */
+    object Codec : JsonObjectSerializer<ValidationErrorLocInner>(
+        "io.healthplatform.pulsequery.api.models.ValidationErrorLocInner"
+    ) {
+        override fun fromJsonObject(json: Json, obj: JsonObject): ValidationErrorLocInner =
+            ValidationErrorLocInner()
+
+        override fun writeFields(writer: JsonObjectWriter, value: ValidationErrorLocInner) = Unit
+    }
+}

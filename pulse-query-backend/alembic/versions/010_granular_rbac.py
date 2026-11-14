@@ -19,9 +19,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-  """
-  Add role column to users table with default DATA_ANALYST.
-  """
+  """Add role column to users table with default DATA_ANALYST."""
   op.add_column(
     "users",
     sa.Column("role", sa.String(), server_default="DATA_ANALYST", nullable=False),
@@ -29,7 +27,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-  """
-  Remove role column from users table.
-  """
+  """Remove role column from users table."""
   op.drop_column("users", "role")

@@ -31,9 +31,7 @@ logger = logging.getLogger(__name__)
 
 @runtime_checkable
 class DuckDBUdfConnProtocol(Protocol):
-  """
-  Runtime-checkable protocol for a DuckDB connection supporting `.create_function(...)`.
-  """
+  """Runtime-checkable protocol for a DuckDB connection supporting `.create_function(...)`."""
 
   def create_function(self, name: str, function: Callable[[str], str]) -> None:
     """
@@ -64,9 +62,7 @@ class Gemma4SqlResultDict(TypedDict, total=False):
 
 @runtime_checkable
 class Gemma4SqlInferenceModuleProtocol(Protocol):
-  """
-  Runtime-checkable protocol for `gemma_4_sql.sdk.inference`.
-  """
+  """Runtime-checkable protocol for `gemma_4_sql.sdk.inference`."""
 
   def generate_sql(
     self,
@@ -95,9 +91,7 @@ class Gemma4SqlInferenceModuleProtocol(Protocol):
 
 @runtime_checkable
 class Gemma4SqlDuckDbExtensionProtocol(Protocol):
-  """
-  Runtime-checkable protocol for `gemma_4_sql.sdk.duckdb_extension`.
-  """
+  """Runtime-checkable protocol for `gemma_4_sql.sdk.duckdb_extension`."""
 
   def embed_in_duckdb(
     self,
@@ -118,9 +112,7 @@ class Gemma4SqlDuckDbExtensionProtocol(Protocol):
 
 
 class _CompletionMessage:
-  """
-  Completion message wrapper conforming to `CompletionMessageProtocol`.
-  """
+  """Completion message wrapper conforming to `CompletionMessageProtocol`."""
 
   def __init__(self, content: str) -> None:
     """
@@ -133,14 +125,17 @@ class _CompletionMessage:
 
   @property
   def content(self) -> str | None:
-    """Returns the message content string."""
+    """
+    Returns the message content string.
+
+    Returns:
+        str | None: Generated completion text.
+    """
     return self._content
 
 
 class _CompletionChoice:
-  """
-  Completion choice wrapper conforming to `CompletionMessageChoiceProtocol`.
-  """
+  """Completion choice wrapper conforming to `CompletionMessageChoiceProtocol`."""
 
   def __init__(self, content: str) -> None:
     """
@@ -153,14 +148,17 @@ class _CompletionChoice:
 
   @property
   def message(self) -> _CompletionMessage:
-    """Returns the completion message object."""
+    """
+    Returns the completion message object.
+
+    Returns:
+        _CompletionMessage: Wrapped message object.
+    """
     return self._message
 
 
 class Gemma4SqlCompletionChunk:
-  """
-  Completion response object conforming to `CompletionChunkProtocol` for seamless `LLMArenaClient` integration.
-  """
+  """Completion response object conforming to `CompletionChunkProtocol` for seamless `LLMArenaClient` integration."""
 
   def __init__(self, content: str) -> None:
     """
@@ -173,7 +171,12 @@ class Gemma4SqlCompletionChunk:
 
   @property
   def choices(self) -> list[_CompletionChoice]:
-    """Returns the list of completion choices."""
+    """
+    Returns the list of completion choices.
+
+    Returns:
+        list[_CompletionChoice]: Single-element completion choice list.
+    """
     return self._choices
 
 
@@ -259,6 +262,7 @@ def _synthesize_catalog_introspection_sql(lower_p: str, model_name: str | None) 
 def _parse_schema_tables_and_columns(schema_context: str) -> dict[str, set[str]]:
   r"""
   Parses a DuckDB schema context string into a mapping of lowercased table names
+
   to sets of lowercased column names.
 
   Supports both `Table: <name> [<qualified>]\n- <col> (<type>)` and `CREATE TABLE <name> (...)`
@@ -328,6 +332,7 @@ def _synthesize_treatment_group_or_cohort_sql(
 ) -> str | None:
   """
   Synthesizes a treatment-group or hypoglycemia/DKA cohort aggregation query over `patients`
+
   (or `hospital_data`) when the prompt requests patient count, average age, and severe
   hypoglycemia / DKA events grouped by treatment group.
 
@@ -415,6 +420,7 @@ def synthesize_schema_aware_duckdb_sql(
 ) -> str:
   """
   Synthesizes a valid, read-only DuckDB SQL query tailored to the hospital dataset
+
   and `user_prompt` when running `gemma-4-sql` in lightweight local mode.
 
   Args:
@@ -649,6 +655,10 @@ class Gemma4SqlProvider:
 
     Returns:
         Gemma4SqlResultDict: Generated SQL, backend identifier, and confidence score.
+
+    Raises:
+        ValueError: If the configured remote `gemma-4-sql` server returns an empty SQL response.
+        httpx.HTTPError: If the remote `gemma-4-sql` HTTP request fails or returns an error status.
     """
     nl = chr(10)
     full_prompt = f"-- DuckDB Schema:{nl}{schema_context}{nl}{nl}-- Question: {prompt}" if schema_context else prompt
@@ -736,6 +746,7 @@ class Gemma4SqlProvider:
   def generate_sql_response(self, messages: list[dict[str, str]]) -> str:
     """
     Generates a clean Markdown SQL response from OpenAI-formatted conversation messages
+
     using in-process schema-aware DuckDB SQL synthesis.
 
     Args:

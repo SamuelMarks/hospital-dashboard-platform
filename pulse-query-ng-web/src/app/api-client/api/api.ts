@@ -31,6 +31,10 @@ export * from './system.service';
 import { SystemService } from './system.service';
 export * from './templates.service';
 import { TemplatesService } from './templates.service';
+
+/**
+ * Ordered list of all generated OpenAPI Angular `@Service()` classes.
+ */
 export const APIS = [
   AdminService,
   AdminUsersService,

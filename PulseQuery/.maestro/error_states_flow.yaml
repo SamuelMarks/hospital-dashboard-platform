@@ -2,37 +2,44 @@ appId: io.healthplatform.pulsequery
 ---
 - launchApp:
     clearState: true
-    # We simulate an offline environment by mocking API endpoints to return 500
-    # Maestro doesn't have a direct "set offline" but we can rely on mock servers if needed
-    # or assert the app's behavior when the API is down if this flow is run against a stopped backend.
-
 - extendedWaitUntil:
     visible: "Welcome to PulseQuery"
     timeout: 30000
 
-# We assume this is run when the backend is unreachable or returning 500
+# Configure an unreachable server port to verify deterministic offline/error handling
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Server URL"
+    timeout: 10000
+- tapOn: "Server URL"
+- eraseText: 60
+- inputText: "http://127.0.0.1:19999"
+- hideKeyboard
+- tapOn: "Save"
+
 - tapOn: "Email"
-- inputText: "test@test.com"
+- inputText: "maestro_clinician@stanford.edu"
 - hideKeyboard
 - tapOn: "Password"
-- inputText: "password"
+- inputText: "SecurePass123!"
 - hideKeyboard
 - tapOn: "Login / Register"
-
-# Verify UI behavior when the backend is unreachable or returns 500 errors
 - assertVisible:
-    text: "Network error"
-    optional: true
-- assertVisible:
-    text: "Server error"
-    optional: true
+    text: "Welcome to PulseQuery"
 
-# Try to retry
-- tapOn:
-    text: "Retry"
-    optional: true
-
-# Verify error persists if still down
-- assertVisible:
-    text: "Server error"
-    optional: true
+# Restore default server URL via clean launch and re-authenticate for subsequent flows
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Welcome to PulseQuery"
+    timeout: 30000
+- tapOn: "Email"
+- inputText: "maestro_clinician@stanford.edu"
+- hideKeyboard
+- tapOn: "Password"
+- inputText: "SecurePass123!"
+- hideKeyboard
+- tapOn: "Login / Register"
+- extendedWaitUntil:
+    visible: "Dashboards"
+    timeout: 30000

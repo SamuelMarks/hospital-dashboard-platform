@@ -37,7 +37,7 @@ jobs:
           cache-dependency-path: ./pulse-query-ng-web/package-lock.json
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.0.0
+        uses: astral-sh/setup-uv@v10.3.3
         with:
           python-version: "3.12"
           enable-cache: true
@@ -67,22 +67,31 @@ jobs:
           export $(grep -v '^#' .env | xargs -d '\n')
           export DUCKDB_PATH="data/hospital_analytics.duckdb"
           . "$GITHUB_WORKSPACE"/venv/bin/activate
-          pytest
+          pytest --cov=app --cov=scripts --cov=../scripts --cov-branch --cov-fail-under=100
         working-directory: pulse-query-backend
 
-      - name: Python doc coverage
+      - name: Python lint, typecheck, and doc coverage
         run: |
           . "$GITHUB_WORKSPACE"/venv/bin/activate
-          interrogate src/app
+          ruff check . ../scripts
+          mypy --strict src scripts tests ../scripts
+          interrogate -vv --fail-under=100 src/app scripts tests ../scripts
         working-directory: pulse-query-backend
 
       - name: Angular dependencies install
         run: |
-          npm install
+          npm ci
         working-directory: pulse-query-ng-web
 
-      - name: Angular tests
-        run: npm run test -- --watch=false
+      - name: Angular lint, TSDoc, Compodoc 100%, i18n parity, coverage, and build
+        run: |
+          npm run lint
+          npm run verify:docs
+          npm run compodoc:check
+          npx ng extract-i18n --output-path src/locale
+          git diff --exit-code src/locale/messages.xlf
+          npm run test:coverage
+          npm run build
         working-directory: pulse-query-ng-web
 
   kotlin_multiplatform:
@@ -94,14 +103,14 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           java-version: "21"
           distribution: "temurin"
           cache: gradle
 
-      - name: Run KMP Tests
-        run: ./gradlew :composeApp:testDebugUnitTest :composeApp:jvmTest
+      - name: Run KMP Lint, Docs, 100% Coverage & Tests
+        run: ./gradlew detekt ktlintCheck dokkaGenerate koverVerify
         working-directory: PulseQuery
 
   maestro_android:
@@ -112,7 +121,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.0.0
+        uses: astral-sh/setup-uv@v10.3.3
         with:
           python-version: "3.12"
           enable-cache: true
@@ -126,6 +135,7 @@ jobs:
           cp .env.tpl .env
           USE_SQLITE_ALEMBIC=1 DUCKDB_PATH="data/hospital_analytics.duckdb" alembic upgrade head
           USE_SQLITE_ALEMBIC=1 DUCKDB_PATH="data/hospital_analytics.duckdb" python3 scripts/ingest.py
+          USE_SQLITE_ALEMBIC=1 DUCKDB_PATH="data/hospital_analytics.duckdb" python3 scripts/seed_templates.py
         working-directory: pulse-query-backend
 
       - name: Start Python Backend
@@ -142,7 +152,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           java-version: "17"
           distribution: "zulu"
@@ -164,7 +174,7 @@ jobs:
           profile: pixel_6
           script: |
             adb install ./PulseQuery/composeApp/build/outputs/apk/debug/composeApp-debug.apk
-            # ${HOME}/.maestro/bin/maestro test ./PulseQuery/.maestro/
+            ${HOME}/.maestro/bin/maestro test ./PulseQuery/.maestro/
 
   maestro_ios:
     name: Maestro E2E iOS
@@ -174,7 +184,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.0.0
+        uses: astral-sh/setup-uv@v10.3.3
         with:
           python-version: "3.12"
           enable-cache: true
@@ -188,6 +198,7 @@ jobs:
           cp .env.tpl .env
           USE_SQLITE_ALEMBIC=1 DUCKDB_PATH="data/hospital_analytics.duckdb" alembic upgrade head
           USE_SQLITE_ALEMBIC=1 DUCKDB_PATH="data/hospital_analytics.duckdb" python3 scripts/ingest.py
+          USE_SQLITE_ALEMBIC=1 DUCKDB_PATH="data/hospital_analytics.duckdb" python3 scripts/seed_templates.py
         working-directory: pulse-query-backend
 
       - name: Start Python Backend
@@ -198,7 +209,7 @@ jobs:
         working-directory: pulse-query-backend
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           java-version: "17"
           distribution: "zulu"
@@ -221,7 +232,7 @@ jobs:
           xcrun simctl install "iPhone 17" "$APP_PATH"
           export PATH="${HOME}/.maestro/bin:${PATH}"
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=900000
-          # ${HOME}/.maestro/bin/maestro test ./PulseQuery/.maestro/
+          ${HOME}/.maestro/bin/maestro test ./PulseQuery/.maestro/
 
   playwright_e2e:
     name: Playwright E2E Tests
@@ -254,7 +265,7 @@ jobs:
           cache-dependency-path: ./pulse-query-ng-web/package-lock.json
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v10.0.0
+        uses: astral-sh/setup-uv@v10.3.3
         with:
           python-version: "3.12"
           enable-cache: true
@@ -299,7 +310,7 @@ jobs:
           CI: true
 
       - name: Upload Playwright Report on Failure
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: playwright-report

@@ -10,13 +10,15 @@ import { DashboardsService, DashboardResponse } from '../api-client';
 import { provideRouter, Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatMenuHarness } from '@angular/material/menu/testing';
+import { By } from '@angular/platform-browser';
 import { of, throwError, Subject } from 'rxjs';
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { AskDataService } from '../global/ask-data.service';
 import { AuthService } from '../core/auth/auth.service';
 import { ThemeService } from '../core/theme/theme.service';
 import { OnboardingService } from '../shared/components/onboarding/onboarding.service';
-import { readTemplate } from '../../test-utils/component-resources';
 import { PromptDialogComponent } from '../shared/components/dialogs/prompt-dialog.component';
 import { DashboardCreateDialog } from './dashboard-create.dialog';
 import { vi } from 'vitest';
@@ -37,6 +39,11 @@ describe('HomeComponent', () => {
     _action$: Subject<void>;
   };
   let mockAskDataService: { open: ReturnType<typeof vi.fn> };
+  let mockAuthService: {
+    currentUser: WritableSignal<{ id: string; email: string; is_admin: boolean } | null>;
+    isAuthenticated: WritableSignal<boolean>;
+    logout: ReturnType<typeof vi.fn>;
+  };
   let mockThemeService: {
     isDark: ReturnType<typeof signal<boolean>>;
     mode: ReturnType<typeof signal<'light'>>;
@@ -86,6 +93,11 @@ describe('HomeComponent', () => {
     };
     mockDialog = { open: vi.fn() };
     mockAskDataService = { open: vi.fn() };
+    mockAuthService = {
+      currentUser: signal(null),
+      isAuthenticated: signal(false),
+      logout: vi.fn(),
+    };
 
     // We need to trigger the onAction observable from the snackbar
     const snackBarAction$ = new Subject<void>();
@@ -123,7 +135,7 @@ describe('HomeComponent', () => {
     await TestBed.configureTestingModule({
       imports: [HomeComponent],
       providers: [
-        provideRouter([]),
+        provideRouter([{ path: 'dashboard/:id', component: HomeComponent }]),
         provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: DashboardsService, useValue: mockDashApi },
@@ -131,23 +143,15 @@ describe('HomeComponent', () => {
         { provide: AskDataService, useValue: mockAskDataService },
         {
           provide: AuthService,
-          useValue: { currentUser: signal(null), isAuthenticated: signal(false), logout: vi.fn() },
+          useValue: mockAuthService,
         },
         { provide: ThemeService, useValue: mockThemeService },
         { provide: OnboardingService, useValue: mockOnboardingService },
         { provide: MatSnackBar, useValue: mockSnackBar },
       ],
     })
-      .overrideComponent(HomeComponent, {
-        set: {
-          providers: [
-            { provide: MatDialog, useValue: mockDialog },
-            { provide: MatSnackBar, useValue: mockSnackBar },
-          ],
-          template: readTemplate('./home.component.html'),
-          templateUrl: undefined,
-        },
-      })
+      .overrideProvider(MatDialog, { useValue: mockDialog })
+      .overrideProvider(MatSnackBar, { useValue: mockSnackBar })
       .compileComponents();
 
     fixture = TestBed.createComponent(HomeComponent);
@@ -185,7 +189,10 @@ describe('HomeComponent', () => {
 
     component.openCreateDialog();
 
-    expect(mockDialog.open).toHaveBeenCalledWith(DashboardCreateDialog, expect.anything());
+    expect(mockDialog.open).toHaveBeenCalledWith(DashboardCreateDialog, {
+      width: '400px',
+      autoFocus: 'first-tabbable',
+    });
     expect(component.dashboards()).toContainEqual(newDash);
     expect(router.navigate).toHaveBeenCalledWith(['/dashboard', 'd3']);
   });
@@ -237,7 +244,13 @@ describe('HomeComponent', () => {
 
     component.renameDashboard(mockFirstDashboard);
 
-    expect(mockDialog.open).toHaveBeenCalledWith(PromptDialogComponent, expect.anything());
+    expect(mockDialog.open).toHaveBeenCalledWith(PromptDialogComponent, {
+      data: {
+        title: 'Rename Dashboard',
+        value: mockFirstDashboard.name,
+        label: 'Name',
+      },
+    });
     expect(mockDashApi.updateDashboardApiV1DashboardsDashboardIdPut).toHaveBeenCalledWith('d1', {
       name: 'New Name',
     });
@@ -330,5 +343,259 @@ describe('HomeComponent', () => {
     component.openDashboard('d1');
     expect(router.navigate).toHaveBeenCalledWith(['/dashboard', 'd1']);
     expect(component.getDashboardOptionsAriaLabel(mockFirstDashboard)).toBe('Options for Finance');
+  });
+
+  it('should conditionally render Admin button based on currentUser.is_admin', () => {
+    expect(fixture.debugElement.query(By.css('button[routerLink="/admin"]'))).toBeNull();
+
+    mockAuthService.currentUser.set({
+      id: 'u1',
+      email: 'viewer@hospital.org',
+      is_admin: false,
+    });
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('button[routerLink="/admin"]'))).toBeNull();
+
+    mockAuthService.currentUser.set({
+      id: 'u2',
+      email: 'admin@hospital.org',
+      is_admin: true,
+    });
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('button[routerLink="/admin"]'))).toBeTruthy();
+  });
+
+  it('should trigger header Ask AI, Restore Defaults spinner state, and New Dashboard buttons in DOM', () => {
+    const headerButtons = fixture.debugElement.queryAll(By.css('.btn-group button'));
+    const askAiBtn = headerButtons.find((btnDe) => {
+      const raw: unknown = btnDe.nativeElement;
+      return raw instanceof HTMLButtonElement && (raw.textContent ?? '').includes('Ask AI');
+    });
+    expect(askAiBtn).toBeTruthy();
+    askAiBtn?.triggerEventHandler('click', new MouseEvent('click'));
+    expect(mockAskDataService.open).toHaveBeenCalledTimes(1);
+
+    const pendingRestore$ = new Subject<DashboardResponse>();
+    mockDashApi.restoreDefaultDashboardApiV1DashboardsRestoreDefaultsPost.mockReturnValue(
+      pendingRestore$.asObservable(),
+    );
+
+    const restoreBtn = headerButtons.find((btnDe) => {
+      const raw: unknown = btnDe.nativeElement;
+      return (
+        raw instanceof HTMLButtonElement && (raw.textContent ?? '').includes('Restore Defaults')
+      );
+    });
+    expect(restoreBtn).toBeTruthy();
+    restoreBtn?.triggerEventHandler('click', new MouseEvent('click'));
+    fixture.detectChanges();
+
+    expect(component.isRestoring()).toBe(true);
+    expect(
+      fixture.debugElement.query(By.css('mat-spinner[aria-label="Restoring..."]')),
+    ).toBeTruthy();
+
+    pendingRestore$.next({ id: 'd-restored', name: 'Default', owner_id: 'u1', widgets: [] });
+    pendingRestore$.complete();
+    fixture.detectChanges();
+
+    expect(component.isRestoring()).toBe(false);
+    expect(fixture.debugElement.query(By.css('mat-spinner[aria-label="Restoring..."]'))).toBeNull();
+
+    mockDialog.open.mockReturnValue({ afterClosed: () => of(null) });
+    const createBtn = fixture.debugElement.query(By.css('[data-testid="btn-create"]'));
+    expect(createBtn).toBeTruthy();
+    createBtn.triggerEventHandler('click', new MouseEvent('click'));
+    expect(mockDialog.open).toHaveBeenCalledWith(DashboardCreateDialog, {
+      width: '400px',
+      autoFocus: 'first-tabbable',
+    });
+  });
+
+  it('should render loading skeleton cards while dashboards are loading', () => {
+    const pendingLoad$ = new Subject<DashboardResponse[]>();
+    mockDashApi.listDashboardsApiV1DashboardsGet.mockReturnValueOnce(pendingLoad$.asObservable());
+
+    component.loadDashboards();
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('[data-testid="loading-state"]'))).toBeTruthy();
+    expect(fixture.debugElement.query(By.css('[data-testid="dashboard-grid"]'))).toBeNull();
+    expect(fixture.debugElement.queryAll(By.css('app-skeleton-loader')).length).toBe(3);
+
+    pendingLoad$.next(mockDashboardList);
+    pendingLoad$.complete();
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('[data-testid="loading-state"]'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('[data-testid="dashboard-grid"]'))).toBeTruthy();
+  });
+
+  it('should handle dashboard card click, title link stopPropagation, and card menu actions in DOM', async () => {
+    const cardDe = fixture.debugElement.query(By.css('[data-testid="dash-card-d1"]'));
+    expect(cardDe).toBeTruthy();
+    cardDe.triggerEventHandler('click', new MouseEvent('click'));
+    expect(router.navigate).toHaveBeenCalledWith(['/dashboard', 'd1']);
+
+    const titleLinkDe = cardDe.query(By.css('.card-title-link'));
+    expect(titleLinkDe).toBeTruthy();
+    const linkClickEvent = new MouseEvent('click');
+    const stopPropSpy = vi.spyOn(linkClickEvent, 'stopPropagation');
+    titleLinkDe.triggerEventHandler('click', linkClickEvent);
+    expect(stopPropSpy).toHaveBeenCalledTimes(1);
+
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const menu = await loader.getHarness(MatMenuHarness);
+
+    mockDialog.open.mockReturnValue({ afterClosed: () => of(undefined) });
+    await menu.open();
+    await menu.clickItem({ text: /Rename/ });
+    expect(mockDialog.open).toHaveBeenCalledTimes(1);
+
+    mockDashApi.cloneDashboardApiV1DashboardsDashboardIdClonePost.mockReturnValue(
+      of({ id: 'd1-copy', name: 'Finance (Copy)', owner_id: 'u1', widgets: [] }),
+    );
+    await menu.open();
+    await menu.clickItem({ text: /Duplicate/ });
+    expect(mockDashApi.cloneDashboardApiV1DashboardsDashboardIdClonePost).toHaveBeenCalledWith(
+      'd1',
+    );
+
+    mockDialog.open.mockReturnValue({ afterClosed: () => of(false) });
+    await menu.open();
+    await menu.clickItem({ text: /Delete/ });
+    expect(mockDialog.open).toHaveBeenCalledTimes(2);
+  });
+
+  it('should render singular widget plural branch and fallback for undefined widgets array', () => {
+    mockDashApi.listDashboardsApiV1DashboardsGet.mockReturnValueOnce(
+      of([
+        {
+          id: 'd-single',
+          name: 'Single Widget Dash',
+          owner_id: 'u1',
+          widgets: [
+            {
+              id: 'w1',
+              dashboard_id: 'd-single',
+              title: 'Occupancy',
+              type: 'SQL',
+              visualization: 'metric',
+              config: {},
+            },
+          ],
+        },
+        {
+          id: 'd-undef',
+          name: 'Undefined Widgets Dash',
+          owner_id: 'u1',
+        },
+      ]),
+    );
+
+    component.loadDashboards();
+    fixture.detectChanges();
+
+    const singleCardDe = fixture.debugElement.query(By.css('[data-testid="dash-card-d-single"]'));
+    const undefCardDe = fixture.debugElement.query(By.css('[data-testid="dash-card-d-undef"]'));
+    const rawSingle: unknown = singleCardDe?.nativeElement;
+    const rawUndef: unknown = undefCardDe?.nativeElement;
+
+    expect(rawSingle).toBeInstanceOf(HTMLElement);
+    expect(rawUndef).toBeInstanceOf(HTMLElement);
+    if (rawSingle instanceof HTMLElement) {
+      expect(rawSingle.textContent).toContain('1 Widget Configured');
+    }
+    if (rawUndef instanceof HTMLElement) {
+      expect(rawUndef.textContent).toContain('0 Widgets Configured');
+    }
+  });
+
+  it('should render empty state and trigger default and custom creation buttons in DOM', () => {
+    component.dashboards.set([]);
+    fixture.detectChanges();
+
+    const emptyStateDe = fixture.debugElement.query(By.css('[data-testid="empty-state"]'));
+    expect(emptyStateDe).toBeTruthy();
+
+    const emptyButtons = emptyStateDe.queryAll(By.css('button'));
+    expect(emptyButtons.length).toBe(2);
+
+    mockDialog.open.mockReturnValue({ afterClosed: () => of(null) });
+    emptyButtons[1]?.triggerEventHandler('click', new MouseEvent('click'));
+    expect(mockDialog.open).toHaveBeenCalledWith(DashboardCreateDialog, {
+      width: '400px',
+      autoFocus: 'first-tabbable',
+    });
+
+    mockDashApi.restoreDefaultDashboardApiV1DashboardsRestoreDefaultsPost.mockReturnValue(
+      of({ id: 'd-def', name: 'Default', owner_id: 'u1', widgets: [] }),
+    );
+    emptyButtons[0]?.triggerEventHandler('click', new MouseEvent('click'));
+    expect(
+      mockDashApi.restoreDefaultDashboardApiV1DashboardsRestoreDefaultsPost,
+    ).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('HomeComponent onboarding wizard visibility', () => {
+  it('should render app-onboarding-wizard when OnboardingService.isVisible is true', async () => {
+    const snackBarAction$ = new Subject<void>();
+    const localSnackBar = {
+      open: vi.fn().mockReturnValue({ onAction: () => snackBarAction$.asObservable() }),
+    };
+    const localDialog = { open: vi.fn() };
+
+    await TestBed.configureTestingModule({
+      imports: [HomeComponent],
+      providers: [
+        provideRouter([{ path: 'dashboard/:id', component: HomeComponent }]),
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
+        {
+          provide: DashboardsService,
+          useValue: {
+            listDashboardsApiV1DashboardsGet: vi.fn().mockReturnValue(of([])),
+            updateDashboardApiV1DashboardsDashboardIdPut: vi.fn(),
+            deleteDashboardApiV1DashboardsDashboardIdDelete: vi.fn(),
+            cloneDashboardApiV1DashboardsDashboardIdClonePost: vi.fn(),
+            restoreDefaultDashboardApiV1DashboardsRestoreDefaultsPost: vi.fn(),
+          },
+        },
+        { provide: MatDialog, useValue: localDialog },
+        { provide: AskDataService, useValue: { open: vi.fn() } },
+        {
+          provide: AuthService,
+          useValue: { currentUser: signal(null), isAuthenticated: signal(false), logout: vi.fn() },
+        },
+        {
+          provide: ThemeService,
+          useValue: {
+            isDark: signal(false),
+            mode: signal('light' as const),
+            seedColor: signal('#1565c0'),
+            isTvMode: signal(false),
+            toggle: vi.fn(),
+          },
+        },
+        { provide: MatSnackBar, useValue: localSnackBar },
+      ],
+    })
+      .overrideProvider(MatDialog, { useValue: localDialog })
+      .overrideProvider(MatSnackBar, { useValue: localSnackBar })
+      .compileComponents();
+
+    const onboardingService = TestBed.inject(OnboardingService);
+    onboardingService.reset();
+    onboardingService.start();
+
+    const localFixture = TestBed.createComponent(HomeComponent);
+    localFixture.detectChanges();
+
+    expect(localFixture.debugElement.query(By.css('app-onboarding-wizard'))).toBeTruthy();
+
+    onboardingService.skip();
+    localFixture.detectChanges();
+    expect(localFixture.debugElement.query(By.css('app-onboarding-wizard'))).toBeNull();
   });
 });

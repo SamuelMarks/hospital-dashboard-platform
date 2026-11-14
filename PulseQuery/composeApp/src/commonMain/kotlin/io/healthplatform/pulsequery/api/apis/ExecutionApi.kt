@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
@@ -69,7 +67,7 @@ open class ExecutionApi : ApiClient {
      * @param authorization Optional Authorization header for token forwarding (optional)
      * @param acceptLanguage Preferred response language header (optional)
      * @param requestBody Global filter parameters for SQL queries (optional)
-     * @return kotlin.collections.Map<kotlin.String, kotlinx.serialization.json.JsonElement>
+     * @return Result<kotlin.collections.Map<kotlin.String, kotlinx.serialization.json.JsonElement>>
      */
     open suspend fun refreshDashboardApiV1DashboardsDashboardIdRefreshPost(
         dashboardId: kotlin.String,
@@ -77,7 +75,7 @@ open class ExecutionApi : ApiClient {
         authorization: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null,
         requestBody: kotlin.collections.Map<kotlin.String, kotlinx.serialization.json.JsonElement>? = null
-    ): HttpResponse<kotlin.collections.Map<kotlin.String, kotlinx.serialization.json.JsonElement>> {
+    ): Result<kotlin.collections.Map<kotlin.String, kotlinx.serialization.json.JsonElement>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -97,11 +95,11 @@ open class ExecutionApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -115,7 +113,7 @@ open class ExecutionApi : ApiClient {
      * @param acceptLanguage Preferred response language header (optional)
      * @param naturalText Optional user-entered natural language prompt or raw SQL query (optional)
      * @param processor Optional processor override ('SQL', 'ollama:<model>', or '<provider>:<model>') (optional)
-     * @return kotlin.collections.Map<kotlin.String, kotlinx.serialization.json.JsonElement>
+     * @return Result<kotlin.collections.Map<kotlin.String, kotlinx.serialization.json.JsonElement>>
      */
     open suspend fun refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost(
         dashboardId: kotlin.String,
@@ -126,7 +124,7 @@ open class ExecutionApi : ApiClient {
         acceptLanguage: kotlin.String? = null,
         naturalText: kotlin.String? = null,
         processor: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.Map<kotlin.String, kotlinx.serialization.json.JsonElement>> {
+    ): Result<kotlin.collections.Map<kotlin.String, kotlinx.serialization.json.JsonElement>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -149,10 +147,10 @@ open class ExecutionApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

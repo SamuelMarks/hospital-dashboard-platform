@@ -12,11 +12,16 @@ analytics Quick Actions shown in the Stanford Children's alpha Bed-Use Tool:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 import json
+from pathlib import Path
 import time
+from typing import TYPE_CHECKING
+
+import duckdb
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
+import app.database.duckdb_manager as _duckdb_mgr_mod
 from app.schemas.json_types import SqlScalar
 from app.schemas.optimization import (
   InstitutionProfileSchema,
@@ -30,23 +35,131 @@ from app.services.optimization.des_baseline_engine import evaluate_service_unit_
 from app.services.optimization.institution_profiles import get_institution_profile_result
 from app.services.optimization.mpax_lp_runner import (
   optimization_solution_cache,
-  solve_mpax_linear_program,
+  solve_mpax_linear_program_result,
 )
+
+if TYPE_CHECKING:
+  from app.database.duckdb import DuckDBReadableConnectionProtocol
 
 HORIZON_DAYS: int = 180
 
+_RAW_SERVICE_ALIASES: dict[str, str] = {
+  "gen_peds": "General Pediatrics",
+  "general pediatrics": "General Pediatrics",
+  "neurosurgery": "Neurosurgery",
+  "cardiology": "Cardiology",
+  "hem_onc": "Oncology",
+  "oncology": "Oncology",
+  "pulmonary": "Pulmonary",
+  "nicu": "Neonatology",
+  "neonatology": "Neonatology",
+}
 
-def _build_baseline_matrix(
+_RAW_LOCATION_ALIASES: dict[str, str] = {
+  "pcu_nursery_a": "PCU 350",
+  "pcu_mixed_a": "PCU 350",
+  "pcu_mixed_d": "PCU 350",
+  "pcu_cardiology_a": "PCU 360",
+  "pcu_maternity_a": "PCU 360",
+  "pcu_maternity_b": "PCU 360",
+  "pcu_hem_onc_a": "PCU 380",
+  "pcu_hem_onc/genpeds/gensurg_a": "PCU 380",
+  "icu_mixed_a": "PICU",
+  "icu_cardiology_b": "CVICU",
+  "icu_neonatalogy_a": "NICU",
+  "icu_neonatalogy_b": "NICU",
+}
+
+
+def _resolve_profile_service_and_unit(
+  raw_service: str,
+  raw_location: str,
+  profile: InstitutionProfileSchema,
+) -> tuple[str | None, str | None]:
+  """
+  Resolves raw DuckDB `Clinical_Service` and `Location` labels onto `profile`'s canonical names.
+
+  Args:
+      raw_service (str): Raw service string from `Synthetic_hospital_data`.
+      raw_location (str): Raw unit/location string from `Synthetic_hospital_data`.
+      profile (InstitutionProfileSchema): Target hospital institution profile.
+
+  Returns:
+      tuple[str | None, str | None]: Matched `(canonical_service, canonical_unit)` or `(None, None)`.
+  """
+  svc_lower = raw_service.strip().lower()
+  loc_lower = raw_location.strip().lower()
+  mapped_svc = _RAW_SERVICE_ALIASES.get(svc_lower, raw_service.strip())
+  mapped_loc = _RAW_LOCATION_ALIASES.get(loc_lower, raw_location.strip())
+
+  canon_svc = next((s for s in profile.clinical_services if s.lower() == mapped_svc.lower()), None)
+  canon_unit = next((u for u in profile.unit_capacities if u.lower() == mapped_loc.lower()), None)
+  return canon_svc, canon_unit
+
+
+def _query_duckdb_empirical_counts(
+  profile: InstitutionProfileSchema,
+  connection_factory: Callable[[], AppResult[DuckDBReadableConnectionProtocol]] | None = None,
+) -> dict[tuple[str, str], float] | None:
+  """
+  Queries ingested `Synthetic_hospital_data` midnight census records from DuckDB when available.
+
+  Args:
+      profile (InstitutionProfileSchema): Partner hospital institution profile.
+      connection_factory (Callable[[], AppResult[DuckDBReadableConnectionProtocol]] | None): Optional read-only connection provider.
+
+  Returns:
+      dict[tuple[str, str], float] | None: Empirical `(service, unit)` counts, or `None` when unavailable.
+  """
+  if profile.institution_id != "stanford_childrens":
+    return None
+
+  if connection_factory is None:
+    mgr = _duckdb_mgr_mod.duckdb_manager
+    if mgr.db_path == ":memory:" or not Path(mgr.db_path).exists():
+      return None
+    conn_res = mgr.get_readonly_connection_result(use_pool=False)
+  else:
+    conn_res = connection_factory()
+
+  if isinstance(conn_res, Err):
+    return None
+
+  conn = conn_res.value
+  try:
+    cursor = conn.execute(
+      "SELECT Clinical_Service, Location, COUNT(*) AS patient_days "
+      "FROM Synthetic_hospital_data "
+      "WHERE Clinical_Service IS NOT NULL AND Location IS NOT NULL "
+      "GROUP BY Clinical_Service, Location"
+    )
+    fetched = cursor.fetchall()
+  except duckdb.Error:
+    return None
+  finally:
+    conn.close()
+
+  counts: dict[tuple[str, str], float] = {}
+  for raw_svc, raw_loc, raw_cnt in fetched:
+    canon_svc, canon_unit = _resolve_profile_service_and_unit(str(raw_svc), str(raw_loc), profile)
+    cnt_val = float(raw_cnt) if isinstance(raw_cnt, (int, float)) else 0.0
+    if canon_svc is not None and canon_unit is not None and cnt_val > 0.0:
+      counts[(canon_svc, canon_unit)] = counts.get((canon_svc, canon_unit), 0.0) + cnt_val
+
+  return counts if sum(counts.values()) > 0.0 else None
+
+
+def _build_prior_matrix(
   profile: InstitutionProfileSchema,
 ) -> tuple[dict[tuple[str, str], float], dict[str, float]]:
   """
-  Constructs the empirical 6-month (180-day) baseline patient-day matrix and service demand totals.
+  Builds the deterministic institution-profile prior patient-day matrix and service demands.
 
   Args:
       profile (InstitutionProfileSchema): Partner hospital institution profile.
 
   Returns:
-      tuple[dict[tuple[str, str], float], dict[str, float]]: `(baseline_matrix, service_demands)`.
+      tuple[dict[tuple[str, str], float], dict[str, float]]: `(prior_matrix, prior_service_demands)`.
   """
   services = profile.clinical_services
   units = list(profile.unit_capacities.keys())
@@ -71,6 +184,48 @@ def _build_baseline_matrix(
         baseline_matrix[(svc, u)] = round((demand * home_share) / float(len(home_units)), 1)
       else:
         baseline_matrix[(svc, u)] = round((demand * (1.0 - home_share)) / float(len(other_units)), 1)
+
+  return baseline_matrix, service_demands
+
+
+def _build_baseline_matrix(
+  profile: InstitutionProfileSchema,
+  query_empirical_census: bool = True,
+) -> tuple[dict[tuple[str, str], float], dict[str, float]]:
+  """
+  Constructs the 6-month (180-day) baseline patient-day matrix and service demand totals,
+
+  incorporating real ingested DuckDB midnight census distributions when available and
+  falling back to deterministic institution profile priors otherwise.
+
+  Args:
+      profile (InstitutionProfileSchema): Partner hospital institution profile.
+      query_empirical_census (bool): Whether to query DuckDB census tables (disabled inside DuckDB UDF callbacks).
+
+  Returns:
+      tuple[dict[tuple[str, str], float], dict[str, float]]: `(baseline_matrix, service_demands)`.
+  """
+  prior_matrix, prior_demands = _build_prior_matrix(profile)
+  empirical_counts = _query_duckdb_empirical_counts(profile) if query_empirical_census else None
+  if empirical_counts is None:
+    return prior_matrix, prior_demands
+
+  services = profile.clinical_services
+  units = list(profile.unit_capacities.keys())
+  baseline_matrix: dict[tuple[str, str], float] = {}
+  service_demands: dict[str, float] = {}
+
+  for svc in services:
+    demand = prior_demands[svc]
+    emp_svc_total = sum(empirical_counts.get((svc, u), 0.0) for u in units)
+    row_days: dict[str, float] = {}
+    for u in units:
+      prior_share = prior_matrix[(svc, u)] / max(demand, 1.0)
+      emp_share = (empirical_counts.get((svc, u), 0.0) / emp_svc_total) if emp_svc_total > 0.0 else prior_share
+      blended_share = 0.5 * emp_share + 0.5 * prior_share
+      row_days[u] = round(demand * blended_share, 1)
+    baseline_matrix.update({(svc, u): row_days[u] for u in units})
+    service_demands[svc] = round(sum(row_days.values()), 1)
 
   return baseline_matrix, service_demands
 
@@ -123,6 +278,7 @@ def _apply_service_flow_constraint(
 ) -> AppResult[None]:
   """
   Applies a service-to-unit flow bound constraint (`prohibit_service_on_unit`, `lock_service_to_unit`,
+
   `min_service_beds`, `max_service_beds`) to `l_bounds` and `u_bounds`.
 
   Args:
@@ -278,6 +434,7 @@ def _build_service_unit_assignment_rows(
 def solve_service_unit_assignment_result(
   institution_id: str = "stanford_childrens",
   constraints: Sequence[ServiceUnitConstraint] = (),
+  query_empirical_census: bool = True,
 ) -> AppResult[OptimizationSolutionPayload]:
   r"""
   Solves Use Case 1 (Service-Unit Assignment Optimization) using JAX and MPAX `r2HPDHG`.
@@ -289,6 +446,7 @@ def solve_service_unit_assignment_result(
   Args:
       institution_id (str): Partner hospital institution identifier.
       constraints (Sequence[ServiceUnitConstraint]): Iterative natural-language-derived constraints.
+      query_empirical_census (bool): Whether to query DuckDB census tables (False inside DuckDB UDF execution).
 
   Returns:
       AppResult[OptimizationSolutionPayload]: `Ok(solution)` on convergence, or `Err(AppError)` on infeasibility.
@@ -306,10 +464,15 @@ def solve_service_unit_assignment_result(
   num_flow = num_s * num_u
   num_vars = num_flow + num_s
 
-  baseline_matrix, service_demands = _build_baseline_matrix(profile)
+  baseline_matrix, service_demands = _build_baseline_matrix(
+    profile,
+    query_empirical_census=query_empirical_census,
+  )
   unit_caps_beds: dict[str, float] = {u: float(cap) for u, cap in profile.unit_capacities.items()}
   l_bounds = [0.0] * num_vars
-  u_bounds = [float("inf")] * num_vars
+  u_bounds = [service_demands[s_name] for s_name in services for _ in units] + [
+    service_demands[s_name] for s_name in services
+  ]
 
   check_res = _apply_all_service_unit_constraints(constraints, services, units, unit_caps_beds, l_bounds, u_bounds)
   if isinstance(check_res, Err):
@@ -346,10 +509,13 @@ def solve_service_unit_assignment_result(
   if cached is not None:
     return Ok(cached)
 
-  primal, obj_val = solve_mpax_linear_program(cost_list, a_rows, b_vals, g_rows, h_vals, l_bounds, u_bounds)
+  lp_res = solve_mpax_linear_program_result(cost_list, a_rows, b_vals, g_rows, h_vals, l_bounds, u_bounds)
+  if isinstance(lp_res, Err):
+    return lp_res
+  lp_sol = lp_res.value
 
   assignment_rows = _build_service_unit_assignment_rows(
-    profile, services, units, unit_caps_beds, baseline_matrix, service_demands, primal
+    profile, services, units, unit_caps_beds, baseline_matrix, service_demands, lp_sol.primal
   )
   des_summary = evaluate_service_unit_des(
     assignments=assignment_rows,
@@ -360,8 +526,8 @@ def solve_service_unit_assignment_result(
   payload = OptimizationSolutionPayload(
     use_case="service_unit",
     institution_id=profile.institution_id,
-    solver_status="OPTIMAL",
-    objective_value=obj_val,
+    solver_status=lp_sol.solver_status,
+    objective_value=lp_sol.objective_value,
     solve_time_ms=elapsed_ms,
     service_unit_assignments=assignment_rows,
     surgical_schedule_assignments=[],
@@ -466,6 +632,7 @@ def execute_census_quick_action_result(
 ) -> AppResult[QuickActionExecutionResponse]:
   """
   Executes one of the four alpha Bed-Use Tool census Quick Actions (`patient_days_by_unit`,
+
   `patient_days_by_service`, `combined_analysis`, `summary_statistics`) or `optimize_service_units`.
 
   Args:
@@ -504,8 +671,8 @@ def execute_census_quick_action_result(
     return Ok(
       QuickActionExecutionResponse(
         action_id=action_id,
-        title=f"Combined Unit × Service Breakdown — {profile.short_name}",
-        summary_markdown="**Combined Unit × Service Census Analysis:** Cross-tabulated patient days by hospital unit and clinical service.",
+        title=f"Combined Unit x Service Breakdown — {profile.short_name}",
+        summary_markdown="**Combined Unit x Service Census Analysis:** Cross-tabulated patient days by hospital unit and clinical service.",
         columns=["Clinical_Service", "Unit", "Placement_Type", "Patient_Days", "Avg_Daily_Patients"],
         rows=comb_rows,
         optimization_solution=None,
@@ -598,6 +765,7 @@ def optimize_service_unit_beds_udf(
     res = solve_service_unit_assignment_result(
       institution_id=institution_id,
       constraints=parsed_constraints,
+      query_empirical_census=False,
     )
     if isinstance(res, Err):
       return json.dumps({"error": res.error.message, "code": str(res.error.code)})

@@ -146,6 +146,38 @@ import { extractEventInputValue } from '../shared/utils/dom-event.utils';
         font-size: 12px;
         color: var(--sys-text-secondary);
       }
+      .seed-menu-section {
+        padding: 8px 16px;
+        font-size: 0.75rem;
+      }
+      .seed-menu-label {
+        font-size: 0.75rem;
+        color: var(--sys-text-secondary);
+        margin-bottom: 8px;
+        display: block;
+      }
+      .seed-dots-row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .custom-color-dot {
+        position: relative;
+        overflow: hidden;
+        background-color: var(--sys-surface-variant);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid var(--sys-surface-border);
+      }
+      .custom-color-input {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        cursor: pointer;
+        width: 100%;
+        height: 100%;
+      }
     `,
   ],
 })

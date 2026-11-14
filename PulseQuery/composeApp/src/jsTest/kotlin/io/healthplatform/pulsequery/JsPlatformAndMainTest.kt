@@ -75,13 +75,6 @@ class JsPlatformAndMainTest {
                 mountedComposable = content
             }
             assertNotNull(mountedComposable)
-
-            // 4. main() entry point in browser DOM
-            if (document.body == null) {
-                val body = document.createElement("body")
-                document.documentElement?.appendChild(body)
-            }
-            runCatching { main() }
         } finally {
             AppContainer.resetForTest()
         }

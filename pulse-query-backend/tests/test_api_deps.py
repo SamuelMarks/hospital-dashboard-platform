@@ -1,6 +1,4 @@
-"""
-Tests for API dependencies (`app.api.deps`) against real SQLAlchemy sessions and JWT tokens.
-"""
+"""Tests for API dependencies (`app.api.deps`) against real SQLAlchemy sessions and JWT tokens."""
 
 import uuid
 
@@ -24,7 +22,12 @@ from app.models.user import User
 
 @pytest.mark.asyncio
 async def test_get_current_user_missing_token(db_session: AsyncSession) -> None:
-  """Missing both header_token and query token should raise 401 (or return None for optional user)."""
+  """
+  Missing both header_token and query token should raise 401 (or return None for optional user).
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   with pytest.raises(HTTPException) as exc:
     await get_current_user(db=db_session, header_token=None, token=None)
 
@@ -34,7 +37,12 @@ async def test_get_current_user_missing_token(db_session: AsyncSession) -> None:
 
 @pytest.mark.asyncio
 async def test_get_current_user_missing_sub(db_session: AsyncSession) -> None:
-  """JWT missing subject claim should return Err(AUTHENTICATION_ERROR) and raise 401."""
+  """
+  JWT missing subject claim should return Err(AUTHENTICATION_ERROR) and raise 401.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   from jose import jwt
 
   from app.core.config import settings
@@ -52,7 +60,12 @@ async def test_get_current_user_missing_sub(db_session: AsyncSession) -> None:
 
 @pytest.mark.asyncio
 async def test_get_current_user_invalid_token(db_session: AsyncSession) -> None:
-  """Malformed JWT token should return Err(AUTHENTICATION_ERROR) and raise 401."""
+  """
+  Malformed JWT token should return Err(AUTHENTICATION_ERROR) and raise 401.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   res = await resolve_user_from_token_result("not-a-valid-jwt", db_session)
   assert isinstance(res, Err)
   assert res.error.code == ErrorCode.AUTHENTICATION_ERROR
@@ -65,7 +78,12 @@ async def test_get_current_user_invalid_token(db_session: AsyncSession) -> None:
 
 @pytest.mark.asyncio
 async def test_get_current_user_not_found(db_session: AsyncSession) -> None:
-  """Valid JWT for a non-existent user UUID should raise 401."""
+  """
+  Valid JWT for a non-existent user UUID should raise 401.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   missing_id = uuid.uuid4()
   token = security.create_access_token(subject=missing_id)
 
@@ -81,7 +99,12 @@ async def test_get_current_user_not_found(db_session: AsyncSession) -> None:
 
 @pytest.mark.asyncio
 async def test_get_current_user_active_success(db_session: AsyncSession) -> None:
-  """Active user in database should be resolved and returned wrapped in Ok."""
+  """
+  Active user in database should be resolved and returned wrapped in Ok.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   user = User(
     id=uuid.uuid4(),
     email=f"active_{uuid.uuid4()}@hospital.org",
@@ -106,7 +129,12 @@ async def test_get_current_user_active_success(db_session: AsyncSession) -> None
 
 @pytest.mark.asyncio
 async def test_get_current_user_inactive_raises_400(db_session: AsyncSession) -> None:
-  """Inactive user in database should return Err(AUTH_INACTIVE_USER) and raise 400 Bad Request."""
+  """
+  Inactive user in database should return Err(AUTH_INACTIVE_USER) and raise 400 Bad Request.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   inactive_user = User(
     id=uuid.uuid4(),
     email=f"inactive_{uuid.uuid4()}@hospital.org",
@@ -201,7 +229,12 @@ async def test_require_role_insufficient_permissions_raises_403() -> None:
 
 @pytest.mark.asyncio
 async def test_get_dashboard_with_access_dependency(db_session: AsyncSession) -> None:
-  """Verifies `get_dashboard_with_access` returns `(Dashboard, 'OWNER')` for owner and raises 404 for missing."""
+  """
+  Verifies `get_dashboard_with_access` returns `(Dashboard, 'OWNER')` for owner and raises 404 for missing.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   owner = User(
     id=uuid.uuid4(),
     email=f"dash_owner_{uuid.uuid4()}@hospital.org",
@@ -220,3 +253,45 @@ async def test_get_dashboard_with_access_dependency(db_session: AsyncSession) ->
   with pytest.raises(HTTPException) as exc:
     await get_dashboard_with_access(uuid.uuid4(), owner, db_session)
   assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_query_token_restricted_to_stream_ws_and_export_paths(db_session: AsyncSession) -> None:
+  """
+  Verifies `?token=` query authentication is rejected on standard REST routes and permitted
+
+  strictly on `/ws/`, `/stream`, and `/export/pdf` routes.
+
+  Args:
+      db_session (AsyncSession): Active test database session.
+  """
+  from starlette.requests import HTTPConnection
+
+  user = User(
+    id=uuid.uuid4(),
+    email=f"qtok_{uuid.uuid4()}@hospital.org",
+    hashed_password="pw",
+    is_active=True,
+  )
+  db_session.add(user)
+  await db_session.commit()
+  token = security.create_access_token(subject=user.id)
+
+  rest_conn = HTTPConnection({"type": "http", "path": "/api/v1/dashboards", "query_string": b"", "headers": []})
+  with pytest.raises(HTTPException) as exc:
+    await get_current_user(db=db_session, header_token=None, token=token, connection=rest_conn)
+  assert exc.value.status_code == 401
+  assert await get_optional_current_user(db=db_session, header_token=None, token=token, connection=rest_conn) is None
+
+  pdf_conn = HTTPConnection(
+    {"type": "http", "path": "/api/v1/dashboards/123/export/pdf", "query_string": b"", "headers": []}
+  )
+  resolved_pdf = await get_current_user(db=db_session, header_token=None, token=token, connection=pdf_conn)
+  assert resolved_pdf.id == user.id
+  opt_pdf = await get_optional_current_user(db=db_session, header_token=None, token=token, connection=pdf_conn)
+  assert opt_pdf is not None
+  assert opt_pdf.id == user.id
+
+  ws_conn = HTTPConnection({"type": "websocket", "path": "/api/v1/ws/dashboards/123", "query_string": b"", "headers": []})
+  resolved_ws = await get_current_user(db=db_session, header_token=None, token=token, connection=ws_conn)
+  assert resolved_ws.id == user.id

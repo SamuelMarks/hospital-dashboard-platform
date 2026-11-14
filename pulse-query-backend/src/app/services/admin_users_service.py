@@ -14,14 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
+from app.database.unit_of_work import UnitOfWork
 from app.models.user import Role, User
 from app.schemas.user import UserRoleUpdate, UserStatusUpdate
 
 
 class AdminUsersService:
-  """
-  Domain service for privileged user management operations.
-  """
+  """Domain service for privileged user management operations."""
 
   async def list_users_result(
     self,
@@ -93,11 +92,11 @@ class AdminUsersService:
         )
       )
 
-    user.role = payload.role
-    if payload.role == Role.SUPER_ADMIN.value:
-      user.is_admin = True
+    async with UnitOfWork(db):
+      user.role = payload.role
+      if payload.role == Role.SUPER_ADMIN.value:
+        user.is_admin = True
 
-    await db.commit()
     await db.refresh(user)
     return Ok(user)
 
@@ -144,8 +143,8 @@ class AdminUsersService:
         )
       )
 
-    user.is_active = payload.is_active
-    await db.commit()
+    async with UnitOfWork(db):
+      user.is_active = payload.is_active
     await db.refresh(user)
     return Ok(user)
 

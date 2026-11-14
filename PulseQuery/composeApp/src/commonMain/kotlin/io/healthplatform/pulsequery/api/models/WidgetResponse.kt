@@ -25,9 +25,12 @@ import kotlinx.serialization.Serializable
 /**
  * API Response model for a persisted Widget.
  *
- * @property title * @param type
- * @property visualization * @param config
- * @property id * @param dashboardId
+ * @property title `title` property value.
+ * @property type `type` property value.
+ * @property visualization `visualization` property value.
+ * @property config `config` property value.
+ * @property id `id` property value.
+ * @property dashboardId `dashboardId` property value.
  * @property subtitle Optional subtitle or caption explaining what the widget measures or displays.
  */
 @Serializable

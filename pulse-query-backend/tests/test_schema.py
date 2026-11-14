@@ -17,6 +17,7 @@ def setup_schema_tests() -> None:
 def test_schema_string_generation() -> None:
   """
   Verifies that the schema string is generated and includes:
+
   1. Ingested Tables (Tables/Columns).
   2. DuckDB Macros (Statistical functions).
   3. Optimization UDFs.

@@ -73,5 +73,7 @@ describe('TemplateWizardPreviewStepComponent', () => {
     const event = new Event('scroll');
     Object.defineProperty(event, 'target', { value: detachedTextarea });
     component.syncScroll(event);
+
+    component.syncScroll(new Event('scroll'));
   });
 });

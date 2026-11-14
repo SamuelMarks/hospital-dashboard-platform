@@ -66,6 +66,29 @@ export interface HeatmapMatrix {
         background: linear-gradient(to right, var(--sys-surface-variant), var(--sys-error));
         border-radius: 4px;
       }
+      .viz-empty-state {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        color: var(--sys-text-secondary);
+      }
+      .sr-only-table {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .cell {
+          transition: none;
+        }
+      }
     `,
   ],
   templateUrl: './viz-heatmap.component.html',

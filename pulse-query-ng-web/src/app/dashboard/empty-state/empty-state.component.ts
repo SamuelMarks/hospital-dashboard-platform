@@ -136,12 +136,29 @@ import { WidgetBuilderComponent } from '../widget-builder/widget-builder.compone
         text-align: right;
       }
 
-      /* Using fake-button spans to hint interactivity without nesting buttons */
-      .fake-button {
+      /* Stretched native button preserves <h3> heading semantics while keeping full card clickable */
+      .card-action-btn {
+        background: transparent;
+        border: none;
+        padding: 0;
+        cursor: pointer;
         font-weight: 500;
         font-size: 14px;
         text-transform: uppercase;
         color: var(--sys-primary);
+      }
+      .card-action-btn::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+      }
+      .card-action-btn:focus-visible {
+        outline: 2px solid var(--sys-primary);
+        outline-offset: 2px;
+      }
+      .card-action-btn:disabled {
+        cursor: default;
+        opacity: 0.6;
       }
     `,
   ],

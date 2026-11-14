@@ -25,9 +25,12 @@ import kotlinx.serialization.Serializable
 /**
  * Public response schema for the frontend. Hides 'model_identifier' to maintain double-blind benchmarking.
  *
- * @property modelTag * @param generatedSql
- * @property id * @param experimentId
- * @property isSelected * @param sqlHash
+ * @property modelTag `modelTag` property value.
+ * @property generatedSql `generatedSql` property value.
+ * @property id `id` property value.
+ * @property experimentId `experimentId` property value.
+ * @property isSelected `isSelected` property value.
+ * @property sqlHash `sqlHash` property value.
  * @property latencyMs */
 @Serializable
 data class ModelCandidateResponse(

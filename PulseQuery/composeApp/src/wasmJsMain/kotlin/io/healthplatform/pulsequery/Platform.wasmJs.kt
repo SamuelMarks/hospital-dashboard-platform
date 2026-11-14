@@ -9,10 +9,9 @@ import okio.ByteString.Companion.toByteString
 
 /**
  * Represents the Web with Kotlin/Wasm execution platform metadata.
- *
- * @property name Human-readable platform descriptor for Kotlin/Wasm.
  */
 class WasmPlatform : Platform {
+    /** Name property. */
     override val name: String = "Web with Kotlin/Wasm"
 }
 
@@ -39,23 +38,18 @@ actual fun getDefaultLocalHost(): String = "http://localhost:8000"
  */
 @OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
 @JsFun(
-    """(filename, mimeType, base64) => {
-        const byteCharacters = atob(base64);
-        const byteNumbers = new Array(byteCharacters.length);
-        for (let i = 0; i < byteCharacters.length; i++) {
-            byteNumbers[i] = byteCharacters.charCodeAt(i);
-        }
-        const byteArray = new Uint8Array(byteNumbers);
-        const blob = new Blob([byteArray], { type: mimeType });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    }"""
+    "(filename, mimeType, base64) => {" +
+        " const byteCharacters = atob(base64);" +
+        " const byteNumbers = new Array(byteCharacters.length);" +
+        " for (let i = 0; i < byteCharacters.length; i++) {" +
+        " byteNumbers[i] = byteCharacters.charCodeAt(i); }" +
+        " const byteArray = new Uint8Array(byteNumbers);" +
+        " const blob = new Blob([byteArray], { type: mimeType });" +
+        " const url = URL.createObjectURL(blob);" +
+        " const a = document.createElement('a');" +
+        " a.href = url; a.download = filename;" +
+        " document.body.appendChild(a); a.click();" +
+        " document.body.removeChild(a); URL.revokeObjectURL(url); }"
 )
 private external fun triggerWasmBrowserDownload(filename: String, mimeType: String, base64: String)
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,14 +43,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.healthplatform.pulsequery.api.models.AlertRuleResponse
+import io.healthplatform.pulsequery.ui.components.asComposeString
 import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
 import pulsequery.composeapp.generated.resources.all_units_nominal
@@ -62,6 +67,33 @@ import pulsequery.composeapp.generated.resources.wear_census_summary_desc
 import pulsequery.composeapp.generated.resources.wear_occupancy_percent
 import pulsequery.composeapp.generated.resources.wear_open_beds
 import pulsequery.composeapp.generated.resources.wearable_header
+
+/** Wear card surface property. */
+private val WEAR_CARD_SURFACE = Color(0xFF1A1A1A)
+/** Wear accent blue property. */
+private val WEAR_ACCENT_BLUE = Color(0xFF64B5F6)
+/** Wear header blue property. */
+private val WEAR_HEADER_BLUE = Color(0xFF90CAF9)
+/** Wear occupancy amber property. */
+private val WEAR_OCCUPANCY_AMBER = Color(0xFFFFB74D)
+/** Wear nominal green property. */
+private val WEAR_NOMINAL_GREEN = Color(0xFF81C784)
+/** Wear alert red property. */
+private val WEAR_ALERT_RED = Color(0xFFE57373)
+/** Wear alert card bg property. */
+private val WEAR_ALERT_CARD_BG = Color(0xFF241414)
+/** Wear alert dot red property. */
+private val WEAR_ALERT_DOT_RED = Color(0xFFE53935)
+/** Wear alert threshold pink property. */
+private val WEAR_ALERT_THRESHOLD_PINK = Color(0xFFEF9A9A)
+/** Wear exit button bg property. */
+private val WEAR_EXIT_BUTTON_BG = Color(0xFF263238)
+/** Wear caption font sp property. */
+private const val WEAR_CAPTION_FONT_SP = 11
+/** Wear occupancy font sp property. */
+private const val WEAR_OCCUPANCY_FONT_SP = 28
+/** Wear subcaption font sp property. */
+private const val WEAR_SUBCAPTION_FONT_SP = 9
 
 /**
  * Builds the accessibility content description for a wearable alert card.
@@ -91,6 +123,7 @@ internal fun hasActiveWearAlerts(alerts: List<AlertRuleResponse>): Boolean {
  * @param viewModel Optional [WearCensusViewModel] instance for state orchestration.
  */
 @Composable
+@NonRestartableComposable
 fun WearCensusScreen(
     onExit: () -> Unit = {},
     viewModel: WearCensusViewModel? = null
@@ -151,7 +184,7 @@ private fun WearCensusContent(
 
         Card(
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A)),
+            colors = CardDefaults.cardColors(containerColor = WEAR_CARD_SURFACE),
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { contentDescription = censusDesc }
@@ -167,32 +200,47 @@ private fun WearCensusContent(
             onRefresh = onRefresh
         )
 
-        if (uiState.isLoading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(24.dp),
-                strokeWidth = 2.dp,
-                color = Color(0xFF64B5F6)
-            )
-        } else if (!hasActiveWearAlerts(uiState.alerts)) {
-            Text(
-                text = stringResource(Res.string.all_units_nominal),
-                fontSize = 11.sp,
-                color = Color(0xFF81C784),
-                textAlign = TextAlign.Center
-            )
-        } else {
-            uiState.alerts.forEach { alert ->
-                WearAlertCard(alert = alert)
+        when {
+            uiState.isLoading -> {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    strokeWidth = 2.dp,
+                    color = WEAR_ACCENT_BLUE
+                )
+            }
+            uiState.errorMessage != null -> {
+                Text(
+                    text = uiState.errorMessage.asComposeString(),
+                    fontSize = WEAR_CAPTION_FONT_SP.sp,
+                    color = WEAR_ALERT_RED,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
+                )
+            }
+            !hasActiveWearAlerts(uiState.alerts) -> {
+                Text(
+                    text = stringResource(Res.string.all_units_nominal),
+                    fontSize = WEAR_CAPTION_FONT_SP.sp,
+                    color = WEAR_NOMINAL_GREEN,
+                    textAlign = TextAlign.Center
+                )
+            }
+            else -> {
+                uiState.alerts.forEach { alert ->
+                    WearAlertCard(alert = alert)
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
         Button(
             onClick = onExit,
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263238)),
-            modifier = Modifier.height(32.dp)
+            colors = ButtonDefaults.buttonColors(containerColor = WEAR_EXIT_BUTTON_BG),
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         ) {
-            Text(stringResource(Res.string.exit_button), fontSize = 11.sp)
+            Text(stringResource(Res.string.exit_button), fontSize = WEAR_CAPTION_FONT_SP.sp)
         }
     }
 }
@@ -210,7 +258,7 @@ private fun WearHeaderRow() {
         Icon(
             imageVector = Icons.Default.Watch,
             contentDescription = stringResource(Res.string.wearable_header),
-            tint = Color(0xFF64B5F6),
+            tint = WEAR_ACCENT_BLUE,
             modifier = Modifier.size(16.dp)
         )
         Spacer(modifier = Modifier.width(4.dp))
@@ -218,7 +266,7 @@ private fun WearHeaderRow() {
             text = stringResource(Res.string.pulse_watch),
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF90CAF9),
+            color = WEAR_HEADER_BLUE,
             modifier = Modifier.semantics { heading() }
         )
     }
@@ -243,30 +291,32 @@ private fun WearCensusSummaryBody(
             stringResource(Res.string.hospital_census_upper),
             fontSize = 10.sp,
             color = Color.Gray,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() }
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = stringResource(Res.string.wear_occupancy_percent, occupancyPercent),
-            fontSize = 28.sp,
+            fontSize = WEAR_OCCUPANCY_FONT_SP.sp,
             fontWeight = FontWeight.ExtraBold,
-            color = Color(0xFFFFB74D)
+            color = WEAR_OCCUPANCY_AMBER
         )
         Text(
             stringResource(Res.string.wear_open_beds, openBeds),
-            fontSize = 11.sp,
-            color = Color(0xFF81C784)
+            fontSize = WEAR_CAPTION_FONT_SP.sp,
+            color = WEAR_NOMINAL_GREEN
         )
     }
 }
 
 /**
- * Renders the active alerts count label and refresh button row.
+ * Renders the active alerts count label and 48.dp accessible refresh button row.
  *
  * @param alertCount Number of active alerts.
  * @param onRefresh Callback invoked when the refresh icon button is clicked.
  */
 @Composable
+@NonRestartableComposable
 private fun WearAlertsHeaderRow(
     alertCount: Int,
     onRefresh: () -> Unit
@@ -279,12 +329,13 @@ private fun WearAlertsHeaderRow(
         Text(
             text = stringResource(Res.string.wear_active_alerts, alertCount),
             fontSize = 10.sp,
-            color = Color(0xFFE57373),
-            fontWeight = FontWeight.Bold
+            color = WEAR_ALERT_RED,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() }
         )
         IconButton(
             onClick = onRefresh,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Refresh,
@@ -306,7 +357,7 @@ fun WearAlertCard(alert: AlertRuleResponse) {
     val alertDesc = buildWearAlertAccessibilityDescription(alert.unitCategory)
     Card(
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF241414)),
+        colors = CardDefaults.cardColors(containerColor = WEAR_ALERT_CARD_BG),
         modifier = Modifier
             .fillMaxWidth()
             .semantics { contentDescription = alertDesc }
@@ -330,20 +381,20 @@ private fun WearAlertCardBody(alert: AlertRuleResponse) {
         Box(
             modifier = Modifier
                 .size(8.dp)
-                .background(Color(0xFFE53935), CircleShape)
+                .background(WEAR_ALERT_DOT_RED, CircleShape)
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = alert.unitCategory,
-                fontSize = 11.sp,
+                fontSize = WEAR_CAPTION_FONT_SP.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 maxLines = 1
             )
             Text(
                 text = stringResource(Res.string.wear_alert_threshold_label, alert.thresholdPercentage.toInt()),
-                fontSize = 9.sp,
-                color = Color(0xFFEF9A9A)
+                fontSize = WEAR_SUBCAPTION_FONT_SP.sp,
+                color = WEAR_ALERT_THRESHOLD_PINK
             )
         }
     }

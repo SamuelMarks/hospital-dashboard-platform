@@ -14,10 +14,8 @@ if TYPE_CHECKING:
   from app.models.dashboard import Dashboard, DashboardShare
 
 
-class Role(str, enum.Enum):
-  """
-  Granular hospital clinical and administrative role hierarchy.
-  """
+class Role(enum.StrEnum):
+  """Granular hospital clinical and administrative role hierarchy."""
 
   SUPER_ADMIN = "SUPER_ADMIN"
   CHIEF_MEDICAL_OFFICER = "CHIEF_MEDICAL_OFFICER"
@@ -63,5 +61,10 @@ class User(Base):
   )
 
   def __repr__(self) -> str:
-    """Return distinct string representation of the User."""
+    """
+    Return distinct string representation of the User.
+
+    Returns:
+        str: Formatted `User` debug representation.
+    """
     return f"<User {self.email}>"

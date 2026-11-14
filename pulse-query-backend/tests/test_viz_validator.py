@@ -1,6 +1,4 @@
-"""
-Unit tests for `app.services.viz_validator` and `normalize_visualization_type`.
-"""
+"""Unit tests for `app.services.viz_validator` and `normalize_visualization_type`."""
 
 from __future__ import annotations
 

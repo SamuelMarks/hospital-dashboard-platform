@@ -10,16 +10,6 @@ import { authGuard } from './core/auth/auth.guard';
 import { guestGuard } from './core/auth/guest.guard';
 import { registrationGuard } from './core/auth/registration.guard';
 import { createMockRouterStateSnapshot } from '../test-utils/mock-factories';
-import { vi } from 'vitest';
-
-vi.mock('@material/material-color-utilities', () => ({
-  argbFromHex: () => 0xffffffff,
-  hexFromArgb: () => '#ffffff',
-  themeFromSourceColor: () => ({ schemes: { light: {}, dark: {} } }),
-  Scheme: class {},
-  Theme: class {},
-  __esModule: true,
-}));
 
 describe('AppRoutes', () => {
   let routes: Routes;

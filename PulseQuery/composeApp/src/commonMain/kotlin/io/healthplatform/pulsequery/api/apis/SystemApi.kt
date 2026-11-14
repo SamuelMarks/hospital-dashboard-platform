@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.healthplatform.pulsequery.api.models.ReingestResponse
 import io.healthplatform.pulsequery.api.models.SystemDiagnosticsResponse
 import io.healthplatform.pulsequery.api.models.SystemHealthResponse
@@ -68,9 +66,9 @@ open class SystemApi : ApiClient {
      * Detailed system diagnostics and troubleshooting guides
      * Provides in-depth diagnostics, environment checks, and actionable troubleshooting guides. Requires an authenticated user session.  Args:     current_user (User): The authenticated user making the request.  Returns:     dict[str, Any]: Detailed diagnostic summary with copyable fix commands.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return SystemDiagnosticsResponse
+     * @return Result<SystemDiagnosticsResponse>
      */
-    open suspend fun getSystemDiagnosticsApiV1SystemDiagnosticsGet(token: kotlin.String? = null): HttpResponse<SystemDiagnosticsResponse> {
+    open suspend fun getSystemDiagnosticsApiV1SystemDiagnosticsGet(token: kotlin.String? = null): Result<SystemDiagnosticsResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -88,20 +86,20 @@ open class SystemApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * Check aggregate system health and database readiness
      * Queries live health states for PostgreSQL, DuckDB, data ingestion, and LLM configuration.  Args:     strict (bool): Whether to return HTTP 503 on critical errors.  Returns:     dict[str, Any]: Consolidated system health dictionary.  Raises:     HTTPException: If strict is True and overall_status is critical.
      * @param strict If true, returns HTTP 503 when critical components (PostgreSQL/DuckDB) are failing. (optional, default to false)
-     * @return SystemHealthResponse
+     * @return Result<SystemHealthResponse>
      */
-    open suspend fun getSystemHealthApiV1SystemHealthGet(strict: kotlin.Boolean? = false): HttpResponse<SystemHealthResponse> {
+    open suspend fun getSystemHealthApiV1SystemHealthGet(strict: kotlin.Boolean? = false): Result<SystemHealthResponse> {
         val localVariableAuthNames = listOf<String>()
 
         val localVariableBody =
@@ -119,11 +117,11 @@ open class SystemApi : ApiClient {
             requiresAuthentication = false,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -131,12 +129,12 @@ open class SystemApi : ApiClient {
      * Forces reload of all CSV datasets from the data folder into DuckDB tables. Requires administrative privileges.  Args:     current_user (User): The authenticated administrative user.  Returns:     dict[str, Any]: ReingestResponse with updated table row counts.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return ReingestResponse
+     * @return Result<ReingestResponse>
      */
     open suspend fun triggerReingestApiV1SystemReingestPost(
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<ReingestResponse> {
+    ): Result<ReingestResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -155,10 +153,10 @@ open class SystemApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

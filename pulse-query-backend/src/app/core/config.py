@@ -7,8 +7,9 @@ used across the backend (database URLs, LLM swarm configuration, etc.).
 
 import os
 from pathlib import Path
-from typing import TypedDict
+from typing import Self, TypedDict
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Calculate absolute path to .env file (Root of backend)
@@ -75,6 +76,7 @@ _KNOWN_DISPLAY_NAMES: tuple[tuple[str | None, str, str], ...] = (
 def _is_filesystem_path(candidate: str) -> bool:
   """
   Checks whether a raw model configuration token is a filesystem directory path
+
   (such as `/mnt/data/ollama_models` or `C:/ollama_models`) rather than a model identifier.
 
   Args:
@@ -94,6 +96,7 @@ def _is_filesystem_path(candidate: str) -> bool:
 def _parse_model_entries(raw_csv: str, fallback: list[str] | None = None) -> list[tuple[str, str]]:
   """
   Parses comma-separated model identifiers and optional display names (`id|label`),
+
   ignoring accidental filesystem path entries (e.g. `OLLAMA_MODELS=/mnt/data/ollama_models`).
 
   Args:
@@ -162,11 +165,32 @@ class Settings(BaseSettings):
 
   PROJECT_NAME: str = "Hospital Analytics Platform"
   API_V1_STR: str = "/api/v1"
+  ENVIRONMENT: str = "local"
 
   # Security
   SECRET_KEY: str = "CHANGEME_IN_PROD_SUPER_SECRET_KEY"
   ALGORITHM: str = "HS256"
   ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+
+  @model_validator(mode="after")
+  def _validate_production_secret_key(self) -> Self:
+    """
+    Fails fast on startup if a non-local deployment uses the default or weak (<32 char) JWT `SECRET_KEY`.
+
+    Returns:
+        Self: Validated `Settings` instance.
+
+    Raises:
+        ValueError: When `ENVIRONMENT` is `prod`, `production`, or `staging` with a default or short `SECRET_KEY`.
+    """
+    env_norm = self.ENVIRONMENT.strip().lower()
+    if env_norm in {"prod", "production", "staging"} and (
+      self.SECRET_KEY == "CHANGEME_IN_PROD_SUPER_SECRET_KEY" or len(self.SECRET_KEY.strip()) < 32
+    ):
+      raise ValueError(
+        "Production and staging deployments require a cryptographically strong SECRET_KEY (>= 32 characters)."
+      )
+    return self
 
   # PostgreSQL async database connection settings
   POSTGRES_SERVER: str = "localhost"
@@ -257,6 +281,7 @@ class Settings(BaseSettings):
   FRONTEND_URL: str = "http://localhost:4200"
 
   # --- LLM Configuration Fields ---
+  LLM_TIMEOUT_SECONDS: int = 60
 
   # Local Custom
   LLM_LOCAL_URL: str = "http://localhost:11434/v1"
@@ -312,9 +337,11 @@ class Settings(BaseSettings):
     if os.environ.get("USE_SQLITE_ALEMBIC") == "1":
       return "sqlite+aiosqlite:///e2e_test.db"
     raw_url = (self.POSTGRES_URL or "").strip()
-    if raw_url.startswith(("postgresql://", "postgresql+asyncpg://")) and (
-      not self.POSTGRES_PASSWORD or self.POSTGRES_PASSWORD in {"password", "postgres"}
-    ):
+    explicit_discrete_pg = bool(
+      self.model_fields_set & {"POSTGRES_SERVER", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB", "POSTGRES_PORT"}
+    )
+    explicit_url = "POSTGRES_URL" in self.model_fields_set
+    if raw_url.startswith(("postgresql://", "postgresql+asyncpg://")) and (explicit_url or not explicit_discrete_pg):
       if raw_url.startswith("postgresql://"):
         return f"postgresql+asyncpg://{raw_url[len('postgresql://') :]}"
       return raw_url
@@ -361,6 +388,7 @@ class Settings(BaseSettings):
   def LLM_SWARM(self) -> list[SwarmConfigDict]:
     """
     Compiles the configuration for all active LLM providers.
+
     Parses definitions for local execution and cloud APIs, standardizing tags for the Arena.
 
     Returns:

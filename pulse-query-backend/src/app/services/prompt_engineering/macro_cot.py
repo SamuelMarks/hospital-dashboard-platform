@@ -17,6 +17,7 @@ from app.services.prompt_engineering.interfaces import PromptStrategy
 class MacroCoTStrategy(PromptStrategy):
   """
   Implementation of the Chain-of-Thought prompting technique augmented with
+
   Domain-Specific SQL Macros.
 
   This strategy injects a "Standard Library" of hospital analytics functions

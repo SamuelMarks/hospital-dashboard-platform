@@ -1,76 +1,80 @@
 /**
  * @fileoverview Base class for generated OpenAPI Angular services, providing strongly typed
- * HTTP parameter serialization and `HttpClient.request` overload dispatch without `any`.
+ * HTTP parameter serialization and `HttpClient.request` overload dispatch via `inject()` without `any`.
  */
+import { inject } from '@angular/core';
 import {
   HttpClient,
   HttpContext,
+  HttpEvent,
   HttpHeaders,
-  HttpParams,
   HttpParameterCodec,
+  HttpParams,
+  HttpResponse,
 } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { CustomHttpParameterCodec } from './encoder';
 import { Configuration } from './configuration';
 import { OpenApiHttpParams, QueryParamStyle, concatHttpParamsObject } from './query.params';
+import { BASE_PATH } from './variables';
 
 /**
- * Strongly typed request options passed to `BaseService.executeRequest`.
+ * Strongly typed request options accepted by `BaseService.executeRequest`.
  */
 export interface ApiRequestOptions {
-  /** Optional request payload body. */
+  /** Optional request payload serialized according to the endpoint's content type. */
   body?: unknown;
-  /** HTTP headers to include with the request. */
+  /** HTTP headers sent with the request. */
   headers?: HttpHeaders;
-  /** Angular HttpContext metadata. */
+  /** Angular `HttpContext` carrying per-request metadata tokens. */
   context?: HttpContext;
-  /** Portion of the HTTP response to observe. */
-  observe?: 'body' | 'events' | 'response';
-  /** Encoded query parameters. */
+  /** Serialized query parameters (`HttpParams` or key-value map). */
   params?: HttpParams;
-  /** Whether to emit upload/download progress events. */
+  /** Observation target (`'body'`, `'response'`, or `'events'`). */
+  observe?: 'body' | 'response' | 'events';
+  /** Whether upload/download progress events should be emitted. */
   reportProgress?: boolean;
-  /** Expected response payload encoding. */
+  /** Expected response body decoding mode (`'json'`, `'text'`, or `'blob'`). */
   responseType?: 'json' | 'text' | 'blob';
-  /** Whether to send cookies/credentials with cross-site requests. */
+  /** Whether cross-site credentials/cookies should be sent. */
   withCredentials?: boolean;
-  /** TransferCache configuration for SSR hydration. */
-  transferCache?: boolean;
+  /** Angular SSR transfer-cache policy. */
+  transferCache?: boolean | { includeHeaders?: string[] };
 }
 
 /**
- * Shared base class for all generated OpenAPI Angular HTTP services.
+ * Shared base class for all generated OpenAPI Angular HTTP services using field `inject()` without constructor parameters.
  */
 export class BaseService {
+  /** Angular `HttpClient` resolved from the active dependency injector. */
+  protected readonly httpClient: HttpClient = inject(HttpClient);
+  /** Optional `BASE_PATH` token resolved from the active dependency injector. */
+  private readonly injectedBasePath: string | string[] | null = inject(BASE_PATH, {
+    optional: true,
+  });
   /** Fallback base URL when none is provided via DI or `Configuration`. */
   protected basePath = 'http://localhost';
   /** Default HTTP headers included on outgoing requests. */
   public defaultHeaders = new HttpHeaders();
-  /** Active OpenAPI client configuration. */
-  public configuration: Configuration;
+  /** Root-provided `Configuration` singleton resolved from the active dependency injector. */
+  public configuration: Configuration = this.resolveConfiguration(inject(Configuration));
   /** Parameter codec used for query/form serialization. */
-  public encoder: HttpParameterCodec;
+  public encoder: HttpParameterCodec = this.configuration.encoder || new CustomHttpParameterCodec();
 
   /**
-   * Initializes the base service with an optional base path and `Configuration`.
+   * Normalizes `config.basePath` from the optional `BASE_PATH` DI token when unset.
    *
-   * @param basePath - Optional base URL string or array of base URLs.
-   * @param configuration - Optional OpenAPI `Configuration` instance.
+   * @param config - Injected `Configuration` instance.
+   * @returns Normalized `Configuration` instance with a guaranteed string `basePath`.
    */
-  constructor(basePath?: string | string[] | null, configuration?: Configuration | null) {
-    this.configuration = configuration || new Configuration();
-    if (typeof this.configuration.basePath !== 'string') {
-      const firstBasePath = Array.isArray(basePath) ? basePath[0] : undefined;
-      if (firstBasePath !== undefined) {
-        basePath = firstBasePath;
-      }
-
-      if (typeof basePath !== 'string') {
-        basePath = this.basePath;
-      }
-      this.configuration.basePath = basePath;
+  private resolveConfiguration(config: Configuration): Configuration {
+    if (typeof config.basePath !== 'string') {
+      const candidate = Array.isArray(this.injectedBasePath)
+        ? this.injectedBasePath[0]
+        : this.injectedBasePath;
+      config.basePath = typeof candidate === 'string' ? candidate : this.basePath;
     }
-    this.encoder = this.configuration.encoder || new CustomHttpParameterCodec();
+    return config;
   }
 
   /**
@@ -84,12 +88,13 @@ export class BaseService {
   }
 
   /**
-   * Appends a form parameter to an `HttpParams` or `FormData` container.
+   * Appends a primitive form parameter onto either `FormData` (returning `formParams`)
+   * or immutable `HttpParams` (returning the newly created `HttpParams` instance).
    *
-   * @param formParams - Existing `HttpParams` or `FormData` container.
+   * @param formParams - Target `HttpParams` or `FormData` container.
    * @param key - Form field name.
-   * @param value - Form field value.
-   * @returns Updated `HttpParams` or `FormData` container.
+   * @param value - Primitive value to append as string.
+   * @returns Updated `HttpParams` or mutated `FormData`.
    */
   protected appendFormParam(
     formParams: HttpParams | FormData,
@@ -104,21 +109,22 @@ export class BaseService {
   }
 
   /**
-   * Dispatches an HTTP request using strongly typed `HttpClient.request` overloads.
+   * Dispatches an HTTP request through Angular's strongly typed `HttpClient.request` overloads
+   * without using `any` or unsafe type assertions.
    *
    * @param httpClient - Angular `HttpClient` instance.
-   * @param method - HTTP verb (`'get'`, `'post'`, `'put'`, `'delete'`, etc.).
-   * @param url - Fully qualified request URL.
-   * @param options - Typed request options including `observe` and `responseType`.
-   * @returns Observable emitting the requested body, `HttpResponse`, or `HttpEvent`.
+   * @param method - HTTP verb (`'get'`, `'post'`, `'put'`, `'delete'`, `'patch'`).
+   * @param url - Fully qualified endpoint URL.
+   * @param options - Typed request options (`observe`, `responseType`, `headers`, `params`, `body`).
+   * @returns Observable emitting the requested body, `HttpResponse`, or `HttpEvent` stream.
    */
   protected executeRequest<T>(
     httpClient: HttpClient,
     method: string,
     url: string,
     options: ApiRequestOptions,
-  ): Observable<unknown> {
-    const baseOptions = {
+  ): Observable<T> | Observable<HttpResponse<T>> | Observable<HttpEvent<T>> | Observable<unknown> {
+    const shared = {
       ...(options.body !== undefined ? { body: options.body } : {}),
       ...(options.headers !== undefined ? { headers: options.headers } : {}),
       ...(options.context !== undefined ? { context: options.context } : {}),
@@ -129,82 +135,82 @@ export class BaseService {
         : {}),
       ...(options.transferCache !== undefined ? { transferCache: options.transferCache } : {}),
     };
-    const observe = options.observe ?? 'body';
-    const responseType = options.responseType ?? 'json';
+    const obs = options.observe ?? 'body';
+    const respType = options.responseType ?? 'json';
 
-    if (observe === 'response') {
-      if (responseType === 'text') {
+    if (obs === 'response') {
+      if (respType === 'text') {
         return httpClient.request(method, url, {
-          ...baseOptions,
+          ...shared,
           observe: 'response',
           responseType: 'text',
         });
       }
-      if (responseType === 'blob') {
+      if (respType === 'blob') {
         return httpClient.request(method, url, {
-          ...baseOptions,
+          ...shared,
           observe: 'response',
           responseType: 'blob',
         });
       }
       return httpClient.request<T>(method, url, {
-        ...baseOptions,
+        ...shared,
         observe: 'response',
         responseType: 'json',
       });
     }
 
-    if (observe === 'events') {
-      if (responseType === 'text') {
+    if (obs === 'events') {
+      if (respType === 'text') {
         return httpClient.request(method, url, {
-          ...baseOptions,
+          ...shared,
           observe: 'events',
           responseType: 'text',
         });
       }
-      if (responseType === 'blob') {
+      if (respType === 'blob') {
         return httpClient.request(method, url, {
-          ...baseOptions,
+          ...shared,
           observe: 'events',
           responseType: 'blob',
         });
       }
       return httpClient.request<T>(method, url, {
-        ...baseOptions,
+        ...shared,
         observe: 'events',
         responseType: 'json',
       });
     }
 
-    if (responseType === 'text') {
+    if (respType === 'text') {
       return httpClient.request(method, url, {
-        ...baseOptions,
+        ...shared,
         observe: 'body',
         responseType: 'text',
       });
     }
-    if (responseType === 'blob') {
+    if (respType === 'blob') {
       return httpClient.request(method, url, {
-        ...baseOptions,
+        ...shared,
         observe: 'body',
         responseType: 'blob',
       });
     }
     return httpClient.request<T>(method, url, {
-      ...baseOptions,
+      ...shared,
       observe: 'body',
       responseType: 'json',
     });
   }
 
   /**
-   * Serializes a query parameter value into `OpenApiHttpParams` according to its OpenAPI style.
+   * Serializes a query parameter value onto `httpParams` according to its OpenAPI style and explode flag.
    *
-   * @param httpParams - Target `OpenApiHttpParams` accumulator.
+   * @param httpParams - Current `OpenApiHttpParams` accumulator.
    * @param key - Query parameter name.
-   * @param value - Query parameter value to serialize.
-   * @param paramStyle - OpenAPI parameter serialization style.
-   * @param explode - Whether object/array values should be exploded into separate keys.
+   * @param value - Value to serialize (primitive, array, `Date`, or plain object).
+   * @param paramStyle - OpenAPI query serialization style.
+   * @param explode - Whether arrays/objects should expand into repeated parameters.
    * @returns Updated `OpenApiHttpParams` instance.
    */
   protected addToHttpParams(
@@ -222,34 +228,31 @@ export class BaseService {
       if (typeof value !== 'object') {
         throw Error(`An object must be provided for key ${key} as it is a deep object`);
       }
-
-      const recordValue = value as Record<string, unknown>;
-      return Object.keys(recordValue).reduce(
-        (hp, k) => hp.append(`${key}[${k}]`, String(recordValue[k])),
+      return Object.entries(value as Record<string, unknown>).reduce(
+        (hp, [k, v]) => this.addToHttpParams(hp, `${key}[${k}]`, v, QueryParamStyle.Form, true),
         httpParams,
       );
     } else if (paramStyle === QueryParamStyle.Json) {
       return httpParams.append(key, JSON.stringify(value));
     } else {
-      if (Object(value) !== value) {
+      if (typeof value !== 'object') {
         return httpParams.append(key, String(value));
       } else if (value instanceof Date) {
         return httpParams.append(key, value.toISOString());
       } else if (Array.isArray(value)) {
-        const stringValues = value.map((item) => String(item));
         if (paramStyle === QueryParamStyle.Form) {
-          return httpParams.set(key, stringValues, { explode: explode, delimiter: ',' });
+          return httpParams.set(key, value.map(String), { explode: explode, delimiter: ',' });
         } else if (paramStyle === QueryParamStyle.SpaceDelimited) {
-          return httpParams.set(key, stringValues, { explode: explode, delimiter: ' ' });
+          return httpParams.set(key, value.map(String), { explode: explode, delimiter: ' ' });
         } else {
-          return httpParams.set(key, stringValues, { explode: explode, delimiter: '|' });
+          return httpParams.set(key, value.map(String), { explode: explode, delimiter: '|' });
         }
       } else {
         const recordValue = value as Record<string, unknown>;
         if (paramStyle === QueryParamStyle.Form) {
           if (explode) {
-            Object.keys(recordValue).forEach((k) => {
-              httpParams = this.addToHttpParams(httpParams, k, recordValue[k], paramStyle, explode);
+            Object.entries(recordValue).forEach(([k, v]) => {
+              httpParams = this.addToHttpParams(httpParams, k, v, QueryParamStyle.Form, explode);
             });
             return httpParams;
           } else {

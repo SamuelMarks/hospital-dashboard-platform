@@ -25,13 +25,20 @@ import kotlinx.serialization.Serializable
 /**
  * Flattened analytics row representing a single LLM candidate response or optimization iteration.
  *
- * @property source * @param candidateId
- * @property userId * @param userEmail
- * @property llm * @param isSelected
- * @property createdAt * @param assistantMessageId
- * @property conversationId * @param conversationTitle
- * @property queryText * @param promptStrategy
- * @property sqlSnippet * @param sqlHash
+ * @property source `source` property value.
+ * @property candidateId `candidateId` property value.
+ * @property userId `userId` property value.
+ * @property userEmail `userEmail` property value.
+ * @property llm `llm` property value.
+ * @property isSelected `isSelected` property value.
+ * @property createdAt `createdAt` property value.
+ * @property assistantMessageId `assistantMessageId` property value.
+ * @property conversationId `conversationId` property value.
+ * @property conversationTitle `conversationTitle` property value.
+ * @property queryText `queryText` property value.
+ * @property promptStrategy `promptStrategy` property value.
+ * @property sqlSnippet `sqlSnippet` property value.
+ * @property sqlHash `sqlHash` property value.
  */
 @Serializable
 data class LlmOutputAnalyticsRow(

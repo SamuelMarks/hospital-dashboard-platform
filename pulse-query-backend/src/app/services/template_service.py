@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
+from app.database.unit_of_work import UnitOfWork
 from app.models.template import WidgetTemplate
 from app.schemas.template import (
   TemplateCreate,
@@ -26,9 +27,7 @@ from app.services.sql_utils import interpolate_template_parameters
 
 
 class TemplateService:
-  """
-  Domain service managing widget templates and parameterized SQL instantiation.
-  """
+  """Domain service managing widget templates and parameterized SQL instantiation."""
 
   async def list_templates_result(
     self,
@@ -83,15 +82,15 @@ class TemplateService:
     Returns:
         AppResult[WidgetTemplate]: `Ok(WidgetTemplate)` wrapping the persisted template.
     """
-    template = WidgetTemplate(
-      title=template_in.title,
-      description=template_in.description,
-      sql_template=template_in.sql_template,
-      category=template_in.category,
-      parameters_schema=template_in.parameters_schema,
-    )
-    db.add(template)
-    await db.commit()
+    async with UnitOfWork(db):
+      template = WidgetTemplate(
+        title=template_in.title,
+        description=template_in.description,
+        sql_template=template_in.sql_template,
+        category=template_in.category,
+        parameters_schema=template_in.parameters_schema,
+      )
+      db.add(template)
     return Ok(template)
 
   async def get_template_result(
@@ -145,18 +144,18 @@ class TemplateService:
       return tpl_res
 
     template = tpl_res.value
-    if template_in.title is not None:
-      template.title = template_in.title
-    if template_in.description is not None:
-      template.description = template_in.description
-    if template_in.sql_template is not None:
-      template.sql_template = template_in.sql_template
-    if template_in.category is not None:
-      template.category = template_in.category
-    if template_in.parameters_schema is not None:
-      template.parameters_schema = template_in.parameters_schema
+    async with UnitOfWork(db):
+      if template_in.title is not None:
+        template.title = template_in.title
+      if template_in.description is not None:
+        template.description = template_in.description
+      if template_in.sql_template is not None:
+        template.sql_template = template_in.sql_template
+      if template_in.category is not None:
+        template.category = template_in.category
+      if template_in.parameters_schema is not None:
+        template.parameters_schema = template_in.parameters_schema
 
-    await db.commit()
     return Ok(template)
 
   async def delete_template_result(
@@ -178,8 +177,8 @@ class TemplateService:
     if isinstance(tpl_res, Err):
       return tpl_res
 
-    await db.delete(tpl_res.value)
-    await db.commit()
+    async with UnitOfWork(db):
+      await db.delete(tpl_res.value)
     return Ok(None)
 
   async def instantiate_template_result(

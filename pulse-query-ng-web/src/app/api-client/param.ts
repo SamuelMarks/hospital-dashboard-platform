@@ -1,6 +1,7 @@
 /**
  * @fileoverview OpenAPI parameter metadata types and serialization style definitions.
  */
+export {};
 
 /**
  * Standard parameter styles defined by the OpenAPI specification.
@@ -9,45 +10,45 @@ export type StandardParamStyle =
   'matrix' | 'label' | 'form' | 'simple' | 'spaceDelimited' | 'pipeDelimited' | 'deepObject';
 
 /**
- * OpenAPI standard parameter style or custom style identifier.
+ * Extended parameter styles including JSON serialization.
  */
-export type ParamStyle = StandardParamStyle | string;
+export type ParamStyle = StandardParamStyle | 'json';
 
 /**
- * Standard parameter locations defined by the OpenAPI specification.
+ * Supported OpenAPI primitive and composite data types.
+ */
+export type DataType = 'number' | 'integer' | 'string' | 'boolean' | 'object' | 'array' | 'Date';
+
+/**
+ * Supported OpenAPI string/number format modifiers.
+ */
+export type DataFormat =
+  | 'int32'
+  | 'int64'
+  | 'float'
+  | 'double'
+  | 'byte'
+  | 'binary'
+  | 'date'
+  | 'date-time'
+  | 'password'
+  | 'uuid'
+  | (string & {});
+
+/**
+ * Supported HTTP request parameter locations.
  */
 export type ParamLocation = 'query' | 'header' | 'path' | 'cookie';
 
 /**
- * Standard primitive and composite data types defined by the OpenAPI specification.
- */
-export type StandardDataType = 'integer' | 'number' | 'boolean' | 'string' | 'object' | 'array';
-
-/**
- * OpenAPI data type identifier.
- */
-export type DataType = StandardDataType | string;
-
-/**
- * Standard data format modifiers defined by the OpenAPI specification.
- */
-export type StandardDataFormat =
-  'int32' | 'int64' | 'float' | 'double' | 'byte' | 'binary' | 'date' | 'date-time' | 'password';
-
-/**
- * OpenAPI data format modifier or custom format string.
- */
-export type DataFormat = StandardDataFormat | string;
-
-/**
- * Descriptor for a single OpenAPI path, query, header, or cookie parameter.
+ * Metadata and runtime value describing a single OpenAPI operation parameter.
  */
 export interface Param {
-  /** Parameter name. */
+  /** Parameter identifier in the OpenAPI schema. */
   name: string;
-  /** Raw parameter value. */
+  /** Runtime value passed by the caller. */
   value: unknown;
-  /** Parameter target location. */
+  /** Location where the parameter is serialized (`path`, `query`, `header`, `cookie`). */
   in: ParamLocation;
   /** OpenAPI serialization style. */
   style: ParamStyle;

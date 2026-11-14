@@ -1,6 +1,4 @@
-"""
-Synthetic fallback LLM provider and response generators for offline or unconfigured environments.
-"""
+"""Synthetic fallback LLM provider and response generators for offline or unconfigured environments."""
 
 import logging
 

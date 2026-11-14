@@ -317,6 +317,11 @@ async def test_dashboard_websocket_endpoint_untracked_disconnect_branches() -> N
   ):
     await dashboard_websocket_endpoint(mock_ws2, dash_id, token=valid_token, db=db)
 
+  mock_ws1.accept.assert_awaited_once()
+  mock_ws2.accept.assert_awaited_once()
+  assert len(ws_manager.get_active_users(str(dash_id))) == 2
+  ws_manager.active_connections.pop(str(dash_id), None)
+
 
 @pytest.mark.asyncio
 async def test_validate_ws_client_message_result_and_malformed_frame_dropped() -> None:
@@ -369,3 +374,22 @@ async def test_validate_ws_client_message_result_and_malformed_frame_dropped() -
     await dashboard_websocket_endpoint(mock_ws, dash_id, token=valid_token, db=db)
 
   mock_ws.accept.assert_awaited_once()
+
+  from app.api.routers.ws import (
+    _disconnect_and_broadcast_user_left,
+    broadcast_presence_disconnect_result,
+    broadcast_ws_message_result,
+  )
+
+  await _disconnect_and_broadcast_user_left(str(dash_id), mock_ws)
+
+  with patch("app.api.routers.ws.ws_manager.broadcast", side_effect=RuntimeError("socket broken")):
+    err_bcast = await broadcast_ws_message_result(str(dash_id), {"type": "PING"})
+    assert isinstance(err_bcast, Err)
+
+    with patch(
+      "app.api.routers.ws.ws_manager.disconnect",
+      return_value={"user_id": "u1", "email": "u1@stanford.edu", "role": "ADMIN"},
+    ):
+      err_pres = await broadcast_presence_disconnect_result(str(dash_id), mock_ws)
+      assert isinstance(err_pres, Err)

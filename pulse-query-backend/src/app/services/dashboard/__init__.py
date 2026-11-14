@@ -1,6 +1,4 @@
-"""
-Sub-package containing decomposed dashboard services (`access_policy`, `widget_service`, `share_service`, `export_service`).
-"""
+"""Sub-package containing decomposed dashboard services (`access_policy`, `widget_service`, `share_service`, `export_service`)."""
 
 from app.services.dashboard.access_policy import (
   DashboardAccessPolicy,

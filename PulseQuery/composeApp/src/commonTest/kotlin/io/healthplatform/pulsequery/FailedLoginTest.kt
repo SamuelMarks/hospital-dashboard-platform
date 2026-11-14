@@ -3,7 +3,6 @@
  */
 package io.healthplatform.pulsequery
 
-import io.healthplatform.pulsequery.core.result.asResultMap
 import io.healthplatform.pulsequery.di.AppContainer
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -29,7 +28,7 @@ class FailedLoginTest {
             password = "wrongpassword",
             grantType = "password"
         )
-        val result = loginResponse.asResultMap { it.accessToken }
+        val result = loginResponse.map { it.accessToken }
 
         assertTrue(result.isFailure, "Expected login with wrong credentials to fail")
         assertNotNull(result.exceptionOrNull())

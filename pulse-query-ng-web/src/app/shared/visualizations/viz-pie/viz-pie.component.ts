@@ -121,6 +121,30 @@ export interface PieSlice {
         height: 8px;
         border-radius: 50%;
       }
+      .viz-empty-state {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        font-size: 0.75rem;
+        color: var(--sys-text-secondary);
+      }
+      .sr-only-table {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        path {
+          transition: none;
+        }
+      }
     `,
   ],
   templateUrl: './viz-pie.component.html',

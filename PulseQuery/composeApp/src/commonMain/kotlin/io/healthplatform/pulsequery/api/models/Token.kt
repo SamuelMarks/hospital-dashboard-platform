@@ -25,8 +25,10 @@ import kotlinx.serialization.Serializable
 /**
  * OAuth2 access and refresh token response payload.
  *
- * @property accessToken * @param tokenType
- * @property refreshToken * @param expiresIn
+ * @property accessToken `accessToken` property value.
+ * @property tokenType `tokenType` property value.
+ * @property refreshToken `refreshToken` property value.
+ * @property expiresIn `expiresIn` property value.
  */
 @Serializable
 data class Token(

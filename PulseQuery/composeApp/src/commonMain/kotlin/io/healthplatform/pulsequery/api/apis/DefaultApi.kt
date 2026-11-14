@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
@@ -64,9 +62,9 @@ open class DefaultApi : ApiClient {
     /**
      * Root
      * Health check endpoint for the API root.
-     * @return kotlin.collections.Map<kotlin.String, kotlin.String>
+     * @return Result<kotlin.collections.Map<kotlin.String, kotlin.String>>
      */
-    open suspend fun rootGet(): HttpResponse<kotlin.collections.Map<kotlin.String, kotlin.String>> {
+    open suspend fun rootGet(): Result<kotlin.collections.Map<kotlin.String, kotlin.String>> {
         val localVariableAuthNames = listOf<String>()
 
         val localVariableBody =
@@ -83,10 +81,10 @@ open class DefaultApi : ApiClient {
             requiresAuthentication = false,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

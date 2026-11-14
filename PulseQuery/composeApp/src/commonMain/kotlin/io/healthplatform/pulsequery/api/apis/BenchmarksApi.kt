@@ -13,10 +13,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
@@ -63,9 +61,9 @@ open class BenchmarksApi : ApiClient {
     /**
      * Retrieves the gold-standard Hospital Operations Optimization benchmark scenarios across Use Cases 1, 2, and 3.
      *
-     * @return [HttpResponse] containing a list of strongly-typed `Map<String, JsonElement>` benchmark records.
+     * @return Result<List<Map<String, JsonElement>>> containing a list of strongly-typed `Map<String, JsonElement>` benchmark records.
      */
-    open suspend fun getOptimizationBenchmarksApiV1BenchmarksOptimizationGet(): HttpResponse<List<Map<String, JsonElement>>> {
+    open suspend fun getOptimizationBenchmarksApiV1BenchmarksOptimizationGet(): Result<List<Map<String, JsonElement>>> {
         val localVariableAuthNames = listOf<String>()
         val localVariableBody = io.ktor.client.utils.EmptyContent
         val localVariableQuery = mutableMapOf<String, List<String>>()
@@ -79,19 +77,19 @@ open class BenchmarksApi : ApiClient {
             requiresAuthentication = false
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * Retrieves the gold-standard Text-to-SQL benchmark scenarios.
      *
-     * @return [HttpResponse] containing a list of strongly-typed `Map<String, JsonElement>` benchmark records.
+     * @return Result<List<Map<String, JsonElement>>> containing a list of strongly-typed `Map<String, JsonElement>` benchmark records.
      */
-    open suspend fun getSqlBenchmarksApiV1BenchmarksSqlGet(): HttpResponse<List<Map<String, JsonElement>>> {
+    open suspend fun getSqlBenchmarksApiV1BenchmarksSqlGet(): Result<List<Map<String, JsonElement>>> {
         val localVariableAuthNames = listOf<String>()
         val localVariableBody = io.ktor.client.utils.EmptyContent
         val localVariableQuery = mutableMapOf<String, List<String>>()
@@ -105,10 +103,10 @@ open class BenchmarksApi : ApiClient {
             requiresAuthentication = false
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

@@ -63,13 +63,26 @@ describe('LoginComponent', () => {
     expect(component.errorMessage()).toBeNull();
   });
 
-  it('should call AuthService and navigate on success', () => {
+  it('should call AuthService, render loading bar while in-flight, and navigate on success', () => {
     createComponent();
     const validCredentials = { email: 'test@example.com', password: 'password123' };
     component.formModel.set(validCredentials);
+    component.isLoading.set(true);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('[data-testid="loading-bar"]'))).toBeTruthy();
+
+    const toggleBtn = fixture.debugElement.query(By.css('button[matSuffix]'));
+    toggleBtn.triggerEventHandler('click', new Event('click'));
+    fixture.detectChanges();
+    expect(component.hidePassword()).toBe(false);
+
     mockAuthService.login.mockReturnValue(of({ access_token: 'token', token_type: 'bearer' }));
 
-    component.onSubmit();
+    const formEl = fixture.debugElement.query(By.css('form'));
+    formEl.triggerEventHandler('submit', new Event('submit'));
+    fixture.detectChanges();
+    fixture.detectChanges();
 
     expect(mockAuthService.login).toHaveBeenCalledWith(expect.objectContaining(validCredentials));
     // Defaults to root '/' if no returnUrl present
@@ -162,10 +175,15 @@ describe('LoginComponent', () => {
     expect(component.hidePassword()).toBe(!initial);
   });
 
-  it('should show registration link when enabled', () => {
+  it('should show registration link when enabled and hide when disabled', () => {
     environment.registrationEnabled = true;
     createComponent();
     expect(fixture.debugElement.query(By.css('[data-testid="link-register"]'))).toBeTruthy();
+
+    environment.registrationEnabled = false;
+    createComponent();
+    expect(fixture.debugElement.query(By.css('[data-testid="link-register"]'))).toBeNull();
+    environment.registrationEnabled = true;
   });
 
   it('should show loading bar when loading', () => {

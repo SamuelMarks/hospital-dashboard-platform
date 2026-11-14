@@ -25,7 +25,8 @@ import kotlinx.serialization.Serializable
 /**
  * Metadata for a single database column.
  *
- * @property name * @param type
+ * @property name `name` property value.
+ * @property type `type` property value.
  */
 @Serializable
 data class ColumnInfo(

@@ -9,16 +9,6 @@ import { By } from '@angular/platform-browser';
 import { vi } from 'vitest';
 import { VizPieComponent } from './viz-pie.component';
 
-// MOCK: @material/material-color-utilities
-vi.mock('@material/material-color-utilities', () => ({
-  argbFromHex: () => 0xffffffff,
-  hexFromArgb: () => '#ffffff',
-  themeFromSourceColor: () => ({ schemes: { light: {}, dark: {} } }),
-  Scheme: class {},
-  Theme: class {},
-  __esModule: true,
-}));
-
 describe('VizPieComponent', () => {
   let component: VizPieComponent;
   let fixture: ComponentFixture<VizPieComponent>;
@@ -95,6 +85,38 @@ describe('VizPieComponent', () => {
     expect(component.activeSlice()).toBe('A');
     legendItem.triggerEventHandler('blur', null);
     expect(component.activeSlice()).toBeNull();
+  });
+
+  it('should update activeSlice and legend item opacity on legend mouseenter and mouseleave', () => {
+    const data = {
+      columns: ['L', 'V'],
+      data: [
+        { L: 'A', V: 60 },
+        { L: 'B', V: 40 },
+      ],
+    };
+    fixture.componentRef.setInput('dataSet', data);
+    fixture.detectChanges();
+
+    const legendItems = fixture.debugElement.queryAll(By.css('.legend-item'));
+    const domLegendItems = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
+      '.legend-item',
+    );
+    expect(legendItems.length).toBe(2);
+
+    legendItems[0]?.triggerEventHandler('mouseenter', null);
+    fixture.detectChanges();
+
+    expect(component.activeSlice()).toBe('A');
+    expect(domLegendItems.item(0)?.style.opacity).toBe('1');
+    expect(domLegendItems.item(1)?.style.opacity).toBe('0.3');
+
+    legendItems[0]?.triggerEventHandler('mouseleave', null);
+    fixture.detectChanges();
+
+    expect(component.activeSlice()).toBeNull();
+    expect(domLegendItems.item(0)?.style.opacity).toBe('1');
+    expect(domLegendItems.item(1)?.style.opacity).toBe('1');
   });
 
   it('should map labels and values using config', () => {

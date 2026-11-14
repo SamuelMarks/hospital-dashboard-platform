@@ -16,6 +16,7 @@ import kotlin.test.assertTrue
  */
 class AppDatabaseTest {
 
+    /** Database property. */
     private lateinit var database: PulseQueryDatabase
 
     /**
@@ -74,15 +75,15 @@ class AppDatabaseTest {
         val dbKv = KeyValueStorage(database)
         val fallbackKv = KeyValueStorage(null)
 
-        dbKv.save("k1", "v1")
-        fallbackKv.save("k1", "v1")
-        assertEquals("v1", dbKv.get("k1"))
-        assertEquals("v1", fallbackKv.get("k1"))
+        assertTrue(dbKv.saveResult("k1", "v1").isSuccess)
+        assertTrue(fallbackKv.saveResult("k1", "v1").isSuccess)
+        assertEquals("v1", dbKv.getResult("k1").getOrNull())
+        assertEquals("v1", fallbackKv.getResult("k1").getOrNull())
 
-        dbKv.remove("k1")
-        fallbackKv.remove("k1")
-        assertNull(dbKv.get("k1"))
-        assertNull(fallbackKv.get("k1"))
+        assertTrue(dbKv.removeResult("k1").isSuccess)
+        assertTrue(fallbackKv.removeResult("k1").isSuccess)
+        assertNull(dbKv.getResult("k1").getOrNull())
+        assertNull(fallbackKv.getResult("k1").getOrNull())
 
         val dbWidgetCache = WidgetCacheStorage(database)
         val fallbackWidgetCache = WidgetCacheStorage(null)

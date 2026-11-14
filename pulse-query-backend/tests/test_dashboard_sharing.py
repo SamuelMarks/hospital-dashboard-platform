@@ -20,6 +20,12 @@ from app.models.user import User
 async def sharing_users(db_session: AsyncSession) -> dict[str, User]:
   """
   Creates an owner, an editor, a viewer, and an unauthorized user for testing.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+
+  Returns:
+      dict[str, User]: Mapping of role keys to persisted `User` ORM instances.
   """
   owner = User(id=uuid.uuid4(), email="owner@hospital.org", hashed_password="pw", is_active=True)
   editor = User(id=uuid.uuid4(), email="editor@hospital.org", hashed_password="pw", is_active=True)
@@ -36,7 +42,12 @@ async def sharing_users(db_session: AsyncSession) -> dict[str, User]:
 
 
 def set_active_user(user: User) -> None:
-  """Overrides dependency to simulate request as specific user."""
+  """
+  Overrides dependency to simulate request as specific user.
+
+  Args:
+      user (User): Authenticated User entity under test.
+  """
   from app.main import app
 
   app.dependency_overrides[get_current_user] = lambda: user
@@ -48,6 +59,11 @@ async def test_dashboard_sharing_lifecycle(
 ) -> None:
   """
   Tests complete sharing lifecycle: owner grants VIEW/EDIT, checks access, and revokes.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      sharing_users (dict[str, User]): Dictionary of owner, editor, viewer, and outsider User fixtures.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   owner = sharing_users["owner"]
   editor = sharing_users["editor"]
@@ -195,6 +211,11 @@ async def test_sharing_validation_errors(
 ) -> None:
   """
   Verifies input validation: sharing with self, unknown user, and invalid permission level.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      sharing_users (dict[str, User]): Dictionary of owner, editor, viewer, and outsider User fixtures.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   owner = sharing_users["owner"]
   set_active_user(owner)
@@ -241,7 +262,13 @@ async def test_shared_dashboard_execution(
 ) -> None:
   """
   Verifies that shared users with VIEW or EDIT permissions can refresh dashboards and widgets,
+
   while unauthorized users receive 404 Not Found.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      sharing_users (dict[str, User]): Dictionary of owner, editor, viewer, and outsider User fixtures.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   owner = sharing_users["owner"]
   editor = sharing_users["editor"]

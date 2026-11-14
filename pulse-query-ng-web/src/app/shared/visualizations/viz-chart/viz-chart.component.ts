@@ -264,6 +264,38 @@ export interface ChartItem {
         pointer-events: none;
         margin-bottom: 2px;
       }
+      .viz-empty-state {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        width: 100%;
+        opacity: 0.7;
+        font-size: 0.75rem;
+        color: var(--sys-text-secondary);
+      }
+      .sr-only-table {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .bar-segment,
+        .bar,
+        .line-point {
+          transition: none;
+        }
+        .col-wrapper:hover .line-point,
+        .col-wrapper:focus-within .line-point {
+          transform: translate(-50%, 50%);
+        }
+      }
     `,
   ],
   templateUrl: './viz-chart.component.html',

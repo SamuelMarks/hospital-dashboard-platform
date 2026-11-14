@@ -2,14 +2,12 @@
  * @fileoverview Generated OpenAPI Angular service for Hospital Analytics Platform.
  */
 
-import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
+import { Service } from '@angular/core';
+import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { TableInfo } from '../model/table-info';
 
-import { BASE_PATH } from '../variables';
-import { Configuration } from '../configuration';
 import { BaseService } from '../api.base.service';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
@@ -18,14 +16,6 @@ import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
  */
 @Service()
 export class SchemaService extends BaseService {
-  /** Angular HttpClient used to dispatch REST requests. */
-  protected readonly httpClient = inject(HttpClient);
-
-  /** Initializes the service with optional base path and OpenAPI configuration. */
-  constructor() {
-    super(inject(BASE_PATH, { optional: true }), inject(Configuration, { optional: true }));
-  }
-
   /**
    * Get Database Schema
    * Retrieve the current OLAP database schema (Tables and Columns).  This endpoint introspects the active DuckDB connection. It is synchronous to ensure FastAPI executes it in a threadpool, preventing blocking of the main event loop during database I/O.  Args:     current_user: Authenticated user (required for access).  Returns:     List[TableInfo]: A structured list of tables and their column definitions.
@@ -46,6 +36,16 @@ export class SchemaService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<TableInfo[]>;
+  /**
+   * Get Database Schema
+   * Retrieve the current OLAP database schema (Tables and Columns).  This endpoint introspects the active DuckDB connection. It is synchronous to ensure FastAPI executes it in a threadpool, preventing blocking of the main event loop during database I/O.  Args:     current_user: Authenticated user (required for access).  Returns:     List[TableInfo]: A structured list of tables and their column definitions.
+   * @endpoint get /api/v1/schema/
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getDatabaseSchemaApiV1SchemaGet(
     token?: string,
     observe?: 'response',
@@ -56,6 +56,16 @@ export class SchemaService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<TableInfo[]>>;
+  /**
+   * Get Database Schema
+   * Retrieve the current OLAP database schema (Tables and Columns).  This endpoint introspects the active DuckDB connection. It is synchronous to ensure FastAPI executes it in a threadpool, preventing blocking of the main event loop during database I/O.  Args:     current_user: Authenticated user (required for access).  Returns:     List[TableInfo]: A structured list of tables and their column definitions.
+   * @endpoint get /api/v1/schema/
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getDatabaseSchemaApiV1SchemaGet(
     token?: string,
     observe?: 'events',
@@ -66,6 +76,19 @@ export class SchemaService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<TableInfo[]>>;
+  /**
+   * Get Database Schema
+   * Retrieve the current OLAP database schema (Tables and Columns).  This endpoint introspects the active DuckDB connection. It is synchronous to ensure FastAPI executes it in a threadpool, preventing blocking of the main event loop during database I/O.  Args:     current_user: Authenticated user (required for access).  Returns:     List[TableInfo]: A structured list of tables and their column definitions.
+   * @endpoint get /api/v1/schema/
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getDatabaseSchemaApiV1SchemaGet(
     token?: string,
     observe: 'body' | 'events' | 'response' = 'body',
@@ -76,7 +99,7 @@ export class SchemaService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,

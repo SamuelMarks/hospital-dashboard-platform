@@ -14,14 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
+from app.database.unit_of_work import UnitOfWork
 from app.models.alert_rule import AlertRule
 from app.schemas.alert_rule import AlertRuleCreate, AlertRuleUpdate
 
 
 class AlertRulesService:
-  """
-  Domain service managing clinical alert rule persistence and lookup.
-  """
+  """Domain service managing clinical alert rule persistence and lookup."""
 
   async def list_alert_rules_result(
     self,
@@ -54,14 +53,14 @@ class AlertRulesService:
     Returns:
         AppResult[AlertRule]: `Ok(AlertRule)` wrapping the persisted rule.
     """
-    rule = AlertRule(
-      unit_category=request.unit_category,
-      threshold_percentage=request.threshold_percentage,
-      severity=request.severity.value,
-      is_active=request.is_active,
-    )
-    db.add(rule)
-    await db.commit()
+    async with UnitOfWork(db):
+      rule = AlertRule(
+        unit_category=request.unit_category,
+        threshold_percentage=request.threshold_percentage,
+        severity=request.severity.value,
+        is_active=request.is_active,
+      )
+      db.add(rule)
     await db.refresh(rule)
     return Ok(rule)
 
@@ -116,16 +115,16 @@ class AlertRulesService:
       return rule_res
 
     rule = rule_res.value
-    if request.unit_category is not None:
-      rule.unit_category = request.unit_category
-    if request.threshold_percentage is not None:
-      rule.threshold_percentage = request.threshold_percentage
-    if request.severity is not None:
-      rule.severity = request.severity.value
-    if request.is_active is not None:
-      rule.is_active = request.is_active
+    async with UnitOfWork(db):
+      if request.unit_category is not None:
+        rule.unit_category = request.unit_category
+      if request.threshold_percentage is not None:
+        rule.threshold_percentage = request.threshold_percentage
+      if request.severity is not None:
+        rule.severity = request.severity.value
+      if request.is_active is not None:
+        rule.is_active = request.is_active
 
-    await db.commit()
     await db.refresh(rule)
     return Ok(rule)
 
@@ -148,8 +147,8 @@ class AlertRulesService:
     if isinstance(rule_res, Err):
       return rule_res
 
-    await db.delete(rule_res.value)
-    await db.commit()
+    async with UnitOfWork(db):
+      await db.delete(rule_res.value)
     return Ok(None)
 
 

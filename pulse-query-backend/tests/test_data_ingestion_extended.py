@@ -1,12 +1,11 @@
-"""
-Extended tests for the data ingestion service.
-"""
+"""Extended tests for the data ingestion service."""
 
 from pathlib import Path
 
 import duckdb
 import pytest
 
+from app.core.result import Ok
 from app.schemas.json_types import SqlScalar
 from app.services import data_ingestion
 
@@ -93,7 +92,12 @@ def _write_minimal_csv(path: Path) -> None:
 
 
 def test_generate_sample_data_creates_file(tmp_path: Path) -> None:
-  """Sample data generation should create a CSV with headers."""
+  """
+  Sample data generation should create a CSV with headers.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   target = tmp_path / "sample.csv"
   data_ingestion.DataIngestionService.generate_sample_data(str(target), rows=2)
 
@@ -104,7 +108,13 @@ def test_generate_sample_data_creates_file(tmp_path: Path) -> None:
 
 
 def test_generate_sample_data_handles_io_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-  """IO errors during sample generation should not raise."""
+  """
+  IO errors during sample generation should not raise.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   target = tmp_path / "sample.csv"
 
   def _boom(file: str, mode: str = "w", newline: str = "", encoding: str = "utf-8") -> None:
@@ -123,14 +133,20 @@ def test_generate_sample_data_handles_io_error(monkeypatch: pytest.MonkeyPatch, 
     _ = (file, mode, newline, encoding)
     raise OSError("nope")
 
-  monkeypatch.setattr(data_ingestion, "open", _boom)
+  monkeypatch.setattr(data_ingestion, "open", _boom, raising=False)
 
   data_ingestion.DataIngestionService.generate_sample_data(str(target), rows=1)
   assert not target.exists()
 
 
 def test_ingest_all_csvs_generates_sample_and_ingests(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-  """When no CSVs exist, ingestion should generate and process a default file into DuckDB."""
+  """
+  When no CSVs exist, ingestion should generate and process a default file into DuckDB.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   data_dir = tmp_path / "data"
   default_csv = data_dir / "hospital_data.csv"
   db_path = str(tmp_path / "sample_ingest.duckdb")
@@ -158,8 +174,8 @@ def test_ingest_all_csvs_generates_sample_and_ingests(monkeypatch: pytest.Monkey
   )
 
   monkeypatch.setattr(
-    "app.services.data_ingestion.duckdb_manager.get_connection",
-    lambda: duckdb.connect(db_path),
+    "app.services.data_ingestion.duckdb_manager.get_connection_result",
+    lambda: Ok(duckdb.connect(db_path)),
   )
 
   data_ingestion.DataIngestionService.ingest_all_csvs()
@@ -172,7 +188,13 @@ def test_ingest_all_csvs_generates_sample_and_ingests(monkeypatch: pytest.Monkey
 
 
 def test_ingest_all_csvs_handles_file_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-  """Per-file execution errors should be caught and logged."""
+  """
+  Per-file execution errors should be caught and logged.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   data_dir = tmp_path / "data"
   data_dir.mkdir()
   bad_csv = data_dir / "bad.csv"
@@ -181,14 +203,20 @@ def test_ingest_all_csvs_handles_file_error(monkeypatch: pytest.MonkeyPatch, tmp
   monkeypatch.setattr(data_ingestion, "DATA_DIR", str(data_dir))
 
   fake_conn = _FakeConn(fail_on={'CREATE OR REPLACE TABLE "bad"'})
-  monkeypatch.setattr("app.services.data_ingestion.duckdb_manager.get_connection", lambda: fake_conn)
+  monkeypatch.setattr("app.services.data_ingestion.duckdb_manager.get_connection_result", lambda: Ok(fake_conn))
 
   data_ingestion.DataIngestionService.ingest_all_csvs()
   assert fake_conn.closed is True
 
 
 def test_ingest_all_csvs_handles_fatal_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-  """Unexpected errors outside the per-file block should be handled."""
+  """
+  Unexpected errors outside the per-file block should be handled.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   data_dir = tmp_path / "data"
   data_dir.mkdir()
   good_csv = data_dir / "good.csv"
@@ -197,7 +225,7 @@ def test_ingest_all_csvs_handles_fatal_error(monkeypatch: pytest.MonkeyPatch, tm
   monkeypatch.setattr(data_ingestion, "DATA_DIR", str(data_dir))
 
   fake_conn = _FakeConn()
-  monkeypatch.setattr("app.services.data_ingestion.duckdb_manager.get_connection", lambda: fake_conn)
+  monkeypatch.setattr("app.services.data_ingestion.duckdb_manager.get_connection_result", lambda: Ok(fake_conn))
 
   def _boom(_filename: str) -> str:
     """
@@ -208,6 +236,9 @@ def test_ingest_all_csvs_handles_fatal_error(monkeypatch: pytest.MonkeyPatch, tm
 
     Raises:
         ValueError: Always raised.
+
+    Returns:
+        str: Never returns normally; raises an error when invoked inside DuckDB.
     """
     raise ValueError("boom")
 
@@ -218,7 +249,12 @@ def test_ingest_all_csvs_handles_fatal_error(monkeypatch: pytest.MonkeyPatch, tm
 
 
 def test_generate_synthetic_sample_data_creates_file(tmp_path: Path) -> None:
-  """Synthetic sample data generation should create a CSV with required columns."""
+  """
+  Synthetic sample data generation should create a CSV with required columns.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   target = tmp_path / "synthetic.csv"
   data_ingestion.DataIngestionService.generate_synthetic_sample_data(str(target), rows=5)
 
@@ -230,7 +266,13 @@ def test_generate_synthetic_sample_data_creates_file(tmp_path: Path) -> None:
 
 
 def test_generate_synthetic_sample_data_handles_io_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-  """IO errors during synthetic sample generation should be caught safely."""
+  """
+  IO errors during synthetic sample generation should be caught safely.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   target = tmp_path / "synthetic.csv"
 
   def _boom(file: str, mode: str = "w", newline: str = "", encoding: str = "utf-8") -> None:
@@ -249,13 +291,19 @@ def test_generate_synthetic_sample_data_handles_io_error(monkeypatch: pytest.Mon
     _ = (file, mode, newline, encoding)
     raise OSError("cannot write")
 
-  monkeypatch.setattr(data_ingestion, "open", _boom)
+  monkeypatch.setattr(data_ingestion, "open", _boom, raising=False)
   data_ingestion.DataIngestionService.generate_synthetic_sample_data(str(target), rows=1)
   assert not target.exists()
 
 
 def test_ingest_all_csvs_creates_compatibility_alias_views(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Compatibility views and DuckDB indexes should be created and queryable when hospital_data.csv is ingested."""
+  """
+  Compatibility views and DuckDB indexes should be created and queryable when hospital_data.csv is ingested.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   data_dir = tmp_path / "data"
   data_dir.mkdir()
   h_csv = data_dir / "hospital_data.csv"
@@ -263,7 +311,9 @@ def test_ingest_all_csvs_creates_compatibility_alias_views(tmp_path: Path, monke
 
   db_path = str(tmp_path / "test_views.duckdb")
   monkeypatch.setattr(data_ingestion, "DATA_DIR", str(data_dir))
-  monkeypatch.setattr("app.services.data_ingestion.duckdb_manager.get_connection", lambda: duckdb.connect(db_path))
+  monkeypatch.setattr(
+    "app.services.data_ingestion.duckdb_manager.get_connection_result", lambda: Ok(duckdb.connect(db_path))
+  )
 
   data_ingestion.DataIngestionService.ingest_all_csvs()
   check_conn = duckdb.connect(db_path)
@@ -280,7 +330,13 @@ def test_ingest_all_csvs_creates_compatibility_alias_views(tmp_path: Path, monke
 def test_ingest_all_csvs_creates_reverse_compatibility_alias_views(
   tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-  """Compatibility view hospital_data should be created and queryable when synthetic_hospital_data exists."""
+  """
+  Compatibility view hospital_data should be created and queryable when synthetic_hospital_data exists.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   data_dir = tmp_path / "data"
   data_dir.mkdir()
   s_csv = data_dir / "Synthetic_hospital_data.csv"
@@ -288,7 +344,9 @@ def test_ingest_all_csvs_creates_reverse_compatibility_alias_views(
 
   db_path = str(tmp_path / "test_rev_views.duckdb")
   monkeypatch.setattr(data_ingestion, "DATA_DIR", str(data_dir))
-  monkeypatch.setattr("app.services.data_ingestion.duckdb_manager.get_connection", lambda: duckdb.connect(db_path))
+  monkeypatch.setattr(
+    "app.services.data_ingestion.duckdb_manager.get_connection_result", lambda: Ok(duckdb.connect(db_path))
+  )
 
   data_ingestion.DataIngestionService.ingest_all_csvs()
   check_conn = duckdb.connect(db_path)
@@ -300,7 +358,13 @@ def test_ingest_all_csvs_creates_reverse_compatibility_alias_views(
 
 
 def test_ingest_all_csvs_handles_alias_view_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Errors during compatibility view creation should be caught safely."""
+  """
+  Errors during compatibility view creation should be caught safely.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   data_dir = tmp_path / "data"
   data_dir.mkdir()
   s_csv = data_dir / "test_table.csv"
@@ -320,19 +384,28 @@ def test_ingest_all_csvs_handles_alias_view_error(tmp_path: Path, monkeypatch: p
 
       Returns:
           _FakeResult: Stubbed result.
+
+      Raises:
+          RuntimeError: Simulated `RuntimeError` raised intentionally to verify error handling.
       """
       if "SHOW TABLES" in query:
         raise RuntimeError("cannot show tables")
       return super().execute(query)
 
   fake_conn = _ViewFailingConn()
-  monkeypatch.setattr("app.services.data_ingestion.duckdb_manager.get_connection", lambda: fake_conn)
+  monkeypatch.setattr("app.services.data_ingestion.duckdb_manager.get_connection_result", lambda: Ok(fake_conn))
   data_ingestion.DataIngestionService.ingest_all_csvs()
   assert fake_conn.closed is True
 
 
 def test_data_ingestion_table_without_indexed_columns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verifies ingestion of CSV files without Clinical_Service/Entry_Point columns into a real DuckDB table."""
+  """
+  Verifies ingestion of CSV files without Clinical_Service/Entry_Point columns into a real DuckDB table.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   data_dir = tmp_path / "data_plain"
   data_dir.mkdir()
   plain_csv = data_dir / "tbl.csv"
@@ -341,7 +414,9 @@ def test_data_ingestion_table_without_indexed_columns(tmp_path: Path, monkeypatc
 
   db_path = str(tmp_path / "plain_tbl.duckdb")
   monkeypatch.setattr(data_ingestion, "DATA_DIR", str(data_dir))
-  monkeypatch.setattr("app.services.data_ingestion.duckdb_manager.get_connection", lambda: duckdb.connect(db_path))
+  monkeypatch.setattr(
+    "app.services.data_ingestion.duckdb_manager.get_connection_result", lambda: Ok(duckdb.connect(db_path))
+  )
   data_ingestion.DataIngestionService.ingest_all_csvs()
 
   check_conn = duckdb.connect(db_path)
@@ -351,7 +426,13 @@ def test_data_ingestion_table_without_indexed_columns(tmp_path: Path, monkeypatc
 
 
 def test_ingest_data_method_and_transfers_alias(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-  """DataIngestionService.ingest_data() should resolve data_dir and return canonical + aliased table names."""
+  """
+  DataIngestionService.ingest_data() should resolve data_dir and return canonical + aliased table names.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   data_dir = tmp_path / "custom_data"
   data_dir.mkdir()
   (data_dir / "Synthetic_hospital_data.csv").write_text("col1\nval1\n", encoding="utf-8")

@@ -5,6 +5,8 @@ package io.healthplatform.pulsequery.ui.screens.editor
 
 import io.healthplatform.pulsequery.api.apis.AiApi
 import io.healthplatform.pulsequery.awaitIdle
+import io.healthplatform.pulsequery.core.error.UiErrorKey
+import io.healthplatform.pulsequery.core.error.UiMessage
 import io.healthplatform.pulsequery.createUnconfinedMockEngine
 import io.healthplatform.pulsequery.di.AppContainer
 import io.healthplatform.pulsequery.network.QueryCartRepository
@@ -33,17 +35,25 @@ import kotlin.test.assertTrue
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class EditorViewModelTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(ContentNegotiation) {
@@ -51,17 +61,20 @@ class EditorViewModelTest {
         }
     }
 
+    /** Verifies editor ui state properties. */
     @Test
     fun testEditorUiStateProperties() {
-        val state = EditorUiState(sqlQuery = "SELECT 1", result = null, isLoading = false, errorMessage = "err")
+        val errMsg = UiMessage.Resource(UiErrorKey.EDITOR_EXECUTE_SQL_PREFIX)
+        val state = EditorUiState(sqlQuery = "SELECT 1", result = null, isLoading = false, errorMessage = errMsg)
         assertEquals("SELECT 1", state.sqlQuery)
         assertNull(state.result)
         assertFalse(state.isLoading)
-        assertEquals("err", state.errorMessage)
+        assertEquals(errMsg, state.errorMessage)
     }
 
+    /** Verifies update sql query and stage to cart. */
     @Test
-    fun testUpdateSqlQueryAndStageToCart() = kotlinx.coroutines.runBlocking {
+    fun testUpdateSqlQueryAndStageToCart() = io.healthplatform.pulsequery.runAsyncTest {
         val cart = QueryCartRepository()
         val vm = EditorViewModel(scope = this, queryCartRepository = cart)
 
@@ -82,8 +95,9 @@ class EditorViewModelTest {
         assertEquals("Editor Query", cart.stagedQueries.value[1].title)
     }
 
+    /** Verifies execute sql blank and success default and explicit. */
     @Test
-    fun testExecuteSqlBlankAndSuccessDefaultAndExplicit(): Unit = kotlinx.coroutines.runBlocking {
+    fun testExecuteSqlBlankAndSuccessDefaultAndExplicit() = io.healthplatform.pulsequery.runAsyncTest {
         val responseJson = """
             {
                 "data": [{"cnt": 42}],
@@ -129,16 +143,20 @@ class EditorViewModelTest {
         assertNotNull(vmExplicit.state.value.result)
     }
 
+    /** Verifies execute sql failure with and without message. */
     @Test
-    fun testExecuteSqlFailureWithAndWithoutMessage() = kotlinx.coroutines.runBlocking {
+    fun testExecuteSqlFailureWithAndWithoutMessage() = io.healthplatform.pulsequery.runAsyncTest {
         val engineWithMsg = createUnconfinedMockEngine {
             throw IllegalStateException("DuckDB syntax error")
         }
         val api1 = AiApi(baseUrl = "http://localhost", httpClient = createClient(engineWithMsg))
         val vm1 = EditorViewModel(scope = this, aiApi = api1)
-        vm1.executeSql("SQL Error: ")
+        vm1.executeSql()
         awaitIdle()
-        assertEquals("SQL Error: DuckDB syntax error", vm1.state.value.errorMessage)
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.EDITOR_EXECUTE_SQL_PREFIX, "DuckDB syntax error"),
+            vm1.state.value.errorMessage
+        )
         assertFalse(vm1.state.value.isLoading)
 
         val engineNullMsg = createUnconfinedMockEngine {
@@ -148,11 +166,15 @@ class EditorViewModelTest {
         val vm2 = EditorViewModel(scope = this, aiApi = api2)
         vm2.executeSql()
         awaitIdle()
-        assertEquals("Execution failed: Unknown error", vm2.state.value.errorMessage)
+        assertEquals(
+            UiMessage.Resource(UiErrorKey.EDITOR_EXECUTE_SQL_PREFIX),
+            vm2.state.value.errorMessage
+        )
     }
 
+    /** Verifies load available dashboards and save query. */
     @Test
-    fun testLoadAvailableDashboardsAndSaveQuery() = kotlinx.coroutines.runBlocking {
+    fun testLoadAvailableDashboardsAndSaveQuery() = io.healthplatform.pulsequery.runAsyncTest {
         val engine = createUnconfinedMockEngine { request ->
             val path = request.url.encodedPath
             when {

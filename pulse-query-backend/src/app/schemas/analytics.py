@@ -14,9 +14,7 @@ from app.models.alert_rule import AlertSeverity
 
 
 class LlmOutputAnalyticsRow(BaseModel):
-  """
-  Flattened analytics row representing a single LLM candidate response or optimization iteration.
-  """
+  """Flattened analytics row representing a single LLM candidate response or optimization iteration."""
 
   source: Literal["chat", "ai", "optimization"]
   candidate_id: UUID
@@ -37,9 +35,7 @@ class LlmOutputAnalyticsRow(BaseModel):
 
 
 class BedCapacityAlert(BaseModel):
-  """
-  Real-time capacity alert triggered when unit occupancy exceeds safe thresholds.
-  """
+  """Real-time capacity alert triggered when unit occupancy exceeds safe thresholds."""
 
   unit_category: str
   current_census: int

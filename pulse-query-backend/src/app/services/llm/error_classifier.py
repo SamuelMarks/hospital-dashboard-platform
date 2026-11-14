@@ -64,6 +64,7 @@ _PRECLASSIFIED_PREFIX_PATTERNS: tuple[re.Pattern[str], ...] = (
 def _unwrap_preclassified_error_text(raw_text: str) -> str:
   """
   Unwraps already-formatted `classify_llm_error` messages and strips trailing `| Remediation:` suffixes
+
   so downstream callers never double-wrap provider error prefixes.
 
   Args:

@@ -53,6 +53,12 @@ class AlertRulesScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /**
+     * Executes create alert rules client.
+     *
+     * @param mode Mode input.
+     * @return Resulting create alert rules client value.
+     */
     private fun createAlertRulesClient(mode: String = "normal"): HttpClient {
         val engine = createUnconfinedMockEngine { request ->
             val path = request.url.encodedPath
@@ -105,6 +111,7 @@ class AlertRulesScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
         }
     }
 
+    /** Verifies alert rule pure helpers. */
     @Test
     fun testAlertRulePureHelpers() {
         val now = kotlin.time.Instant.fromEpochMilliseconds(1750000000000L)
@@ -116,7 +123,7 @@ class AlertRulesScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
             isActive = null,
             createdAt = now
         )
-        assertEquals("Threshold: 85.0% • Severity: WARNING", formatAlertRuleSummary(ruleWithDefaults))
+        assertEquals("Threshold: ${85.0}% • Severity: WARNING", formatAlertRuleSummary(ruleWithDefaults))
         assertEquals(0.85f, calculateAlertRuleProgress(85.0))
         assertEquals(1.0f, calculateAlertRuleProgress(150.0))
         assertEquals(0.0f, calculateAlertRuleProgress(-10.0))
@@ -124,7 +131,7 @@ class AlertRulesScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
         assertTrue(resolveInitialAlertActive(ruleWithDefaults))
 
         val explicitRule = ruleWithDefaults.copy(severity = AlertSeverity.CRITICAL, isActive = false)
-        assertEquals("Threshold: 85.0% • Severity: CRITICAL", formatAlertRuleSummary(explicitRule))
+        assertEquals("Threshold: ${85.0}% • Severity: CRITICAL", formatAlertRuleSummary(explicitRule))
         assertEquals(AlertSeverity.CRITICAL, resolveInitialAlertSeverity(explicitRule))
         assertFalse(resolveInitialAlertActive(explicitRule))
     }
@@ -155,14 +162,17 @@ class AlertRulesScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
             onAllNodesWithText("Pediatric ICU", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Open Edit Rule dialog, test severity filter chips and fields, save changes
+        // Open Edit Rule dialog, trigger blank validation error first, then test chips/fields and save
         onNodeWithContentDescription("Edit Rule").performClick()
         onNodeWithText("Edit Alert Rule").assertIsDisplayed()
+        onNodeWithText("Unit Category").performTextReplacement("")
+        onNodeWithText("Save Changes").performClick()
+        onNodeWithText("Unit category is required").assertIsDisplayed()
         onNodeWithText("Info").performClick()
         onNodeWithText("Warning").performClick()
         onNodeWithText("Critical").performClick()
         onNodeWithText("Unit Category").performTextReplacement("Cardiology ICU")
-        onNodeWithText("90.0").performTextReplacement("88")
+        onNodeWithText("${90.0}").performTextReplacement("88")
         onNodeWithText("Save Changes").performClick()
 
         // Open Edit Rule dialog and cancel
@@ -173,9 +183,11 @@ class AlertRulesScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
         onNodeWithContentDescription("Edit Rule").performClick()
         onNodeWithText("Cancel").performClick()
 
-        // Open Create Rule dialog from top bar Add Rule icon, fill fields, save
+        // Open Create Rule dialog from top bar Add Rule icon, trigger validation error first, then fill fields & save
         onNodeWithContentDescription("Add Rule").performClick()
         onNodeWithText("Create Alert Rule").assertIsDisplayed()
+        onNodeWithText("Save").performClick()
+        onNodeWithText("Unit category is required").assertIsDisplayed()
         onNodeWithText("Unit Category").performTextReplacement("NICU")
         onNodeWithText("85").performTextReplacement("92")
         onNodeWithText("Save").performClick()
@@ -297,7 +309,12 @@ class AlertRulesScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
         assertFalse(vm.canModifyRules(ClinicalRole.CHARGE_NURSE))
 
         vm.createRule(unitCategory = "   ", thresholdText = "85")
-        assertEquals("Unit category is required", vm.state.value.dialogError)
+        assertEquals(
+            io.healthplatform.pulsequery.core.error.UiMessage.Resource(
+                io.healthplatform.pulsequery.core.error.UiErrorKey.ALERT_RULE_UNIT_REQUIRED
+            ),
+            vm.state.value.dialogError
+        )
 
         vm.clearDialogError()
         assertNull(vm.state.value.dialogError)
@@ -309,12 +326,22 @@ class AlertRulesScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
             severity = AlertSeverity.WARNING,
             isActive = true
         )
-        assertEquals("Unit category is required", vm.state.value.dialogError)
+        assertEquals(
+            io.healthplatform.pulsequery.core.error.UiMessage.Resource(
+                io.healthplatform.pulsequery.core.error.UiErrorKey.ALERT_RULE_UNIT_REQUIRED
+            ),
+            vm.state.value.dialogError
+        )
 
         for (badThreshold in listOf("", "abc", "0", "0.9", "100.1", "150")) {
             vm.clearDialogError()
             vm.createRule(unitCategory = "PICU", thresholdText = badThreshold)
-            assertEquals("Threshold must be between 1 and 100", vm.state.value.dialogError)
+            assertEquals(
+                io.healthplatform.pulsequery.core.error.UiMessage.Resource(
+                    io.healthplatform.pulsequery.core.error.UiErrorKey.ALERT_RULE_THRESHOLD_RANGE
+                ),
+                vm.state.value.dialogError
+            )
 
             vm.clearDialogError()
             vm.updateRule(
@@ -324,7 +351,12 @@ class AlertRulesScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
                 severity = AlertSeverity.CRITICAL,
                 isActive = true
             )
-            assertEquals("Threshold must be between 1 and 100", vm.state.value.dialogError)
+            assertEquals(
+                io.healthplatform.pulsequery.core.error.UiMessage.Resource(
+                    io.healthplatform.pulsequery.core.error.UiErrorKey.ALERT_RULE_THRESHOLD_RANGE
+                ),
+                vm.state.value.dialogError
+            )
         }
     }
 

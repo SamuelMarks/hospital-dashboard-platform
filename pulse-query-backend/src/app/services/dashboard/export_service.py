@@ -1,6 +1,4 @@
-"""
-Dashboard export service for generating JSON, CSV, and clinical PDF report exports.
-"""
+"""Dashboard export service for generating JSON, CSV, and clinical PDF report exports."""
 
 from __future__ import annotations
 
@@ -15,7 +13,7 @@ import json
 from typing import Literal
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
-from app.database.duckdb import duckdb_manager
+from app.database.duckdb import duckdb_manager, resolve_duckdb_connection_result
 from app.models.dashboard import Dashboard, Widget
 from app.schemas.execution import SqlRunnerResultDict
 from app.schemas.json_types import JsonObject, JsonValue, SqlRow, SqlScalar
@@ -77,9 +75,7 @@ class ExportedReportPayload:
 
 
 class DashboardExportService:
-  """
-  Orchestrates JSON, CSV, and PDF report exports for dashboards and individual widgets.
-  """
+  """Orchestrates JSON, CSV, and PDF report exports for dashboards and individual widgets."""
 
   def prepare_sql_run_config(
     self,
@@ -124,12 +120,15 @@ class DashboardExportService:
         AppResult[tuple[str, str, str]]: `Ok((content_str, media_type, filename))`.
     """
     safe_title = sanitize_filename_title(dashboard.name)
-    factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection
+    factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection_result
+    conn_res = resolve_duckdb_connection_result(factory())
+    if isinstance(conn_res, Err):
+      return Err(conn_res.error)
 
-    with contextlib.closing(factory()) as conn:
+    with contextlib.closing(conn_res.value) as conn:
       cursor = conn.cursor()
       if export_format == "json":
-        exported_widgets: list[dict[str, str | None | JsonObject | list[SqlRow]]] = []
+        exported_widgets: list[dict[str, str | JsonObject | list[SqlRow] | None]] = []
         for widget in dashboard.widgets:
           data_records: list[SqlRow] = []
           if widget.type == "SQL":
@@ -213,8 +212,11 @@ class DashboardExportService:
     safe_title = sanitize_filename_title(widget.title)
     data_records: list[SqlRow] = []
     if widget.type == "SQL":
-      factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection
-      with contextlib.closing(factory()) as conn:
+      factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection_result
+      conn_res = resolve_duckdb_connection_result(factory())
+      if isinstance(conn_res, Err):
+        return Err(conn_res.error)
+      with contextlib.closing(conn_res.value) as conn:
         cursor = conn.cursor()
         run_cfg = self.prepare_sql_run_config(widget.config, global_params)
         res = sql_runner_fn(cursor, run_cfg)
@@ -277,16 +279,19 @@ class DashboardExportService:
       (w.title, w.subtitle, w.type, self.prepare_sql_run_config(w.config, global_params)) for w in dashboard.widgets
     ]
 
-    def _build_pdf_sync() -> bytes:
+    def _build_pdf_sync() -> AppResult[bytes]:
       """
       Synchronous worker executing DuckDB queries and generating the PDF byte stream.
 
       Returns:
-          bytes: PDF-1.4 document bytes.
+          AppResult[bytes]: `Ok(pdf_bytes)` or `Err(AppError)` on DuckDB connection failure.
       """
       widgets_data: list[WidgetPdfSnapshot] = []
-      factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection
-      with contextlib.closing(factory()) as conn:
+      factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection_result
+      conn_res = resolve_duckdb_connection_result(factory())
+      if isinstance(conn_res, Err):
+        return Err(conn_res.error)
+      with contextlib.closing(conn_res.value) as conn:
         cursor = conn.cursor()
         for w_title, w_sub, w_type, w_cfg in widget_snapshots:
           rows: list[SqlRow] = []
@@ -305,14 +310,18 @@ class DashboardExportService:
             )
           )
 
-      return generate_clinical_pdf_report(
-        dashboard_name=dashboard.name,
-        author_email=author_email,
-        widgets_data=widgets_data,
+      return Ok(
+        generate_clinical_pdf_report(
+          dashboard_name=dashboard.name,
+          author_email=author_email,
+          widgets_data=widgets_data,
+        )
       )
 
-    pdf_bytes = await asyncio.to_thread(_build_pdf_sync)
-    return Ok((pdf_bytes, f"{safe_title}_clinical_report.pdf"))
+    pdf_res = await asyncio.to_thread(_build_pdf_sync)
+    if isinstance(pdf_res, Err):
+      return Err(pdf_res.error)
+    return Ok((pdf_res.value, f"{safe_title}_clinical_report.pdf"))
 
   async def export_dashboard_report_result(
     self,

@@ -334,6 +334,7 @@ def parse_llm_constraints_json_result(
 ) -> AppResult[list[ServiceUnitConstraint] | list[SurgicalScheduleConstraint] | list[StaffingConstraint]]:
   """
   Parses raw or markdown-fenced JSON constraint arrays returned by an LLM using `pydantic.TypeAdapter`,
+
   falling back to deterministic rule-based extraction when `raw_llm_output` is empty or non-JSON.
 
   Args:

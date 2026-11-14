@@ -1,6 +1,4 @@
-"""
-Integration and unit tests for the `TemplateSeeder` service against real persistence.
-"""
+"""Integration and unit tests for the `TemplateSeeder` service against real persistence."""
 
 import json
 from pathlib import Path
@@ -56,7 +54,12 @@ class _RealSessionContext:
 
 @pytest.mark.asyncio
 async def test_seed_defaults_skips_missing_file(tmp_path: Path) -> None:
-  """Missing content pack should short-circuit, update diagnostics_registry, and not raise."""
+  """
+  Missing content pack should short-circuit, update diagnostics_registry, and not raise.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   missing_file = tmp_path / "missing_templates.json"
   await TemplateSeeder.seed_defaults(data_file=missing_file)
   assert diagnostics_registry.template_status.missing_file is True
@@ -65,7 +68,12 @@ async def test_seed_defaults_skips_missing_file(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_seed_defaults_handles_invalid_json(tmp_path: Path) -> None:
-  """Invalid JSON should be caught and recorded in diagnostics_registry without raising."""
+  """
+  Invalid JSON should be caught and recorded in diagnostics_registry without raising.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   bad_file = tmp_path / "bad.json"
   bad_file.write_text("{invalid", encoding="utf-8")
 
@@ -88,7 +96,13 @@ async def test_seed_defaults_idempotent_insert_and_update_against_real_db(
 ) -> None:
   """
   Verifies `TemplateSeeder.seed_defaults` inserts new `WidgetTemplate` records into the database
+
   and idempotently updates existing records on subsequent runs without duplicating rows.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
   """
   seed_file = tmp_path / "templates.json"
   seed_file.write_text(
@@ -176,7 +190,12 @@ async def test_seed_defaults_idempotent_insert_and_update_against_real_db(
 
 @pytest.mark.asyncio
 async def test_seed_defaults_handles_unexpected_exception(tmp_path: Path) -> None:
-  """Unexpected database exceptions should be caught and recorded in diagnostics_registry."""
+  """
+  Unexpected database exceptions should be caught and recorded in diagnostics_registry.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   seed_file = tmp_path / "templates.json"
   seed_file.write_text(
     json.dumps([{"title": "Boom", "sql_template": "SELECT 1", "category": "A"}]),
@@ -192,7 +211,13 @@ async def test_seed_defaults_handles_unexpected_exception(tmp_path: Path) -> Non
 
 @pytest.mark.asyncio
 async def test_template_seeder_instance_and_postgres_view_branch(tmp_path: Path, db_session: AsyncSession) -> None:
-  """TemplateSeeder instance methods (`__init__`, `seed_Async`, `_ensure_templates_view`) should work across dialects."""
+  """
+  TemplateSeeder instance methods (`__init__`, `seed_Async`, `_ensure_templates_view`) should work across dialects.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   seed_file = tmp_path / "instance_templates.json"
   seed_file.write_text(
     json.dumps(
@@ -225,8 +250,12 @@ async def test_template_seeder_instance_and_postgres_view_branch(tmp_path: Path,
 def test_isolated_subprocess_mapper_configuration_and_seed_script(tmp_path: Path) -> None:
   """
   Verifies that importing `app.services.template_seeder` or running `scripts/seed_templates.py`
+
   in a fresh Python interpreter registers all dependent SQLAlchemy ORM mappers (including `User`
   and `Dashboard`) and executes idempotent seeding without `InvalidRequestError`.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
   """
   import os
   import subprocess

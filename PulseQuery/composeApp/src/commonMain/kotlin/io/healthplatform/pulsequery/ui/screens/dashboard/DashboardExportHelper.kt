@@ -6,20 +6,18 @@ package io.healthplatform.pulsequery.ui.screens.dashboard
 
 import io.healthplatform.pulsequery.api.apis.DashboardsApi
 import io.healthplatform.pulsequery.core.error.PulseQueryError
-import io.healthplatform.pulsequery.core.result.flatMap
-import io.healthplatform.pulsequery.core.result.runCatchingPulseAsync
+import io.healthplatform.pulsequery.core.result.mapError
 import io.healthplatform.pulsequery.di.AppContainer
-import io.ktor.client.call.body
-import io.ktor.client.statement.bodyAsText
 
 /**
  * Immutable artifact payload returned from a successful dashboard export operation.
  *
- * @property format Target file format ("json", "csv", or "pdf").
- * @property content Raw text content of the exported dashboard.
- * @property bytes Raw binary bytes for binary exports like PDF.
- * @property filename Recommended filename for saving the exported artifact.
- * @property mimeType Standard MIME type associated with the exported content.
+ *
+ * @property format Format value.
+ * @property content Content value.
+ * @property bytes Bytes value.
+ * @property filename Filename value.
+ * @property mimeType Mime type value.
  */
 class DashboardExportArtifact(
     val format: String,
@@ -46,34 +44,31 @@ object DashboardExportHelper {
         format: String = "json",
         dashboardsApi: DashboardsApi = AppContainer.dashboardsApi
     ): Result<DashboardExportArtifact> {
-        return runCatchingPulseAsync {
-            val response = dashboardsApi
-                .exportDashboardApiV1DashboardsDashboardIdExportGet(dashboardId, format)
-            if (!response.success) {
-                Result.failure(
-                    PulseQueryError.fromHttpStatus(
-                        response.status,
-                        "Export failed with HTTP ${response.status}"
-                    )
-                )
-            } else {
-                val content = response.response.bodyAsText()
+        return dashboardsApi
+            .exportDashboardApiV1DashboardsDashboardIdExportGet(dashboardId, format)
+            .map { content ->
                 val isCsv = format.equals("csv", ignoreCase = true)
                 val extension = if (isCsv) "csv" else "json"
                 val mime = if (isCsv) "text/csv" else "application/json"
                 val filename = "dashboard-$dashboardId.$extension"
-
-                Result.success(
-                    DashboardExportArtifact(
-                        format = format,
-                        content = content,
-                        bytes = content.encodeToByteArray(),
-                        filename = filename,
-                        mimeType = mime
-                    )
+                DashboardExportArtifact(
+                    format = format,
+                    content = content,
+                    bytes = content.encodeToByteArray(),
+                    filename = filename,
+                    mimeType = mime
                 )
             }
-        }.flatMap { it }
+            .mapError { err ->
+                if (err is PulseQueryError.Http) {
+                    PulseQueryError.fromHttpStatus(
+                        err.statusCode,
+                        "Export failed with HTTP ${err.statusCode}"
+                    )
+                } else {
+                    err
+                }
+            }
     }
 
     /**
@@ -87,30 +82,27 @@ object DashboardExportHelper {
         dashboardId: String,
         dashboardsApi: DashboardsApi = AppContainer.dashboardsApi
     ): Result<DashboardExportArtifact> {
-        return runCatchingPulseAsync {
-            val response = dashboardsApi
-                .exportDashboardPdfApiV1DashboardsDashboardIdExportPdfGet(dashboardId)
-            if (!response.success) {
-                Result.failure(
-                    PulseQueryError.fromHttpStatus(
-                        response.status,
-                        "PDF export failed with HTTP ${response.status}"
-                    )
-                )
-            } else {
-                val bytes = response.response.body<ByteArray>()
+        return dashboardsApi
+            .exportDashboardPdfApiV1DashboardsDashboardIdExportPdfGet(dashboardId)
+            .map { bytes ->
                 val filename = "clinical-report-$dashboardId.pdf"
-
-                Result.success(
-                    DashboardExportArtifact(
-                        format = "pdf",
-                        bytes = bytes,
-                        filename = filename,
-                        mimeType = "application/pdf"
-                    )
+                DashboardExportArtifact(
+                    format = "pdf",
+                    bytes = bytes,
+                    filename = filename,
+                    mimeType = "application/pdf"
                 )
             }
-        }.flatMap { it }
+            .mapError { err ->
+                if (err is PulseQueryError.Http) {
+                    PulseQueryError.fromHttpStatus(
+                        err.statusCode,
+                        "PDF export failed with HTTP ${err.statusCode}"
+                    )
+                } else {
+                    err
+                }
+            }
     }
 
     /**

@@ -11,7 +11,7 @@
     @if (isRunning()) {
       <mat-spinner
         diameter="18"
-        class="mr-2"
+        class="btn-spinner"
         i18n-aria-label
         aria-label="Testing HTTP endpoint"
       ></mat-spinner>
@@ -24,8 +24,8 @@
   <!-- Form Area -->
   <div class="config-panel">
     <form [formRoot]="form">
-      <div class="flex gap-4">
-        <mat-form-field appearance="outline" class="w-32">
+      <div class="endpoint-row">
+        <mat-form-field appearance="outline" class="method-field">
           <mat-label i18n>Method</mat-label>
           <mat-select [formField]="form.method" i18n-aria-label aria-label="Select method">
             <mat-option i18n value="GET">GET</mat-option>
@@ -35,7 +35,7 @@
           </mat-select>
         </mat-form-field>
 
-        <mat-form-field appearance="outline" class="flex-grow">
+        <mat-form-field appearance="outline" class="url-field">
           <mat-label i18n>URL Endpoint</mat-label>
           <input
             matInput
@@ -49,13 +49,11 @@
         </mat-form-field>
       </div>
 
-      <div class="mb-4">
+      <div class="auth-toggle-group">
         <mat-slide-toggle i18n [formField]="form.forward_auth">
           Forward Authentication Token
         </mat-slide-toggle>
-        <p i18n class="text-xs mt-1 ml-10" style="color: var(--sys-text-secondary)">
-          Passes the current user's JWT to the external service.
-        </p>
+        <p i18n class="auth-toggle-hint">Passes the current user's JWT to the external service.</p>
       </div>
 
       <mat-accordion multi>
@@ -68,7 +66,7 @@
           <div>
             @for (item of form.params; track $index) {
               <div class="array-row">
-                <mat-form-field appearance="outline" class="flex-1" subscriptSizing="dynamic">
+                <mat-form-field appearance="outline" class="kv-field" subscriptSizing="dynamic">
                   <input
                     matInput
                     [formField]="item.key"
@@ -78,7 +76,7 @@
                     aria-label="Parameter Key"
                   />
                 </mat-form-field>
-                <mat-form-field appearance="outline" class="flex-1" subscriptSizing="dynamic">
+                <mat-form-field appearance="outline" class="kv-field" subscriptSizing="dynamic">
                   <input
                     matInput
                     [formField]="item.value"
@@ -114,7 +112,7 @@
           <div>
             @for (item of form.headers; track $index) {
               <div class="array-row">
-                <mat-form-field appearance="outline" class="flex-1" subscriptSizing="dynamic">
+                <mat-form-field appearance="outline" class="kv-field" subscriptSizing="dynamic">
                   <input
                     matInput
                     [formField]="item.key"
@@ -124,7 +122,7 @@
                     aria-label="Header Key"
                   />
                 </mat-form-field>
-                <mat-form-field appearance="outline" class="flex-1" subscriptSizing="dynamic">
+                <mat-form-field appearance="outline" class="kv-field" subscriptSizing="dynamic">
                   <input
                     matInput
                     [formField]="item.value"
@@ -157,13 +155,13 @@
             <mat-panel-title i18n>Request Body (JSON)</mat-panel-title>
           </mat-expansion-panel-header>
 
-          <mat-form-field appearance="outline" class="w-full">
+          <mat-form-field appearance="outline" class="body-field">
             <mat-label i18n>JSON Payload</mat-label>
             <textarea
               matInput
               [formField]="form.body"
               rows="8"
-              class="font-mono"
+              class="json-textarea"
               placeholder='{ "key": "value" }'
               i18n-placeholder
             ></textarea>

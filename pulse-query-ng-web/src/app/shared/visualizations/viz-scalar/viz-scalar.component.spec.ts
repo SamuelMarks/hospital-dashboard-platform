@@ -2,10 +2,27 @@
  * @fileoverview Unit tests for VizScalarComponent.
  */
 
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { VizScalarComponent } from './viz-scalar.component';
+import { ScalarData, VizScalarComponent } from './viz-scalar.component';
 import { By } from '@angular/platform-browser';
 import { vi } from 'vitest';
+
+/**
+ * Minimal host component for template-driven instantiation of `VizScalarComponent`.
+ */
+@Component({
+  selector: 'app-viz-scalar-host',
+  imports: [VizScalarComponent],
+  template: '<viz-scalar [data]="data()"></viz-scalar>',
+})
+class VizScalarHostComponent {
+  /** Scalar dataset input bound to the child `VizScalarComponent`. */
+  readonly data = signal<ScalarData | null>({
+    columns: ['correlation_coef'],
+    data: [{ correlation_coef: 0.85 }],
+  });
+}
 
 describe('VizScalarComponent', () => {
   let component: VizScalarComponent;
@@ -29,7 +46,7 @@ describe('VizScalarComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [VizScalarComponent],
+      imports: [VizScalarComponent, VizScalarHostComponent],
     }).compileComponents();
 
     fixture = TestBed.createComponent(VizScalarComponent);
@@ -138,5 +155,41 @@ describe('VizScalarComponent', () => {
     fixture.componentRef.setInput('data', { data: [] });
     fixture.detectChanges();
     expect(component.value()).toBeNull();
+  });
+
+  it('should instantiate via TestBed and host template and toggle .gauge-wrapper for isCorrelation()', () => {
+    fixture.componentRef.setInput('data', {
+      columns: ['correlation_coef'],
+      data: [{ correlation_coef: 0.85 }],
+    });
+    fixture.detectChanges();
+    expect(component.isCorrelation()).toBe(true);
+    expect(fixture.debugElement.query(By.css('.gauge-wrapper'))).toBeTruthy();
+
+    fixture.componentRef.setInput('data', {
+      columns: ['val'],
+      data: [{ val: 1000 }],
+    });
+    fixture.detectChanges();
+    expect(component.isCorrelation()).toBe(false);
+    expect(fixture.debugElement.query(By.css('.gauge-wrapper'))).toBeNull();
+
+    const hostFixture = TestBed.createComponent(VizScalarHostComponent);
+    hostFixture.detectChanges();
+    const hostedScalar = hostFixture.debugElement
+      .query(By.directive(VizScalarComponent))
+      .injector.get(VizScalarComponent);
+
+    expect(hostedScalar.isCorrelation()).toBe(true);
+    expect(hostFixture.debugElement.query(By.css('.gauge-wrapper'))).toBeTruthy();
+
+    hostFixture.componentInstance.data.set({
+      columns: ['val'],
+      data: [{ val: 42 }],
+    });
+    hostFixture.detectChanges();
+
+    expect(hostedScalar.isCorrelation()).toBe(false);
+    expect(hostFixture.debugElement.query(By.css('.gauge-wrapper'))).toBeNull();
   });
 });

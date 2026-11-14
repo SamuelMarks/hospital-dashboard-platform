@@ -36,12 +36,14 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class TvDashboardScreenTest : BaseComposeTest() {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Verifies tv dashboard helpers. */
     @Test
     fun testTvDashboardHelpers() {
         assertEquals("ICU Ops", resolveTvWallboardTitle("ICU Ops", "Default Wallboard"))
@@ -53,6 +55,7 @@ class TvDashboardScreenTest : BaseComposeTest() {
         assertTrue(requestInitialTvCardFocus(isFirst = true, focusRequester = requester).isSuccess || requestInitialTvCardFocus(isFirst = true, focusRequester = requester).isFailure)
     }
 
+    /** Verifies tv dashboard screen renders widgets and carousel. */
     @Test
     fun testTvDashboardScreenRendersWidgetsAndCarousel() = runComposeUiTest {
         val mockEngine = createUnconfinedMockEngine { request ->
@@ -94,6 +97,7 @@ class TvDashboardScreenTest : BaseComposeTest() {
         onNodeWithText("ED Boarding").assertExists()
     }
 
+    /** Verifies tv dashboard exit callback and direct card render. */
     @Test
     fun testTvDashboardExitCallbackAndDirectCardRender() = runComposeUiTest {
         var exitCalled = false

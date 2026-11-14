@@ -1,5 +1,6 @@
 """
 Alembic migration ensuring the `status` column exists on the `messages` table
+
 for existing deployments upgraded from revision `014`.
 
 Revision ID: 015
@@ -20,6 +21,7 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
   """
   Idempotently add the `status` column (`VARCHAR(32) NOT NULL DEFAULT 'complete'`)
+
   to the `messages` table if it does not already exist.
   """
   bind = op.get_bind()

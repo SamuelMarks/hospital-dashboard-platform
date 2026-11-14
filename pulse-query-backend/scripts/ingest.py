@@ -14,6 +14,7 @@ from pathlib import Path
 import sys
 
 from app.core.config import settings
+from app.core.result import Err
 from app.database.duckdb import duckdb_manager
 from app.services.data_ingestion import data_ingestion_service
 
@@ -26,7 +27,11 @@ REQUIRED_TABLES: tuple[str, ...] = ("hospital_data", "Synthetic_hospital_data_tr
 def main() -> None:
   """
   Executes manual CSV ingestion into DuckDB, verifies required clinical tables
+
   and non-zero row counts, and exits with status 1 on failure.
+
+  Raises:
+      SystemExit: Exits with status code 1 if CSV ingestion fails or required tables are empty.
   """
   print("----- Manual Ingestion Triggered -----")
   try:
@@ -38,7 +43,11 @@ def main() -> None:
       print(f"Error: Required clinical tables {REQUIRED_TABLES} missing from {tables}")
       sys.exit(1)
 
-    conn = duckdb_manager.get_readonly_connection()
+    conn_res = duckdb_manager.get_readonly_connection_result()
+    if isinstance(conn_res, Err):
+      print(f"Error: {conn_res.error.message}")
+      sys.exit(1)
+    conn = conn_res.value
     try:
       for table_name in REQUIRED_TABLES:
         row = conn.execute(f'SELECT COUNT(*) FROM "{table_name}"').fetchone()

@@ -35,12 +35,18 @@ import kotlin.test.assertTrue
  */
 class UserManagementScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /**
+     * Executes setup mock engine.
+     *
+     * @param success Success input.
+     */
     private fun setupMockEngine(success: Boolean = true) {
         val usersJson = """
             [
@@ -79,6 +85,7 @@ class UserManagementScreenTest : io.healthplatform.pulsequery.testing.BaseCompos
         AppContainer.setHttpClientForTest(client)
     }
 
+    /** Verifies user management pure helpers. */
     @Test
     fun testUserManagementPureHelpers() {
         assertEquals(4, CLINICAL_ROLES.size)
@@ -89,6 +96,7 @@ class UserManagementScreenTest : io.healthplatform.pulsequery.testing.BaseCompos
         assertEquals("", resolveUserRoleDisplay(null))
     }
 
+    /** Verifies user management screen displays users and filters. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testUserManagementScreenDisplaysUsersAndFilters() = runComposeUiTest {
@@ -114,6 +122,7 @@ class UserManagementScreenTest : io.healthplatform.pulsequery.testing.BaseCompos
         onNodeWithText("Search users by email...").performTextInput("doctor")
     }
 
+    /** Verifies user management screen error state. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testUserManagementScreenErrorState() = runComposeUiTest {
@@ -130,6 +139,7 @@ class UserManagementScreenTest : io.healthplatform.pulsequery.testing.BaseCompos
         onNodeWithText("Retry").performClick()
     }
 
+    /** Verifies user management screen navigation back. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testUserManagementScreenNavigationBack() = runComposeUiTest {

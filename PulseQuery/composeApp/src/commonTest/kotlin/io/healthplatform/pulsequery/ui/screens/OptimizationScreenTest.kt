@@ -54,6 +54,7 @@ import kotlin.test.assertTrue
  */
 class OptimizationScreenTest : BaseComposeTest() {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
@@ -72,11 +73,13 @@ class OptimizationScreenTest : BaseComposeTest() {
         )
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /** Verifies optimization screen renders and handles interactions. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testOptimizationScreenRendersAndHandlesInteractions() = runComposeUiTest {
@@ -115,7 +118,10 @@ class OptimizationScreenTest : BaseComposeTest() {
                 latestSolution = sampleSolution,
                 quickActionReport = sampleReport,
                 activeLiteRtModel = LiteRtRuntimeState.DEFAULT_LITERT_MODELS.first(),
-                errorMessage = "Sample warning",
+                errorMessage = io.healthplatform.pulsequery.core.error.UiMessage.ServerDetail(
+                    io.healthplatform.pulsequery.core.error.UiErrorKey.OPTIMIZATION_FAILED,
+                    "Sample warning"
+                ),
                 surveySubmitted = true
             )
         )
@@ -138,6 +144,7 @@ class OptimizationScreenTest : BaseComposeTest() {
         onNodeWithTag("btn-submit-survey").performClick()
     }
 
+    /** Verifies optimization screen default view model and loading state. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testOptimizationScreenDefaultViewModelAndLoadingState() = runComposeUiTest {
@@ -154,6 +161,7 @@ class OptimizationScreenTest : BaseComposeTest() {
         onNodeWithTag("optimization-loading").assertIsDisplayed()
     }
 
+    /** Verifies optimization screen auto init and unhealthy database retry. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testOptimizationScreenAutoInitAndUnhealthyDatabaseRetry() = runComposeUiTest {
@@ -177,9 +185,7 @@ class OptimizationScreenTest : BaseComposeTest() {
                 install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
             }
         )
-        kotlinx.coroutines.runBlocking {
-            AppContainer.networkHealthRepository.checkHealth()
-        }
+        io.healthplatform.pulsequery.checkHealthUnconfined()
 
         setContent {
             MaterialTheme {
@@ -191,6 +197,7 @@ class OptimizationScreenTest : BaseComposeTest() {
         onNodeWithText("Retry Query").performClick()
     }
 
+    /** Verifies optimization screen pure helpers. */
     @Test
     fun testOptimizationScreenPureHelpers() {
         val scope = CoroutineScope(Dispatchers.Unconfined)

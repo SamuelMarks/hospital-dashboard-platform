@@ -29,6 +29,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +47,6 @@ import io.healthplatform.pulsequery.api.apis.DashboardsApi
 import io.healthplatform.pulsequery.api.models.SqlConfig
 import io.healthplatform.pulsequery.api.models.WidgetIn
 import io.healthplatform.pulsequery.core.error.UiErrorKey
-import io.healthplatform.pulsequery.core.result.asResultMap
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
@@ -85,7 +85,7 @@ internal suspend fun deployStagedQueriesToDashboard(
             val singleRes = dashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost(
                 dashboardId,
                 widgetIn
-            ).asResultMap { }
+            ).map { }
             if (singleRes.isFailure) {
                 batchResult = singleRes
                 break
@@ -107,22 +107,27 @@ internal suspend fun deployStagedQueriesToDashboard(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@NonRestartableComposable
 fun QueryCartBottomSheet(
     activeDashboardId: String? = null,
-    onDismiss: () -> Unit = {},
-    onQueriesDeployed: () -> Unit = {},
-    queryCartRepository: QueryCartRepository = AppContainer.queryCartRepository,
-    dashboardsApi: DashboardsApi = AppContainer.dashboardsApi
+    onDismiss: (() -> Unit)? = null,
+    onQueriesDeployed: (() -> Unit)? = null,
+    queryCartRepository: QueryCartRepository? = null,
+    dashboardsApi: DashboardsApi? = null
 ) {
+    val resolvedDismiss = onDismiss ?: {}
+    val resolvedDeployed = onQueriesDeployed ?: {}
+    val resolvedCartRepo = queryCartRepository ?: AppContainer.queryCartRepository
+    val resolvedDashApi = dashboardsApi ?: AppContainer.dashboardsApi
     ModalBottomSheet(
-        onDismissRequest = onDismiss
+        onDismissRequest = resolvedDismiss
     ) {
         QueryCartSheetContent(
             activeDashboardId = activeDashboardId,
-            onDismiss = onDismiss,
-            onQueriesDeployed = onQueriesDeployed,
-            queryCartRepository = queryCartRepository,
-            dashboardsApi = dashboardsApi
+            onDismiss = resolvedDismiss,
+            onQueriesDeployed = resolvedDeployed,
+            queryCartRepository = resolvedCartRepo,
+            dashboardsApi = resolvedDashApi
         )
     }
 }
@@ -276,6 +281,7 @@ private fun DeployCartButtonContent(
  * @param onRemoveQuery Callback invoked with the query ID when the delete button is clicked.
  */
 @Composable
+@NonRestartableComposable
 private fun StagedQueryCard(
     query: StagedQuery,
     onRemoveQuery: (String) -> Unit

@@ -36,9 +36,7 @@ class CollaboratorMetadataDict(TypedDict):
 
 
 class DashboardConnectionManager:
-  """
-  Manages real-time WebSocket client connections grouped by dashboard ID.
-  """
+  """Manages real-time WebSocket client connections grouped by dashboard ID."""
 
   def __init__(self) -> None:
     """Initialize empty connection and metadata registries."""

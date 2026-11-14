@@ -14,9 +14,8 @@ import io.healthplatform.pulsequery.api.models.SqlConfig
 import io.healthplatform.pulsequery.api.models.TemplateCreate
 import io.healthplatform.pulsequery.api.models.WidgetIn
 import io.healthplatform.pulsequery.core.error.UiErrorKey
-import io.healthplatform.pulsequery.core.result.asResult
-import io.healthplatform.pulsequery.core.result.asResultMap
-import io.healthplatform.pulsequery.core.result.messageOrDefault
+import io.healthplatform.pulsequery.core.error.UiMessage
+import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
 import io.healthplatform.pulsequery.network.QueryCartRepository
@@ -33,13 +32,13 @@ import kotlinx.coroutines.launch
  * @property sqlQuery Current SQL query string in the editor buffer.
  * @property result Latest [SQLExecutionResponse] returned by the preview execution endpoint, or null.
  * @property isLoading Whether a SQL execution request is currently in flight.
- * @property errorMessage User-visible error message if an execution call fails.
+ * @property errorMessage User-visible localized [UiMessage] if an execution call fails.
  */
 data class EditorUiState(
     val sqlQuery: String = "SELECT * FROM hospital_data LIMIT 10;",
     val result: SQLExecutionResponse? = null,
     val isLoading: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: UiMessage? = null
 )
 
 /**
@@ -84,15 +83,19 @@ class EditorViewModel(
     private val dashboardsApi: DashboardsApi? = null,
     private val templatesApi: TemplatesApi? = null
 ) {
+    /** Current ai api property. */
     private val currentAiApi: AiApi
         get() = aiApi ?: AppContainer.aiApi
 
+    /** Current dashboards api property. */
     private val currentDashboardsApi: DashboardsApi
         get() = dashboardsApi ?: AppContainer.dashboardsApi
 
+    /** Current templates api property. */
     private val currentTemplatesApi: TemplatesApi
         get() = templatesApi ?: AppContainer.templatesApi
 
+    /** State property. */
     private val _state = MutableStateFlow(EditorUiState())
 
     /** Reactive [StateFlow] of the current [EditorUiState]. */
@@ -109,10 +112,8 @@ class EditorViewModel(
 
     /**
      * Executes the current [EditorUiState.sqlQuery] via [AiApi.executeSqlPreviewApiV1AiExecutePost].
-     *
-     * @param errorPrefix Prefix prepended to the failure message when an exception occurs.
      */
-    fun executeSql(errorPrefix: String = "Execution failed: ") {
+    fun executeSql() {
         val currentSql = _state.value.sqlQuery
         if (currentSql.isBlank()) return
 
@@ -120,7 +121,7 @@ class EditorViewModel(
             _state.update { it.copy(isLoading = true, errorMessage = null, result = null) }
             runResultPulseAsync {
                 val req = SQLExecutionRequest(sql = currentSql, maxRows = 50)
-                currentAiApi.executeSqlPreviewApiV1AiExecutePost(req).asResult()
+                currentAiApi.executeSqlPreviewApiV1AiExecutePost(req)
             }.fold(
                 onSuccess = { res ->
                     _state.update { it.copy(result = res, isLoading = false, errorMessage = null) }
@@ -128,7 +129,7 @@ class EditorViewModel(
                 onFailure = { e ->
                     _state.update {
                         it.copy(
-                            errorMessage = errorPrefix + e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR),
+                            errorMessage = e.toUiMessage(UiErrorKey.EDITOR_EXECUTE_SQL_PREFIX),
                             isLoading = false
                         )
                     }
@@ -156,7 +157,7 @@ class EditorViewModel(
      */
     suspend fun loadAvailableDashboards(): Result<List<DashboardResponse>> {
         return runResultPulseAsync {
-            currentDashboardsApi.listDashboardsApiV1DashboardsGet().asResult()
+            currentDashboardsApi.listDashboardsApiV1DashboardsGet()
         }
     }
 
@@ -177,7 +178,7 @@ class EditorViewModel(
                 currentDashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost(
                     command.dashboardId,
                     widgetIn
-                ).asResultMap { command.widgetSuccessMessage }
+                ).map { command.widgetSuccessMessage }
             } else {
                 val templateCreate = TemplateCreate(
                     title = command.title.trim(),
@@ -185,7 +186,7 @@ class EditorViewModel(
                     category = command.category.trim().ifBlank { "Clinical" },
                     description = command.description.trim()
                 )
-                currentTemplatesApi.createTemplateApiV1TemplatesPost(templateCreate).asResultMap {
+                currentTemplatesApi.createTemplateApiV1TemplatesPost(templateCreate).map {
                     command.templateSuccessMessage
                 }
             }

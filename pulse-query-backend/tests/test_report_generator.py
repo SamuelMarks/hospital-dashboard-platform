@@ -25,9 +25,7 @@ from scripts.generate_report import (
 
 
 def test_benchmark_result_parsing() -> None:
-  """
-  Verify that CSV row dictionaries are correctly parsed into objects with type conversion.
-  """
+  """Verify that CSV row dictionaries are correctly parsed into objects with type conversion."""
   row = {"Theme": "Test Theme", "Strategy": "zero-shot", "Model": "GPT-4", "Success": "True", "LatencyMs": "150"}
   res = BenchmarkResult(row)
 
@@ -38,9 +36,7 @@ def test_benchmark_result_parsing() -> None:
 
 
 def test_strategy_stats_math() -> None:
-  """
-  Verify accuracy and average calculations.
-  """
+  """Verify accuracy and average calculations."""
   stats = StrategyStats()
   stats.total = 10
   stats.wins = 5
@@ -51,9 +47,7 @@ def test_strategy_stats_math() -> None:
 
 
 def test_aggregate_stats_logic() -> None:
-  """
-  Verify grouping of raw results into strategy stats buckets.
-  """
+  """Verify grouping of raw results into strategy stats buckets."""
   raw_data = [
     BenchmarkResult({"Strategy": "A", "Success": "True", "LatencyMs": "10"}),
     BenchmarkResult({"Strategy": "A", "Success": "False", "LatencyMs": "20"}),
@@ -101,9 +95,7 @@ def test_analyze_improvements_logic() -> None:
 
 
 def test_markdown_generation() -> None:
-  """
-  Verify that the markdown output contains the expected table rows and sections.
-  """
+  """Verify that the markdown output contains the expected table rows and sections."""
   stats = {"zero-shot": StrategyStats(), "cot-macro": StrategyStats()}
   stats["zero-shot"].total = 10
   stats["zero-shot"].wins = 2
@@ -127,7 +119,12 @@ def test_markdown_generation() -> None:
 
 
 def test_load_results_and_main(tmp_path: Path) -> None:
-  """Verify load_results file reading, FileNotFoundError, and CLI main() execution."""
+  """
+  Verify load_results file reading, FileNotFoundError, and CLI main() execution.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   missing_csv = tmp_path / "missing.csv"
   with pytest.raises(FileNotFoundError):
     load_results(str(missing_csv))

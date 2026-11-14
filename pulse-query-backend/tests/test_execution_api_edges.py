@@ -1,6 +1,4 @@
-"""
-Edge-path tests for execution router.
-"""
+"""Edge-path tests for execution router."""
 
 from collections.abc import Mapping
 import uuid
@@ -202,7 +200,7 @@ async def test_refresh_widget_sql_exception_returns_error() -> None:
   mock_session.execute.return_value = mock_result
   app.dependency_overrides[get_db] = lambda: mock_session
 
-  with patch("app.api.routers.execution.duckdb_manager.get_readonly_connection", side_effect=RuntimeError("boom")):
+  with patch("app.api.routers.execution.duckdb_manager.get_readonly_connection_result", side_effect=RuntimeError("boom")):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
       res = await ac.post(f"/api/v1/dashboards/{dashboard_id}/widgets/{widget_id}/refresh?force_refresh=true")
 
@@ -270,7 +268,9 @@ async def test_refresh_dashboard_sql_batch_error_sets_internal_error() -> None:
   mock_session.execute.return_value = mock_result
   app.dependency_overrides[get_db] = lambda: mock_session
 
-  with patch("app.api.routers.execution.duckdb_manager.get_readonly_connection", side_effect=RuntimeError("db down")):
+  with patch(
+    "app.api.routers.execution.duckdb_manager.get_readonly_connection_result", side_effect=RuntimeError("db down")
+  ):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
       res = await ac.post(f"/api/v1/dashboards/{dashboard_id}/refresh")
 
@@ -282,7 +282,13 @@ async def test_refresh_dashboard_sql_batch_error_sets_internal_error() -> None:
 
 @pytest.mark.asyncio
 async def test_execution_multi_widget_branches(client: AsyncClient, db_session: AsyncSession) -> None:
-  """Verifies batch refresh across multiple HTTP and SQL widgets with mixed success, error, and exceptions."""
+  """
+  Verifies batch refresh across multiple HTTP and SQL widgets with mixed success, error, and exceptions.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   from tests.conftest import AsyncSessionShim
 
   from app.core.security import create_access_token
@@ -347,6 +353,9 @@ async def test_execution_multi_widget_branches(client: AsyncClient, db_session: 
 
     Returns:
         JsonObject: Simulated SQL widget response.
+
+    Raises:
+        RuntimeError: Simulated `RuntimeError` raised intentionally to verify error handling.
     """
     q = cfg.get("query")
     if q == "q1":
@@ -375,7 +384,13 @@ async def test_refresh_widget_natural_text_and_processor_branches(
   client: AsyncClient,
   db_session: AsyncSession,
 ) -> None:
-  """Verifies single-widget refresh with natural_text and processor ('SQL', 'ollama:*', and 'any-llm' models)."""
+  """
+  Verifies single-widget refresh with natural_text and processor ('SQL', 'ollama:*', and 'any-llm' models).
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   from app.core.security import create_access_token
   from app.models.dashboard import Dashboard, Widget
   from app.models.user import User

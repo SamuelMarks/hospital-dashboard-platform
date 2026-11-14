@@ -1,8 +1,9 @@
 """
 Shared JAX + MPAX Linear Programming Solver Wrapper (`mpax_lp_runner.py`).
 
-Centralizes construction and execution of JAX/MPAX primal-dual hybrid gradient (`r2HPDHG`)
-linear programming models (`create_lp`) alongside a bounded, thread-safe LRU solution cache
+Centralizes construction, convergence verification, and mathematical feasibility validation
+of JAX/MPAX restarted adaptive primal-dual hybrid gradient (`raPDHG`) linear programming
+models (`create_lp`) alongside a bounded, thread-safe LRU solution cache
 (`ResultCacheService[OptimizationSolutionPayload]`) shared across Use Case 1, Use Case 2,
 and Use Case 3 hospital operations solvers.
 """
@@ -10,19 +11,198 @@ and Use Case 3 hospital operations solvers.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal, Protocol
 
+import jax
 import jax.numpy as jnp
-from mpax import create_lp, r2HPDHG
+from mpax import create_lp, raPDHG
+from mpax.utils import TerminationStatus
 
+from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.schemas.optimization import OptimizationSolutionPayload
 from app.services.cache_service import ResultCacheService
 
-_SHARED_MPAX_SOLVER = r2HPDHG(eps_abs=1e-2, eps_rel=1e-2, iteration_limit=150, verbose=False)
+
+class MpaxSaddlePointOutputProtocol(Protocol):
+  """Structural protocol describing the fields returned by MPAX `raPDHG.optimize`."""
+
+  @property
+  def termination_status(self) -> jax.Array:
+    """
+    MPAX integer termination status array.
+
+    Returns:
+        jax.Array: Scalar integer termination status.
+    """
+    ...
+
+  @property
+  def relative_optimality_gap(self) -> jax.Array:
+    """
+    Relative primal-dual optimality gap scalar array.
+
+    Returns:
+        jax.Array: Relative optimality gap.
+    """
+    ...
+
+  @property
+  def relative_primal_residual_norm(self) -> jax.Array:
+    """
+    Relative primal residual norm scalar array.
+
+    Returns:
+        jax.Array: Relative primal residual norm.
+    """
+    ...
+
+  @property
+  def primal_solution(self) -> jax.Array:
+    """
+    Solved primal decision vector array.
+
+    Returns:
+        jax.Array: Primal solution vector.
+    """
+    ...
+
+
+class MpaxLinearProgramProtocol(Protocol):
+  """Structural protocol representing a constructed MPAX linear programming instance."""
+
+
+class MpaxOptimizerProtocol(Protocol):
+  """Structural protocol for an MPAX linear programming optimizer."""
+
+  def optimize(self, lp: MpaxLinearProgramProtocol) -> MpaxSaddlePointOutputProtocol:
+    """
+    Solves a constructed MPAX linear program.
+
+    Args:
+        lp (MpaxLinearProgramProtocol): MPAX linear programming problem instance.
+
+    Returns:
+        MpaxSaddlePointOutputProtocol: Solved saddle-point output record.
+    """
+    ...
+
+
+class _JaxConfigProtocol(Protocol):
+  """Structural protocol for `jax.config` supporting typed boolean flag updates."""
+
+  def update(self, name: str, val: bool) -> None:
+    """
+    Updates a JAX global configuration option.
+
+    Args:
+        name (str): Configuration flag name.
+        val (bool): Desired boolean setting.
+    """
+    ...
+
+
+def _enable_jax_float64() -> None:
+  """Enables IEEE-754 double precision (`float64`) in JAX so MPAX `raPDHG` accumulators avoid `float32` underflow."""
+  cfg: _JaxConfigProtocol = jax.config
+  cfg.update("jax_enable_x64", True)
+
+
+_enable_jax_float64()
+
+
+def _create_default_mpax_solver() -> MpaxOptimizerProtocol:
+  """
+  Creates a fresh stateless `raPDHG` linear programming solver with tight convergence tolerances.
+
+  Returns:
+      MpaxOptimizerProtocol: Configured MPAX restarted adaptive primal-dual hybrid gradient solver.
+  """
+  solver: MpaxOptimizerProtocol = raPDHG(
+    eps_abs=1e-4,
+    eps_rel=1e-4,
+    iteration_limit=5000,
+    verbose=False,
+  )
+  return solver
+
 
 optimization_solution_cache: ResultCacheService[OptimizationSolutionPayload] = ResultCacheService()
 
 
-def solve_mpax_linear_program(
+@dataclass(frozen=True, slots=True)
+class MpaxLpSolution:
+  r"""
+  Verified primal solution and convergence diagnostics from MPAX `r2HPDHG`.
+
+  Attributes:
+      primal (list[float]): Box-projected primal decision vector verified against $Ax = b$ and $Gx \ge h$.
+      objective_value (float): Rounded objective value $c^T x$.
+      solver_status (Literal["OPTIMAL", "FEASIBLE"]): Verified solver convergence status.
+      optimality_gap_pct (float): Relative primal-dual optimality gap in percent.
+      primal_residual_norm (float): Maximum constraint residual norm after bound projection.
+  """
+
+  primal: list[float]
+  objective_value: float
+  solver_status: Literal["OPTIMAL", "FEASIBLE"]
+  optimality_gap_pct: float
+  primal_residual_norm: float
+
+
+def _classify_termination_status(
+  term_code: int,
+  rel_opt_gap: float,
+  rel_primal_res: float,
+) -> AppResult[Literal["OPTIMAL", "FEASIBLE"]]:
+  """
+  Maps MPAX `TerminationStatus` codes and relative residuals into an `AppResult` convergence status.
+
+  Args:
+      term_code (int): Integer `TerminationStatus` code returned by MPAX `r2HPDHG`.
+      rel_opt_gap (float): Relative primal-dual optimality gap reported by MPAX.
+      rel_primal_res (float): Relative primal residual norm reported by MPAX.
+
+  Returns:
+      AppResult[Literal["OPTIMAL", "FEASIBLE"]]: `Ok("OPTIMAL" | "FEASIBLE")` or typed `Err(AppError)`.
+  """
+  if term_code == int(TerminationStatus.OPTIMAL):
+    return Ok("OPTIMAL")
+  if term_code == int(TerminationStatus.PRIMAL_INFEASIBLE):
+    return Err(
+      AppError(
+        code=ErrorCode.OPTIMIZATION_INFEASIBLE,
+        message="Linear program is primal infeasible under the requested clinical constraints.",
+        status_code=400,
+      )
+    )
+  if term_code == int(TerminationStatus.DUAL_INFEASIBLE):
+    return Err(
+      AppError(
+        code=ErrorCode.OPTIMIZATION_UNBOUNDED,
+        message="Linear program objective is unbounded (dual infeasible).",
+        status_code=400,
+      )
+    )
+  if (
+    term_code in (int(TerminationStatus.ITERATION_LIMIT), int(TerminationStatus.TIME_LIMIT))
+    and rel_opt_gap <= 1e-2
+    and rel_primal_res <= 1e-2
+  ):
+    return Ok("FEASIBLE")
+  return Err(
+    AppError(
+      code=ErrorCode.OPTIMIZATION_SOLVER_NOT_CONVERGED,
+      message=(
+        f"MPAX solver did not converge to a valid solution "
+        f"(status={term_code}, rel_gap={rel_opt_gap:.4g}, rel_primal_res={rel_primal_res:.4g})."
+      ),
+      status_code=422,
+    )
+  )
+
+
+def solve_mpax_linear_program_result(
   cost_list: Sequence[float],
   a_rows: Sequence[Sequence[float]],
   b_vals: Sequence[float],
@@ -30,39 +210,98 @@ def solve_mpax_linear_program(
   h_vals: Sequence[float],
   l_bounds: Sequence[float],
   u_bounds: Sequence[float],
-) -> tuple[list[float], float]:
-  """
-  Builds and solves a standard-form MPAX linear program using `r2HPDHG`.
+  solver: MpaxOptimizerProtocol | None = None,
+) -> AppResult[MpaxLpSolution]:
+  r"""
+  Builds, solves, and mathematically verifies a standard-form MPAX linear program using `r2HPDHG`.
+
+  Verifies `TerminationStatus`, projects minor floating-point noise onto `[l_bounds, u_bounds]`,
+  and checks explicit $Ax = b$ and $Gx \ge h$ residuals before returning `Ok(MpaxLpSolution)`.
 
   Args:
       cost_list (Sequence[float]): Objective cost coefficients $c$.
       a_rows (Sequence[Sequence[float]]): Equality constraint matrix $A$.
       b_vals (Sequence[float]): Equality right-hand-side vector $b$.
-      g_rows (Sequence[Sequence[float]]): Inequality constraint matrix $G$.
+      g_rows (Sequence[Sequence[float]]): Inequality constraint matrix $G$ ($Gx \ge h$).
       h_vals (Sequence[float]): Inequality right-hand-side vector $h$.
       l_bounds (Sequence[float]): Variable lower bounds $l$.
       u_bounds (Sequence[float]): Variable upper bounds $u$.
+      solver (MpaxOptimizerProtocol | None): Optional custom MPAX solver instance (defaults to `_create_default_mpax_solver()`).
 
   Returns:
-      tuple[list[float], float]: `(non_negative_primal_solution, rounded_objective_value)`.
+      AppResult[MpaxLpSolution]: Verified `Ok(MpaxLpSolution)` or `Err(AppError)` on infeasibility/non-convergence.
   """
-  c_jnp = jnp.asarray(cost_list, dtype=jnp.float32)
-  lp = create_lp(
-    c_jnp,
-    jnp.asarray(a_rows, dtype=jnp.float32),
-    jnp.asarray(b_vals, dtype=jnp.float32),
-    jnp.asarray(g_rows, dtype=jnp.float32),
-    jnp.asarray(h_vals, dtype=jnp.float32),
-    jnp.asarray(l_bounds, dtype=jnp.float32),
-    jnp.asarray(u_bounds, dtype=jnp.float32),
+  _enable_jax_float64()
+  active_solver = solver if solver is not None else _create_default_mpax_solver()
+  rhs_scale = max(
+    max((abs(float(v)) for v in b_vals), default=0.0),
+    max((abs(float(v)) for v in h_vals), default=0.0),
+    1.0,
   )
-  result = _SHARED_MPAX_SOLVER.optimize(lp)
-  primal = [max(0.0, float(v)) for v in result.primal_solution.tolist()]
-  obj_val = round(float(jnp.dot(c_jnp, jnp.asarray(primal, dtype=jnp.float32))), 2)
-  return primal, obj_val
+  cost_scale = max(max((abs(float(v)) for v in cost_list), default=0.0), 1.0)
+
+  c_orig = jnp.asarray(cost_list, dtype=jnp.float64)
+  a_jnp = jnp.asarray(a_rows, dtype=jnp.float64)
+  b_orig = jnp.asarray(b_vals, dtype=jnp.float64)
+  g_jnp = jnp.asarray(g_rows, dtype=jnp.float64)
+  h_orig = jnp.asarray(h_vals, dtype=jnp.float64)
+  l_scaled = jnp.asarray([float(v) / rhs_scale for v in l_bounds], dtype=jnp.float64)
+  u_scaled = jnp.asarray([float(v) / rhs_scale for v in u_bounds], dtype=jnp.float64)
+
+  lp = create_lp(
+    c_orig / cost_scale,
+    a_jnp,
+    b_orig / rhs_scale,
+    g_jnp,
+    h_orig / rhs_scale,
+    l_scaled,
+    u_scaled,
+  )
+  result = active_solver.optimize(lp)
+
+  status_res = _classify_termination_status(
+    term_code=int(result.termination_status),
+    rel_opt_gap=float(result.relative_optimality_gap),
+    rel_primal_res=float(result.relative_primal_residual_norm),
+  )
+  if isinstance(status_res, Err):
+    return status_res
+
+  raw_primal = [float(v) * rhs_scale for v in result.primal_solution.tolist()]
+  primal = [min(max(val, float(lo)), float(hi)) for val, lo, hi in zip(raw_primal, l_bounds, u_bounds, strict=True)]
+  x_jnp = jnp.asarray(primal, dtype=jnp.float64)
+
+  eq_res = float(jnp.max(jnp.abs((a_jnp @ x_jnp) - b_orig))) if len(b_vals) > 0 else 0.0
+  ineq_res = float(jnp.max(jnp.maximum(0.0, h_orig - (g_jnp @ x_jnp)))) if len(h_vals) > 0 else 0.0
+  feasibility_tol = max(1e-2, 2e-3 * rhs_scale)
+  max_viol = max(eq_res, ineq_res)
+  if max_viol > feasibility_tol:
+    return Err(
+      AppError(
+        code=ErrorCode.OPTIMIZATION_INFEASIBLE,
+        message=(
+          f"Solved primal vector violates linear constraints after bound projection "
+          f"(max_violation={max_viol:.4f} > tol={feasibility_tol:.4f})."
+        ),
+        status_code=400,
+      )
+    )
+
+  obj_val = round(float(jnp.dot(c_orig, x_jnp)), 2)
+  gap_pct = round(max(0.0, float(result.relative_optimality_gap) * 100.0), 4)
+  return Ok(
+    MpaxLpSolution(
+      primal=primal,
+      objective_value=obj_val,
+      solver_status=status_res.value,
+      optimality_gap_pct=gap_pct,
+      primal_residual_norm=round(max_viol, 6),
+    )
+  )
 
 
 __all__ = [
+  "MpaxLpSolution",
   "optimization_solution_cache",
-  "solve_mpax_linear_program",
+  "solve_mpax_linear_program_result",
 ]

@@ -21,9 +21,9 @@ class TokenPayload(BaseModel):
 
 
 class RefreshTokenRequest(BaseModel):
-  """Payload requesting rotation of an active refresh token."""
+  """Payload requesting rotation or revocation of an active refresh token (optional when sent via HttpOnly cookie)."""
 
-  refresh_token: str
+  refresh_token: str | None = None
 
 
 class ForgotPasswordRequest(BaseModel):

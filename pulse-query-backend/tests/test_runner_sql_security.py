@@ -29,6 +29,9 @@ def test_ast_allows_complex_cte() -> None:
     SELECT * FROM regional_sales WHERE total > 100
     """
   validate_query_ast(query)
+  res = validate_query_ast_result(query)
+  assert isinstance(res, Ok)
+  assert res.value == query.strip()
 
 
 def test_ast_rejects_drop_statement() -> None:
@@ -57,12 +60,18 @@ def test_ast_rejects_data_modification_statements() -> None:
 def test_ast_allows_pragma_passthrough() -> None:
   """Verify DuckDB-specific read-only commands like PRAGMA are passed through."""
   validate_query_ast("PRAGMA show_tables")
+  res = validate_query_ast_result("PRAGMA show_tables")
+  assert isinstance(res, Ok)
+  assert res.value == "PRAGMA show_tables"
 
 
 def test_ast_allows_chained_select_statements() -> None:
   """Verify chained SELECT commands are passed through."""
   query = "SELECT * FROM users; SELECT 1;"
   validate_query_ast(query)
+  res = validate_query_ast_result(query)
+  assert isinstance(res, Ok)
+  assert res.value == query
 
 
 def test_ast_empty_query_check() -> None:
@@ -82,7 +91,12 @@ def test_ast_parse_error_returns_err_and_raises() -> None:
 
 
 def test_ast_empty_parse_result_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-  """If sqlglot returns no statements, treat it as empty."""
+  """
+  If sqlglot returns no statements, treat it as empty.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr(sqlglot, "parse", lambda *_args, **_kwargs: [])
 
   with pytest.raises(SQLSecurityError):

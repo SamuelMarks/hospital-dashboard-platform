@@ -50,6 +50,12 @@ class ChatScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /**
+     * Executes setup mock api.
+     *
+     * @param successLoad Success load input.
+     * @param successCreate Success create input.
+     */
     private fun setupMockApi(successLoad: Boolean = true, successCreate: Boolean = true) {
         val mockEngine = createUnconfinedMockEngine { request ->
             val path = request.url.encodedPath.removeSuffix("/")

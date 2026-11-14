@@ -1,5 +1,6 @@
 """
 Tests for the SQL Runner Service Integration.
+
 Verifies query execution flow and error handling from the Database layer.
 """
 
@@ -108,7 +109,12 @@ def test_run_sql_widget_no_result_set() -> None:
 
 
 def test_run_sql_widget_continues_on_validation_warning(monkeypatch: pytest.MonkeyPatch) -> None:
-  """Validation warnings should not prevent execution."""
+  """
+  Validation warnings should not prevent execution.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   mock_cursor = MagicMock()
   mock_cursor.description = [("id", "int")]
   mock_cursor.fetchall.return_value = [(1,)]

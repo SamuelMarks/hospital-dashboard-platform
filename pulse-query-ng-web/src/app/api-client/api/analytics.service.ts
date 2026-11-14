@@ -2,15 +2,13 @@
  * @fileoverview Generated OpenAPI Angular service for Hospital Analytics Platform.
  */
 
-import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
+import { Service } from '@angular/core';
+import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { BedCapacityAlert } from '../model/bed-capacity-alert';
 import { LlmOutputAnalyticsRow } from '../model/llm-output-analytics-row';
 
-import { BASE_PATH } from '../variables';
-import { Configuration } from '../configuration';
 import { BaseService } from '../api.base.service';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
@@ -19,14 +17,6 @@ import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
  */
 @Service()
 export class AnalyticsService extends BaseService {
-  /** Angular HttpClient used to dispatch REST requests. */
-  protected readonly httpClient = inject(HttpClient);
-
-  /** Initializes the service with optional base path and OpenAPI configuration. */
-  constructor() {
-    super(inject(BASE_PATH, { optional: true }), inject(Configuration, { optional: true }));
-  }
-
   /**
    * Get Capacity Alerts
    * Evaluates real-time DuckDB hospital census against configured AlertRules.  Args:     current_user (User): Authenticated user requesting alerts.     db (AsyncSession): PostgreSQL async database session.  Returns:     list[BedCapacityAlert]: List of active capacity alerts exceeding configured thresholds.
@@ -47,6 +37,16 @@ export class AnalyticsService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<BedCapacityAlert[]>;
+  /**
+   * Get Capacity Alerts
+   * Evaluates real-time DuckDB hospital census against configured AlertRules.  Args:     current_user (User): Authenticated user requesting alerts.     db (AsyncSession): PostgreSQL async database session.  Returns:     list[BedCapacityAlert]: List of active capacity alerts exceeding configured thresholds.
+   * @endpoint get /api/v1/analytics/alerts
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getCapacityAlertsApiV1AnalyticsAlertsGet(
     token?: string,
     observe?: 'response',
@@ -57,6 +57,16 @@ export class AnalyticsService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<BedCapacityAlert[]>>;
+  /**
+   * Get Capacity Alerts
+   * Evaluates real-time DuckDB hospital census against configured AlertRules.  Args:     current_user (User): Authenticated user requesting alerts.     db (AsyncSession): PostgreSQL async database session.  Returns:     list[BedCapacityAlert]: List of active capacity alerts exceeding configured thresholds.
+   * @endpoint get /api/v1/analytics/alerts
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getCapacityAlertsApiV1AnalyticsAlertsGet(
     token?: string,
     observe?: 'events',
@@ -67,6 +77,19 @@ export class AnalyticsService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<BedCapacityAlert[]>>;
+  /**
+   * Get Capacity Alerts
+   * Evaluates real-time DuckDB hospital census against configured AlertRules.  Args:     current_user (User): Authenticated user requesting alerts.     db (AsyncSession): PostgreSQL async database session.  Returns:     list[BedCapacityAlert]: List of active capacity alerts exceeding configured thresholds.
+   * @endpoint get /api/v1/analytics/alerts
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getCapacityAlertsApiV1AnalyticsAlertsGet(
     token?: string,
     observe: 'body' | 'events' | 'response' = 'body',
@@ -77,7 +100,7 @@ export class AnalyticsService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -161,6 +184,18 @@ export class AnalyticsService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<LlmOutputAnalyticsRow[]>;
+  /**
+   * List Llm Outputs
+   * Returns a flattened view of chat arena candidates, including: - user query (nearest prior user message) - LLM candidate output and SQL snippet - user selection (is_selected)
+   * @endpoint get /api/v1/analytics/llm
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listLlmOutputsApiV1AnalyticsLlmGet(
     limit?: number,
     offset?: number,
@@ -173,6 +208,18 @@ export class AnalyticsService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<LlmOutputAnalyticsRow[]>>;
+  /**
+   * List Llm Outputs
+   * Returns a flattened view of chat arena candidates, including: - user query (nearest prior user message) - LLM candidate output and SQL snippet - user selection (is_selected)
+   * @endpoint get /api/v1/analytics/llm
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listLlmOutputsApiV1AnalyticsLlmGet(
     limit?: number,
     offset?: number,
@@ -185,6 +232,21 @@ export class AnalyticsService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<LlmOutputAnalyticsRow[]>>;
+  /**
+   * List Llm Outputs
+   * Returns a flattened view of chat arena candidates, including: - user query (nearest prior user message) - LLM candidate output and SQL snippet - user selection (is_selected)
+   * @endpoint get /api/v1/analytics/llm
+   * @param limit Parameter `limit`.
+   * @param offset Parameter `offset`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public listLlmOutputsApiV1AnalyticsLlmGet(
     limit?: number,
     offset?: number,
@@ -197,7 +259,7 @@ export class AnalyticsService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,

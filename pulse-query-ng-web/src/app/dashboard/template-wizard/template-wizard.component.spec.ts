@@ -4,13 +4,13 @@
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { TemplateWizardComponent } from './template-wizard.component';
 import { AiService, DashboardsService, TemplatesService, TemplateResponse } from '../../api-client';
 import { TemplateConfigurationService } from '../template-configuration.service';
 import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { of, throwError } from 'rxjs';
 import { vi, type Mock } from 'vitest';
-import { readTemplate } from '../../../test-utils/component-resources';
 
 describe('TemplateWizardComponent', () => {
   let component: TemplateWizardComponent;
@@ -71,15 +71,7 @@ describe('TemplateWizardComponent', () => {
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: MAT_DIALOG_DATA, useValue: { dashboardId: 'dash-1' } },
       ],
-    })
-      .overrideComponent(TemplateWizardComponent, {
-        set: {
-          template: readTemplate('./template-wizard.component.html'),
-          templateUrl: undefined,
-          schemas: [NO_ERRORS_SCHEMA],
-        },
-      })
-      .compileComponents();
+    }).compileComponents();
 
     fixture = TestBed.createComponent(TemplateWizardComponent);
     component = fixture.componentInstance;
@@ -265,8 +257,113 @@ describe('TemplateWizardComponent', () => {
     expect(component.executionResult()).toEqual({ error: 'Failed to execute query' });
   });
 
-  it('should close dialog without deleting anything on cancel()', () => {
-    component.cancel();
+  it('should close dialog without deleting anything on cancel() and host Escape', () => {
+    component.onSelectedCategoryChange('Clinical');
+    expect(component.selectedCategory()).toBe('Clinical');
+    fixture.debugElement.triggerEventHandler(
+      'keydown.escape',
+      new KeyboardEvent('keydown', { key: 'Escape' }),
+    );
     expect(mockDialogRef.close).toHaveBeenCalledWith(false);
+  });
+
+  it('should close dialog when clicking header close button and footer cancel button', () => {
+    const closeBtn = fixture.debugElement.query(By.css('[data-testid="close-dialog-btn"]'));
+    closeBtn.triggerEventHandler('click', null);
+    expect(mockDialogRef.close).toHaveBeenCalledTimes(1);
+    expect(mockDialogRef.close).toHaveBeenLastCalledWith(false);
+
+    const cancelBtn = fixture.debugElement.query(By.css('.wizard-actions button[mat-button]'));
+    cancelBtn.triggerEventHandler('click', null);
+    expect(mockDialogRef.close).toHaveBeenCalledTimes(2);
+    expect(mockDialogRef.close).toHaveBeenLastCalledWith(false);
+  });
+
+  it('should bind marketplace and dynamic-form events and step through all wizard actions', () => {
+    const firstTemplate = mockTemplates[0];
+    if (!firstTemplate) {
+      throw new Error('Expected mock template');
+    }
+
+    const marketplaceStep = fixture.debugElement.query(
+      By.css('app-widget-builder-marketplace-step'),
+    );
+    expect(marketplaceStep).toBeTruthy();
+
+    marketplaceStep.triggerEventHandler('selectedCategoryChange', 'Operational');
+    expect(component.selectedCategory()).toBe('Operational');
+
+    marketplaceStep.triggerEventHandler('searchQueryChange', 'Admissions');
+    expect(component.searchQuery()).toBe('Admissions');
+
+    marketplaceStep.triggerEventHandler('templateSelect', firstTemplate);
+    fixture.detectChanges();
+    expect(component.selectedTemplateId()).toBe('t1');
+    expect(component.selectionValid()).toBe(true);
+
+    const step0NextBtn = fixture.debugElement.query(
+      By.css('.wizard-actions button[mat-flat-button]'),
+    );
+    expect((step0NextBtn.nativeElement as HTMLButtonElement).textContent?.trim()).toBe(
+      'Next: Configure',
+    );
+    step0NextBtn.triggerEventHandler('click', null);
+    fixture.detectChanges();
+
+    const step1Buttons = fixture.debugElement.queryAll(By.css('.wizard-actions button'));
+    const backBtn = step1Buttons.find(
+      (btn) => (btn.nativeElement as HTMLButtonElement).textContent?.trim() === 'Back',
+    );
+    expect(backBtn).toBeTruthy();
+
+    backBtn?.triggerEventHandler('click', null);
+    fixture.detectChanges();
+    const step0NextAgainBtn = fixture.debugElement.query(
+      By.css('.wizard-actions button[mat-flat-button]'),
+    );
+    expect((step0NextAgainBtn.nativeElement as HTMLButtonElement).textContent?.trim()).toBe(
+      'Next: Configure',
+    );
+    step0NextAgainBtn.triggerEventHandler('click', null);
+    fixture.detectChanges();
+
+    const dynamicForm = fixture.debugElement.query(By.css('app-dynamic-form'));
+    expect(dynamicForm).toBeTruthy();
+    dynamicForm.triggerEventHandler('formValueChange', { dept: 'ICU' });
+    dynamicForm.triggerEventHandler('statusChange', 'INVALID');
+    fixture.detectChanges();
+    expect(component.paramsValue()).toEqual({ dept: 'ICU' });
+    expect(component.paramsValid()).toBe(false);
+
+    dynamicForm.triggerEventHandler('statusChange', 'VALID');
+    fixture.detectChanges();
+    expect(component.paramsValid()).toBe(true);
+
+    const step1RenderBtn = fixture.debugElement.query(
+      By.css('.wizard-actions button[mat-flat-button]'),
+    );
+    expect((step1RenderBtn.nativeElement as HTMLButtonElement).textContent?.trim()).toBe(
+      'Render & Preview',
+    );
+    step1RenderBtn.triggerEventHandler('click', null);
+    fixture.detectChanges();
+
+    const step2AddBtn = fixture.debugElement.query(
+      By.css('.wizard-actions button[mat-flat-button]'),
+    );
+    expect((step2AddBtn.nativeElement as HTMLButtonElement).textContent?.trim()).toBe('Add Widget');
+    step2AddBtn.triggerEventHandler('click', null);
+    fixture.detectChanges();
+
+    expect(mockDashApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost).toHaveBeenCalledWith(
+      'dash-1',
+      {
+        title: 'Admissions Trend',
+        type: 'SQL',
+        visualization: 'bar_chart',
+        config: { query: 'SELECT 1 GROUP BY d' },
+      },
+    );
+    expect(mockDialogRef.close).toHaveBeenCalledWith(true);
   });
 });

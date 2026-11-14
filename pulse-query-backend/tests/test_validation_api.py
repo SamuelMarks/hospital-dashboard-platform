@@ -54,7 +54,13 @@ async def _seed_user_and_widget(db_session: AsyncSession) -> tuple[User, Dashboa
 
 @pytest.mark.asyncio
 async def test_update_widget_valid_sql_dry_run(client: AsyncClient, db_session: AsyncSession) -> None:
-  """Test that a valid query passes real DuckDB `PREPARE` validation and persists in the database."""
+  """
+  Test that a valid query passes real DuckDB `PREPARE` validation and persists in the database.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   user, _, widget = await _seed_user_and_widget(db_session)
   app.dependency_overrides[get_current_user] = lambda: user
   try:
@@ -71,7 +77,13 @@ async def test_update_widget_valid_sql_dry_run(client: AsyncClient, db_session: 
 
 @pytest.mark.asyncio
 async def test_update_widget_invalid_sql_returns_400(client: AsyncClient, db_session: AsyncSession) -> None:
-  """Test that an invalid SQL query or multi-statement query raises 400 Bad Request on create and update."""
+  """
+  Test that an invalid SQL query or multi-statement query raises 400 Bad Request on create and update.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   user, dash, widget = await _seed_user_and_widget(db_session)
   app.dependency_overrides[get_current_user] = lambda: user
   try:

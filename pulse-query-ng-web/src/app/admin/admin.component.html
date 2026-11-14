@@ -39,8 +39,7 @@
             <input
               matInput
               data-testid="input-ollama-base"
-              [value]="ollamaApiBase()"
-              (input)="ollamaApiBase.set(getEventValue($event))"
+              [formField]="adminForm.ollamaApiBase"
               placeholder="http://localhost:11434"
               i18n-placeholder
             />
@@ -68,30 +67,35 @@
           </button>
         </div>
 
-        <h4 i18n class="text-sm font-semibold mt-4 mb-2">Additional Mozilla any-llm Providers</h4>
-        <div class="flex gap-2 mb-2">
-          <input
-            type="text"
-            data-testid="input-new-provider-slug"
-            class="px-2 py-1 text-xs rounded border flex-1"
-            [value]="newProviderSlug()"
-            (input)="newProviderSlug.set(getEventValue($event))"
-            placeholder="Provider (e.g. groq, mistral, gemini)"
-            i18n-placeholder
-            i18n-aria-label
-            aria-label="any-llm provider name"
-          />
-          <input
-            type="password"
-            data-testid="input-new-provider-key"
-            class="px-2 py-1 text-xs rounded border flex-1"
-            [value]="newProviderKey()"
-            (input)="newProviderKey.set(getEventValue($event))"
-            placeholder="API Key"
-            i18n-placeholder
-            i18n-aria-label
-            aria-label="any-llm provider API key"
-          />
+        <h4 i18n class="subsection-heading">Additional Mozilla any-llm Providers</h4>
+        <div class="inline-form-row">
+          <mat-form-field appearance="outline" class="inline-field" subscriptSizing="dynamic">
+            <mat-label i18n>Provider Slug</mat-label>
+            <input
+              matInput
+              type="text"
+              data-testid="input-new-provider-slug"
+              [formField]="adminForm.newProviderSlug"
+              placeholder="Provider (e.g. groq, mistral, gemini)"
+              i18n-placeholder
+              i18n-aria-label
+              aria-label="any-llm provider name"
+            />
+          </mat-form-field>
+          <mat-form-field appearance="outline" class="inline-field" subscriptSizing="dynamic">
+            <mat-label i18n>Provider API Key</mat-label>
+            <input
+              matInput
+              type="password"
+              data-testid="input-new-provider-key"
+              [formField]="adminForm.newProviderKey"
+              placeholder="API Key"
+              i18n-placeholder
+              i18n-aria-label
+              aria-label="any-llm provider API key"
+              autocomplete="off"
+            />
+          </mat-form-field>
           <button
             i18n
             mat-stroked-button
@@ -103,7 +107,7 @@
           </button>
         </div>
         @for (entry of customProviderEntries(); track entry[0]) {
-          <div class="flex items-center justify-between text-xs py-1">
+          <div class="configured-entry-row">
             <span
               ><strong>{{ entry[0] }}</strong
               >: ••••••••</span
@@ -120,19 +124,21 @@
           </div>
         }
 
-        <h4 i18n class="text-sm font-semibold mt-4 mb-2">Configured any-llm &amp; Ollama Models</h4>
-        <div class="flex gap-2 mb-2">
-          <input
-            type="text"
-            data-testid="input-new-model-spec"
-            class="px-2 py-1 text-xs rounded border flex-1"
-            [value]="newModelSpec()"
-            (input)="newModelSpec.set(getEventValue($event))"
-            placeholder="provider:model (e.g. ollama:llama3, groq:mixtral-8x7b)"
-            i18n-placeholder
-            i18n-aria-label
-            aria-label="any-llm model identifier"
-          />
+        <h4 i18n class="subsection-heading">Configured any-llm &amp; Ollama Models</h4>
+        <div class="inline-form-row">
+          <mat-form-field appearance="outline" class="inline-field" subscriptSizing="dynamic">
+            <mat-label i18n>Model Identifier</mat-label>
+            <input
+              matInput
+              type="text"
+              data-testid="input-new-model-spec"
+              [formField]="adminForm.newModelSpec"
+              placeholder="provider:model (e.g. ollama:llama3, groq:mixtral-8x7b)"
+              i18n-placeholder
+              i18n-aria-label
+              aria-label="any-llm model identifier"
+            />
+          </mat-form-field>
           <button
             i18n
             mat-stroked-button
@@ -144,8 +150,8 @@
           </button>
         </div>
         @for (spec of configuredModels(); track spec) {
-          <div class="flex items-center justify-between text-xs py-1">
-            <span class="font-mono">{{ spec }}</span>
+          <div class="configured-entry-row">
+            <span class="mono-spec">{{ spec }}</span>
             <button
               i18n
               mat-button
@@ -169,10 +175,13 @@
           aria-labelledby="visible-models-title"
           aria-describedby="visible-models-desc"
         >
-          @for (modelVal of adminForm.models; track $index) {
+          @for (modelChoice of adminForm.models; track modelChoice.id().value()) {
             <div class="model-item">
-              <mat-checkbox [id]="'model-' + $index" [formField]="modelVal">
-                {{ availableModels()[$index]?.name }} ({{ availableModels()[$index]?.id }})
+              <mat-checkbox
+                [id]="'model-' + modelChoice.id().value()"
+                [formField]="modelChoice.enabled"
+              >
+                {{ modelChoice.name().value() }} ({{ modelChoice.id().value() }})
               </mat-checkbox>
             </div>
           }

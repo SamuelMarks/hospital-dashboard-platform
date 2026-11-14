@@ -1,6 +1,4 @@
-"""
-Tests for SQL utility helpers (normalization and hashing).
-"""
+"""Tests for SQL utility helpers (normalization and hashing)."""
 
 import hashlib
 from unittest.mock import patch

@@ -4,8 +4,10 @@
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { MatStepper } from '@angular/material/stepper';
+import { MatTabGroup } from '@angular/material/tabs';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { WidgetBuilderComponent } from './widget-builder.component';
@@ -26,8 +28,9 @@ import {
 import { SqlBuilderComponent } from '../../editors/sql-builder.component';
 import { HttpConfigComponent } from '../../editors/http-config.component';
 import { TextEditorComponent } from '../../editors/text-editor.component';
+import { WidgetBuilderMarketplaceStepComponent } from './widget-builder-marketplace-step.component';
+import { WidgetBuilderCustomSourceStepComponent } from './widget-builder-custom-source-step.component';
 import { WidgetBuilderVisualizeStepComponent } from './widget-builder-visualize-step.component';
-import { resolveComponentResourcesForTests } from '../../../test-utils/component-resources';
 
 const MOCK_TEMPLATE: TemplateResponse = {
   id: 't1',
@@ -44,6 +47,37 @@ const MOCK_DRAFT: WidgetResponse = {
   visualization: 'table',
   config: { query: 'SELECT 1' },
 };
+
+/**
+ * Extracts the host `HTMLElement` from a component fixture using a runtime type guard.
+ *
+ * @param targetFixture - Component fixture under test.
+ * @returns The root `HTMLElement` of the fixture.
+ */
+function getHostElement(targetFixture: ComponentFixture<WidgetBuilderComponent>): HTMLElement {
+  const native: unknown = targetFixture.debugElement.nativeElement;
+  if (!(native instanceof HTMLElement)) {
+    throw new Error('Expected fixture root to wrap an HTMLElement');
+  }
+  return native;
+}
+
+/**
+ * Finds a rendered `HTMLButtonElement` whose trimmed text matches `label`.
+ *
+ * @param hostEl - Root `HTMLElement` to search within.
+ * @param label - Expected button text label.
+ * @returns Matching `HTMLButtonElement`.
+ */
+function findButtonByText(hostEl: HTMLElement, label: string): HTMLButtonElement {
+  const match = Array.from(hostEl.querySelectorAll('button')).find(
+    (btn) => btn.textContent?.trim() === label,
+  );
+  if (!match) {
+    throw new Error(`Button with label "${label}" not found`);
+  }
+  return match;
+}
 
 describe('WidgetBuilderComponent', () => {
   let component: WidgetBuilderComponent;
@@ -122,20 +156,13 @@ describe('WidgetBuilderComponent', () => {
         { provide: MAT_DIALOG_DATA, useValue: { dashboardId: 'd1' } },
       ],
     })
-      .overrideComponent(WidgetBuilderComponent, {
-        remove: {
-          imports: [
-            SqlBuilderComponent,
-            HttpConfigComponent,
-            TextEditorComponent,
-            WidgetBuilderVisualizeStepComponent,
-          ],
-        },
-        add: { schemas: [NO_ERRORS_SCHEMA] },
+      .overrideComponent(SqlBuilderComponent, { set: { template: '', imports: [] } })
+      .overrideComponent(HttpConfigComponent, { set: { template: '', imports: [] } })
+      .overrideComponent(TextEditorComponent, { set: { template: '', imports: [] } })
+      .overrideComponent(WidgetBuilderVisualizeStepComponent, {
+        set: { template: '', imports: [] },
       })
       .compileComponents();
-
-    await resolveComponentResourcesForTests();
 
     fixture = TestBed.createComponent(WidgetBuilderComponent);
     component = fixture.componentInstance;
@@ -447,12 +474,13 @@ describe('WidgetBuilderComponent', () => {
 
   it('saveWidget should handle error', () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const saveError = new Error('err');
     component.draftWidget.set(MOCK_DRAFT);
     mockDashApi.updateWidgetApiV1DashboardsWidgetsWidgetIdPut.mockReturnValue(
-      throwError(() => new Error('err')),
+      throwError(() => saveError),
     );
     component.saveWidget();
-    expect(consoleSpy).toHaveBeenCalledWith('Failed to save widget', expect.any(Error));
+    expect(consoleSpy).toHaveBeenCalledWith('Failed to save widget', saveError);
     consoleSpy.mockRestore();
   });
 
@@ -472,7 +500,7 @@ describe('WidgetBuilderComponent', () => {
     Object.defineProperty(document, 'activeElement', { value: null, configurable: true });
     const f2 = TestBed.createComponent(WidgetBuilderComponent);
     f2.componentInstance.restoreTriggerFocus();
-    delete (document as unknown as Record<string, unknown>)['activeElement'];
+    Reflect.deleteProperty(document, 'activeElement');
   });
 
   it('asTableData should return normalized table data object or default', () => {
@@ -545,5 +573,279 @@ describe('WidgetBuilderComponent', () => {
     const previewEmpty = component.previewWidget();
     expect(previewEmpty?.config['natural_text_prompt']).toBeUndefined();
     expect(previewEmpty?.config['placeholder_text']).toBeUndefined();
+
+    component.onSearchQueryChange('icu');
+    component.onSelectedCategoryChange('Operational');
+    expect(component.selectedCategory()).toBe('Operational');
+
+    component.onSelectedVisualizationChange(undefined);
+    component.onSelectedVisualizationChange('bar_chart');
+    expect(component.draftWidget()?.visualization).toBe('bar_chart');
+
+    fixture.debugElement.triggerEventHandler(
+      'keydown.escape',
+      new KeyboardEvent('keydown', { key: 'Escape' }),
+    );
+    expect(mockDialogRef.close).toHaveBeenCalled();
+  });
+
+  it('should handle close, cancel, marketplace, and custom source tab events', async () => {
+    const hostEl = getHostElement(fixture);
+
+    const closeBtn = Array.from(hostEl.querySelectorAll('button')).find(
+      (btn) => btn.getAttribute('aria-label') === 'Close widget builder dialog',
+    );
+    expect(closeBtn).toBeDefined();
+    closeBtn?.click();
+    expect(mockDialogRef.close).toHaveBeenCalledWith(false);
+
+    mockDialogRef.close.mockClear();
+
+    const cancelBtn = findButtonByText(hostEl, 'Cancel');
+    cancelBtn.click();
+    expect(mockDialogRef.close).toHaveBeenCalledWith(false);
+
+    const marketplaceDe = fixture.debugElement.query(
+      By.directive(WidgetBuilderMarketplaceStepComponent),
+    );
+    expect(marketplaceDe).not.toBeNull();
+    marketplaceDe.triggerEventHandler('selectedCategoryChange', 'Ops');
+    expect(component.selectedCategory()).toBe('Ops');
+    marketplaceDe.triggerEventHandler('searchQueryChange', 'beds');
+    expect(component.searchQuery()).toBe('beds');
+    marketplaceDe.triggerEventHandler('templateSelect', MOCK_TEMPLATE);
+    fixture.detectChanges();
+    expect(component.selectedTemplate()).toEqual(MOCK_TEMPLATE);
+    expect(component.selectedTemplateId()).toBe('t1');
+
+    const tabGroupDe = fixture.debugElement.query(By.directive(MatTabGroup));
+    expect(tabGroupDe).not.toBeNull();
+    tabGroupDe.triggerEventHandler('selectedIndexChange', 1);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(component.selectedTab()).toBe(1);
+
+    const customSourceDe = fixture.debugElement.query(
+      By.directive(WidgetBuilderCustomSourceStepComponent),
+    );
+    expect(customSourceDe).not.toBeNull();
+    customSourceDe.triggerEventHandler('selectedCustomTypeChange', 'HTTP');
+    fixture.detectChanges();
+    expect(component.selectedCustomType()).toBe('HTTP');
+
+    customSourceDe.triggerEventHandler('customTypeSelect', 'SQL');
+    fixture.detectChanges();
+    expect(component.selectedCustomType()).toBe('SQL');
+    expect(component.activeMode()).toBe('custom');
+  });
+
+  it('should render busy spinners, SQL/HTTP/TEXT editors, and Step 2 footer actions', () => {
+    const hostEl = getHostElement(fixture);
+    const stepperDe = fixture.debugElement.query(By.directive(MatStepper));
+    const stepper = stepperDe.injector.get(MatStepper);
+
+    // Step 1 busy spinner
+    component.selectTemplate(MOCK_TEMPLATE);
+    component.isBusy.set(true);
+    fixture.detectChanges();
+    expect(
+      hostEl.querySelector('mat-spinner[aria-label="Initializing widget draft"]'),
+    ).not.toBeNull();
+
+    component.isBusy.set(false);
+    fixture.detectChanges();
+    expect(hostEl.querySelector('mat-spinner[aria-label="Initializing widget draft"]')).toBeNull();
+
+    // Step 1 Next: Configure -> advances to Step 2
+    const nextConfigureBtn = findButtonByText(hostEl, 'Next: Configure');
+    expect(nextConfigureBtn.disabled).toBe(false);
+    nextConfigureBtn.click();
+    fixture.detectChanges();
+    expect(stepper.selectedIndex).toBe(1);
+
+    // Step 2 SQL editor and sqlChange handler
+    const sqlBuilderDe = fixture.debugElement.query(By.directive(SqlBuilderComponent));
+    expect(sqlBuilderDe).not.toBeNull();
+    sqlBuilderDe.triggerEventHandler('sqlChange', 'SELECT 99 AS total');
+    fixture.detectChanges();
+    expect(component.draftSqlQuery()).toBe('SELECT 99 AS total');
+
+    // Step 2 Run & Preview disabled/busy spinner states
+    component.templateFormValid.set(false);
+    fixture.detectChanges();
+    const runPreviewBtn = findButtonByText(hostEl, 'Run & Preview');
+    expect(runPreviewBtn.disabled).toBe(true);
+
+    component.templateFormValid.set(true);
+    component.isBusy.set(true);
+    fixture.detectChanges();
+    expect(
+      hostEl.querySelector('mat-spinner[aria-label="Running template preview query"]'),
+    ).not.toBeNull();
+
+    component.isBusy.set(false);
+    component.templateParams.set({ param: '777' });
+    fixture.detectChanges();
+    expect(
+      hostEl.querySelector('mat-spinner[aria-label="Running template preview query"]'),
+    ).toBeNull();
+    expect(runPreviewBtn.disabled).toBe(false);
+
+    // Click Run & Preview -> advances to Step 3
+    runPreviewBtn.click();
+    fixture.detectChanges();
+    expect(mockAiApi.executeSqlPreviewApiV1AiExecutePost).toHaveBeenCalledWith({
+      sql: 'SELECT 777 FROM table',
+    });
+    expect(stepper.selectedIndex).toBe(2);
+
+    // Step 3 busy spinner
+    component.updateTitle('Busy Save Check');
+    component.isBusy.set(true);
+    fixture.detectChanges();
+    expect(hostEl.querySelector('mat-spinner[aria-label="Saving widget"]')).not.toBeNull();
+
+    component.isBusy.set(false);
+    fixture.detectChanges();
+    expect(hostEl.querySelector('mat-spinner[aria-label="Saving widget"]')).toBeNull();
+
+    // Click Step 3 Back -> Step 2, then Step 2 Back -> Step 1
+    const findStep3Back = (): HTMLButtonElement | undefined =>
+      Array.from(hostEl.querySelectorAll('button')).find(
+        (btn) => btn.textContent?.trim() === 'Back' && btn.closest('.fixed-bottom') !== null,
+      );
+    const findStep2Back = (): HTMLButtonElement | undefined =>
+      Array.from(hostEl.querySelectorAll('button')).find(
+        (btn) => btn.textContent?.trim() === 'Back' && btn.closest('.fixed-bottom') === null,
+      );
+
+    expect(findStep3Back()).toBeDefined();
+    findStep3Back()?.click();
+    fixture.detectChanges();
+    expect(stepper.selectedIndex).toBe(1);
+
+    expect(findStep2Back()).toBeDefined();
+    findStep2Back()?.click();
+    fixture.detectChanges();
+    expect(stepper.selectedIndex).toBe(0);
+
+    // Custom HTTP mode -> Step 2 HTTP editor + configChange + Next: Visualize
+    component.selectCustomType('HTTP');
+    fixture.detectChanges();
+    nextConfigureBtn.click();
+    fixture.detectChanges();
+    expect(stepper.selectedIndex).toBe(1);
+
+    const httpConfigDe = fixture.debugElement.query(By.directive(HttpConfigComponent));
+    expect(httpConfigDe).not.toBeNull();
+    httpConfigDe.injector.get(HttpConfigComponent).config.set({
+      url: 'https://api.hospital.org/beds',
+    });
+    fixture.detectChanges();
+    expect(component.draftWidget()?.config['url']).toBe('https://api.hospital.org/beds');
+
+    const nextVisualizeBtn = findButtonByText(hostEl, 'Next: Visualize');
+    nextVisualizeBtn.click();
+    fixture.detectChanges();
+    expect(stepper.selectedIndex).toBe(2);
+
+    // Return to Step 1 -> Custom TEXT mode -> Step 2 TEXT editor + contentChange + Save & Finish
+    findStep3Back()?.click();
+    fixture.detectChanges();
+    findStep2Back()?.click();
+    fixture.detectChanges();
+    expect(stepper.selectedIndex).toBe(0);
+
+    component.selectCustomType('TEXT');
+    fixture.detectChanges();
+    nextConfigureBtn.click();
+    fixture.detectChanges();
+    expect(stepper.selectedIndex).toBe(1);
+
+    const textEditorDe = fixture.debugElement.query(By.directive(TextEditorComponent));
+    expect(textEditorDe).not.toBeNull();
+    textEditorDe.injector.get(TextEditorComponent).content.set('### ICU Handoff');
+    fixture.detectChanges();
+    expect(component.draftTextContent()).toBe('### ICU Handoff');
+
+    const saveFinishBtn = findButtonByText(hostEl, 'Save & Finish');
+    saveFinishBtn.click();
+    fixture.detectChanges();
+    expect(mockDashApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost).toHaveBeenCalledTimes(1);
+    expect(mockDialogRef.close).toHaveBeenCalledWith(true);
+  });
+
+  it('should trigger visualize step handlers and click btn-save-widget', () => {
+    const hostEl = getHostElement(fixture);
+    const stepperDe = fixture.debugElement.query(By.directive(MatStepper));
+    const stepper = stepperDe.injector.get(MatStepper);
+
+    component.selectCustomType('SQL');
+    fixture.detectChanges();
+    findButtonByText(hostEl, 'Next: Configure').click();
+    fixture.detectChanges();
+    findButtonByText(hostEl, 'Next: Visualize').click();
+    fixture.detectChanges();
+    expect(stepper.selectedIndex).toBe(2);
+
+    const saveBtn = Array.from(hostEl.querySelectorAll('button')).find(
+      (btn) => btn.getAttribute('data-testid') === 'btn-save-widget',
+    );
+    expect(saveBtn).toBeDefined();
+
+    const vizStepDe = fixture.debugElement.query(By.directive(WidgetBuilderVisualizeStepComponent));
+    expect(vizStepDe).not.toBeNull();
+
+    // Invalid form branch (empty title)
+    vizStepDe.triggerEventHandler('titleChange', '');
+    fixture.detectChanges();
+    expect(saveBtn?.disabled).toBe(true);
+
+    // Two-way Change handlers
+    vizStepDe.triggerEventHandler('allowNaturalTextChange', true);
+    expect(component.allowNaturalText()).toBe(true);
+
+    vizStepDe.triggerEventHandler('selectedProcessorChange', 'ollama:medgemma');
+    expect(component.selectedProcessor()).toBe('ollama:medgemma');
+
+    vizStepDe.triggerEventHandler('naturalTextPromptChange', 'Count ICU transfers');
+    expect(component.naturalTextPrompt()).toBe('Count ICU transfers');
+
+    vizStepDe.triggerEventHandler('placeholderTextChange', 'Ask a clinical question');
+    expect(component.placeholderText()).toBe('Ask a clinical question');
+
+    // Output handlers
+    vizStepDe.triggerEventHandler('titleChange', 'ICU Transfers');
+    expect(component.vizFormModel().title).toBe('ICU Transfers');
+
+    vizStepDe.triggerEventHandler('subtitleChange', 'Past 7 days');
+    expect(component.vizFormModel().subtitle).toBe('Past 7 days');
+
+    vizStepDe.triggerEventHandler('xKeyChange', 'A');
+    expect(component.vizFormModel().xKey).toBe('A');
+
+    vizStepDe.triggerEventHandler('yKeyChange', 'B');
+    expect(component.vizFormModel().yKey).toBe('B');
+
+    // Incompatible SQL-to-visualization branch on [disabled]
+    vizStepDe.triggerEventHandler('selectedVisualizationChange', 'pie_chart');
+    expect(component.draftWidget()?.visualization).toBe('pie_chart');
+    component.onSqlChange('SELECT COUNT(*) FROM hospital_data');
+    component.executionResult.set({ columns: ['count'], data: [{ count: 5 }] });
+    fixture.detectChanges();
+
+    // Compatible visualization and click [data-testid="btn-save-widget"]
+    vizStepDe.triggerEventHandler('selectedVisualizationChange', 'table');
+    component.onSqlChange('SELECT A, B FROM hospital_data');
+    component.executionResult.set({ columns: ['A', 'B'], data: [{ A: 'ICU', B: 5 }] });
+    fixture.detectChanges();
+
+    expect(saveBtn?.disabled).toBe(false);
+    saveBtn?.click();
+    fixture.detectChanges();
+
+    expect(mockDashApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost).toHaveBeenCalledTimes(1);
+    expect(mockDialogRef.close).toHaveBeenCalledWith(true);
   });
 });

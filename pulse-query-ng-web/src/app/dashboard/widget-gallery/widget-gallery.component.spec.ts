@@ -3,10 +3,12 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { ViewContainerRef } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { CdkDragPlaceholder, CdkDragPreview } from '@angular/cdk/drag-drop';
+import { of, Subject, throwError } from 'rxjs';
 import { WidgetGalleryComponent } from './widget-gallery.component';
 import { TemplatesService, TemplateResponse } from '../../api-client';
-import { createMockInputEvent } from '../../../test-utils/mock-factories';
 import { vi } from 'vitest';
 
 describe('WidgetGalleryComponent', () => {
@@ -130,7 +132,13 @@ describe('WidgetGalleryComponent', () => {
 
     expect(groups.length).toBe(1);
     expect(groups[0]?.items?.length).toBe(2);
-    expect(component.getEventValue(createMockInputEvent('abc'))).toBe('abc');
+
+    const searchInput = (fixture.nativeElement as HTMLElement).querySelector(
+      'input',
+    ) as HTMLInputElement;
+    searchInput.value = 'Alpha';
+    searchInput.dispatchEvent(new Event('input'));
+    expect(component.searchQuery()).toBe('Alpha');
 
     // Test getTemplateSkeletonVariant and getTemplateRowSpan across template types
     expect(
@@ -200,5 +208,82 @@ describe('WidgetGalleryComponent', () => {
         sql_template: 'SELECT * FROM t',
       }),
     ).toBe(6);
+  });
+
+  it('renders loading box while Subject is pending and instantiates drag placeholder and preview views', () => {
+    const subject = new Subject<TemplateResponse[]>();
+    mockApi.listTemplatesApiV1TemplatesGet.mockReturnValue(subject.asObservable());
+
+    fixture = TestBed.createComponent(WidgetGalleryComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(component.loading()).toBe(true);
+    expect(fixture.debugElement.query(By.css('.gallery-loading-box'))).toBeTruthy();
+    expect(fixture.debugElement.query(By.css('.empty-gallery-hint'))).toBeNull();
+
+    subject.next([
+      {
+        id: '1',
+        title: 'ICU Census',
+        category: 'Ops',
+        description: 'ICU occupancy',
+        sql_template: 'SELECT 1',
+      },
+      {
+        id: '2',
+        title: 'ER Visits',
+        category: 'Ops',
+        sql_template: 'SELECT 2',
+      },
+    ]);
+    subject.complete();
+    fixture.detectChanges();
+
+    expect(component.loading()).toBe(false);
+    expect(fixture.debugElement.query(By.css('.gallery-loading-box'))).toBeNull();
+
+    const vcr = fixture.debugElement.injector.get(ViewContainerRef);
+    const placeholderNodes = fixture.debugElement.queryAllNodes(By.directive(CdkDragPlaceholder));
+    const previewNodes = fixture.debugElement.queryAllNodes(By.directive(CdkDragPreview));
+    expect(placeholderNodes.length).toBe(2);
+    expect(previewNodes.length).toBe(2);
+
+    const placeholderViews = placeholderNodes.map((node) => {
+      const dir = node.injector.get<CdkDragPlaceholder<unknown>>(CdkDragPlaceholder);
+      const view = vcr.createEmbeddedView(dir.templateRef);
+      view.detectChanges();
+      return view;
+    });
+    const previewViews = previewNodes.map((node) => {
+      const dir = node.injector.get<CdkDragPreview<unknown>>(CdkDragPreview);
+      const view = vcr.createEmbeddedView(dir.templateRef);
+      view.detectChanges();
+      return view;
+    });
+    fixture.detectChanges();
+
+    const firstPlaceholderRoot = placeholderViews[0]?.rootNodes.find(
+      (n: unknown): n is HTMLElement => n instanceof HTMLElement,
+    );
+    const secondPlaceholderRoot = placeholderViews[1]?.rootNodes.find(
+      (n: unknown): n is HTMLElement => n instanceof HTMLElement,
+    );
+    const firstPreviewRoot = previewViews[0]?.rootNodes.find(
+      (n: unknown): n is HTMLElement => n instanceof HTMLElement,
+    );
+
+    expect(firstPlaceholderRoot?.querySelector('.silhouette-subtitle')?.textContent).toContain(
+      'ICU occupancy',
+    );
+    expect(secondPlaceholderRoot?.querySelector('.silhouette-subtitle')).toBeNull();
+    expect(firstPreviewRoot?.textContent).toContain('Drop to add');
+
+    for (const view of placeholderViews) {
+      view.destroy();
+    }
+    for (const view of previewViews) {
+      view.destroy();
+    }
   });
 });

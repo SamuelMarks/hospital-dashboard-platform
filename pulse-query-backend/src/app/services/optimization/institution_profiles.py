@@ -455,6 +455,7 @@ def aggregate_federated_los_priors(
 ) -> list[float]:
   """
   Aggregates non-PHI post-operative or service Length-of-Stay (LOS) distribution parameters
+
   across partner institutions using JAX weighted federated averaging.
 
   Preserves patient privacy by operating strictly on institutional summary vectors rather

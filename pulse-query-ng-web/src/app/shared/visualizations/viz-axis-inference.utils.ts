@@ -72,18 +72,19 @@ export function inferChartAxisKeys(
     return { x: '', y: '', stack: '' };
   }
 
+  const firstCol = cols.slice(0, 1).join('');
   const x =
     config?.xKey ||
     cols.find((c) => typeof firstRow[c] === 'string' && toFiniteNumber(firstRow[c]) === null) ||
     cols.find((c) => typeof firstRow[c] === 'string') ||
-    (cols[0] as string);
+    firstCol;
   const y =
     config?.yKey ||
     cols.find(
       (c) => typeof firstRow[c] === 'number' || (c !== x && toFiniteNumber(firstRow[c]) !== null),
     ) ||
     cols[1] ||
-    (cols[0] as string);
+    firstCol;
   let stack = config?.stackBy || '';
 
   if (!config?.stackBy && cols.length >= 3) {
@@ -112,11 +113,12 @@ export function inferPieSliceKeys(
   firstRow: Record<string, unknown>,
   config?: AxisInferenceConfig,
 ): { labelKey: string; valueKey: string } {
-  let labelKey = availableCols[0] as string;
+  const firstAvailable = availableCols.slice(0, 1).join('');
+  let labelKey = firstAvailable;
   const numericCol = availableCols
     .slice(1)
     .find((c) => typeof firstRow[c] === 'number' || toFiniteNumber(firstRow[c]) !== null);
-  let valueKey = numericCol || availableCols[1] || (availableCols[0] as string);
+  let valueKey = numericCol || availableCols[1] || firstAvailable;
 
   if (config?.xKey && availableCols.includes(config.xKey)) {
     labelKey = config.xKey;

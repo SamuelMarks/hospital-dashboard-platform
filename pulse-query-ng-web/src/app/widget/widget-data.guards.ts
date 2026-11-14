@@ -123,14 +123,24 @@ export function parseTypedWidgetConfig(
 }
 
 /**
+ * Explicit runtime type guard checking whether `val` is a non-null, non-array plain object record.
+ *
+ * @param val - Candidate value to check.
+ * @returns True if `val` is a `Record<string, unknown>`.
+ */
+export function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  return val !== null && typeof val === 'object' && !Array.isArray(val);
+}
+
+/**
  * Safely narrows an arbitrary `unknown` value into `Record<string, unknown> | null`.
  *
  * @param raw - Candidate value from `DashboardStore.dataMap`.
  * @returns `Record<string, unknown>` if `raw` is a non-null, non-array object; otherwise `null`.
  */
 export function narrowRecordPayload(raw: unknown): Record<string, unknown> | null {
-  if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
-    return raw as Record<string, unknown>;
+  if (isPlainRecord(raw)) {
+    return raw;
   }
   return null;
 }

@@ -40,6 +40,7 @@ describe('SystemHealthBannerComponent', () => {
 
     fixture = TestBed.createComponent(SystemHealthBannerComponent);
     component = fixture.componentInstance;
+    expect(component).toBeTruthy();
     fixture.detectChanges();
   });
 
@@ -67,11 +68,17 @@ describe('SystemHealthBannerComponent', () => {
     expect((banner.nativeElement as HTMLElement).textContent).toContain('Backend Inaccessible');
     expect((banner.nativeElement as HTMLElement).textContent).toContain('Auto-retrying in 5s');
 
-    component.retryNow();
+    const buttons = banner.queryAll(By.css('button'));
+    buttons[0]?.triggerEventHandler('click', new Event('click'));
     expect(mockService.checkHealth).toHaveBeenCalled();
 
-    component.openTroubleshoot();
+    buttons[1]?.triggerEventHandler('click', new Event('click'));
     expect(mockService.openDiagnosticsDialog).toHaveBeenCalled();
+
+    mockService.isChecking.set(true);
+    mockService.reconnectCountdown.set(0);
+    fixture.detectChanges();
+    expect(banner.query(By.css('mat-spinner'))).toBeTruthy();
   });
 
   it('should render critical banner when database is misconfigured', () => {
@@ -83,6 +90,8 @@ describe('SystemHealthBannerComponent', () => {
     expect((banner.nativeElement as HTMLElement).textContent).toContain(
       'Database Misconfiguration',
     );
+    banner.query(By.css('button')).triggerEventHandler('click', new Event('click'));
+    expect(mockService.openDiagnosticsDialog).toHaveBeenCalled();
   });
 
   it('should render degraded banner and handle dismiss', () => {
@@ -93,7 +102,9 @@ describe('SystemHealthBannerComponent', () => {
     expect(banner).toBeTruthy();
     expect((banner.nativeElement as HTMLElement).textContent).toContain('System Notice');
 
-    component.dismiss();
+    const degradedBtns = banner.queryAll(By.css('button'));
+    degradedBtns[0]?.triggerEventHandler('click', new Event('click'));
+    degradedBtns[1]?.triggerEventHandler('click', new Event('click'));
     expect(mockService.dismissWarningBanner).toHaveBeenCalled();
   });
 });

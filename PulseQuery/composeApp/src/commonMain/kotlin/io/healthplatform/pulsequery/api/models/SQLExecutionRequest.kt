@@ -25,7 +25,8 @@ import kotlinx.serialization.Serializable
 /**
  * Request model for executing SQL and returning a preview result.
  *
- * @property sql * @param maxRows
+ * @property sql `sql` property value.
+ * @property maxRows `maxRows` property value.
  * @property globalParams */
 @Serializable
 data class SQLExecutionRequest(

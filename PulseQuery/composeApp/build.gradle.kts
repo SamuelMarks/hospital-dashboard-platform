@@ -20,6 +20,7 @@ kotlin {
     compilerOptions {
         allWarningsAsErrors.set(true)
         freeCompilerArgs.add("-Xexpect-actual-classes")
+        freeCompilerArgs.add("-Xreturn-value-checker=check")
     }
 
     androidTarget {
@@ -233,40 +234,49 @@ ktlint {
     }
 }
 
+composeCompiler {
+    includeTraceMarkers.set(false)
+    includeSourceInformation.set(false)
+    featureFlags.addAll(
+        org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag.PausableComposition.disabled(),
+        org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag.StrongSkipping.disabled(),
+        org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag.IntrinsicRemember.disabled()
+    )
+}
+
 kover {
     reports {
         filters {
             excludes {
                 annotatedBy(
-                    "androidx.compose.runtime.Composable",
-                    "kotlinx.serialization.Serializable",
+                    "org.jetbrains.compose.ui.tooling.preview.Preview",
+                    "androidx.compose.ui.tooling.preview.Preview"
                 )
                 classes(
                     "*.generated.resources.*",
                     "pulsequery.composeapp.generated.resources.*",
-                    "io.healthplatform.pulsequery.api.models.**",
-                    "io.healthplatform.pulsequery.database.composeApp.*",
-                    "io.healthplatform.pulsequery.database.PulseQueryDatabase*",
-                    "io.healthplatform.pulsequery.database.AppConfig*",
-                    "io.healthplatform.pulsequery.database.CachedWidget*",
                     "io.healthplatform.pulsequery.ComposableSingletons\$*",
-                    "*ComposableSingletons*"
+                    "*ComposableSingletons*",
+                    "*\$\$serializer",
+                    "io.healthplatform.pulsequery.DesktopWindowHost*"
                 )
             }
         }
-        verify {
-            rule {
-                bound {
-                    minValue = 100
-                    coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.LINE
-                }
-                bound {
-                    minValue = 100
-                    coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.INSTRUCTION
-                }
-                bound {
-                    minValue = 100
-                    coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.BRANCH
+        total {
+            verify {
+                rule("100% Line, Instruction & Branch Coverage Across All Code Including @Composable UI, Models & SQLDelight") {
+                    bound {
+                        minValue = 100
+                        coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.LINE
+                    }
+                    bound {
+                        minValue = 100
+                        coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.INSTRUCTION
+                    }
+                    bound {
+                        minValue = 100
+                        coverageUnits = kotlinx.kover.gradle.plugin.dsl.CoverageUnit.BRANCH
+                    }
                 }
             }
         }
@@ -276,4 +286,33 @@ kover {
 tasks.withType<AbstractTestTask>().configureEach {
     reports.html.required.set(false)
     reports.junitXml.required.set(true)
+}
+
+tasks.matching { it.name == "jsBrowserTest" }.configureEach {
+    dependsOn("jsProcessResources")
+}
+
+tasks.matching { it.name == "wasmJsBrowserTest" }.configureEach {
+    dependsOn("wasmJsProcessResources")
+}
+
+tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("jsTestProcessResources") {
+    duplicatesStrategy = org.gradle.api.file.DuplicatesStrategy.EXCLUDE
+    from(tasks.named("jsProcessResources"))
+}
+
+tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("wasmJsTestProcessResources") {
+    duplicatesStrategy = org.gradle.api.file.DuplicatesStrategy.EXCLUDE
+    from(tasks.named("wasmJsProcessResources"))
+}
+
+dokka {
+    dokkaPublications.html {
+        failOnWarning.set(true)
+    }
+    dokkaSourceSets.configureEach {
+        reportUndocumented.set(true)
+        suppressedFiles.from(tasks.named("generateCommonMainPulseQueryDatabaseInterface"))
+        includes.from("MODULE.md")
+    }
 }

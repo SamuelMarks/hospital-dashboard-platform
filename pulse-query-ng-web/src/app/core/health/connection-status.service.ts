@@ -169,8 +169,8 @@ export class ConnectionStatusService {
   /** Internal timer handle for reconnect countdown. */
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
 
-  /** Signal indicating if the browser has network access. */
-  readonly isOnline = signal<boolean>((this.document.defaultView as Window).navigator.onLine);
+  /** Signal indicating if the browser has network access (defaults to true during SSR). */
+  readonly isOnline = signal<boolean>(this.document.defaultView?.navigator.onLine ?? true);
 
   /** Signal indicating if the PulseQuery backend is reachable. */
   readonly isBackendReachable = signal<boolean>(true);
@@ -200,10 +200,13 @@ export class ConnectionStatusService {
   private readonly baseUrl = environment.apiUrl;
 
   /**
-   * Initializes browser online/offline listeners and registers cleanup on destroy.
+   * Initializes browser online/offline listeners when `defaultView` is available and registers cleanup on destroy.
    */
   constructor() {
-    const win = this.document.defaultView as Window;
+    const win = this.document.defaultView;
+    if (!win) {
+      return;
+    }
     const onOnline = (): void => {
       this.isOnline.set(true);
       this.checkHealth().subscribe();

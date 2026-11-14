@@ -40,7 +40,10 @@ describe('OpenAPI Generated Services (APIS)', () => {
     'exercises all endpoint methods and branches on %o',
     (ServiceClass: Type<BaseService>) => {
       const requestSpy = vi.fn().mockReturnValue(of({ ok: true }));
-      const cfg = new Configuration({ basePath: 'http://localhost', withCredentials: false });
+      const cfg = Configuration.fromParams({
+        basePath: 'http://localhost',
+        withCredentials: false,
+      });
 
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({

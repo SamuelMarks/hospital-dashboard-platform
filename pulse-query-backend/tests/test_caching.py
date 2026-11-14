@@ -25,6 +25,9 @@ class BadStr:
 
     Raises:
         ValueError: Always raised.
+
+    Returns:
+        str: Deterministic string representation of the cache test key.
     """
     raise ValueError("nope")
 
@@ -48,7 +51,12 @@ def cache_svc() -> ResultCacheService[CacheTestPayload]:
 
 
 def test_cache_set_get_hit(cache_svc: ResultCacheService[CacheTestPayload]) -> None:
-  """Test basic storage and retrieval."""
+  """
+  Test basic storage and retrieval.
+
+  Args:
+      cache_svc (ResultCacheService[CacheTestPayload]): Typed in-memory result cache service instance under test.
+  """
   key = "test_key"
   data: JsonObject = {"value": 100}
 
@@ -61,12 +69,22 @@ def test_cache_set_get_hit(cache_svc: ResultCacheService[CacheTestPayload]) -> N
 
 
 def test_cache_miss(cache_svc: ResultCacheService[CacheTestPayload]) -> None:
-  """Test getting a non-existent key returns None."""
+  """
+  Test getting a non-existent key returns None.
+
+  Args:
+      cache_svc (ResultCacheService[CacheTestPayload]): Typed in-memory result cache service instance under test.
+  """
   assert cache_svc.get("ghost") is None
 
 
 def test_deterministic_hashing(cache_svc: ResultCacheService[CacheTestPayload]) -> None:
-  """Test that key generation is consistent regardless of key order in dicts."""
+  """
+  Test that key generation is consistent regardless of key order in dicts.
+
+  Args:
+      cache_svc (ResultCacheService[CacheTestPayload]): Typed in-memory result cache service instance under test.
+  """
   config_a: JsonObject = {"query": "SELECT *", "limit": 10}
   config_b: JsonObject = {"limit": 10, "query": "SELECT *"}
 
@@ -78,7 +96,12 @@ def test_deterministic_hashing(cache_svc: ResultCacheService[CacheTestPayload]) 
 
 
 def test_lru_eviction(cache_svc: ResultCacheService[CacheTestPayload]) -> None:
-  """Test that the oldest item is removed when capacity is exceeded."""
+  """
+  Test that the oldest item is removed when capacity is exceeded.
+
+  Args:
+      cache_svc (ResultCacheService[CacheTestPayload]): Typed in-memory result cache service instance under test.
+  """
   cache_svc.set("1", "one")
   cache_svc.set("2", "two")
   cache_svc.set("3", "three")
@@ -90,7 +113,12 @@ def test_lru_eviction(cache_svc: ResultCacheService[CacheTestPayload]) -> None:
 
 
 def test_lru_update_on_access(cache_svc: ResultCacheService[CacheTestPayload]) -> None:
-  """Test that accessing an item makes it 'recent'."""
+  """
+  Test that accessing an item makes it 'recent'.
+
+  Args:
+      cache_svc (ResultCacheService[CacheTestPayload]): Typed in-memory result cache service instance under test.
+  """
   cache_svc.set("1", "one")
   cache_svc.set("2", "two")
   cache_svc.set("3", "three")
@@ -103,7 +131,12 @@ def test_lru_update_on_access(cache_svc: ResultCacheService[CacheTestPayload]) -
 
 
 def test_ttl_expiration(cache_svc: ResultCacheService[CacheTestPayload]) -> None:
-  """Test that items expire after configured seconds."""
+  """
+  Test that items expire after configured seconds.
+
+  Args:
+      cache_svc (ResultCacheService[CacheTestPayload]): Typed in-memory result cache service instance under test.
+  """
   cache_svc.set("temp", "data")
   assert cache_svc.get("temp") == "data"
 
@@ -112,7 +145,12 @@ def test_ttl_expiration(cache_svc: ResultCacheService[CacheTestPayload]) -> None
 
 
 def test_sql_query_normalization(cache_svc: ResultCacheService[CacheTestPayload]) -> None:
-  """Test that extra whitespace in SQL config doesn't change key."""
+  """
+  Test that extra whitespace in SQL config doesn't change key.
+
+  Args:
+      cache_svc (ResultCacheService[CacheTestPayload]): Typed in-memory result cache service instance under test.
+  """
   conf1: JsonObject = {"query": "SELECT *   FROM table"}
   conf2: JsonObject = {"query": "SELECT * FROM table"}
 
@@ -123,7 +161,12 @@ def test_sql_query_normalization(cache_svc: ResultCacheService[CacheTestPayload]
 
 
 def test_http_config_hashing(cache_svc: ResultCacheService[CacheTestPayload]) -> None:
-  """Non-SQL widgets should hash full configs deterministically."""
+  """
+  Non-SQL widgets should hash full configs deterministically.
+
+  Args:
+      cache_svc (ResultCacheService[CacheTestPayload]): Typed in-memory result cache service instance under test.
+  """
   config: JsonObject = {"url": "https://api.example.com", "method": "GET", "params": {"q": "1"}}
   key = cache_svc.generate_key("HTTP", config)
   assert isinstance(key, str)
@@ -131,7 +174,12 @@ def test_http_config_hashing(cache_svc: ResultCacheService[CacheTestPayload]) ->
 
 
 def test_cache_rejects_oversized_items(cache_svc: ResultCacheService[CacheTestPayload]) -> None:
-  """Ensure large items are not stored in the cache."""
+  """
+  Ensure large items are not stored in the cache.
+
+  Args:
+      cache_svc (ResultCacheService[CacheTestPayload]): Typed in-memory result cache service instance under test.
+  """
   cache_svc._max_item_size = 5
   key = "too_big"
   value: JsonObject = {"data": "this-is-way-too-large"}
@@ -141,7 +189,12 @@ def test_cache_rejects_oversized_items(cache_svc: ResultCacheService[CacheTestPa
 
 
 def test_cache_handles_unserializable_values(cache_svc: ResultCacheService[CacheTestPayload]) -> None:
-  """Ensure serialization failures do not crash the cache set path."""
+  """
+  Ensure serialization failures do not crash the cache set path.
+
+  Args:
+      cache_svc (ResultCacheService[CacheTestPayload]): Typed in-memory result cache service instance under test.
+  """
   key = "bad"
   value = BadStr()
 

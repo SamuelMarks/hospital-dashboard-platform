@@ -30,22 +30,22 @@ class AuthApiE2ETest {
         val registerResponse = AppContainer.authApi.registerUserApiV1AuthRegisterPost(
             UserCreate(email = email, password = password)
         )
-        assertTrue(registerResponse.success, "Registration failed: ${registerResponse.status}")
+        assertTrue(registerResponse.isSuccess, "Registration failed: ${registerResponse.exceptionOrNull()?.message}")
 
         val loginResponse = AppContainer.authApi.loginAccessTokenApiV1AuthLoginPost(
             username = email,
             password = password,
             grantType = "password"
         )
-        assertTrue(loginResponse.success, "Login failed: ${loginResponse.status}")
+        assertTrue(loginResponse.isSuccess, "Login failed: ${loginResponse.exceptionOrNull()?.message}")
 
-        val token = loginResponse.body().accessToken
+        val token = assertNotNull(loginResponse.getOrNull()).accessToken
         assertNotNull(token)
         AppContainer.currentToken = token
 
         val meResponse = AppContainer.authApi.readUsersMeApiV1AuthMeGet()
-        assertTrue(meResponse.success, "Fetch Me failed: ${meResponse.status}")
-        assertEquals(email, meResponse.body().email)
+        assertTrue(meResponse.isSuccess, "Fetch Me failed: ${meResponse.exceptionOrNull()?.message}")
+        assertEquals(email, assertNotNull(meResponse.getOrNull()).email)
         AppContainer.resetForTest()
     }
 }

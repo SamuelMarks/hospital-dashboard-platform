@@ -33,15 +33,17 @@ fun initializeDesktopApplication(driverFactory: DatabaseDriverFactory = JvmDatab
 }
 
 /**
- * Renders the root desktop [Window] inside a Compose [ApplicationScope].
+ * Native AWT/Swing [Window] host for non-headless desktop execution.
  */
-@Composable
-fun ApplicationScope.DesktopWindowContent() {
-    Window(
-        onCloseRequest = { exitApplication() },
-        title = "PulseQuery",
-    ) {
-        App()
+object DesktopWindowHost {
+    /** Composable content lambda mounting the OS window and root [App] tree. */
+    val content: @Composable ApplicationScope.() -> Unit = {
+        Window(
+            onCloseRequest = { exitApplication() },
+            title = "PulseQuery",
+        ) {
+            App()
+        }
     }
 }
 
@@ -60,9 +62,7 @@ fun launchDesktopApplication(
 ) {
     initializeDesktopApplication(driverFactory)
     if (!headless) {
-        windowLauncher(false) {
-            DesktopWindowContent()
-        }
+        windowLauncher(false, DesktopWindowHost.content)
     }
 }
 

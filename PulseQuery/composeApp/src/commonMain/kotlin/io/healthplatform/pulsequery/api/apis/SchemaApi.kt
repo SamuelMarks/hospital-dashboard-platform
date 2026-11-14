@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.healthplatform.pulsequery.api.models.TableInfo
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
@@ -66,9 +64,9 @@ open class SchemaApi : ApiClient {
      * Get Database Schema
      * Retrieve the current OLAP database schema (Tables and Columns).  This endpoint introspects the active DuckDB connection. It is synchronous to ensure FastAPI executes it in a threadpool, preventing blocking of the main event loop during database I/O.  Args:     current_user: Authenticated user (required for access).  Returns:     List[TableInfo]: A structured list of tables and their column definitions.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<TableInfo>
+     * @return Result<kotlin.collections.List<TableInfo>>
      */
-    open suspend fun getDatabaseSchemaApiV1SchemaGet(token: kotlin.String? = null): HttpResponse<kotlin.collections.List<TableInfo>> {
+    open suspend fun getDatabaseSchemaApiV1SchemaGet(token: kotlin.String? = null): Result<kotlin.collections.List<TableInfo>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -86,10 +84,10 @@ open class SchemaApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

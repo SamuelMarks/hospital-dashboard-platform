@@ -18,17 +18,6 @@ import { DashboardStore } from './dashboard/dashboard.store';
 import { MatDialog } from '@angular/material/dialog';
 import { vi } from 'vitest';
 import { Subject, of } from 'rxjs';
-import { resolveComponentResourcesForTests } from '../test-utils/component-resources';
-
-// MOCK: @material/material-color-utilities
-vi.mock('@material/material-color-utilities', () => ({
-  argbFromHex: () => 0xffffffff,
-  hexFromArgb: () => '#ffffff',
-  themeFromSourceColor: () => ({ schemes: { light: {}, dark: {} } }),
-  Scheme: class {},
-  Theme: class {},
-  __esModule: true,
-}));
 
 describe('App', () => {
   let fixture: ComponentFixture<App>;
@@ -55,9 +44,6 @@ describe('App', () => {
   let mockAskDataService: { isOpen: WritableSignal<boolean>; close: ReturnType<typeof vi.fn> };
 
   beforeEach(async () => {
-    // Force resolving resources because lazy chunks might trigger loader in JSDOM
-    await resolveComponentResourcesForTests();
-
     mockAskDataService = { isOpen: signal(false), close: vi.fn() };
     mockDashboardsService = {
       listDashboardsApiV1DashboardsGet: vi.fn(),
@@ -201,7 +187,11 @@ describe('App', () => {
     expect(mockAskDataService.close).not.toHaveBeenCalled();
 
     document.body.removeChild(overlay);
-    component.onDocumentEscape();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(mockAskDataService.close).toHaveBeenCalledTimes(1);
+
+    const sidenavContainer = fixture.debugElement.query(By.css('mat-sidenav-container'));
+    sidenavContainer.triggerEventHandler('backdropClick', undefined);
+    expect(mockAskDataService.close).toHaveBeenCalledTimes(2);
   });
 });

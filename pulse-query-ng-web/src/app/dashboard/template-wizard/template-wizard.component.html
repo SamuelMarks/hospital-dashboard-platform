@@ -1,4 +1,4 @@
-<div class="flex items-center justify-between pr-2">
+<div class="wizard-header-bar">
   <h2 i18n mat-dialog-title>Add Widget from Marketplace</h2>
   <button
     mat-icon-button
@@ -12,19 +12,16 @@
   </button>
 </div>
 
-<!-- WRAPPER: Flex -->
-<!-- Fix: Use inline styles or vars for backgrounds to support dark mode -->
-<div class="flex flex-col h-full overflow-hidden" style="background-color: var(--sys-background)">
-  <mat-dialog-content class="flex-grow">
-    <!-- Disable animation for E2E speed/stability -->
-    <mat-stepper [linear]="true" #stepper class="h-full" animationDuration="0ms">
+<div class="wizard-shell">
+  <mat-dialog-content class="wizard-body">
+    <mat-stepper [linear]="true" #stepper class="wizard-stepper" animationDuration="0ms">
       <!-- STEP 1: Selection -->
       <mat-step>
         <ng-template matStepLabel i18n>Select Template</ng-template>
 
-        <div class="step-content pt-4" style="background-color: var(--sys-background)">
+        <div class="step-pane">
           <form [formRoot]="selectionForm">
-            <mat-radio-group [formField]="selectionForm.mode" class="flex gap-6 mb-4">
+            <mat-radio-group [formField]="selectionForm.mode" class="mode-radio-group">
               <mat-radio-button i18n value="predefined">Marketplace</mat-radio-button>
               <mat-radio-button i18n value="custom">Custom SQL</mat-radio-button>
             </mat-radio-group>
@@ -35,25 +32,25 @@
             <app-widget-builder-marketplace-step
               [categories]="categories()"
               [selectedCategory]="selectedCategory()"
+              (selectedCategoryChange)="onSelectedCategoryChange($event)"
+              [(searchQuery)]="searchQuery"
               [loadingTemplates]="loadingTemplates()"
               [templates]="templates()"
               [selectedTemplateId]="selectedTemplateId() || undefined"
-              (searchInput)="updateSearch($event)"
-              (categoryToggle)="toggleCategory($event)"
               (templateSelect)="selectTemplate($event)"
             ></app-widget-builder-marketplace-step>
           }
 
           <!-- Custom -->
           @if (formModel().mode === 'custom') {
-            <div class="flex flex-col gap-2 mt-4">
-              <mat-form-field appearance="outline" class="w-full">
+            <div class="custom-sql-panel">
+              <mat-form-field appearance="outline" class="custom-sql-field">
                 <mat-label i18n>Custom Logic (SQL)</mat-label>
                 <textarea
                   id="wizard-custom-sql"
                   matInput
                   [formField]="selectionForm.rawSql"
-                  class="sql-preview h-64 font-mono text-sm"
+                  class="sql-preview"
                   [placeholder]="placeholderText"
                   i18n-aria-label
                   aria-label="SQL Code Editor"
@@ -67,21 +64,8 @@
       <!-- STEP 2: Parameters -->
       <mat-step [completed]="paramsValid()">
         <ng-template matStepLabel i18n>Configure Parameters</ng-template>
-        <div
-          class="step-content pt-4 h-96 overflow-y-auto"
-          style="background-color: var(--sys-background)"
-        >
-          <p
-            i18n
-            class="text-sm p-3 rounded border mb-6"
-            style="
-              background-color: var(--sys-primary-container);
-              color: var(--sys-on-primary-container);
-              border-color: var(--sys-primary);
-            "
-          >
-            Fill in the values below to generate your report.
-          </p>
+        <div class="step-pane-scroll">
+          <p i18n class="params-banner">Fill in the values below to generate your report.</p>
           <app-dynamic-form
             [jsonSchema]="paramsSchema()"
             (formValueChange)="handleFormChange($event)"
@@ -103,11 +87,7 @@
   </mat-dialog-content>
 
   <!-- ACTIONS -->
-  <mat-dialog-actions
-    align="end"
-    class="p-4 border-t flex justify-end items-center gap-3 flex-none z-10"
-    style="background-color: var(--sys-surface); border-color: var(--sys-surface-border)"
-  >
+  <mat-dialog-actions align="end" class="wizard-actions">
     <button i18n type="button" mat-button (click)="cancel()">Cancel</button>
     @if (stepper.selectedIndex > 0) {
       <button i18n type="button" mat-button (click)="stepper.previous()">Back</button>

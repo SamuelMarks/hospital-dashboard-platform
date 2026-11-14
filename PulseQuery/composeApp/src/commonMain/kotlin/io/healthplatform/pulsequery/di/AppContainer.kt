@@ -20,7 +20,6 @@ import io.healthplatform.pulsequery.api.apis.TemplatesApi
 import io.healthplatform.pulsequery.api.models.RefreshTokenRequest
 import io.healthplatform.pulsequery.api.models.UserResponse
 import io.healthplatform.pulsequery.core.error.PulseQueryError
-import io.healthplatform.pulsequery.core.result.asResultMap
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.core.result.valueOrNull
 import io.healthplatform.pulsequery.database.DatabaseDriverFactory
@@ -44,9 +43,10 @@ import kotlinx.coroutines.flow.update
 /**
  * Immutable snapshot of the active user authentication session.
  *
- * @property accessToken Active JWT access token, or null if unauthenticated.
- * @property refreshToken Active JWT refresh token, or null if unavailable.
- * @property user Authenticated [UserResponse] profile, or null if unauthenticated.
+ *
+ * @property accessToken Access token value.
+ * @property refreshToken Refresh token value.
+ * @property user User value.
  */
 data class AuthSessionState(
     val accessToken: String? = null,
@@ -61,8 +61,9 @@ data class AuthSessionState(
 /**
  * Immutable snapshot of the active endpoint and authentication configuration.
  *
- * @property baseUrl Active backend base URL.
- * @property accessToken Active JWT bearer token, or null when unauthenticated.
+ *
+ * @property baseUrl Base url value.
+ * @property accessToken Access token value.
  */
 data class PulseSessionConfig(
     val baseUrl: String,
@@ -86,12 +87,18 @@ fun interface SessionConfigProvider {
  * Reactive session state manager encapsulating JWT token persistence and [AuthSessionState] updates.
  */
 class AuthSessionManager {
+    /** Session state property. */
     private val _sessionState = MutableStateFlow(AuthSessionState())
 
     /** Reactive [StateFlow] of the current [AuthSessionState]. */
     val sessionState: StateFlow<AuthSessionState> = _sessionState.asStateFlow()
 
-    /** Updates the active access token and synchronizes with optional [storage]. */
+    /**
+     * Updates the active access token and synchronizes with optional [storage].
+     *
+     * @param token New JWT access token or null to clear.
+     * @param storage Optional persistent [KeyValueStorage].
+     */
     fun updateAccessToken(token: String?, storage: KeyValueStorage?) {
         _sessionState.update { it.copy(accessToken = token) }
         if (token != null) {
@@ -101,7 +108,12 @@ class AuthSessionManager {
         }
     }
 
-    /** Updates the active refresh token and synchronizes with optional [storage]. */
+    /**
+     * Updates the active refresh token and synchronizes with optional [storage].
+     *
+     * @param token New JWT refresh token or null to clear.
+     * @param storage Optional persistent [KeyValueStorage].
+     */
     fun updateRefreshToken(token: String?, storage: KeyValueStorage?) {
         _sessionState.update { it.copy(refreshToken = token) }
         if (token != null) {
@@ -114,13 +126,17 @@ class AuthSessionManager {
     /**
      * Updates the active authenticated [UserResponse].
      *
-     * @param user Authenticated [UserResponse] or null when signed out.
+     * @param user Authenticated user profile or null.
      */
     fun updateUser(user: UserResponse?) {
         _sessionState.update { it.copy(user = user) }
     }
 
-    /** Restores persisted tokens from [storage] when no active token is in memory. */
+    /**
+     * Restores persisted tokens from [storage] when no active token is in memory.
+     *
+     * @param storage Persistent [KeyValueStorage] source.
+     */
     fun restoreFromStorage(storage: KeyValueStorage) {
         if (_sessionState.value.accessToken == null) {
             _sessionState.update {
@@ -135,7 +151,7 @@ class AuthSessionManager {
     /**
      * Clears all in-memory and persisted session state.
      *
-     * @param storage Optional [KeyValueStorage] from which persisted tokens are removed.
+     * @param storage Optional persistent [KeyValueStorage] to clear.
      */
     fun clear(storage: KeyValueStorage?) {
         storage?.removeResult(AppContainer.KEY_AUTH_TOKEN)
@@ -210,8 +226,8 @@ interface AppDependencies {
  * Immutable registry encapsulating all generated OpenAPI clients and network repositories
  * bound to a specific [baseUrl] and lazy [httpClientProvider].
  *
- * @property baseUrl Base URL of the Pulse Query backend API.
- * @property httpClientProvider Lazy factory providing the Ktor [HttpClient] instance used by all API services.
+ *
+ * @property baseUrl Base url value.
  */
 class ApiServiceRegistry(
     val baseUrl: String,
@@ -313,6 +329,7 @@ object AppContainer : AppDependencies, SessionConfigProvider {
     val sessionState: StateFlow<AuthSessionState>
         get() = sessionManager.sessionState
 
+    /** Key value storage property. */
     private var _keyValueStorage: KeyValueStorage? = null
 
     /** Simple key-value storage backed by SQLDelight database. */
@@ -394,7 +411,7 @@ object AppContainer : AppDependencies, SessionConfigProvider {
         return runResultPulseAsync {
             authApi.refreshAccessTokenApiV1AuthRefreshPost(
                 RefreshTokenRequest(refreshToken = ref)
-            ).asResultMap { body ->
+            ).map { body ->
                 currentToken = body.accessToken
                 body.refreshToken?.let { refreshToken = it }
                 true
@@ -422,6 +439,7 @@ object AppContainer : AppDependencies, SessionConfigProvider {
         )
     }
 
+    /** Registry flow property. */
     private val _registryFlow = MutableStateFlow(buildDefaultRegistry(getDefaultLocalHost()))
 
     /** Reactive [StateFlow] of the current immutable [ApiServiceRegistry]. */

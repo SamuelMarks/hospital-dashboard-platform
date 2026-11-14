@@ -66,6 +66,9 @@ export interface JsonSchema {
   properties?: Record<string, JsonSchemaProperty>;
 }
 
+/** Strongly typed JSON Schema input accepted by `DynamicFormComponent`. */
+export type JsonSchemaObject = JsonSchema | Record<string, unknown>;
+
 /**
  * Type guard verifying whether an unknown record conforms to the `JsonSchema` structure.
  *
@@ -133,7 +136,7 @@ export class DynamicFormComponent {
   private readonly localeId = inject(LOCALE_ID);
 
   /** Input JSON Schema subset describing configurable template parameters. */
-  readonly jsonSchema = input<Record<string, unknown> | null>({});
+  readonly jsonSchema = input<JsonSchemaObject | null>({});
 
   /** Output signal emitting `'VALID'` or `'INVALID'` whenever form values change. */
   readonly statusChange = output<'VALID' | 'INVALID'>();

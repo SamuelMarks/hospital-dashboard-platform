@@ -1,5 +1,6 @@
 """
 Unit and branch coverage tests for `error_classifier`, `gemma4_sql_provider`, `health_probe`,
+
 and the new `/api/v1/ai/health`, `/api/v1/ai/models/verify`, and direct SQL chat execution flows.
 """
 
@@ -356,7 +357,20 @@ def test_gemma4_sql_provider_all_modes_and_helpers() -> None:
       backend: str = "mlx",
       **kwargs: JsonValue,
     ) -> dict[str, JsonValue]:
-      """Returns deterministic SQL dictionary."""
+      """
+      Returns deterministic SQL dictionary.
+
+      Args:
+          model_name (str): Target LLM or local SQL synthesizer model identifier.
+          prompt (str): Natural-language clinical analytics prompt string.
+          beam_width (int): Beam search width configured for SQL decoding.
+          max_length (int): Maximum generated sequence length in tokens.
+          backend (str): Inference backend identifier (for example jax, mlx, or ollama).
+          **kwargs (JsonValue): Additional keyword arguments forwarded to the mocked callable.
+
+      Returns:
+          dict[str, JsonValue]: Simulated `gemma-4-sql` SDK dictionary with generated SQL and confidence.
+      """
       _ = (model_name, prompt, beam_width, max_length, backend, kwargs)
       return {"sql": f"```sql{chr(10)}SELECT 99 FROM hospital_data{chr(10)}```", "confidence": 0.98, "status": "ok"}
 
@@ -370,7 +384,15 @@ def test_gemma4_sql_provider_all_modes_and_helpers() -> None:
       backend: str = "mlx",
       ddl: str = "",
     ) -> None:
-      """No-op UDF registration."""
+      """
+      No-op UDF registration.
+
+      Args:
+          duck_conn (DuckDBUdfConnProtocol | None): Optional DuckDB connection supporting Python UDF registration.
+          model_name (str): Target LLM or local SQL synthesizer model identifier.
+          backend (str): Inference backend identifier (for example jax, mlx, or ollama).
+          ddl (str): SQL DDL schema statement string.
+      """
       _ = (duck_conn, model_name, backend, ddl)
 
   class _EmptyStub:
@@ -406,7 +428,13 @@ def test_gemma4_sql_provider_all_modes_and_helpers() -> None:
       """Stub DuckDB connection capturing registered UDFs."""
 
       def create_function(self, name: str, function: Callable[[str], str]) -> None:
-        """Stores UDF callback."""
+        """
+        Stores UDF callback.
+
+        Args:
+            name (str): Target UDF, strategy, or entity identifier string.
+            function (Callable[[str], str]): Python callable registered as a DuckDB scalar UDF.
+        """
         registered_fns[name] = function
 
     res_ok = register_gemma4_duckdb_udf(_FakeConn(), ddl="CREATE TABLE hospital_data (id INT);")
@@ -419,7 +447,16 @@ def test_gemma4_sql_provider_all_modes_and_helpers() -> None:
       """Stub DuckDB connection raising on `create_function`."""
 
       def create_function(self, name: str, function: Callable[[str], str]) -> None:
-        """Raises RuntimeError."""
+        """
+        Raises RuntimeError.
+
+        Args:
+            name (str): Target UDF, strategy, or entity identifier string.
+            function (Callable[[str], str]): Python callable registered as a DuckDB scalar UDF.
+
+        Raises:
+            RuntimeError: Simulated `RuntimeError` raised intentionally to verify error handling.
+        """
         _ = (name, function)
         raise RuntimeError("cannot register")
 
@@ -464,7 +501,20 @@ def test_gemma4_sql_provider_all_modes_and_helpers() -> None:
       backend: str = "mlx",
       **kwargs: JsonValue,
     ) -> dict[str, JsonValue]:
-      """Returns generic placeholder SQL."""
+      """
+      Returns generic placeholder SQL.
+
+      Args:
+          model_name (str): Target LLM or local SQL synthesizer model identifier.
+          prompt (str): Natural-language clinical analytics prompt string.
+          beam_width (int): Beam search width configured for SQL decoding.
+          max_length (int): Maximum generated sequence length in tokens.
+          backend (str): Inference backend identifier (for example jax, mlx, or ollama).
+          **kwargs (JsonValue): Additional keyword arguments forwarded to the mocked callable.
+
+      Returns:
+          dict[str, JsonValue]: Simulated `gemma-4-sql` SDK dictionary with generated SQL and confidence.
+      """
       _ = (model_name, prompt, beam_width, max_length, backend, kwargs)
       return {"sql": "SELECT * FROM table WHERE condition = 'Prompt'"}
 
@@ -487,7 +537,12 @@ def test_gemma4_sql_provider_all_modes_and_helpers() -> None:
 
 @pytest.mark.asyncio
 async def test_health_probe_and_llm_client_gemma4_branches(monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verifies `health_probe.py` and `LLMArenaClient` Gemma-4-SQL / dynamic combatant branches."""
+  """
+  Verifies `health_probe.py` and `LLMArenaClient` Gemma-4-SQL / dynamic combatant branches.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   assert _map_error_code_to_status(str(ErrorCode.LLM_LOCAL_PROCESS_CRASHED)) == "crashed"
   assert _map_error_code_to_status(str(ErrorCode.LLM_AUTH_INVALID)) == "auth_error"
   assert _map_error_code_to_status(str(ErrorCode.LLM_CONNECTION_REFUSED)) == "offline"
@@ -498,14 +553,20 @@ async def test_health_probe_and_llm_client_gemma4_branches(monkeypatch: pytest.M
   fake_duck_conn = MagicMock()
   fake_duck_conn.execute.return_value.fetchone.return_value = (1,)
   with patch(
-    "app.services.llm.health_probe.duckdb_manager.get_readonly_connection",
-    return_value=fake_duck_conn,
+    "app.services.llm.health_probe.duckdb_manager.get_readonly_connection_result",
+    return_value=Ok(fake_duck_conn),
   ):
     assert check_duckdb_readonly_ready() is True
   fake_duck_conn.close.assert_called_once()
 
   with patch(
-    "app.services.llm.health_probe.duckdb_manager.get_readonly_connection",
+    "app.services.llm.health_probe.duckdb_manager.get_readonly_connection_result",
+    return_value=Err(AppError(code=ErrorCode.DUCKDB_STORAGE_ERROR, message="locked")),
+  ):
+    assert check_duckdb_readonly_ready() is False
+
+  with patch(
+    "app.services.llm.health_probe.duckdb_manager.get_readonly_connection_result",
     side_effect=RuntimeError("duckdb locked"),
   ):
     assert check_duckdb_readonly_ready() is False
@@ -857,7 +918,13 @@ async def test_ai_router_health_and_verify_endpoints_and_direct_sql_chat(
   client: AsyncClient,
   db_session: AsyncSession,
 ) -> None:
-  """Verifies `/api/v1/ai/health`, `/api/v1/ai/models/verify`, and direct SQL mode in `ChatService`."""
+  """
+  Verifies `/api/v1/ai/health`, `/api/v1/ai/models/verify`, and direct SQL mode in `ChatService`.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   mock_user = User(id=uuid.uuid4(), email="ai_health@test.com", hashed_password="pw", is_active=True)
   db_session.add(mock_user)
   await db_session.commit()

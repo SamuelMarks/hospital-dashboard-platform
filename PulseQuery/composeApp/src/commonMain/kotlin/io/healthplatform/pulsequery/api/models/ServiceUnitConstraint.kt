@@ -25,8 +25,10 @@ import kotlinx.serialization.Serializable
 /**
  * Mathematical constraint for Use Case 1 (Service-Unit Assignments & Bed-Use Optimization).  Attributes:     constraint_type (Literal[\"lock_service_to_unit\", \"prohibit_service_on_unit\", \"unit_capacity_delta\", \"unit_capacity_override\", \"min_service_beds\", \"max_service_beds\"]): Type of rule.     service (str | None): Target clinical service (e.g., `'General Pediatrics'`, `'Neurosurgery'`).     unit (str | None): Target hospital unit (e.g., `'PCU 350'`, `'PCU 360'`, `'PICU'`).     value (float): Numeric bed count, delta, or bound.     rationale (str): Human-readable clinical rationale extracted from the leader's prompt.
  *
- * @property constraintType * @param service
- * @property unit * @param `value`
+ * @property constraintType `constraintType` property value.
+ * @property service `service` property value.
+ * @property unit `unit` property value.
+ * @property `value` ``value`` property value.
  * @property rationale */
 @Serializable
 data class ServiceUnitConstraint(

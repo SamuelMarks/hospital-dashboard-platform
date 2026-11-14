@@ -25,9 +25,12 @@ import kotlinx.serialization.Serializable
 /**
  * Detailed view including message history.
  *
- * @property id * @param userId
- * @property createdAt * @param updatedAt
- * @property title * @param messages
+ * @property id `id` property value.
+ * @property userId `userId` property value.
+ * @property createdAt `createdAt` property value.
+ * @property updatedAt `updatedAt` property value.
+ * @property title `title` property value.
+ * @property messages `messages` property value.
  */
 @Serializable
 data class ConversationDetail(

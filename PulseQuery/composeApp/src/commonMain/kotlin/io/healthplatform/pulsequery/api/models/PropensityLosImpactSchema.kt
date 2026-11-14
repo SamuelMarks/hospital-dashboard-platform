@@ -25,8 +25,10 @@ import kotlinx.serialization.Serializable
 /**
  * Propensity-matched Length of Stay (LOS) impact estimate for Use Case 1.  Attributes:     baseline_mean_los_days (float): Historical mean length of stay in days.     optimized_mean_los_days (float): Propensity-matched estimated mean LOS after reducing off-service placements.     estimated_patient_days_saved (float): Annualized inpatient bed-days saved from on-service care specialization.     off_service_los_penalty_days (float): Estimated additional LOS per off-service admission from propensity matching.
  *
- * @property baselineMeanLosDays * @param optimizedMeanLosDays
- * @property estimatedPatientDaysSaved * @param offServiceLosPenaltyDays
+ * @property baselineMeanLosDays `baselineMeanLosDays` property value.
+ * @property optimizedMeanLosDays `optimizedMeanLosDays` property value.
+ * @property estimatedPatientDaysSaved `estimatedPatientDaysSaved` property value.
+ * @property offServiceLosPenaltyDays `offServiceLosPenaltyDays` property value.
  */
 @Serializable
 data class PropensityLosImpactSchema(

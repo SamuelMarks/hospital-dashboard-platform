@@ -1,6 +1,4 @@
-"""
-Unit tests for Template API schemas and Handlebars validation.
-"""
+"""Unit tests for Template API schemas and Handlebars validation."""
 
 from uuid import uuid4
 import pytest

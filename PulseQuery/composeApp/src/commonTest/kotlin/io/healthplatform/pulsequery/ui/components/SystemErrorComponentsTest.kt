@@ -18,6 +18,7 @@ import kotlin.test.assertTrue
  */
 class SystemErrorComponentsTest : BaseComposeTest() {
 
+    /** Verifies backend offline banner renders and handles retry. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testBackendOfflineBannerRendersAndHandlesRetry() = runComposeUiTest {
@@ -37,6 +38,7 @@ class SystemErrorComponentsTest : BaseComposeTest() {
         assertTrue(retryClicked)
     }
 
+    /** Verifies database error card renders and handles retry. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDatabaseErrorCardRendersAndHandlesRetry() = runComposeUiTest {
@@ -58,6 +60,7 @@ class SystemErrorComponentsTest : BaseComposeTest() {
         assertTrue(queryRetried)
     }
 
+    /** Verifies backend offline banner retrying and database error card without retry. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testBackendOfflineBannerRetryingAndDatabaseErrorCardWithoutRetry() = runComposeUiTest {

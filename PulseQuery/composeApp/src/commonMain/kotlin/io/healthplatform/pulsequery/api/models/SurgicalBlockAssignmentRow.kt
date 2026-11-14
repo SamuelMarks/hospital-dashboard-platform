@@ -25,10 +25,14 @@ import kotlinx.serialization.Serializable
 /**
  * Single row in the Use Case 2 (BEDS & POINTS) Surgical Scheduling MPAX optimization output.  Attributes:     program (Literal[\"BEDS\", \"POINTS\"]): Non-cardiovascular (`BEDS`) or cardiovascular (`POINTS`) program.     procedure_group (str): Elective surgical procedure cohort name.     recovery_unit (str): Primary post-operative recovery unit (`PICU`, `CVICU`, `PCU 380`, etc.).     day_of_week (Literal[\"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\"]): Assigned day of surgery.     baseline_cases (float): Historical number of cases scheduled on this day.     optimized_cases (float): MPAX-smoothed number of cases scheduled on this day.     expected_postop_los_days (float): JAX ML estimated mean post-operative LOS (accounting for long tail).     expected_unit_occupancy (float): Resulting expected recovery unit bed demand on this day.     unit_capacity (int): Total recovery unit bed capacity.
  *
- * @property program * @param procedureGroup
- * @property recoveryUnit * @param dayOfWeek
- * @property baselineCases * @param optimizedCases
- * @property expectedPostopLosDays * @param expectedUnitOccupancy
+ * @property program `program` property value.
+ * @property procedureGroup `procedureGroup` property value.
+ * @property recoveryUnit `recoveryUnit` property value.
+ * @property dayOfWeek `dayOfWeek` property value.
+ * @property baselineCases `baselineCases` property value.
+ * @property optimizedCases `optimizedCases` property value.
+ * @property expectedPostopLosDays `expectedPostopLosDays` property value.
+ * @property expectedUnitOccupancy `expectedUnitOccupancy` property value.
  * @property unitCapacity */
 @Serializable
 data class SurgicalBlockAssignmentRow(

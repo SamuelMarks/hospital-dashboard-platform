@@ -4,7 +4,7 @@
 package io.healthplatform.pulsequery
 
 import io.healthplatform.pulsequery.database.JvmDatabaseDriverFactory
-import io.healthplatform.pulsequery.database.createDatabase
+import io.healthplatform.pulsequery.database.createDatabaseResult
 import io.healthplatform.pulsequery.di.AppContainer
 import java.io.File
 import kotlin.test.Test
@@ -77,7 +77,7 @@ class JvmPlatformAndMainTest {
     @Test
     fun testJvmDatabaseDriverFactoryAllBranches() {
         // 1. In-memory (dbFile == null)
-        val inMemDriver = JvmDatabaseDriverFactory(null).createDriver()
+        val inMemDriver = JvmDatabaseDriverFactory(null).createDriverResult().getOrNull()
         assertNotNull(inMemDriver)
         inMemDriver.close()
 
@@ -85,12 +85,13 @@ class JvmPlatformAndMainTest {
         val tempDbFile = File.createTempFile("pq_test_db_", ".db")
         tempDbFile.delete()
         try {
-            val fileDriver1 = JvmDatabaseDriverFactory(tempDbFile).createDriver()
+            val fileDriver1 = JvmDatabaseDriverFactory(tempDbFile).createDriverResult().getOrNull()
+            assertNotNull(fileDriver1)
             assertTrue(tempDbFile.exists())
             fileDriver1.close()
 
             // 3. Existing file (dbFile != null && dbFile.exists())
-            val db2 = createDatabase(JvmDatabaseDriverFactory(tempDbFile))
+            val db2 = createDatabaseResult(JvmDatabaseDriverFactory(tempDbFile)).getOrNull()
             assertNotNull(db2)
         } finally {
             tempDbFile.delete()
@@ -132,6 +133,47 @@ class JvmPlatformAndMainTest {
         } finally {
             System.clearProperty("pulsequery.headless.test")
             AppContainer.resetForTest()
+        }
+    }
+
+    /**
+     * Verifies all key-loading and decryption branches of [io.healthplatform.pulsequery.database.JvmPlatformVault].
+     */
+    @Test
+    fun testJvmPlatformVaultAllBranches() {
+        val nodeName = "io/healthplatform/pulsequery/test_vault_${System.nanoTime()}"
+        val prefs = java.util.prefs.Preferences.userRoot().node(nodeName)
+        try {
+            // 1. Fresh preferences node -> generates & persists 32-byte key
+            val vaultFresh = io.healthplatform.pulsequery.database.JvmPlatformVault { prefs }
+            val k1 = vaultFresh.getOrCreateMasterKeyResult().getOrNull()
+            assertNotNull(k1)
+            assertEquals(32, k1.size)
+
+            // 2. Existing valid 32-byte key in preferences -> reloads same key
+            val vaultReload = io.healthplatform.pulsequery.database.JvmPlatformVault { prefs }
+            val k2 = vaultReload.getOrCreateMasterKeyResult().getOrNull()
+            assertNotNull(k2)
+            assertTrue(k1.contentEquals(k2))
+
+            // 3. Corrupted base64 in preferences -> regenerates 32-byte key
+            prefs.put("master_key_aes256_v1", "@@@")
+            val vaultCorruptB64 = io.healthplatform.pulsequery.database.JvmPlatformVault { prefs }
+            assertEquals(32, vaultCorruptB64.getOrCreateMasterKeyResult().getOrNull()?.size)
+
+            // 4. Wrong length key in preferences -> regenerates 32-byte key
+            prefs.put("master_key_aes256_v1", "YWJj")
+            val vaultShort = io.healthplatform.pulsequery.database.JvmPlatformVault { prefs }
+            assertEquals(32, vaultShort.getOrCreateMasterKeyResult().getOrNull()?.size)
+
+            // 5. Preferences provider throws -> falls back to ephemeral SecureRandom key
+            val vaultThrowing = io.healthplatform.pulsequery.database.JvmPlatformVault {
+                error("Preferences locked")
+            }
+            assertEquals(32, vaultThrowing.getOrCreateMasterKeyResult().getOrNull()?.size)
+            assertTrue(vaultThrowing.decryptValueResult("ctx", "enc:v1:YWJj.@@@").isFailure)
+        } finally {
+            prefs.removeNode()
         }
     }
 }

@@ -14,35 +14,18 @@ import {
 } from '../api-client';
 import { DashboardStore } from '../dashboard/dashboard.store';
 import { LOCAL_DRAFT_WIDGET_ID } from '../dashboard/widget-builder/widget-builder.store';
-import { signal, WritableSignal, NO_ERRORS_SCHEMA, Component, input } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { HttpErrorResponse, withXhr, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, throwError } from 'rxjs';
 import { EditorState } from '@codemirror/state';
 import { By } from '@angular/platform-browser';
 import { MatMenuTrigger } from '@angular/material/menu';
+import { MatTabGroup } from '@angular/material/tabs';
 import { OverlayContainer } from '@angular/cdk/overlay';
-import { readTemplate } from '../../test-utils/component-resources';
 import { VizTableComponent } from '../shared/visualizations/viz-table/viz-table.component';
 import { ConversationComponent } from '../chat/conversation/conversation.component';
 import { vi } from 'vitest';
-
-/** Mock table visualization component for unit testing `SqlBuilderComponent`. */
-@Component({
-  selector: 'viz-table',
-  template: '<div data-testid="mock-table"></div>',
-})
-class MockVizTableComponent {
-  /** Dataset input binding. */
-  readonly dataSet = input<unknown>();
-}
-
-/** Mock conversation component for unit testing `SqlBuilderComponent`. */
-@Component({
-  selector: 'app-conversation',
-  template: '<div data-testid="mock-conversation"></div>',
-})
-class MockConversationComponent {}
 
 describe('SqlBuilderComponent', () => {
   let component: SqlBuilderComponent;
@@ -96,17 +79,10 @@ describe('SqlBuilderComponent', () => {
       globalParams: signal<Record<string, unknown>>({ dept: 'Cardiology' }),
     };
 
-    TestBed.overrideComponent(SqlBuilderComponent, {
-      remove: { imports: [VizTableComponent, ConversationComponent] },
-      add: { imports: [MockVizTableComponent, MockConversationComponent] },
+    TestBed.overrideComponent(VizTableComponent, {
+      set: { template: '<div data-testid="mock-viz-table"></div>', imports: [] },
     });
-    TestBed.overrideComponent(SqlBuilderComponent, {
-      set: {
-        template: readTemplate('./sql-builder.component.html'),
-        templateUrl: undefined,
-        schemas: [NO_ERRORS_SCHEMA],
-      },
-    });
+    TestBed.overrideComponent(ConversationComponent, { set: { template: '', imports: [] } });
 
     await TestBed.configureTestingModule({
       imports: [SqlBuilderComponent],
@@ -127,7 +103,7 @@ describe('SqlBuilderComponent', () => {
     component = fixture.componentInstance;
     fixture.componentRef.setInput('dashboardId', 'd1');
     fixture.componentRef.setInput('widgetId', 'w1');
-    fixture.componentRef.setInput('initialSql', "SELECT * FROM t WHERE d='{{dept}}'");
+    fixture.componentRef.setInput('sql', "SELECT * FROM t WHERE d='{{dept}}'");
     fixture.detectChanges();
   });
 
@@ -269,15 +245,11 @@ describe('SqlBuilderComponent', () => {
     );
     component.loadSchemaForAutocomplete();
 
-    mockSchemaApi.getDatabaseSchemaApiV1SchemaGet.mockReturnValue(
-      throwError(() => new Error('fail')),
-    );
+    const schemaError = new Error('fail');
+    mockSchemaApi.getDatabaseSchemaApiV1SchemaGet.mockReturnValue(throwError(() => schemaError));
     component.loadSchemaForAutocomplete();
 
-    expect(consoleSpy).toHaveBeenCalledWith(
-      'Failed to load schema for autocomplete',
-      expect.anything(),
-    );
+    expect(consoleSpy).toHaveBeenCalledWith('Failed to load schema for autocomplete', schemaError);
     consoleSpy.mockRestore();
   });
 
@@ -417,17 +389,10 @@ describe('SqlBuilderComponent template wiring', () => {
         { provide: BASE_PATH, useValue: 'http://api' },
       ],
     })
-      .overrideComponent(SqlBuilderComponent, {
-        remove: { imports: [VizTableComponent, ConversationComponent] },
-        add: { imports: [MockVizTableComponent, MockConversationComponent] },
+      .overrideComponent(VizTableComponent, {
+        set: { template: '<div data-testid="mock-viz-table"></div>', imports: [] },
       })
-      .overrideComponent(SqlBuilderComponent, {
-        set: {
-          template: readTemplate('./sql-builder.component.html'),
-          templateUrl: undefined,
-          schemas: [NO_ERRORS_SCHEMA],
-        },
-      })
+      .overrideComponent(ConversationComponent, { set: { template: '', imports: [] } })
       .compileComponents();
 
     fixture = TestBed.createComponent(SqlBuilderComponent);
@@ -495,7 +460,7 @@ describe('SqlBuilderComponent template wiring', () => {
   it('should render result states in template', () => {
     component.latestResult.set({ columns: ['a'], data: [{ a: 1 }] });
     fixture.detectChanges();
-    expect(fixture.debugElement.query(By.directive(MockVizTableComponent))).toBeTruthy();
+    expect(fixture.debugElement.query(By.directive(VizTableComponent))).toBeTruthy();
 
     component.latestResult.set(null);
     component.isRunning.set(true);
@@ -507,5 +472,12 @@ describe('SqlBuilderComponent template wiring', () => {
     expect((fixture.debugElement.nativeElement as HTMLElement).textContent).toContain(
       'Run query to see results',
     );
+  });
+
+  it('should update selectedTabIndex when MatTabGroup emits selectedIndexChange', () => {
+    fixture.debugElement
+      .query(By.directive(MatTabGroup))
+      .triggerEventHandler('selectedIndexChange', 1);
+    expect(component.selectedTabIndex()).toBe(1);
   });
 });

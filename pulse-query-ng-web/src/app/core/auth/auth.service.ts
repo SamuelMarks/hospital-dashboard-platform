@@ -1,34 +1,48 @@
 /**
- * @fileoverview Core authentication service managing JWT access/refresh tokens,
- * user session state signals, login/registration flows, and automatic session restoration.
+ * @fileoverview Core authentication service keeping short-lived JWT access tokens strictly in memory
+ * and delegating long-lived refresh token rotation/revocation to `HttpOnly; Secure; SameSite=Strict` cookies.
  */
 
 import { safeStorage } from '../storage.utils';
 import { Service, computed, signal, inject, PLATFORM_ID, Signal } from '@angular/core';
 import { isPlatformBrowser, DOCUMENT } from '@angular/common';
 import { Router } from '@angular/router';
-import { tap, catchError, Observable, throwError, switchMap, finalize, shareReplay } from 'rxjs';
+import {
+  tap,
+  catchError,
+  firstValueFrom,
+  of,
+  Observable,
+  throwError,
+  switchMap,
+  finalize,
+  shareReplay,
+} from 'rxjs';
 import { AuthService as AuthApiClient, Token, UserResponse, UserCreate } from '../../api-client';
 
 /**
- * Singleton authentication service responsible for user identity state,
- * token storage, and communicating with backend `/api/v1/auth` endpoints.
+ * Singleton authentication service keeping short-lived access tokens in memory signals
+ * while rotating long-lived refresh tokens via `HttpOnly; Secure; SameSite=Strict` cookies.
  */
 @Service()
 export class AuthService {
-  /** LocalStorage key used to persist the JWT access token. */
-  private readonly TOKEN_KEY = 'pulse_auth_token';
-  /** LocalStorage key used to persist the JWT refresh token. */
-  private readonly REFRESH_TOKEN_KEY = 'pulse_refresh_token';
+  /** Ephemeral bootstrap seed key consumed and purged into memory if pre-seeded before bootstrap. */
+  private readonly BOOTSTRAP_SEED_KEY = 'pulse_auth_token';
+  /** Legacy refresh token storage key purged unconditionally to prevent XSS exposure. */
+  private readonly LEGACY_REFRESH_KEY = 'pulse_refresh_token';
   /** Generated OpenAPI authentication client. */
   private readonly api = inject(AuthApiClient);
   /** Angular router used for post-logout navigation. */
   private readonly router = inject(Router);
-  /** Angular platform token used to guard browser storage operations during SSR. */
+  /** Angular platform token used to guard browser operations during SSR. */
   private readonly platformId = inject(PLATFORM_ID);
   /** Injected DOM document reference for syncing document language attributes. */
   private readonly document = inject(DOCUMENT);
 
+  /** In-memory signal storing the short-lived JWT access token (never persisted to `localStorage`). */
+  private readonly _accessToken = signal<string | null>(null);
+  /** Signal tracking whether an authenticated cookie-backed session has been established. */
+  private readonly _hasSession = signal<boolean>(false);
   /** Internal writable signal holding the authenticated user profile. */
   private readonly _currentUser = signal<UserResponse | null>(null);
   /** Shared in-flight observable for concurrent token refresh requests. */
@@ -42,84 +56,107 @@ export class AuthService {
     () => this._currentUser()?.language_preference || 'en',
   );
 
-  /** Computed signal indicating whether the user is currently authenticated or holds a stored token. */
+  /** Computed signal indicating whether the user currently holds an active in-memory session. */
   readonly isAuthenticated: Signal<boolean> = computed(() => {
-    return !!this._currentUser() || this.hasStoredToken();
+    return !!this._currentUser() || !!this._accessToken();
   });
 
   /**
-   * Initializes authentication state during application bootstrap by restoring any saved browser session.
+   * Initializes authentication state during application bootstrap by migrating any pre-seeded token
+   * into memory or silently rotating the `HttpOnly` refresh cookie to restore an active browser session.
    *
-   * @returns Promise that resolves once initial session check is triggered.
+   * @returns Promise that resolves once initial session restoration completes.
    */
-  initialize(): Promise<void> {
-    return new Promise((resolve) => {
-      if (isPlatformBrowser(this.platformId)) {
-        this.tryRestoreSession();
-      }
-      resolve();
-    });
+  async initialize(): Promise<void> {
+    if (!isPlatformBrowser(this.platformId)) {
+      return;
+    }
+
+    safeStorage.removeItem(this.LEGACY_REFRESH_KEY);
+    const token = this.getToken();
+    if (token) {
+      await firstValueFrom(this.fetchMe$());
+      return;
+    }
+
+    await firstValueFrom(
+      this.api.refreshAccessTokenApiV1AuthRefreshPost({}).pipe(
+        switchMap((rotated: Token) => {
+          this._accessToken.set(rotated.access_token);
+          this._hasSession.set(true);
+          return this.fetchMe$();
+        }),
+        catchError(() => of(null)),
+      ),
+    );
   }
 
   /**
-   * Retrieves the current JWT access token from browser storage.
+   * Retrieves the current short-lived JWT access token from memory (consuming and purging any
+   * pre-seeded bootstrap token from storage if present).
    *
-   * @returns Stored JWT access token string, or `null` if unavailable or running on the server.
+   * @returns Active in-memory JWT access token string, or `null` if unauthenticated or on SSR.
    */
   getToken(): string | null {
-    if (isPlatformBrowser(this.platformId)) {
-      return safeStorage.getItem(this.TOKEN_KEY);
+    if (!isPlatformBrowser(this.platformId)) {
+      return null;
+    }
+    const inMemory = this._accessToken();
+    if (inMemory) {
+      return inMemory;
+    }
+    const seeded = safeStorage.getItem(this.BOOTSTRAP_SEED_KEY);
+    if (seeded) {
+      safeStorage.removeItem(this.BOOTSTRAP_SEED_KEY);
+      this._accessToken.set(seeded);
+      this._hasSession.set(true);
+      return seeded;
     }
     return null;
   }
 
   /**
-   * Retrieves the current JWT refresh token from browser storage.
+   * Indicates whether `authInterceptor` may attempt silent rotation via the `HttpOnly` refresh cookie.
    *
-   * @returns Stored JWT refresh token string, or `null` if unavailable or running on the server.
+   * @returns True when an authenticated browser session is active.
    */
-  getRefreshToken(): string | null {
-    if (isPlatformBrowser(this.platformId)) {
-      return safeStorage.getItem(this.REFRESH_TOKEN_KEY);
-    }
-    return null;
+  canAttemptRefresh(): boolean {
+    return isPlatformBrowser(this.platformId) && this._hasSession();
   }
 
   /**
-   * Refreshes the active authentication token using the stored refresh token.
-   * Serializes concurrent calls to avoid issuing redundant rotation requests.
+   * Rotates the active session via the `HttpOnly; Secure; SameSite=Strict` refresh cookie
+   * without reading or storing refresh tokens in JavaScript-accessible storage.
    *
-   * @returns Observable emitting the newly rotated Token pair.
+   * @returns Observable emitting the newly rotated `Token`.
    */
   refreshToken(): Observable<Token> {
     if (this.refreshInProgress$) {
       return this.refreshInProgress$;
     }
 
-    const refreshTok = this.getRefreshToken();
-    if (!refreshTok) {
-      return throwError(() => new Error('No refresh token available'));
+    if (!this.canAttemptRefresh()) {
+      return throwError(() => new Error('No active refresh session available'));
     }
 
-    this.refreshInProgress$ = this.api
-      .refreshAccessTokenApiV1AuthRefreshPost({ refresh_token: refreshTok })
-      .pipe(
-        tap((token: Token) => this.handleAuthSuccess(token)),
-        catchError((err: unknown) => {
-          this.logout();
-          return throwError(() => err);
-        }),
-        finalize(() => {
-          this.refreshInProgress$ = null;
-        }),
-        shareReplay(1),
-      );
+    this.refreshInProgress$ = this.api.refreshAccessTokenApiV1AuthRefreshPost({}).pipe(
+      tap((token: Token) => this.handleAuthSuccess(token)),
+      catchError((err: unknown) => {
+        this.logout();
+        return throwError(() => err);
+      }),
+      finalize(() => {
+        this.refreshInProgress$ = null;
+      }),
+      shareReplay(1),
+    );
 
     return this.refreshInProgress$;
   }
 
   /**
-   * Authenticates a user with email and password credentials and stores the resulting token pair.
+   * Authenticates a user with email and password credentials, storing the short-lived access token
+   * strictly in memory while the server sets the `HttpOnly; Secure; SameSite=Strict` refresh cookie.
    *
    * @param credentials - User login credentials containing email and password.
    * @returns Observable emitting the issued authentication `Token`.
@@ -146,71 +183,75 @@ export class AuthService {
   }
 
   /**
-   * Clears stored authentication tokens, resets current user state, and optionally redirects to `/login`.
+   * Clears in-memory authentication state, revokes and expires the `HttpOnly` refresh cookie,
+   * and optionally redirects to `/login`.
    *
    * @param redirect - Whether to navigate to the `/login` page after clearing credentials.
    */
   logout(redirect = true): void {
-    if (isPlatformBrowser(this.platformId)) {
-      safeStorage.removeItem(this.TOKEN_KEY);
-      safeStorage.removeItem(this.REFRESH_TOKEN_KEY);
-    }
+    const hadSession = this._hasSession();
+    this._accessToken.set(null);
+    this._hasSession.set(false);
     this._currentUser.set(null);
+
+    if (isPlatformBrowser(this.platformId)) {
+      safeStorage.removeItem(this.BOOTSTRAP_SEED_KEY);
+      safeStorage.removeItem(this.LEGACY_REFRESH_KEY);
+      if (hadSession) {
+        this.api
+          .revokeSessionApiV1AuthRevokePost({})
+          .pipe(catchError(() => of(null)))
+          .subscribe();
+      }
+    }
+
     if (redirect) {
       this.router.navigate(['/login']);
     }
   }
 
   /**
-   * Checks whether a non-empty access token currently exists in browser storage.
+   * Checks whether a non-empty access token is currently held in memory (or bootstrap seed).
    *
-   * @returns True if an access token is present in storage on a browser platform.
+   * @returns True if an access token is available on a browser platform.
    */
   hasStoredToken(): boolean {
-    if (isPlatformBrowser(this.platformId)) {
-      return !!safeStorage.getItem(this.TOKEN_KEY);
-    }
-    return false;
+    return this.getToken() !== null;
   }
 
   /**
-   * Persists issued tokens in browser storage and triggers loading of the authenticated user profile.
+   * Stores the issued short-lived access token in memory (purging any legacy `localStorage` keys)
+   * and loads the authenticated user profile.
    *
-   * @param token - Token response payload containing `access_token` and optional `refresh_token`.
+   * @param token - Token response payload containing `access_token`.
    */
   private handleAuthSuccess(token: Token): void {
+    this._accessToken.set(token.access_token);
+    this._hasSession.set(true);
     if (isPlatformBrowser(this.platformId)) {
-      safeStorage.setItem(this.TOKEN_KEY, token.access_token);
-      if (token.refresh_token) {
-        safeStorage.setItem(this.REFRESH_TOKEN_KEY, token.refresh_token);
-      }
+      safeStorage.removeItem(this.BOOTSTRAP_SEED_KEY);
+      safeStorage.removeItem(this.LEGACY_REFRESH_KEY);
     }
-    this.fetchMe();
-  }
-
-  /**
-   * Restores the user profile from the backend if a stored access token is present.
-   */
-  private tryRestoreSession(): void {
-    if (this.hasStoredToken()) {
-      this.fetchMe();
-    }
+    this.fetchMe$().subscribe();
   }
 
   /**
    * Fetches the authenticated user's profile from `/api/v1/auth/me` and logs out on failure.
+   *
+   * @returns Observable emitting the resolved `UserResponse` or `null` on failure.
    */
-  private fetchMe(): void {
-    this.api.readUsersMeApiV1AuthMeGet().subscribe({
-      next: (user: UserResponse) => {
+  private fetchMe$(): Observable<UserResponse | null> {
+    return this.api.readUsersMeApiV1AuthMeGet().pipe(
+      tap((user: UserResponse) => {
         this._currentUser.set(user);
         if (isPlatformBrowser(this.platformId) && this.document?.documentElement) {
           this.document.documentElement.lang = user.language_preference || 'en';
         }
-      },
-      error: () => {
+      }),
+      catchError(() => {
         this.logout();
-      },
-    });
+        return of(null);
+      }),
+    );
   }
 }

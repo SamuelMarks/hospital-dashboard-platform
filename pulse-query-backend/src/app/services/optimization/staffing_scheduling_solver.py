@@ -23,7 +23,7 @@ from app.services.optimization.des_baseline_engine import evaluate_staffing_sche
 from app.services.optimization.institution_profiles import get_institution_profile_result
 from app.services.optimization.mpax_lp_runner import (
   optimization_solution_cache,
-  solve_mpax_linear_program,
+  solve_mpax_linear_program_result,
 )
 
 SEASON_WINDOWS: tuple[tuple[str, float, float], ...] = (
@@ -206,17 +206,20 @@ def solve_staffing_optimization_result(
   if cached is not None:
     return Ok(cached)
 
-  primal, obj_val = solve_mpax_linear_program(cost_list, a_rows, b_vals, g_rows, h_vals, l_bounds, u_bounds)
+  lp_res = solve_mpax_linear_program_result(cost_list, a_rows, b_vals, g_rows, h_vals, l_bounds, u_bounds)
+  if isinstance(lp_res, Err):
+    return lp_res
+  lp_sol = lp_res.value
 
-  staffing_rows = _build_staffing_rows(profile, units, primal)
+  staffing_rows = _build_staffing_rows(profile, units, lp_sol.primal)
   des_summary = evaluate_staffing_schedule_des(staffing_rows=staffing_rows)
   elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
   payload = OptimizationSolutionPayload(
     use_case="staffing_optimization",
     institution_id=profile.institution_id,
-    solver_status="OPTIMAL",
-    objective_value=obj_val,
+    solver_status=lp_sol.solver_status,
+    objective_value=lp_sol.objective_value,
     solve_time_ms=elapsed_ms,
     service_unit_assignments=[],
     surgical_schedule_assignments=[],

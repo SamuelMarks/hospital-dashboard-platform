@@ -13,11 +13,12 @@ import kotlinx.serialization.Serializable
 /**
  * Represents an ad-hoc query staged in the user's mobile cart.
  *
- * @property id Unique staging identifier.
- * @property title Human-readable label for the staged widget.
- * @property sql The SQL analytical query string.
- * @property visualization Target chart/table visualization type.
- * @property addedAt Epoch timestamp when the query was staged.
+ *
+ * @property id Id value.
+ * @property title Title value.
+ * @property sql Sql value.
+ * @property visualization Visualization value.
+ * @property addedAt Added at value.
  */
 @Serializable
 data class StagedQuery(
@@ -33,6 +34,7 @@ data class StagedQuery(
  */
 class QueryCartRepository {
 
+    /** Staged queries property. */
     private val _stagedQueries = MutableStateFlow<List<StagedQuery>>(emptyList())
     /** StateFlow emitting the currently staged queries in the cart. */
     val stagedQueries: StateFlow<List<StagedQuery>> = _stagedQueries.asStateFlow()

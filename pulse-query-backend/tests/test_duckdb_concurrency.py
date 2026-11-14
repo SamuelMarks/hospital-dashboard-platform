@@ -11,6 +11,7 @@ import os
 import tempfile
 from typing import TypedDict
 
+from app.core.result import Ok
 from app.database.duckdb import DuckDBManager
 
 
@@ -41,7 +42,9 @@ def _run_worker_query(db_path: str, thread_idx: int) -> WorkerQueryResultDict:
       WorkerQueryResultDict: Execution result summary with thread index and row count.
   """
   manager = DuckDBManager(db_path=db_path)
-  conn = manager.get_readonly_connection()
+  conn_res = manager.get_readonly_connection_result()
+  assert isinstance(conn_res, Ok)
+  conn = conn_res.value
   try:
     cursor = conn.cursor()
     res = cursor.execute(f"SELECT {thread_idx} AS worker_id, COUNT(*) AS cnt FROM census").fetchall()
@@ -60,18 +63,17 @@ def test_concurrent_readonly_query_execution() -> None:
   try:
     # Initialize schema and seed data
     init_manager = DuckDBManager(db_path=temp_path)
-    init_conn = init_manager.get_connection()
+    init_res = init_manager.get_connection_result()
+    assert isinstance(init_res, Ok)
+    init_conn = init_res.value
     init_conn.execute("CREATE TABLE census (id INT, unit VARCHAR)")
     init_conn.execute("INSERT INTO census VALUES (1, 'ICU'), (2, 'ER'), (3, 'Cardiology')")
     init_conn.close()
 
     num_workers = 15
-    results = []
-
     with concurrent.futures.ThreadPoolExecutor(max_workers=num_workers) as executor:
       futures = [executor.submit(_run_worker_query, temp_path, i) for i in range(num_workers)]
-      for future in concurrent.futures.as_completed(futures):
-        results.append(future.result())
+      results = [future.result() for future in concurrent.futures.as_completed(futures)]
 
     assert len(results) == num_workers
     assert all(r["success"] for r in results)
@@ -92,13 +94,17 @@ def test_sequential_write_and_read_isolation() -> None:
     manager = DuckDBManager(db_path=temp_path)
 
     # 1. Write initial rows
-    conn1 = manager.get_connection()
+    conn1_res = manager.get_connection_result()
+    assert isinstance(conn1_res, Ok)
+    conn1 = conn1_res.value
     conn1.execute("CREATE TABLE admissions (id INT, patient VARCHAR)")
     conn1.execute("INSERT INTO admissions VALUES (101, 'Patient A')")
     conn1.close()
 
     # 2. Read back over readonly connection
-    read_conn1 = manager.get_readonly_connection()
+    read1_res = manager.get_readonly_connection_result()
+    assert isinstance(read1_res, Ok)
+    read_conn1 = read1_res.value
     row1 = read_conn1.cursor().execute("SELECT COUNT(*) FROM admissions").fetchone()
     assert row1 is not None
     count1 = row1[0]
@@ -106,12 +112,16 @@ def test_sequential_write_and_read_isolation() -> None:
     assert count1 == 1
 
     # 3. Append more rows over write connection
-    conn2 = manager.get_connection()
+    conn2_res = manager.get_connection_result()
+    assert isinstance(conn2_res, Ok)
+    conn2 = conn2_res.value
     conn2.execute("INSERT INTO admissions VALUES (102, 'Patient B'), (103, 'Patient C')")
     conn2.close()
 
     # 4. Read back over new readonly connection
-    read_conn2 = manager.get_readonly_connection()
+    read2_res = manager.get_readonly_connection_result()
+    assert isinstance(read2_res, Ok)
+    read_conn2 = read2_res.value
     row2 = read_conn2.cursor().execute("SELECT COUNT(*) FROM admissions").fetchone()
     assert row2 is not None
     count2 = row2[0]

@@ -1,6 +1,4 @@
-"""
-Tests for Execution Router + Parameter Injection across dashboard and single-widget refresh.
-"""
+"""Tests for Execution Router + Parameter Injection across dashboard and single-widget refresh."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
@@ -48,7 +46,7 @@ async def test_refresh_dashboard_injects_global_params() -> None:
     patch("app.api.routers.execution.run_sql_widget") as mock_runner,
     patch("app.api.routers.execution.cache_service") as mock_cache,
   ):
-    mock_duck.get_readonly_connection.return_value = MagicMock()
+    mock_duck.get_readonly_connection_result.return_value = MagicMock()
     mock_cache.get.return_value = None
     mock_runner.return_value = {"data": []}
 
@@ -105,7 +103,7 @@ async def test_refresh_single_widget_injects_global_params() -> None:
     patch("app.api.routers.execution.run_sql_widget") as mock_runner,
     patch("app.api.routers.execution.cache_service") as mock_cache,
   ):
-    mock_duck.get_readonly_connection.return_value = MagicMock()
+    mock_duck.get_readonly_connection_result.return_value = MagicMock()
     mock_cache.get.return_value = None
     mock_runner.return_value = {"data": [{"cnt": 5}], "columns": ["cnt"], "error": None}
 

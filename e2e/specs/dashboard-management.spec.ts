@@ -55,6 +55,7 @@ test.describe("Dashboard Management & Layout", () => {
 
     let menuButtons = await page.locator('[data-testid="btn-card-menu"]').all();
     while (menuButtons.length > 0) {
+      const prevCount = menuButtons.length;
       await menuButtons[0].click();
       await page.locator('button:has-text("Delete")').click();
 
@@ -63,8 +64,10 @@ test.describe("Dashboard Management & Layout", () => {
         .locator('mat-dialog-container button:has-text("Confirm")')
         .click();
 
-      // Wait for it to disappear from DOM
-      await page.waitForTimeout(500); // brief wait for animation/api
+      // Deterministically wait for the card count to decrease and dialog to close
+      await expect(page.locator('[data-testid="btn-card-menu"]')).toHaveCount(
+        prevCount - 1,
+      );
       menuButtons = await page.locator('[data-testid="btn-card-menu"]').all();
     }
 

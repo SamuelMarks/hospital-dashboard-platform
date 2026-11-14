@@ -24,9 +24,7 @@ from app.services.sql_generator import SQLGeneratorService
 
 
 class FakeSchemaService(SchemaService):
-  """
-  Deterministic typed `SchemaService` test double returning a fixed DDL schema string.
-  """
+  """Deterministic typed `SchemaService` test double returning a fixed DDL schema string."""
 
   def get_schema_context_string(self, conn: DuckDBConnectionProtocol | None = None) -> str:
     """
@@ -128,7 +126,14 @@ async def test_run_arena_uses_zero_shot_messages(
   db_session: AsyncSession,
   persisted_user: User,
 ) -> None:
-  """Verify 'zero-shot' strategy prompt construction and ExperimentLog persistence."""
+  """
+  Verify 'zero-shot' strategy prompt construction and ExperimentLog persistence.
+
+  Args:
+      orchestrator (SQLGeneratorService): SQL generator orchestrator service instance under test.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      persisted_user (User): Committed SQLAlchemy User record stored in the test database.
+  """
   fake_llm = FakeLLMArenaClient([ArenaResponse("Model A", "id-a", "SELECT 1", 100, None)])
   orchestrator.llm = fake_llm
 
@@ -153,7 +158,15 @@ async def test_run_arena_uses_rag_messages(
   persisted_user: User,
   monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-  """Verify 'rag-few-shot' strategy prompt construction and ExperimentLog persistence."""
+  """
+  Verify 'rag-few-shot' strategy prompt construction and ExperimentLog persistence.
+
+  Args:
+      orchestrator (SQLGeneratorService): SQL generator orchestrator service instance under test.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      persisted_user (User): Committed SQLAlchemy User record stored in the test database.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   fake_llm = FakeLLMArenaClient()
   orchestrator.llm = fake_llm
   monkeypatch.setattr(
@@ -178,7 +191,14 @@ async def test_run_arena_uses_cot_messages(
   db_session: AsyncSession,
   persisted_user: User,
 ) -> None:
-  """Verify 'cot-macro' strategy prompt construction and ExperimentLog persistence."""
+  """
+  Verify 'cot-macro' strategy prompt construction and ExperimentLog persistence.
+
+  Args:
+      orchestrator (SQLGeneratorService): SQL generator orchestrator service instance under test.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      persisted_user (User): Committed SQLAlchemy User record stored in the test database.
+  """
   fake_llm = FakeLLMArenaClient()
   orchestrator.llm = fake_llm
 

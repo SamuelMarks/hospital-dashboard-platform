@@ -25,9 +25,12 @@ import kotlinx.serialization.Serializable
 /**
  * Metadata for an LLM or On-Device ML (LiteRT) model in the optimization compendium.  Attributes:     model_id (str): Canonical model identifier (e.g., `'gemini-2.5-pro'`, `'medgemma-27b-text-it'`).     display_name (str): Human-readable model name.     family (Literal[\"gemini\", \"gemma\", \"medgemma\", \"vaultgemma\", \"deepseek\", \"llama\", \"litert_odml\"]): Model family.     deployment_target (Literal[\"gcp_cloud\", \"tpu_fine_tuned\", \"local_ollama\", \"litert_on_device\"]): Execution runtime.     supports_differential_privacy (bool): True for privacy-hardened models such as VaultGemma.     supports_hot_loading (bool): True if hot-loadable via LiteRT on Android/Chrome.
  *
- * @property modelId * @param displayName
- * @property family * @param deploymentTarget
- * @property supportsDifferentialPrivacy * @param supportsHotLoading
+ * @property modelId `modelId` property value.
+ * @property displayName `displayName` property value.
+ * @property family `family` property value.
+ * @property deploymentTarget `deploymentTarget` property value.
+ * @property supportsDifferentialPrivacy `supportsDifferentialPrivacy` property value.
+ * @property supportsHotLoading `supportsHotLoading` property value.
  */
 @Serializable
 data class ModelCompendiumEntrySchema(

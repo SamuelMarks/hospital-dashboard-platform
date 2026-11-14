@@ -11,7 +11,6 @@ It handles:
 5. Generating sample data if the directory is empty.
 """
 
-from builtins import open as open
 import csv
 from datetime import datetime, timedelta
 import logging
@@ -27,8 +26,9 @@ from app.core.diagnostics import (
   diagnostics_registry,
   format_missing_data_warning_banner,
 )
-from app.core.result import AppResult, Ok
+from app.core.result import AppResult, Err, Ok
 from app.database.duckdb import DuckDBConnectionProtocol, duckdb_manager
+from app.database.duckdb_init import create_hospital_macros
 
 logger = logging.getLogger("data_ingestion")
 
@@ -47,6 +47,7 @@ _TABLE_NAME_MAP: dict[str, str] = {
 class DataIngestionService:
   """
   Service responsible for synchronizing the flat-file data layer (CSVs)
+
   with the in-memory or persisted DuckDB instance.
   """
 
@@ -83,6 +84,7 @@ class DataIngestionService:
   def generate_sample_data(filepath: str, rows: int = 1000) -> None:
     """
     Generates dummy hospital data if no data exists.
+
     Ensures the system is playable immediately after a fresh clone.
 
     Args:
@@ -146,13 +148,14 @@ class DataIngestionService:
             ]
           )
       logger.info(f"✅ Sample data created at {filepath}")
-    except OSError as e:
-      logger.error(f"❌ Failed to generate sample data: {e}")
+    except OSError:
+      logger.exception("❌ Failed to generate sample data")
 
   @staticmethod
   def generate_synthetic_sample_data(filepath: str, rows: int = 1000) -> None:
     """
     Generates dummy synthetic hospital data matching the clinical schema if missing.
+
     Includes sequential bed turnover admissions within 30-180 minutes of prior unit
     discharges so bed turnover analytics return realistic non-null metrics.
 
@@ -218,8 +221,8 @@ class DataIngestionService:
             ]
           )
       logger.info(f"✅ Synthetic clinical sample data created at {filepath}")
-    except OSError as e:
-      logger.error(f"❌ Failed to generate synthetic clinical sample data: {e}")
+    except OSError:
+      logger.exception("❌ Failed to generate synthetic clinical sample data")
 
   @classmethod
   def _ingest_single_csv(
@@ -271,9 +274,8 @@ class DataIngestionService:
       diagnostics_registry.data_status.row_counts[table_name] = row_count
       if table_name == "hospital_data":
         diagnostics_registry.data_status.row_counts["hospital_episodes"] = row_count
-      return True
     except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as e:
-      logger.error(f"       ❌ Failed to load {filename}: {e}")
+      logger.exception(f"       ❌ Failed to load {filename}")
       diagnostics_registry.add_warning(
         code="CSV_INGESTION_FAILED",
         message=f"Failed to ingest CSV '{filename}': {e}",
@@ -281,24 +283,26 @@ class DataIngestionService:
         remediation=f"Verify CSV syntax and encoding for {filename}.",
       )
       return False
+    else:
+      return True
 
   @classmethod
   def _create_normalized_views(cls, conn: DuckDBConnectionProtocol) -> None:
     """
     Creates normalized `patients`, `visits`, and unified `hospital_data` views so queries
+
     referencing clinical, operational, or T1D cohort columns bind cleanly across all three relations.
 
     Args:
         conn (DuckDBConnectionProtocol): Active DuckDB read-write connection.
     """
-    from app.database.duckdb_init import create_hospital_macros
-
     create_hospital_macros(conn)
 
   @classmethod
   def _ensure_alias_views(cls, conn: DuckDBConnectionProtocol) -> None:
     """
     Creates compatibility alias views between `synthetic_hospital_data`, `hospital_episodes`,
+
     and `hospital_data`, as well as `patient_admissions`, `incoming_patients`, `patients`, and `visits` views.
 
     Args:
@@ -359,6 +363,7 @@ class DataIngestionService:
   def ingest_all_csvs(cls, data_dir: str | None = None) -> list[str]:
     """
     Scans the data directory and loads every `.csv` file into DuckDB as a table.
+
     Optimizes query performance by creating indices on key dimension columns.
 
     Args:
@@ -393,7 +398,18 @@ class DataIngestionService:
 
     ingested_tables: list[str] = []
     with duckdb_manager.read_write_lock():
-      conn = duckdb_manager.get_connection()
+      conn_res = duckdb_manager.get_connection_result()
+      if isinstance(conn_res, Err):
+        logger.critical(f"❌ Fatal error opening DuckDB during ingestion: {conn_res.error.message}")
+        diagnostics_registry.add_warning(
+          code="FATAL_INGESTION_ERROR",
+          message=f"Fatal error during data ingestion: {conn_res.error.message}",
+          severity="critical",
+          remediation="Check filesystem permissions and database engine state.",
+        )
+        return ingested_tables
+
+      conn = conn_res.value
       files_processed = 0
 
       try:
@@ -466,3 +482,13 @@ class DataIngestionService:
 
 # Singleton instance
 data_ingestion_service = DataIngestionService()
+
+__all__ = [
+  "BACKEND_ROOT",
+  "DATA_DIR",
+  "DEFAULT_CSV_FILENAME",
+  "DEFAULT_CSV_PATH",
+  "PROJECT_ROOT",
+  "DataIngestionService",
+  "data_ingestion_service",
+]

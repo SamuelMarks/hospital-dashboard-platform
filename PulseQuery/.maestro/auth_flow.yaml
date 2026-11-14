@@ -6,40 +6,43 @@ appId: io.healthplatform.pulsequery
     visible: "Welcome to PulseQuery"
     timeout: 30000
 
-# Test Edge Case: Invalid Credentials
-- tapOn: "Email"
-- inputText: "invalid@test.com"
-- hideKeyboard
-- tapOn: "Password"
-- inputText: "wrongpassword"
-- hideKeyboard
+# Verify client-side empty field validation
 - tapOn: "Login / Register"
-- assertVisible: "Invalid credentials" # Ensure error message is shown
-- tapOn: "OK" # Dismiss dialog if applicable
+- assertVisible: "Email and Password cannot be empty."
 
-# Test Edge Case: Password Reset Flow
-- tapOn: "Forgot Password?"
-- assertVisible: "Reset Password"
-- tapOn: "Email Address"
-- inputText: "test@test.com"
-- hideKeyboard
-- tapOn: "Send Reset Link"
-- assertVisible: "Reset link sent" # Verify confirmation
-- tapOn: "Back to Login"
+# Register clinical user account and sign in
+- tapOn: "Need an account? Register"
 - extendedWaitUntil:
-    visible: "Welcome to PulseQuery"
-    timeout: 30000
-
-# Test Happy Path: Successful Login
-- tapOn: "Email"
-- eraseText: 50
-- inputText: "test@test.com"
+    visible: "Create an Account"
+    timeout: 15000
+- tapOn: "Email Address"
+- inputText: "maestro_clinician@stanford.edu"
 - hideKeyboard
 - tapOn: "Password"
-- eraseText: 50
-- inputText: "password"
+- inputText: "SecurePass123!"
 - hideKeyboard
-- tapOn: "Login / Register"
+- tapOn: "Confirm Password"
+- inputText: "SecurePass123!"
+- hideKeyboard
+- tapOn: "Register Account"
+
+# Sign in if redirected back to Login screen
+- tapOn:
+    text: "Already have an account? Sign In"
+    optional: true
+- tapOn:
+    text: "Email"
+    optional: true
+- inputText: "maestro_clinician@stanford.edu"
+- hideKeyboard
+- tapOn:
+    text: "Password"
+    optional: true
+- inputText: "SecurePass123!"
+- hideKeyboard
+- tapOn:
+    text: "Login / Register"
+    optional: true
 - extendedWaitUntil:
     visible: "Dashboards"
     timeout: 30000

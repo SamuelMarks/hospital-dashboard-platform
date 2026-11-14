@@ -1,28 +1,15 @@
 <!-- Enhanced Header with Elevation and Spacing -->
-<mat-toolbar
-  class="ask-data-toolbar border-b px-6 mat-elevation-z1 relative z-10 w-full"
-  style="background: var(--sys-surface); color: var(--sys-text-primary)"
->
-  <mat-icon
-    aria-hidden="true"
-    class="mr-3 text-primary icon-medium scale-110"
-    style="color: var(--sys-primary)"
-    >smart_toy</mat-icon
-  >
-  <div class="flex flex-col leading-tight">
-    <h2 i18n class="font-medium text-base m-0">Ask Data</h2>
-    <span
-      i18n
-      class="text-[10px] text-secondary uppercase tracking-widest font-bold"
-      style="color: var(--sys-text-secondary)"
-      >Ad-Hoc Analysis</span
-    >
+<mat-toolbar class="ask-data-toolbar mat-elevation-z1">
+  <mat-icon aria-hidden="true" class="toolbar-brand-icon">smart_toy</mat-icon>
+  <div class="toolbar-title-group">
+    <h2 i18n class="toolbar-title">Ask Data</h2>
+    <span i18n class="toolbar-subtitle">Ad-Hoc Analysis</span>
   </div>
 
-  <span class="flex-grow"></span>
+  <span class="toolbar-spacer"></span>
 
   <!-- Controls -->
-  <div class="flex items-center gap-3">
+  <div class="toolbar-controls">
     <button
       type="button"
       mat-stroked-button
@@ -31,10 +18,10 @@
       i18n-matTooltip
       matTooltip="Dragging saved queries to dashboards"
     >
-      <mat-icon aria-hidden="true" class="icon-small text-lg mr-1">{{
+      <mat-icon aria-hidden="true" class="cart-btn-icon">{{
         cartCount() > 0 ? 'shopping_cart_checkout' : 'shopping_cart'
       }}</mat-icon>
-      <span i18n class="font-medium">
+      <span i18n>
         {cartCount(), plural, =1 {1 Saved} other {{{ cartCount() }} Saved}}
       </span>
     </button>
@@ -46,7 +33,7 @@
       aria-label="Close Ask Data sidebar"
       (click)="vis.close()"
       data-testid="close-btn"
-      class="ml-2 close-btn"
+      class="close-btn"
     >
       <mat-icon aria-hidden="true">close</mat-icon>
     </button>
@@ -54,10 +41,7 @@
 </mat-toolbar>
 
 <!-- Content Area -->
-<div
-  class="content-area flex-grow relative overflow-hidden bg-background"
-  style="background-color: var(--sys-background)"
->
+<div class="content-area">
   <!-- Loading State -->
   @if (loadingContext()) {
     <div class="center-overlay" data-testid="loading-state">
@@ -66,22 +50,16 @@
         i18n-aria-label
         aria-label="Initializing analytics engine"
       ></mat-spinner>
-      <p i18n class="mt-4 text-xs text-secondary" style="color: var(--sys-text-secondary)">
-        Initializing Analytics Engine...
-      </p>
+      <p i18n class="state-caption">Initializing Analytics Engine...</p>
     </div>
   }
 
   <!-- Error State -->
   @if (contextError(); as err) {
     <div class="center-overlay" role="alert" data-testid="error-state">
-      <mat-icon aria-hidden="true" class="text-4xl mb-2" style="color: var(--sys-error)"
-        >error_outline</mat-icon
-      >
-      <p class="text-sm px-8 text-center" style="color: var(--sys-text-primary)">{{ err }}</p>
-      <button i18n type="button" mat-stroked-button class="mt-4" (click)="vis.close()">
-        Close
-      </button>
+      <mat-icon aria-hidden="true" class="error-icon-lg">error_outline</mat-icon>
+      <p class="error-detail">{{ err }}</p>
+      <button i18n type="button" mat-stroked-button (click)="vis.close()">Close</button>
     </div>
   }
 
@@ -90,11 +68,11 @@
     <app-sql-builder
       [dashboardId]="ids.dashboardId"
       [widgetId]="ids.widgetId"
-      [initialSql]="vis.pendingSql() || 'SELECT * FROM hospital_data LIMIT 5'"
+      [sql]="vis.pendingSql() || 'SELECT * FROM hospital_data LIMIT 5'"
       [initialTab]="1"
       [enableCart]="true"
       (saveToCart)="handleSaveToCart($event)"
-      class="h-full w-full block"
+      class="builder-fill"
     ></app-sql-builder>
   }
 </div>

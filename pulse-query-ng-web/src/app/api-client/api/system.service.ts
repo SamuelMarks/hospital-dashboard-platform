@@ -2,16 +2,14 @@
  * @fileoverview Generated OpenAPI Angular service for Hospital Analytics Platform.
  */
 
-import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
+import { Service } from '@angular/core';
+import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { ReingestResponse } from '../model/reingest-response';
 import { SystemDiagnosticsResponse } from '../model/system-diagnostics-response';
 import { SystemHealthResponse } from '../model/system-health-response';
 
-import { BASE_PATH } from '../variables';
-import { Configuration } from '../configuration';
 import { BaseService } from '../api.base.service';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
@@ -20,14 +18,6 @@ import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
  */
 @Service()
 export class SystemService extends BaseService {
-  /** Angular HttpClient used to dispatch REST requests. */
-  protected readonly httpClient = inject(HttpClient);
-
-  /** Initializes the service with optional base path and OpenAPI configuration. */
-  constructor() {
-    super(inject(BASE_PATH, { optional: true }), inject(Configuration, { optional: true }));
-  }
-
   /**
    * Detailed system diagnostics and troubleshooting guides
    * Provides in-depth diagnostics, environment checks, and actionable troubleshooting guides. Requires an authenticated user session.  Args:     current_user (User): The authenticated user making the request.  Returns:     dict[str, Any]: Detailed diagnostic summary with copyable fix commands.
@@ -48,6 +38,16 @@ export class SystemService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<SystemDiagnosticsResponse>;
+  /**
+   * Detailed system diagnostics and troubleshooting guides
+   * Provides in-depth diagnostics, environment checks, and actionable troubleshooting guides. Requires an authenticated user session.  Args:     current_user (User): The authenticated user making the request.  Returns:     dict[str, Any]: Detailed diagnostic summary with copyable fix commands.
+   * @endpoint get /api/v1/system/diagnostics
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getSystemDiagnosticsApiV1SystemDiagnosticsGet(
     token?: string,
     observe?: 'response',
@@ -58,6 +58,16 @@ export class SystemService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<SystemDiagnosticsResponse>>;
+  /**
+   * Detailed system diagnostics and troubleshooting guides
+   * Provides in-depth diagnostics, environment checks, and actionable troubleshooting guides. Requires an authenticated user session.  Args:     current_user (User): The authenticated user making the request.  Returns:     dict[str, Any]: Detailed diagnostic summary with copyable fix commands.
+   * @endpoint get /api/v1/system/diagnostics
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getSystemDiagnosticsApiV1SystemDiagnosticsGet(
     token?: string,
     observe?: 'events',
@@ -68,6 +78,19 @@ export class SystemService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<SystemDiagnosticsResponse>>;
+  /**
+   * Detailed system diagnostics and troubleshooting guides
+   * Provides in-depth diagnostics, environment checks, and actionable troubleshooting guides. Requires an authenticated user session.  Args:     current_user (User): The authenticated user making the request.  Returns:     dict[str, Any]: Detailed diagnostic summary with copyable fix commands.
+   * @endpoint get /api/v1/system/diagnostics
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getSystemDiagnosticsApiV1SystemDiagnosticsGet(
     token?: string,
     observe: 'body' | 'events' | 'response' = 'body',
@@ -78,7 +101,7 @@ export class SystemService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -158,6 +181,16 @@ export class SystemService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<SystemHealthResponse>;
+  /**
+   * Check aggregate system health and database readiness
+   * Queries live health states for PostgreSQL, DuckDB, data ingestion, and LLM configuration.  Args:     strict (bool): Whether to return HTTP 503 on critical errors.  Returns:     dict[str, Any]: Consolidated system health dictionary.  Raises:     HTTPException: If strict is True and overall_status is critical.
+   * @endpoint get /api/v1/system/health
+   * @param strict If true, returns HTTP 503 when critical components (PostgreSQL/DuckDB) are failing.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getSystemHealthApiV1SystemHealthGet(
     strict?: boolean,
     observe?: 'response',
@@ -168,6 +201,16 @@ export class SystemService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<SystemHealthResponse>>;
+  /**
+   * Check aggregate system health and database readiness
+   * Queries live health states for PostgreSQL, DuckDB, data ingestion, and LLM configuration.  Args:     strict (bool): Whether to return HTTP 503 on critical errors.  Returns:     dict[str, Any]: Consolidated system health dictionary.  Raises:     HTTPException: If strict is True and overall_status is critical.
+   * @endpoint get /api/v1/system/health
+   * @param strict If true, returns HTTP 503 when critical components (PostgreSQL/DuckDB) are failing.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getSystemHealthApiV1SystemHealthGet(
     strict?: boolean,
     observe?: 'events',
@@ -178,6 +221,19 @@ export class SystemService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<SystemHealthResponse>>;
+  /**
+   * Check aggregate system health and database readiness
+   * Queries live health states for PostgreSQL, DuckDB, data ingestion, and LLM configuration.  Args:     strict (bool): Whether to return HTTP 503 on critical errors.  Returns:     dict[str, Any]: Consolidated system health dictionary.  Raises:     HTTPException: If strict is True and overall_status is critical.
+   * @endpoint get /api/v1/system/health
+   * @param strict If true, returns HTTP 503 when critical components (PostgreSQL/DuckDB) are failing.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getSystemHealthApiV1SystemHealthGet(
     strict?: boolean,
     observe: 'body' | 'events' | 'response' = 'body',
@@ -188,7 +244,7 @@ export class SystemService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -262,6 +318,17 @@ export class SystemService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<ReingestResponse>;
+  /**
+   * Trigger manual CSV re-ingestion into DuckDB
+   * Forces reload of all CSV datasets from the data folder into DuckDB tables. Requires administrative privileges.  Args:     current_user (User): The authenticated administrative user.  Returns:     dict[str, Any]: ReingestResponse with updated table row counts.
+   * @endpoint post /api/v1/system/reingest
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public triggerReingestApiV1SystemReingestPost(
     token?: string,
     acceptLanguage?: string,
@@ -273,6 +340,17 @@ export class SystemService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<ReingestResponse>>;
+  /**
+   * Trigger manual CSV re-ingestion into DuckDB
+   * Forces reload of all CSV datasets from the data folder into DuckDB tables. Requires administrative privileges.  Args:     current_user (User): The authenticated administrative user.  Returns:     dict[str, Any]: ReingestResponse with updated table row counts.
+   * @endpoint post /api/v1/system/reingest
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public triggerReingestApiV1SystemReingestPost(
     token?: string,
     acceptLanguage?: string,
@@ -284,6 +362,20 @@ export class SystemService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<ReingestResponse>>;
+  /**
+   * Trigger manual CSV re-ingestion into DuckDB
+   * Forces reload of all CSV datasets from the data folder into DuckDB tables. Requires administrative privileges.  Args:     current_user (User): The authenticated administrative user.  Returns:     dict[str, Any]: ReingestResponse with updated table row counts.
+   * @endpoint post /api/v1/system/reingest
+   * @param token JWT token query parameter for direct browser downloads
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public triggerReingestApiV1SystemReingestPost(
     token?: string,
     acceptLanguage?: string,
@@ -295,7 +387,7 @@ export class SystemService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,

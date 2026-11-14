@@ -88,8 +88,9 @@ fi
 npx -y @openapitools/openapi-generator-cli generate \
   -i "$SCHEMA_FILE" \
   -g typescript-angular \
+  -t "$SCRIPT_DIR/config/openapi-templates/typescript-angular" \
   -o "$FRONTEND_DEST" \
-  --additional-properties=ngVersion=17.0.0,fileNaming=kebab-case \
+  --additional-properties=ngVersion=22.0.0,fileNaming=kebab-case \
   --skip-validate-spec
 
 rm -f "$FRONTEND_DEST/git_push.sh"
@@ -97,8 +98,8 @@ rm -f "$FRONTEND_DEST/git_push.sh"
 set +f
 for _ts_f in "$FRONTEND_DEST/model/"*.ts; do
   [ -f "$_ts_f" ] || continue
-  sed_inplace 's/?:  | null/?: Record<string, any> | null/g' "$_ts_f"
-  sed_inplace 's/?: | null/?: Record<string, any> | null/g' "$_ts_f"
+  sed_inplace 's/?:  | null/?: Record<string, unknown> | null/g' "$_ts_f"
+  sed_inplace 's/?: | null/?: Record<string, unknown> | null/g' "$_ts_f"
 done
 set -f
 
@@ -110,6 +111,7 @@ npx -y @openapitools/openapi-generator-cli generate \
   -i "$SCHEMA_FILE" \
   -g kotlin \
   --library multiplatform \
+  -t "$SCRIPT_DIR/config/openapi-templates/kotlin-multiplatform" \
   -o "$TMP_KMP_DIR" \
   --additional-properties=packageName=io.healthplatform.pulsequery.api,collectionType=list,dateLibrary=kotlinx-datetime \
   --skip-validate-spec
@@ -130,6 +132,8 @@ cat << 'EOF' > "$KMP_DEST/models/WidgetIn.kt"
 package io.healthplatform.pulsequery.api.models
 
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonContentPolymorphicSerializer
@@ -160,48 +164,75 @@ object WidgetInSerializer : JsonContentPolymorphicSerializer<WidgetIn>(WidgetIn:
 /**
  * Polymorphic base model for creating dashboard widgets.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable(with = WidgetInSerializer::class)
 sealed class WidgetIn {
-    /** The title of the widget. */
+    /** Display title of the widget. */
     abstract val title: String
-    /** The widget type identifier (e.g., SQL, TEXT, HTTP). */
+
+    /** Optional subtitle or caption explaining what the widget measures or displays. */
+    abstract val subtitle: String?
+
+    /** Discriminator type of the widget ("SQL", "TEXT", or "HTTP"). */
     abstract val type: String
-    /** The visualization format (e.g., table, bar_chart). */
+
+    /** Visualization identifier ("table", "bar_chart", "line_chart", "pie_chart", "heatmap", "metric", "markdown"). */
     abstract val visualization: String
 
     /**
-     * Payload for creating a SQL widget.
+     * SQL widget creation payload.
+     *
+     * @property title Display title of the SQL widget.
+     * @property subtitle Optional subtitle or caption explaining what the widget measures or displays.
+     * @property type Widget source discriminator ("SQL").
+     * @property visualization Selected chart or table visualization identifier.
+     * @property config SQL query configuration payload.
      */
     @Serializable
     @SerialName("SQL")
     data class Sql(
         override val title: String,
-        override val type: String = "SQL",
-        override val visualization: String = "table",
+        override val subtitle: String? = null,
+        @EncodeDefault override val type: String = "SQL",
+        @EncodeDefault override val visualization: String = "table",
         val config: SqlConfig
     ) : WidgetIn()
 
     /**
-     * Payload for creating a text widget.
+     * Text / Markdown widget creation payload.
+     *
+     * @property title Display title of the text widget.
+     * @property subtitle Optional subtitle or caption explaining what the widget measures or displays.
+     * @property type Widget source discriminator ("TEXT").
+     * @property visualization Selected visualization identifier ("markdown").
+     * @property config Text content configuration payload.
      */
     @Serializable
     @SerialName("TEXT")
     data class Text(
         override val title: String,
-        override val type: String = "TEXT",
-        override val visualization: String = "markdown",
+        override val subtitle: String? = null,
+        @EncodeDefault override val type: String = "TEXT",
+        @EncodeDefault override val visualization: String = "markdown",
         val config: TextConfig
     ) : WidgetIn()
 
     /**
-     * Payload for creating an HTTP widget.
+     * External HTTP endpoint widget creation payload.
+     *
+     * @property title Display title of the HTTP widget.
+     * @property subtitle Optional subtitle or caption explaining what the widget measures or displays.
+     * @property type Widget source discriminator ("HTTP").
+     * @property visualization Selected visualization identifier ("table").
+     * @property config HTTP request configuration payload.
      */
     @Serializable
     @SerialName("HTTP")
     data class Http(
         override val title: String,
-        override val type: String = "HTTP",
-        override val visualization: String = "table",
+        override val subtitle: String? = null,
+        @EncodeDefault override val type: String = "HTTP",
+        @EncodeDefault override val visualization: String = "table",
         val config: HttpConfig
     ) : WidgetIn()
 }

@@ -1,6 +1,4 @@
-"""
-Unit tests for root `scripts/update_coverage_badges.py` coverage verification utility.
-"""
+"""Unit tests for root `scripts/update_coverage_badges.py` coverage verification utility."""
 
 from __future__ import annotations
 
@@ -46,22 +44,35 @@ def test_read_percent_variants() -> None:
 
 
 def test_run_handles_success_and_called_process_error(capsys: pytest.CaptureFixture[str]) -> None:
-  """Verifies `run` executes subprocesses, passes `cwd`, and logs non-zero exit codes."""
+  """
+  Verifies `run` executes subprocesses, passes `cwd`, and raises `CoverageError` on non-zero exit codes.
+
+  Args:
+      capsys (pytest.CaptureFixture[str]): Pytest stdout/stderr capture fixture.
+  """
   with patch("subprocess.run") as mock_run:
     ucb.run(["echo", "ok"], cwd=Path("/tmp"))
     mock_run.assert_called_once_with(["echo", "ok"], cwd="/tmp", check=True)
     out = capsys.readouterr().out
     assert "+ echo ok" in out
 
-  with patch("subprocess.run", side_effect=subprocess.CalledProcessError(2, ["bad"])):
+  with (
+    patch("subprocess.run", side_effect=subprocess.CalledProcessError(2, ["bad"])),
+    pytest.raises(ucb.CoverageError, match="Command bad failed with exit code 2"),
+  ):
     ucb.run(["bad"], cwd=None)
-    err_out = capsys.readouterr().out
-    assert "+ bad" in err_out
-    assert "Warning: Command failed with exit code 2" in err_out
+  err_out = capsys.readouterr().out
+  assert "+ bad" in err_out
 
 
 def test_scan_for_coverage_bypasses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verifies `scan_for_coverage_bypasses` detects bypass comments in Python and TypeScript files."""
+  """
+  Verifies `scan_for_coverage_bypasses` detects bypass comments in Python and TypeScript files.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   nl = chr(10)
   app_dir = tmp_path / "backend" / "src" / "app"
   web_dir = tmp_path / "web" / "src" / "app"
@@ -89,7 +100,13 @@ def test_scan_for_coverage_bypasses(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 def test_compute_test_coverage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verifies `compute_test_coverage` reads `percent_covered` or `percent_covered_display` and errors when missing."""
+  """
+  Verifies `compute_test_coverage` reads `percent_covered` or `percent_covered_display` and errors when missing.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr(ucb, "BACKEND", tmp_path)
   cov_dir = tmp_path / "coverage"
   cov_dir.mkdir(parents=True)
@@ -107,7 +124,13 @@ def test_compute_test_coverage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_compute_doc_coverage_and_class_docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verifies `_check_class_docs` and `compute_doc_coverage` across documented and undocumented AST nodes."""
+  """
+  Verifies `_check_class_docs` and `compute_doc_coverage` across documented and undocumented AST nodes.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   nl = chr(10)
   app_dir = tmp_path / "src" / "app"
   app_dir.mkdir(parents=True)
@@ -159,7 +182,13 @@ def test_compute_doc_coverage_and_class_docs(tmp_path: Path, monkeypatch: pytest
 
 
 def test_replace_insert_and_update_readme(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verifies `replace_badge`, `insert_badges`, and `update_readme` badge manipulation."""
+  """
+  Verifies `replace_badge`, `insert_badges`, and `update_readme` badge manipulation.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   nl = chr(10)
   readme = tmp_path / "README.md"
   monkeypatch.setattr(ucb, "README", readme)
@@ -174,7 +203,17 @@ def test_replace_insert_and_update_readme(tmp_path: Path, monkeypatch: pytest.Mo
 
 
 def test_scan_for_typing_and_reflection_smells(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verifies `scan_for_typing_and_reflection_smells` detects `Any`, `object`, `__dict__`, and `getattr`/`setattr`/`hasattr`."""
+  """
+  Verifies `scan_for_typing_and_reflection_smells` detects `Any`, `object`, `__dict__`, and `getattr`/`setattr`/`hasattr`,
+
+  and passes cleanly on the live repository with default `scan_dirs=None`.
+
+  Args:
+      tmp_path (Path): Isolated pytest temporary directory.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch helper.
+  """
+  assert ucb.scan_for_typing_and_reflection_smells() == []
+
   nl = chr(10)
   src_dir = tmp_path / "src"
   src_dir.mkdir(parents=True)
@@ -192,7 +231,13 @@ def test_scan_for_typing_and_reflection_smells(tmp_path: Path, monkeypatch: pyte
 
 
 def test_main_success_and_failure_branches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verifies `main` and `run_cli_entrypoint` against an unmocked mini-project directory as well as failure paths."""
+  """
+  Verifies `main` and `run_cli_entrypoint` against an unmocked mini-project directory as well as failure paths.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   nl = chr(10)
   app_dir = tmp_path / "pulse-query-backend" / "src" / "app"
   scripts_dir = tmp_path / "scripts"

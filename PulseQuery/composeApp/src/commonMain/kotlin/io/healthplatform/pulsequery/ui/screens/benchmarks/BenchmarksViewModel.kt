@@ -7,8 +7,6 @@ package io.healthplatform.pulsequery.ui.screens.benchmarks
 import io.healthplatform.pulsequery.api.apis.BenchmarksApi
 import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.result.andThenSus
-import io.healthplatform.pulsequery.core.result.asResult
-import io.healthplatform.pulsequery.core.result.asResultMap
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
@@ -90,9 +88,11 @@ class BenchmarksViewModel(
     private val benchmarksApi: BenchmarksApi? = null,
     initialState: BenchmarksUiState = BenchmarksUiState(isLoading = true)
 ) {
+    /** Current benchmarks api property. */
     private val currentBenchmarksApi: BenchmarksApi
         get() = benchmarksApi ?: AppContainer.benchmarksApi
 
+    /** State property. */
     private val _state = MutableStateFlow(initialState)
 
     /** Reactive [StateFlow] of the current [BenchmarksUiState]. */
@@ -122,8 +122,8 @@ class BenchmarksViewModel(
     suspend fun performLoadBenchmarks() {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentBenchmarksApi.getSqlBenchmarksApiV1BenchmarksSqlGet().asResult().andThenSus { sqlRaw ->
-                currentBenchmarksApi.getOptimizationBenchmarksApiV1BenchmarksOptimizationGet().asResultMap { optRaw ->
+            currentBenchmarksApi.getSqlBenchmarksApiV1BenchmarksSqlGet().andThenSus { sqlRaw ->
+                currentBenchmarksApi.getOptimizationBenchmarksApiV1BenchmarksOptimizationGet().map { optRaw ->
                     val sqlItems = sqlRaw.map { parseSqlBenchmarkItem(it) }
                     val optItems = optRaw.map { parseMpaxBenchmarkItem(it) }
                     Pair(sqlItems, optItems)

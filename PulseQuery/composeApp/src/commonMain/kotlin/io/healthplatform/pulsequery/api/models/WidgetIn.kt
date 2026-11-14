@@ -4,6 +4,8 @@
 package io.healthplatform.pulsequery.api.models
 
 import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonContentPolymorphicSerializer
@@ -18,7 +20,6 @@ object WidgetInSerializer : JsonContentPolymorphicSerializer<WidgetIn>(WidgetIn:
     /**
      * Selects the concrete [DeserializationStrategy] based on the `"type"` field in [element].
      *
-     * @property element Parsed JSON payload.
      * @return Concrete [WidgetIn] subtype serializer.
      */
     override fun selectDeserializer(element: JsonElement): DeserializationStrategy<WidgetIn> {
@@ -34,6 +35,7 @@ object WidgetInSerializer : JsonContentPolymorphicSerializer<WidgetIn>(WidgetIn:
 /**
  * Polymorphic base model for creating dashboard widgets.
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable(with = WidgetInSerializer::class)
 sealed class WidgetIn {
     /** Display title of the widget. */
@@ -62,8 +64,8 @@ sealed class WidgetIn {
     data class Sql(
         override val title: String,
         override val subtitle: String? = null,
-        override val type: String = "SQL",
-        override val visualization: String,
+        @EncodeDefault override val type: String = "SQL",
+        @EncodeDefault override val visualization: String = "table",
         val config: SqlConfig
     ) : WidgetIn()
 
@@ -81,8 +83,8 @@ sealed class WidgetIn {
     data class Text(
         override val title: String,
         override val subtitle: String? = null,
-        override val type: String = "TEXT",
-        override val visualization: String = "markdown",
+        @EncodeDefault override val type: String = "TEXT",
+        @EncodeDefault override val visualization: String = "markdown",
         val config: TextConfig
     ) : WidgetIn()
 
@@ -100,8 +102,8 @@ sealed class WidgetIn {
     data class Http(
         override val title: String,
         override val subtitle: String? = null,
-        override val type: String = "HTTP",
-        override val visualization: String = "table",
+        @EncodeDefault override val type: String = "HTTP",
+        @EncodeDefault override val visualization: String = "table",
         val config: HttpConfig
     ) : WidgetIn()
 }

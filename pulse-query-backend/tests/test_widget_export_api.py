@@ -20,7 +20,13 @@ from app.models.user import User
 
 @pytest.mark.asyncio
 async def test_export_widget_json_and_csv(client: AsyncClient, db_session: AsyncSession) -> None:
-  """Test exporting an individual SQL widget in JSON and CSV formats, including `{{global_*}}` placeholders."""
+  """
+  Test exporting an individual SQL widget in JSON and CSV formats, including `{{global_*}}` placeholders.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   owner = User(
     id=uuid.uuid4(),
     email="export_owner@hospital.org",

@@ -1,263 +1,50 @@
-<!-- Outlined Appearance provides the M3 border behavior automatically -->
 <mat-card appearance="outlined">
-  <!-- Header -->
-  <div class="widget-header-row">
-    <div class="title-area">
-      <div class="title-row">
-        <span class="title-text" [title]="widgetInput().title">
-          {{ widgetInput().title }}
-        </span>
-        <!-- Use Standard Chip with minimal styling -->
-        <mat-chip-set>
-          <mat-chip class="widget-chip" highlighted>{{ widgetInput().type }}</mat-chip>
-          @if (allowsNaturalText()) {
-            <mat-chip class="widget-chip" data-testid="chip-widget-processor">
-              {{ processorDisplayLabel() }}
-            </mat-chip>
-          }
-        </mat-chip-set>
-      </div>
-      @if (widgetSubtitle(); as sub) {
-        <span
-          class="subtitle-text"
-          [title]="sub"
-          [matTooltip]="sub"
-          data-testid="widget-subtitle"
-          >{{ sub }}</span
-        >
-      }
-    </div>
+  <app-widget-header-actions
+    [widget]="widgetInput()"
+    [subtitle]="widgetSubtitle()"
+    [allowsNaturalText]="allowsNaturalText()"
+    [processorDisplayLabel]="processorDisplayLabel()"
+    [isFocused]="isFocused()"
+    [focusLabel]="focusLabel()"
+    [isEditMode]="isEditMode()"
+    [isLoading]="isLoadingLocal()"
+    (toggleFocus)="toggleFocus()"
+    (simulate)="simulateWidget()"
+    (exportData)="exportWidgetData()"
+    (duplicate)="duplicate.emit()"
+    (edit)="edit.emit()"
+    (delete)="delete.emit()"
+    (refresh)="manualRefresh()"
+  ></app-widget-header-actions>
 
-    <div class="action-group">
-      <!-- Focus / Fullscreen -->
-      <button
-        mat-icon-button
-        [attr.aria-label]="focusLabel()"
-        [attr.aria-pressed]="isFocused()"
-        class="icon-btn-compact"
-        (click)="toggleFocus()"
-        [matTooltip]="focusLabel()"
-        data-testid="focus-widget-btn"
-        style="color: var(--sys-secondary)"
-      >
-        <mat-icon aria-hidden="true">{{
-          isFocused() ? 'close_fullscreen' : 'open_in_full'
-        }}</mat-icon>
-      </button>
-
-      <!-- Simulate Action -->
-      @if (widgetInput().type === 'SQL') {
-        <button
-          mat-icon-button
-          i18n-aria-label
-          aria-label="Simulate Scenario"
-          class="icon-btn-compact"
-          (click)="simulateWidget()"
-          i18n-matTooltip
-          matTooltip="Simulate Scenario"
-          style="color: var(--sys-secondary)"
-        >
-          <mat-icon aria-hidden="true">science</mat-icon>
-        </button>
-      }
-
-      <!-- Export Widget Data Action -->
-      <button
-        mat-icon-button
-        i18n-aria-label
-        aria-label="Export Data"
-        class="icon-btn-compact"
-        (click)="exportWidgetData()"
-        i18n-matTooltip
-        matTooltip="Export Data"
-        data-testid="btn-export-widget"
-        style="color: var(--sys-secondary)"
-      >
-        <mat-icon aria-hidden="true">download</mat-icon>
-      </button>
-
-      <!-- Edit Mode Actions -->
-      @if (isEditMode()) {
-        <button
-          mat-icon-button
-          i18n-aria-label
-          aria-label="Duplicate"
-          class="icon-btn-compact"
-          (click)="duplicate.emit()"
-          i18n-matTooltip
-          matTooltip="Duplicate"
-          data-testid="btn-duplicate"
-          style="color: var(--sys-secondary)"
-        >
-          <mat-icon aria-hidden="true">content_copy</mat-icon>
-        </button>
-        <button
-          mat-icon-button
-          i18n-aria-label
-          aria-label="Edit"
-          class="icon-btn-compact"
-          (click)="edit.emit()"
-          i18n-matTooltip
-          matTooltip="Edit"
-          data-testid="btn-edit"
-          style="color: var(--sys-secondary)"
-        >
-          <mat-icon aria-hidden="true">edit</mat-icon>
-        </button>
-        <button
-          mat-icon-button
-          i18n-aria-label
-          aria-label="Delete"
-          class="icon-btn-compact"
-          (click)="delete.emit()"
-          i18n-matTooltip
-          matTooltip="Delete"
-          data-testid="btn-delete"
-          style="color: var(--sys-error)"
-        >
-          <mat-icon aria-hidden="true">delete</mat-icon>
-        </button>
-      }
-
-      <!-- Refresh Button -->
-      @if (widgetInput().type !== 'TEXT') {
-        <button
-          mat-icon-button
-          i18n-aria-label
-          aria-label="Refresh"
-          class="icon-btn-compact"
-          (click)="manualRefresh()"
-          [disabled]="isLoadingLocal()"
-          i18n-matTooltip
-          matTooltip="Refresh"
-          style="color: var(--sys-primary)"
-        >
-          <mat-icon aria-hidden="true" [class.animate-spin]="isLoadingLocal()">refresh</mat-icon>
-        </button>
-      }
-    </div>
-  </div>
-
-  <!-- Interactive Natural Text / SQL Execution Bar -->
   @if (allowsNaturalText()) {
-    <div
-      class="px-4 py-2 border-b flex flex-col gap-1"
-      style="background-color: var(--sys-surface-variant); border-color: var(--sys-surface-border)"
-      data-testid="widget-natural-text-bar"
-    >
-      <div class="flex items-center gap-2">
-        <select
-          data-testid="widget-processor-select"
-          class="px-2 py-1 text-xs rounded border"
-          style="
-            background-color: var(--sys-surface);
-            color: var(--sys-text-primary);
-            border-color: var(--sys-surface-border);
-          "
-          [value]="activeProcessor()"
-          (change)="updateActiveProcessor($event)"
-          i18n-aria-label
-          aria-label="Select query processor or model"
-        >
-          @for (proc of availableProcessors(); track proc.id) {
-            <option [value]="proc.id">{{ proc.name }}</option>
-          }
-        </select>
-        <input
-          type="text"
-          data-testid="widget-natural-text-input"
-          class="flex-grow px-2 py-1 text-xs rounded border"
-          style="
-            background-color: var(--sys-surface);
-            color: var(--sys-text-primary);
-            border-color: var(--sys-surface-border);
-          "
-          [value]="naturalTextInput()"
-          [placeholder]="placeholderText()"
-          (input)="updateNaturalTextInput($event)"
-          (keydown.enter)="submitNaturalText()"
-          i18n-aria-label
-          aria-label="Enter natural text or SQL query for this widget"
-        />
-        <button
-          mat-stroked-button
-          data-testid="btn-submit-natural-text"
-          class="text-xs"
-          (click)="submitNaturalText()"
-          [disabled]="isLoadingLocal() || !naturalTextInput().trim()"
-          i18n-aria-label
-          aria-label="Run natural text query"
-        >
-          <span i18n>Run</span>
-        </button>
-      </div>
-      @if (generatedSql(); as sql) {
-        <div
-          class="text-[11px] font-mono truncate"
-          style="color: var(--sys-text-secondary)"
-          [title]="sql"
-          aria-live="polite"
-          data-testid="widget-generated-sql"
-        >
-          <span i18n>SQL:</span> {{ sql }}
-        </div>
-      }
-    </div>
+    <app-widget-natural-query-bar
+      [(activeProcessor)]="activeProcessor"
+      [(naturalTextInput)]="naturalTextInput"
+      [availableProcessors]="availableProcessors()"
+      [placeholderText]="placeholderText()"
+      [generatedSql]="generatedSql()"
+      [isLoading]="isLoadingLocal()"
+      (runQuery)="submitNaturalText()"
+    ></app-widget-natural-query-bar>
   }
 
-  <!-- Content Area -->
   <mat-card-content>
-    <!-- Error State -->
     @if (errorMessage(); as error) {
-      <div
-        class="center-overlay p-4"
-        role="alert"
-        data-testid="error-state"
-        style="color: var(--sys-error)"
-      >
-        @if (isMissingTableError()) {
-          <mat-icon aria-hidden="true" class="text-4xl mb-2">table_rows</mat-icon>
-          <strong i18n class="text-sm font-semibold mb-1">Dataset Not Found</strong>
-          <span i18n class="text-xs text-center mb-3"
-            >The analytics table referenced in this query is missing or not yet ingested.</span
-          >
-        } @else if (isDbUnavailableError()) {
-          <mat-icon aria-hidden="true" class="text-4xl mb-2">storage</mat-icon>
-          <strong i18n class="text-sm font-semibold mb-1">Database Storage Error</strong>
-          <span class="text-xs text-center mb-3">{{ error }}</span>
-        } @else {
-          <mat-icon aria-hidden="true" class="text-4xl mb-2">warning</mat-icon>
-          <span class="text-sm font-medium text-center mb-3">{{ error }}</span>
-        }
-
-        <div class="flex gap-2 items-center flex-wrap justify-center">
-          <button i18n mat-stroked-button (click)="manualRefresh()" data-testid="btn-retry-widget">
-            <mat-icon aria-hidden="true">refresh</mat-icon> Retry
-          </button>
-          <button
-            i18n
-            mat-stroked-button
-            (click)="openDiagnostics()"
-            data-testid="btn-diagnostics-widget"
-          >
-            <mat-icon aria-hidden="true">build</mat-icon> Diagnostics
-          </button>
-          @if (isEditMode()) {
-            <button i18n mat-stroked-button (click)="edit.emit()" data-testid="btn-fix-query">
-              Fix Query
-            </button>
-          }
-        </div>
-      </div>
-    }
-    <!-- Loading State -->
-    @else if (isLoadingLocal()) {
+      <app-widget-error-state
+        [errorMessage]="error"
+        [isMissingTableError]="isMissingTableError()"
+        [isDbUnavailableError]="isDbUnavailableError()"
+        [isEditMode]="isEditMode()"
+        (retry)="manualRefresh()"
+        (openDiagnostics)="openDiagnostics()"
+        (fixQuery)="edit.emit()"
+      ></app-widget-error-state>
+    } @else if (isLoadingLocal()) {
       <div class="skeleton-wrapper" data-testid="loading-state">
         <app-skeleton-loader [variant]="skeletonType()"></app-skeleton-loader>
       </div>
-    }
-    <!-- Visualization Render -->
-    @else {
+    } @else {
       <div class="viz-container" *appErrorBoundary="safeModeTpl">
         @if (visualizationType() === 'unknown') {
           <div i18n class="center-overlay" style="color: var(--sys-text-secondary)">
@@ -265,21 +52,17 @@
           </div>
         } @else if (!compatibility().compatible) {
           <div
-            class="center-overlay p-4"
+            class="center-overlay overlay-padded"
             role="alert"
             data-testid="viz-incompatibility-state"
             style="color: var(--sys-text-primary)"
           >
-            <mat-icon aria-hidden="true" class="text-3xl mb-2" style="color: var(--sys-error)"
-              >insights</mat-icon
-            >
-            <strong i18n class="text-sm font-semibold mb-1">
-              Visualization Not Applicable to SQL Result
-            </strong>
-            <span class="text-xs text-center mb-3" style="color: var(--sys-text-secondary)">
+            <mat-icon aria-hidden="true" class="overlay-icon-md">insights</mat-icon>
+            <strong i18n class="overlay-title"> Visualization Not Applicable to SQL Result </strong>
+            <span class="overlay-caption" style="color: var(--sys-text-secondary)">
               {{ compatibility().reason }}
             </span>
-            <div class="flex gap-2 items-center flex-wrap justify-center">
+            <div class="overlay-actions-row">
               @for (suggested of compatibility().suggestedVisualizations; track suggested) {
                 <button
                   type="button"
@@ -327,7 +110,7 @@
             @case ('heatmap') {
               <viz-heatmap [dataSet]="typedDataAsTable()" [config]="chartConfig()"></viz-heatmap>
             }
-            @case ('markdown') {
+            @default {
               <viz-markdown [content]="markdownContent()"></viz-markdown>
             }
           }
@@ -337,7 +120,6 @@
   </mat-card-content>
 </mat-card>
 
-<!-- Error Boundary Fallback Template -->
 <ng-template #safeModeTpl let-error let-retry="retry">
   <div class="safe-mode-container" role="alert">
     <div class="safe-mode-title">
@@ -345,14 +127,12 @@
     </div>
     <div class="safe-mode-desc">
       <span i18n>Error rendering visualization.</span><br />
-      <span class="font-mono text-xs">{{ error?.message || error }}</span>
+      <span class="crash-error-code">{{ error?.message || error }}</span>
     </div>
-    <div class="flex gap-2">
-      <button i18n mat-stroked-button (click)="retry()" class="border-white text-white">
-        Retry
-      </button>
+    <div class="safe-mode-actions">
+      <button i18n type="button" mat-stroked-button (click)="retry()">Retry</button>
       @if (isEditMode()) {
-        <button i18n mat-stroked-button (click)="resetWidget()" class="bg-white text-error">
+        <button i18n type="button" mat-stroked-button (click)="resetWidget()">
           Reset Defaults
         </button>
       }

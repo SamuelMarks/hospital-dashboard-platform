@@ -8,7 +8,7 @@ and system health summary evaluation.
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import os
 
 from sqlalchemy import func, select
@@ -67,9 +67,7 @@ def inspect_data_directory(data_dir: str | None = None) -> tuple[str, bool, list
 
 
 class SystemDiagnosticsService:
-  """
-  Domain service providing system health summaries and environment diagnostics.
-  """
+  """Domain service providing system health summaries and environment diagnostics."""
 
   async def _query_template_count(self, db: AsyncSession | None = None) -> int:
     """
@@ -154,7 +152,7 @@ class SystemDiagnosticsService:
     unique_lower_counts: dict[str, int] = {}
     for table_name, count in row_counts.items():
       key = table_name.lower()
-      unique_lower_counts[key] = max(unique_lower_counts.get(key, 0), max(count, 0))
+      unique_lower_counts[key] = max(unique_lower_counts.get(key, 0), count, 0)
 
     tables_list = list(row_counts.keys())
     table_count = len(unique_lower_counts)
@@ -221,7 +219,7 @@ class SystemDiagnosticsService:
     return SystemHealthResponse(
       status=overall_status,
       overall_status=overall_status,
-      timestamp=datetime.now(timezone.utc).isoformat(),
+      timestamp=datetime.now(UTC).isoformat(),
       database=DatabaseSummarySchema(postgres=pg_ok, duckdb=duck_ok),
       postgres=PostgresHealthSchema.model_validate(pg_status),
       duckdb=DuckDbHealthSchema.model_validate(duck_status),

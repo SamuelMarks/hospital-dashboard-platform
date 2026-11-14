@@ -17,7 +17,12 @@ from typing import Protocol, runtime_checkable
 import duckdb
 import duckdb.sqltypes as sqltypes
 
-from app.database.duckdb import DuckDBConnectionProtocol, DuckDBFetchableProtocol, duckdb_manager
+from app.core.result import unwrap_or_raise_http
+from app.database.duckdb import (
+  DuckDBConnectionProtocol,
+  DuckDBFetchableProtocol,
+  duckdb_manager,
+)
 from app.services.optimization.service_unit_solver import optimize_service_unit_beds_udf
 
 logger = logging.getLogger(__name__)
@@ -25,9 +30,7 @@ logger = logging.getLogger(__name__)
 
 @runtime_checkable
 class DuckDBMacroConnProtocol(Protocol):
-  """
-  Structural protocol for a DuckDB connection supporting macro `execute` and UDF `create_function`.
-  """
+  """Structural protocol for a DuckDB connection supporting macro `execute` and UDF `create_function`."""
 
   def execute(self, query: str) -> DuckDBFetchableProtocol | None:
     """
@@ -287,12 +290,13 @@ def create_hospital_macros(
     logger.info("✅ DuckDB Statistical Macros & JAX/MPAX Service-Unit Optimization UDF registered successfully.")
 
   except Exception as e:
-    logger.error(f"❌ Failed to register DuckDB macros ({type(e).__name__}): {e}")
+    logger.exception(f"❌ Failed to register DuckDB macros ({type(e).__name__})")
 
 
 def _pick_col(col_map: dict[str, str], candidates: tuple[str, ...], fallback_sql: str) -> str:
   """
   Returns a double-quoted identifier for the first matching candidate column in `col_map`,
+
   or `fallback_sql` when none of the candidate column names exist.
 
   Args:
@@ -313,6 +317,7 @@ def _pick_col(col_map: dict[str, str], candidates: tuple[str, ...], fallback_sql
 def _build_enriched_clinical_projection(col_map: dict[str, str]) -> str:
   """
   Constructs a SQL projection string adding any missing canonical clinical, operational,
+
   and T1D cohort columns to a `SELECT t.*` query based on `col_map`.
 
   Args:
@@ -467,6 +472,7 @@ def _ensure_enriched_view_over_hospital_data(
 ) -> None:
   """
   Idempotently creates or replaces `view_name` over `hospital_data` with all missing
+
   canonical clinical, operational, and T1D cohort columns projected.
 
   Args:
@@ -495,6 +501,7 @@ def ensure_hospital_data_view(
 ) -> None:
   """
   Idempotently ensures `hospital_data` exposes all canonical clinical, operational, and T1D
+
   cohort columns when backed by `hospital_episodes` or `synthetic_hospital_data`.
 
   Args:
@@ -529,6 +536,7 @@ def ensure_patients_view(
 ) -> None:
   """
   Idempotently creates or replaces the `patients` clinical compatibility view over `hospital_data`
+
   whenever `hospital_data` exists and `patients` is not already a base table.
 
   Args:
@@ -542,6 +550,7 @@ def ensure_visits_view(
 ) -> None:
   """
   Idempotently creates or replaces the `visits` clinical and operational compatibility view
+
   over `hospital_data` whenever `hospital_data` exists and `visits` is not already a base table.
 
   Args:
@@ -565,9 +574,10 @@ def initialize_duckdb_Functions(
 def init_duckdb_on_startup() -> None:
   """
   Lifecycle hook to run initialization logic.
+
   Called by main.py during FastAPI startup event.
   """
-  conn = duckdb_manager.get_connection()
+  conn = unwrap_or_raise_http(duckdb_manager.get_connection_result())
   try:
     create_hospital_macros(conn)
   finally:

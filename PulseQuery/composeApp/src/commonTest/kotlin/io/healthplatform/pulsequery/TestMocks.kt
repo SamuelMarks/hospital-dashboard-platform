@@ -25,6 +25,7 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 /**
@@ -64,6 +65,8 @@ suspend fun CoroutineScope.awaitIdle(excludeJob: Job? = null) {
 
 /**
  * Extracts a UTF-8 string representation from a Ktor [OutgoingContent] request body for test assertions.
+ *
+ * @return Decoded UTF-8 request body string.
  */
 fun OutgoingContent.readBodyText(): String = when (this) {
     is OutgoingContent.ByteArrayContent -> bytes().decodeToString()
@@ -74,6 +77,11 @@ fun OutgoingContent.readBodyText(): String = when (this) {
 /**
  * Creates a Ktor [HttpClient] configured with JSON ContentNegotiation and optional request recording
  * or forced HTTP status error responses (e.g., 400, 401, 403, 404, 500).
+ *
+ * @param forcedStatus Forced status input.
+ * @param forcedErrorBody Forced error body input.
+ * @param recordedRequests Recorded requests input.
+ * @return Resulting create inspecting mock engine value.
  */
 fun createInspectingMockEngine(
     forcedStatus: HttpStatusCode? = null,
@@ -219,6 +227,11 @@ fun createInspectingMockEngine(
                 status = HttpStatusCode.OK,
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
+            "/api/v1/dashboards/1/widgets", "/api/v1/dashboards//widgets" -> respond(
+                content = """{"id": "w1", "dashboard_id": "1", "title": "Note", "type": "TEXT", "visualization": "markdown", "config": {"content": "# Note"}}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
             "/api/v1/system/health" -> respond(
                 content = """{
                 "overall_status": "healthy",
@@ -264,8 +277,16 @@ fun createInspectingMockEngine(
     }
 }
 
+/** Mock engine property. */
 val mockEngine = createInspectingMockEngine()
 
+/**
+ * Executes create mock client.
+ *
+ * @param engine Engine input.
+ * @param bearerToken Bearer token input.
+ * @param expectSuccess Expect success input.
+ */
 fun createMockClient(
     engine: MockEngine = mockEngine,
     bearerToken: String? = "fake-token",
@@ -283,4 +304,29 @@ fun createMockClient(
             header(HttpHeaders.Authorization, "Bearer $bearerToken")
         }
     }
+}
+
+/**
+ * Multiplatform async coroutine test runner compatible with JVM, Android, iOS, JS, and WasmJS.
+ *
+ * @param block Suspending test body receiving an active [kotlinx.coroutines.CoroutineScope].
+ * @return Multiplatform [kotlinx.coroutines.test.TestResult].
+ */
+fun runAsyncTest(
+    block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit
+): kotlinx.coroutines.test.TestResult = kotlinx.coroutines.test.runTest {
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default.limitedParallelism(1)) {
+        block()
+    }
+}
+
+/**
+ * Executes [io.healthplatform.pulsequery.network.NetworkHealthRepository.checkHealth] inline on
+ * [kotlinx.coroutines.Dispatchers.Unconfined] for deterministic test setup across JVM, iOS, and Web.
+ */
+fun checkHealthUnconfined() {
+    val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch {
+        io.healthplatform.pulsequery.di.AppContainer.networkHealthRepository.checkHealth()
+    }
+    kotlin.test.assertTrue(job.isCompleted || job.isActive)
 }

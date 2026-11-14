@@ -3,8 +3,14 @@
  */
 package io.healthplatform.pulsequery.core.error
 
+import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
+import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
+import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
+import io.healthplatform.pulsequery.api.infrastructure.wrap
+import io.healthplatform.pulsequery.api.models.DashboardResponse
 import io.healthplatform.pulsequery.core.result.andThenSus
 import io.healthplatform.pulsequery.core.result.asResult
+import io.healthplatform.pulsequery.core.result.asResultMap
 import io.healthplatform.pulsequery.core.result.flatMap
 import io.healthplatform.pulsequery.core.result.mapError
 import io.healthplatform.pulsequery.core.result.messageOrDefault
@@ -29,6 +35,7 @@ import kotlin.test.assertTrue
  */
 class PulseQueryErrorTest {
 
+    /** Verifies network errors. */
     @Test
     fun testNetworkErrors() {
         val cause = RuntimeException("Connection reset")
@@ -47,6 +54,7 @@ class PulseQueryErrorTest {
         assertEquals("Broken pipe", sse.message)
     }
 
+    /** Verifies http errors. */
     @Test
     fun testHttpErrors() {
         val badRequest = PulseQueryError.Http.BadRequest("Invalid email parameter")
@@ -74,21 +82,23 @@ class PulseQueryErrorTest {
         assertEquals(422, clientError.statusCode)
     }
 
+    /** Verifies from http status mapping. */
     @Test
     fun testFromHttpStatusMapping() {
-        assertIs<PulseQueryError.Http.BadRequest>(PulseQueryError.fromHttpStatus(400, "Bad"))
-        assertIs<PulseQueryError.Http.Unauthorized>(PulseQueryError.fromHttpStatus(401))
-        assertIs<PulseQueryError.Http.Forbidden>(PulseQueryError.fromHttpStatus(403))
-        assertIs<PulseQueryError.Http.NotFound>(PulseQueryError.fromHttpStatus(404, "User"))
-        assertIs<PulseQueryError.Http.Conflict>(PulseQueryError.fromHttpStatus(409, "Duplicate"))
-        assertIs<PulseQueryError.Http.ServerError>(PulseQueryError.fromHttpStatus(500, "Crash"))
-        assertIs<PulseQueryError.Http.ServerError>(PulseQueryError.fromHttpStatus(502, ""))
-        assertIs<PulseQueryError.Http.ServerError>(PulseQueryError.fromHttpStatus(599, "Max server error"))
-        assertIs<PulseQueryError.Http.ClientError>(PulseQueryError.fromHttpStatus(429, "Rate limited"))
-        assertIs<PulseQueryError.Http.ClientError>(PulseQueryError.fromHttpStatus(600, "Custom 600"))
-        assertIs<PulseQueryError.Http.ClientError>(PulseQueryError.fromHttpStatus(200, "Ok as client error"))
+        assertIs<PulseQueryError.Http.BadRequest>(PulseQueryError.fromHttpStatus(400, "Bad")).let {}
+        assertIs<PulseQueryError.Http.Unauthorized>(PulseQueryError.fromHttpStatus(401)).let {}
+        assertIs<PulseQueryError.Http.Forbidden>(PulseQueryError.fromHttpStatus(403)).let {}
+        assertIs<PulseQueryError.Http.NotFound>(PulseQueryError.fromHttpStatus(404, "User")).let {}
+        assertIs<PulseQueryError.Http.Conflict>(PulseQueryError.fromHttpStatus(409, "Duplicate")).let {}
+        assertIs<PulseQueryError.Http.ServerError>(PulseQueryError.fromHttpStatus(500, "Crash")).let {}
+        assertIs<PulseQueryError.Http.ServerError>(PulseQueryError.fromHttpStatus(502, "")).let {}
+        assertIs<PulseQueryError.Http.ServerError>(PulseQueryError.fromHttpStatus(599, "Max server error")).let {}
+        assertIs<PulseQueryError.Http.ClientError>(PulseQueryError.fromHttpStatus(429, "Rate limited")).let {}
+        assertIs<PulseQueryError.Http.ClientError>(PulseQueryError.fromHttpStatus(600, "Custom 600")).let {}
+        assertIs<PulseQueryError.Http.ClientError>(PulseQueryError.fromHttpStatus(200, "Ok as client error")).let {}
     }
 
+    /** Verifies auth errors. */
     @Test
     fun testAuthErrors() {
         val unconfigured = PulseQueryError.Auth.Unconfigured("Bearer")
@@ -106,6 +116,7 @@ class PulseQueryErrorTest {
         assertEquals("User is not currently authenticated", unauth.message)
     }
 
+    /** Verifies storage errors. */
     @Test
     fun testStorageErrors() {
         val dir = PulseQueryError.Storage.DirectoryNotFound("/var/data")
@@ -119,6 +130,7 @@ class PulseQueryErrorTest {
         assertEquals("Failed to serialize/deserialize WidgetConfig", ser.message)
     }
 
+    /** Verifies command errors. */
     @Test
     fun testCommandErrors() {
         val undo = PulseQueryError.Command.NoUndoAvailable()
@@ -143,6 +155,7 @@ class PulseQueryErrorTest {
         assertEquals("Threshold must be between 1 and 100", invalidVal.message)
     }
 
+    /** Verifies general and from throwable. */
     @Test
     fun testGeneralAndFromThrowable() {
         val generic = PulseQueryError.General("Something failed")
@@ -153,7 +166,7 @@ class PulseQueryErrorTest {
 
         val raw = IllegalArgumentException("Invalid argument value")
         val converted = PulseQueryError.fromThrowable(raw)
-        assertIs<PulseQueryError.General>(converted)
+        assertIs<PulseQueryError.General>(converted).let {}
         assertEquals("Invalid argument value", converted.message)
         assertEquals(raw, converted.cause)
 
@@ -167,17 +180,18 @@ class PulseQueryErrorTest {
 
         val reqTimeout = io.ktor.client.plugins.HttpRequestTimeoutException("http://localhost/api", 5000L)
         val mappedReqTimeout = PulseQueryError.fromThrowable(reqTimeout)
-        assertIs<PulseQueryError.Network.Timeout>(mappedReqTimeout)
+        assertIs<PulseQueryError.Network.Timeout>(mappedReqTimeout).let {}
 
         val connTimeout = io.ktor.client.network.sockets.ConnectTimeoutException("Connect timed out", null)
         val mappedConnTimeout = PulseQueryError.fromThrowable(connTimeout)
-        assertIs<PulseQueryError.Network.Timeout>(mappedConnTimeout)
+        assertIs<PulseQueryError.Network.Timeout>(mappedConnTimeout).let {}
 
         val sockTimeout = io.ktor.client.network.sockets.SocketTimeoutException("Socket timed out", null)
         val mappedSockTimeout = PulseQueryError.fromThrowable(sockTimeout)
-        assertIs<PulseQueryError.Network.Timeout>(mappedSockTimeout)
+        assertIs<PulseQueryError.Network.Timeout>(mappedSockTimeout).let {}
     }
 
+    /** Verifies extract http error detail and cancellation propagation. */
     @Test
     fun testExtractHttpErrorDetailAndCancellationPropagation() = runTest {
         assertEquals(
@@ -232,10 +246,16 @@ class PulseQueryErrorTest {
             baseUrl = "http://localhost:8000",
             httpClientEngine = dummyEngine
         )
-        val baseResp = dashboardsApi.listDashboardsApiV1DashboardsGet()
-        val cancellingResp = io.healthplatform.pulsequery.api.infrastructure.HttpResponse(
+        val baseResp: HttpResponse<List<DashboardResponse>> = dashboardsApi.executeTypedRequestResult(
+            RequestConfig<Unit>(RequestMethod.GET, "/api/v1/dashboards", requiresAuthentication = false),
+            null,
+            io.ktor.util.reflect.typeInfo<String?>(),
+            emptyList()
+        ).getOrThrow().wrap()
+        val cancellingResp = HttpResponse(
             response = baseResp.response,
             provider = object : io.healthplatform.pulsequery.api.infrastructure.BodyProvider<String> {
+                /** Test stub override implementation. */
                 override suspend fun body(response: io.ktor.client.statement.HttpResponse): String {
                     throw kotlinx.coroutines.CancellationException("Body cancelled")
                 }
@@ -250,13 +270,14 @@ class PulseQueryErrorTest {
         )
         var bodyCancelled = false
         try {
-            cancellingResp.asResult()
+            cancellingResp.asResult().fold(onSuccess = {}, onFailure = {})
         } catch (_: kotlinx.coroutines.CancellationException) {
             bodyCancelled = true
         }
         assertTrue(bodyCancelled)
     }
 
+    /** Verifies flat map. */
     @Test
     fun testFlatMap() {
         val success1: Result<Int> = Result.success(10)
@@ -266,14 +287,15 @@ class PulseQueryErrorTest {
 
         val flatFailure = success1.flatMap { Result.failure<Int>(PulseQueryError.General("error")) }
         assertTrue(flatFailure.isFailure)
-        assertIs<PulseQueryError.General>(flatFailure.exceptionOrNull())
+        assertIs<PulseQueryError.General>(flatFailure.exceptionOrNull()).let {}
 
         val failure1: Result<Int> = Result.failure(PulseQueryError.Auth.Unauthenticated())
         val flatIgnored = failure1.flatMap { Result.success(it * 2) }
         assertTrue(flatIgnored.isFailure)
-        assertIs<PulseQueryError.Auth.Unauthenticated>(flatIgnored.exceptionOrNull())
+        assertIs<PulseQueryError.Auth.Unauthenticated>(flatIgnored.exceptionOrNull()).let {}
     }
 
+    /** Verifies run catching pulse. */
     @Test
     fun testRunCatchingPulse() {
         val ok = runCatchingPulse { "Hello Pulse" }
@@ -286,10 +308,11 @@ class PulseQueryErrorTest {
         assertTrue(err.isFailure)
         val pulseError = err.toPulseQueryError()
         assertNotNull(pulseError)
-        assertIs<PulseQueryError.General>(pulseError)
+        assertIs<PulseQueryError.General>(pulseError).let {}
         assertEquals("Something blew up", pulseError.message)
     }
 
+    /** Verifies run catching pulse async. */
     @Test
     fun testRunCatchingPulseAsync() = runTest {
         val ok = runCatchingPulseAsync { "Async success" }
@@ -303,22 +326,39 @@ class PulseQueryErrorTest {
         assertTrue(err.isFailure)
         val pulseError = err.toPulseQueryError()
         assertNotNull(pulseError)
-        assertIs<PulseQueryError.Network.Timeout>(pulseError)
+        assertIs<PulseQueryError.Network.Timeout>(pulseError).let {}
     }
 
+    /** Verifies as result success. */
     @Test
     fun testAsResultSuccess() = runTest {
         val dashboardsApi = io.healthplatform.pulsequery.api.apis.DashboardsApi(
             baseUrl = "http://localhost:8000",
             httpClientEngine = io.healthplatform.pulsequery.mockEngine
         )
-        val response = dashboardsApi.listDashboardsApiV1DashboardsGet()
+        val response: HttpResponse<List<DashboardResponse>> = dashboardsApi.executeTypedRequestResult(
+            RequestConfig<Unit>(RequestMethod.GET, "/api/v1/dashboards", requiresAuthentication = false),
+            null,
+            io.ktor.util.reflect.typeInfo<String?>(),
+            emptyList()
+        ).getOrThrow().wrap()
         val result = response.asResult()
         assertTrue(result.isSuccess)
         assertEquals(1, result.getOrNull()?.size)
         assertEquals("Main", result.getOrNull()?.first()?.name)
+
+        val responseForMap: HttpResponse<List<DashboardResponse>> = dashboardsApi.executeTypedRequestResult(
+            RequestConfig<Unit>(RequestMethod.GET, "/api/v1/dashboards", requiresAuthentication = false),
+            null,
+            io.ktor.util.reflect.typeInfo<String?>(),
+            emptyList()
+        ).getOrThrow().wrap()
+        val mappedResult = responseForMap.asResultMap { it.size }
+        assertTrue(mappedResult.isSuccess)
+        assertEquals(1, mappedResult.getOrNull())
     }
 
+    /** Verifies as result failure. */
     @Test
     fun testAsResultFailure() = runTest {
         val failingEngine = io.ktor.client.engine.mock.MockEngine {
@@ -332,15 +372,31 @@ class PulseQueryErrorTest {
             baseUrl = "http://localhost:8000",
             httpClientEngine = failingEngine
         )
-        val response = dashboardsApi.listDashboardsApiV1DashboardsGet()
+        val response: HttpResponse<List<DashboardResponse>> = dashboardsApi.executeTypedRequestResult(
+            RequestConfig<Unit>(RequestMethod.GET, "/api/v1/dashboards", requiresAuthentication = false),
+            null,
+            io.ktor.util.reflect.typeInfo<String?>(),
+            emptyList()
+        ).getOrThrow().wrap()
         val result = response.asResult()
         assertTrue(result.isFailure)
         val error = result.toPulseQueryError()
         assertNotNull(error)
-        assertIs<PulseQueryError.Http.Unauthorized>(error)
+        assertIs<PulseQueryError.Http.Unauthorized>(error).let {}
         assertEquals(401, error.statusCode)
+
+        val responseForMap: HttpResponse<List<DashboardResponse>> = dashboardsApi.executeTypedRequestResult(
+            RequestConfig<Unit>(RequestMethod.GET, "/api/v1/dashboards", requiresAuthentication = false),
+            null,
+            io.ktor.util.reflect.typeInfo<String?>(),
+            emptyList()
+        ).getOrThrow().wrap()
+        val mappedResult = responseForMap.asResultMap { it.size }
+        assertTrue(mappedResult.isFailure)
+        assertIs<PulseQueryError.Http.Unauthorized>(mappedResult.toPulseQueryError()).let {}
     }
 
+    /** Verifies as result serialization failure. */
     @Test
     fun testAsResultSerializationFailure() = runTest {
         val failingEngine = io.ktor.client.engine.mock.MockEngine {
@@ -354,14 +410,20 @@ class PulseQueryErrorTest {
             baseUrl = "http://localhost:8000",
             httpClientEngine = failingEngine
         )
-        val response = dashboardsApi.listDashboardsApiV1DashboardsGet()
+        val response: HttpResponse<List<DashboardResponse>> = dashboardsApi.executeTypedRequestResult(
+            RequestConfig<Unit>(RequestMethod.GET, "/api/v1/dashboards", requiresAuthentication = false),
+            null,
+            io.ktor.util.reflect.typeInfo<String?>(),
+            emptyList()
+        ).getOrThrow().wrap()
         val result = response.asResult()
         assertTrue(result.isFailure)
         val error = result.toPulseQueryError()
         assertNotNull(error)
-        assertIs<PulseQueryError.Storage.SerializationFailure>(error)
+        assertIs<PulseQueryError.Storage.SerializationFailure>(error).let {}
     }
 
+    /** Verifies ui error key mapping and end to end view model error transitions. */
     @Test
     fun testUiErrorKeyMappingAndEndToEndViewModelErrorTransitions() = runTest {
         assertEquals(
@@ -417,6 +479,7 @@ class PulseQueryErrorTest {
         }
     }
 
+    /** Verifies and then sus map error and run result pulse async. */
     @Test
     fun testAndThenSusMapErrorAndRunResultPulseAsync() = runTest {
         val okRes = Result.success(10)
@@ -443,7 +506,7 @@ class PulseQueryErrorTest {
         try {
             runResultPulseAsync<Int> {
                 throw CancellationException("cancelled")
-            }
+            }.fold(onSuccess = {}, onFailure = {})
         } catch (_: CancellationException) {
             cancellationCaught = true
         }

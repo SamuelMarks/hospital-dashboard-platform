@@ -21,10 +21,9 @@ import platform.UIKit.UIDevice
 
 /**
  * Represents the iOS execution platform metadata.
- *
- * @property name System name and operating system version of the iOS device.
  */
 class IOSPlatform : Platform {
+    /** Name property. */
     override val name: String = UIDevice.currentDevice.systemName() + " " + UIDevice.currentDevice.systemVersion
 }
 

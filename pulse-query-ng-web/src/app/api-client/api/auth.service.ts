@@ -2,8 +2,8 @@
  * @fileoverview Generated OpenAPI Angular service for Hospital Analytics Platform.
  */
 
-import { Service, inject } from '@angular/core';
-import { HttpClient, HttpParams, HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
+import { Service } from '@angular/core';
+import { HttpParams, HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
@@ -15,8 +15,6 @@ import { Token } from '../model/token';
 import { UserCreate } from '../model/user-create';
 import { UserResponse } from '../model/user-response';
 
-import { BASE_PATH } from '../variables';
-import { Configuration } from '../configuration';
 import { BaseService } from '../api.base.service';
 
 /**
@@ -24,14 +22,6 @@ import { BaseService } from '../api.base.service';
  */
 @Service()
 export class AuthService extends BaseService {
-  /** Angular HttpClient used to dispatch REST requests. */
-  protected readonly httpClient = inject(HttpClient);
-
-  /** Initializes the service with optional base path and OpenAPI configuration. */
-  constructor() {
-    super(inject(BASE_PATH, { optional: true }), inject(Configuration, { optional: true }));
-  }
-
   /**
    * Forgot Password
    * Generates a secure password reset token and dispatches reset instructions.  Args:     payload (ForgotPasswordRequest): Email address of requesting user.     db (AsyncSession): PostgreSQL async database session.     email_service (EmailNotificationService): Transactional email service dependency.  Returns:     PasswordResetResponse: Confirmation message (reset token omitted from response).
@@ -52,6 +42,16 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<PasswordResetResponse>;
+  /**
+   * Forgot Password
+   * Generates a secure password reset token and dispatches reset instructions.  Args:     payload (ForgotPasswordRequest): Email address of requesting user.     db (AsyncSession): PostgreSQL async database session.     email_service (EmailNotificationService): Transactional email service dependency.  Returns:     PasswordResetResponse: Confirmation message (reset token omitted from response).
+   * @endpoint post /api/v1/auth/forgot-password
+   * @param forgotPasswordRequest Parameter `forgotPasswordRequest`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public forgotPasswordApiV1AuthForgotPasswordPost(
     forgotPasswordRequest: ForgotPasswordRequest,
     observe?: 'response',
@@ -62,6 +62,16 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<PasswordResetResponse>>;
+  /**
+   * Forgot Password
+   * Generates a secure password reset token and dispatches reset instructions.  Args:     payload (ForgotPasswordRequest): Email address of requesting user.     db (AsyncSession): PostgreSQL async database session.     email_service (EmailNotificationService): Transactional email service dependency.  Returns:     PasswordResetResponse: Confirmation message (reset token omitted from response).
+   * @endpoint post /api/v1/auth/forgot-password
+   * @param forgotPasswordRequest Parameter `forgotPasswordRequest`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public forgotPasswordApiV1AuthForgotPasswordPost(
     forgotPasswordRequest: ForgotPasswordRequest,
     observe?: 'events',
@@ -72,6 +82,19 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<PasswordResetResponse>>;
+  /**
+   * Forgot Password
+   * Generates a secure password reset token and dispatches reset instructions.  Args:     payload (ForgotPasswordRequest): Email address of requesting user.     db (AsyncSession): PostgreSQL async database session.     email_service (EmailNotificationService): Transactional email service dependency.  Returns:     PasswordResetResponse: Confirmation message (reset token omitted from response).
+   * @endpoint post /api/v1/auth/forgot-password
+   * @param forgotPasswordRequest Parameter `forgotPasswordRequest`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public forgotPasswordApiV1AuthForgotPasswordPost(
     forgotPasswordRequest: ForgotPasswordRequest,
     observe: 'body' | 'events' | 'response' = 'body',
@@ -170,6 +193,22 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<Token>;
+  /**
+   * Login Access Token
+   * OAuth2 compatible token login, get an access token for future requests.  Args:     form_data (OAuth2PasswordRequestForm): Login credentials (username&#x3D;email).     db (AsyncSession): Database session.  Returns:     Token: Access token and type.
+   * @endpoint post /api/v1/auth/login
+   * @param username Parameter `username`.
+   * @param password Parameter `password`.
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param grantType Parameter `grantType`.
+   * @param scope Parameter `scope`.
+   * @param clientId Parameter `clientId`.
+   * @param clientSecret Parameter `clientSecret`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public loginAccessTokenApiV1AuthLoginPost(
     username: string,
     password: string,
@@ -186,6 +225,22 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<Token>>;
+  /**
+   * Login Access Token
+   * OAuth2 compatible token login, get an access token for future requests.  Args:     form_data (OAuth2PasswordRequestForm): Login credentials (username&#x3D;email).     db (AsyncSession): Database session.  Returns:     Token: Access token and type.
+   * @endpoint post /api/v1/auth/login
+   * @param username Parameter `username`.
+   * @param password Parameter `password`.
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param grantType Parameter `grantType`.
+   * @param scope Parameter `scope`.
+   * @param clientId Parameter `clientId`.
+   * @param clientSecret Parameter `clientSecret`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public loginAccessTokenApiV1AuthLoginPost(
     username: string,
     password: string,
@@ -202,6 +257,25 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<Token>>;
+  /**
+   * Login Access Token
+   * OAuth2 compatible token login, get an access token for future requests.  Args:     form_data (OAuth2PasswordRequestForm): Login credentials (username&#x3D;email).     db (AsyncSession): Database session.  Returns:     Token: Access token and type.
+   * @endpoint post /api/v1/auth/login
+   * @param username Parameter `username`.
+   * @param password Parameter `password`.
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param grantType Parameter `grantType`.
+   * @param scope Parameter `scope`.
+   * @param clientId Parameter `clientId`.
+   * @param clientSecret Parameter `clientSecret`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public loginAccessTokenApiV1AuthLoginPost(
     username: string,
     password: string,
@@ -311,6 +385,16 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<UserResponse>;
+  /**
+   * Read Users Me
+   * Fetch the current logged in user profile.
+   * @endpoint get /api/v1/auth/me
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public readUsersMeApiV1AuthMeGet(
     token?: string,
     observe?: 'response',
@@ -321,6 +405,16 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<UserResponse>>;
+  /**
+   * Read Users Me
+   * Fetch the current logged in user profile.
+   * @endpoint get /api/v1/auth/me
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public readUsersMeApiV1AuthMeGet(
     token?: string,
     observe?: 'events',
@@ -331,6 +425,19 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<UserResponse>>;
+  /**
+   * Read Users Me
+   * Fetch the current logged in user profile.
+   * @endpoint get /api/v1/auth/me
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public readUsersMeApiV1AuthMeGet(
     token?: string,
     observe: 'body' | 'events' | 'response' = 'body',
@@ -341,7 +448,7 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -416,6 +523,16 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<Token>;
+  /**
+   * Refresh Access Token
+   * Rotates refresh token and issues a new access and refresh token pair.  Args:     payload (RefreshTokenRequest): Active refresh token.     db (AsyncSession): PostgreSQL async database session.  Returns:     Token: New rotated access and refresh tokens.  Raises:     HTTPException: 401 if refresh token is invalid, expired, or revoked.
+   * @endpoint post /api/v1/auth/refresh
+   * @param refreshTokenRequest Parameter `refreshTokenRequest`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public refreshAccessTokenApiV1AuthRefreshPost(
     refreshTokenRequest: RefreshTokenRequest,
     observe?: 'response',
@@ -426,6 +543,16 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<Token>>;
+  /**
+   * Refresh Access Token
+   * Rotates refresh token and issues a new access and refresh token pair.  Args:     payload (RefreshTokenRequest): Active refresh token.     db (AsyncSession): PostgreSQL async database session.  Returns:     Token: New rotated access and refresh tokens.  Raises:     HTTPException: 401 if refresh token is invalid, expired, or revoked.
+   * @endpoint post /api/v1/auth/refresh
+   * @param refreshTokenRequest Parameter `refreshTokenRequest`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public refreshAccessTokenApiV1AuthRefreshPost(
     refreshTokenRequest: RefreshTokenRequest,
     observe?: 'events',
@@ -436,6 +563,19 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<Token>>;
+  /**
+   * Refresh Access Token
+   * Rotates refresh token and issues a new access and refresh token pair.  Args:     payload (RefreshTokenRequest): Active refresh token.     db (AsyncSession): PostgreSQL async database session.  Returns:     Token: New rotated access and refresh tokens.  Raises:     HTTPException: 401 if refresh token is invalid, expired, or revoked.
+   * @endpoint post /api/v1/auth/refresh
+   * @param refreshTokenRequest Parameter `refreshTokenRequest`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public refreshAccessTokenApiV1AuthRefreshPost(
     refreshTokenRequest: RefreshTokenRequest,
     observe: 'body' | 'events' | 'response' = 'body',
@@ -519,6 +659,17 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<UserResponse>;
+  /**
+   * Register User
+   * Register a new user in the system.  Steps: 1. Verify email uniqueness. 2. Create User record. 3. Flush session (to generate User ID). 4. Call Provisioning Service to create default dashboard/widgets. 5. Commit transaction.  Args:     user_in (UserCreate): The payload containing email and password.     db (AsyncSession): Database session.  Returns:     User: The newly created user object.  Raises:     HTTPException: If email already exists.
+   * @endpoint post /api/v1/auth/register
+   * @param userCreate Parameter `userCreate`.
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public registerUserApiV1AuthRegisterPost(
     userCreate: UserCreate,
     acceptLanguage?: string,
@@ -530,6 +681,17 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<UserResponse>>;
+  /**
+   * Register User
+   * Register a new user in the system.  Steps: 1. Verify email uniqueness. 2. Create User record. 3. Flush session (to generate User ID). 4. Call Provisioning Service to create default dashboard/widgets. 5. Commit transaction.  Args:     user_in (UserCreate): The payload containing email and password.     db (AsyncSession): Database session.  Returns:     User: The newly created user object.  Raises:     HTTPException: If email already exists.
+   * @endpoint post /api/v1/auth/register
+   * @param userCreate Parameter `userCreate`.
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public registerUserApiV1AuthRegisterPost(
     userCreate: UserCreate,
     acceptLanguage?: string,
@@ -541,6 +703,20 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<UserResponse>>;
+  /**
+   * Register User
+   * Register a new user in the system.  Steps: 1. Verify email uniqueness. 2. Create User record. 3. Flush session (to generate User ID). 4. Call Provisioning Service to create default dashboard/widgets. 5. Commit transaction.  Args:     user_in (UserCreate): The payload containing email and password.     db (AsyncSession): Database session.  Returns:     User: The newly created user object.  Raises:     HTTPException: If email already exists.
+   * @endpoint post /api/v1/auth/register
+   * @param userCreate Parameter `userCreate`.
+   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public registerUserApiV1AuthRegisterPost(
     userCreate: UserCreate,
     acceptLanguage?: string,
@@ -631,6 +807,16 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<PasswordResetResponse>;
+  /**
+   * Reset Password
+   * Resets user account password and revokes existing sessions.  Args:     payload (ResetPasswordRequest): Reset token and new password.     db (AsyncSession): PostgreSQL async database session.  Returns:     PasswordResetResponse: Success confirmation message.  Raises:     HTTPException: 400 if reset token is invalid or expired.     HTTPException: 404 if the user cannot be located.
+   * @endpoint post /api/v1/auth/reset-password
+   * @param resetPasswordRequest Parameter `resetPasswordRequest`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public resetPasswordApiV1AuthResetPasswordPost(
     resetPasswordRequest: ResetPasswordRequest,
     observe?: 'response',
@@ -641,6 +827,16 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<PasswordResetResponse>>;
+  /**
+   * Reset Password
+   * Resets user account password and revokes existing sessions.  Args:     payload (ResetPasswordRequest): Reset token and new password.     db (AsyncSession): PostgreSQL async database session.  Returns:     PasswordResetResponse: Success confirmation message.  Raises:     HTTPException: 400 if reset token is invalid or expired.     HTTPException: 404 if the user cannot be located.
+   * @endpoint post /api/v1/auth/reset-password
+   * @param resetPasswordRequest Parameter `resetPasswordRequest`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public resetPasswordApiV1AuthResetPasswordPost(
     resetPasswordRequest: ResetPasswordRequest,
     observe?: 'events',
@@ -651,6 +847,19 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<PasswordResetResponse>>;
+  /**
+   * Reset Password
+   * Resets user account password and revokes existing sessions.  Args:     payload (ResetPasswordRequest): Reset token and new password.     db (AsyncSession): PostgreSQL async database session.  Returns:     PasswordResetResponse: Success confirmation message.  Raises:     HTTPException: 400 if reset token is invalid or expired.     HTTPException: 404 if the user cannot be located.
+   * @endpoint post /api/v1/auth/reset-password
+   * @param resetPasswordRequest Parameter `resetPasswordRequest`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public resetPasswordApiV1AuthResetPasswordPost(
     resetPasswordRequest: ResetPasswordRequest,
     observe: 'body' | 'events' | 'response' = 'body',
@@ -737,6 +946,16 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown>;
+  /**
+   * Revoke Session
+   * Revokes an active refresh token session.  Args:     payload (RefreshTokenRequest): Refresh token to revoke.     db (AsyncSession): PostgreSQL async database session.
+   * @endpoint post /api/v1/auth/revoke
+   * @param refreshTokenRequest Parameter `refreshTokenRequest`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public revokeSessionApiV1AuthRevokePost(
     refreshTokenRequest: RefreshTokenRequest,
     observe?: 'response',
@@ -747,6 +966,16 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<unknown>>;
+  /**
+   * Revoke Session
+   * Revokes an active refresh token session.  Args:     payload (RefreshTokenRequest): Refresh token to revoke.     db (AsyncSession): PostgreSQL async database session.
+   * @endpoint post /api/v1/auth/revoke
+   * @param refreshTokenRequest Parameter `refreshTokenRequest`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public revokeSessionApiV1AuthRevokePost(
     refreshTokenRequest: RefreshTokenRequest,
     observe?: 'events',
@@ -757,6 +986,19 @@ export class AuthService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<unknown>>;
+  /**
+   * Revoke Session
+   * Revokes an active refresh token session.  Args:     payload (RefreshTokenRequest): Refresh token to revoke.     db (AsyncSession): PostgreSQL async database session.
+   * @endpoint post /api/v1/auth/revoke
+   * @param refreshTokenRequest Parameter `refreshTokenRequest`.
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public revokeSessionApiV1AuthRevokePost(
     refreshTokenRequest: RefreshTokenRequest,
     observe: 'body' | 'events' | 'response' = 'body',

@@ -21,8 +21,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
-from app.database.duckdb import DuckDBReadableConnectionProtocol, duckdb_manager, run_in_duckdb_thread
+from app.database.duckdb import (
+  DuckDBReadableConnectionProtocol,
+  duckdb_manager,
+  resolve_duckdb_connection_result,
+  run_in_duckdb_thread,
+)
 from app.database.postgres import AsyncSessionLocal
+from app.database.unit_of_work import UnitOfWork
 from app.models.feedback import ExperimentLog, ModelCandidate
 from app.models.user import User
 from app.schemas.ai import SQLExecutionRequest, SQLExecutionResponse
@@ -47,14 +53,12 @@ from app.services.sql_utils import (
 logger = logging.getLogger(__name__)
 
 SqlRunnerPreviewFn = Callable[[DuckDBCursorProtocol, Mapping[str, JsonValue]], SqlRunnerResultDict]
-ConnFactoryPreviewFn = Callable[[], DuckDBReadableConnectionProtocol]
+ConnFactoryPreviewFn = Callable[[], AppResult[DuckDBReadableConnectionProtocol] | DuckDBReadableConnectionProtocol]
 AsyncSessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 
 class ExperimentSessionProtocol(Protocol):
-  """
-  Structural protocol representing an async session capable of persisting `ExperimentLog` and `ModelCandidate` items.
-  """
+  """Structural protocol representing an async session capable of persisting `ExperimentLog` and `ModelCandidate` items."""
 
   def add(self, instance: ExperimentLog | ModelCandidate) -> None:
     """
@@ -70,6 +74,9 @@ class ExperimentSessionProtocol(Protocol):
   async def commit(self) -> None:
     """Commits the current transaction."""
 
+  async def rollback(self) -> None:
+    """Rolls back the current transaction."""
+
   async def refresh(self, instance: ExperimentLog) -> None:
     """
     Refreshes `instance` attributes and relationships.
@@ -82,13 +89,12 @@ class ExperimentSessionProtocol(Protocol):
 class SQLGeneratorService:
   """
   Service responsible for converting natural language questions into executable SQL
+
   using a multi-model, multi-strategy approach.
   """
 
   def __init__(self) -> None:
-    """
-    Initialize the generator with the Arena client, Schema service, and async job registry.
-    """
+    """Initialize the generator with the Arena client, Schema service, and async job registry."""
     self.llm = llm_client
     self.schema_svc = schema_service
     self._arena_jobs: dict[UUID, tuple[UUID, ExperimentJobResponse]] = {}
@@ -149,30 +155,30 @@ class SQLGeneratorService:
         messages=messages, temperature=0.1, max_tokens=600, admin_settings=admin_settings
       )
 
-    experiment = ExperimentLog(user_id=user.id, prompt_text=user_query, prompt_strategy=actual_strategy_name)
-    db.add(experiment)
-    await db.flush()
+    async with UnitOfWork(db) as uow:
+      experiment = ExperimentLog(user_id=user.id, prompt_text=user_query, prompt_strategy=actual_strategy_name)
+      db.add(experiment)
+      await uow.flush()
 
-    for res in results:
-      is_success = res.error is None and len(res.content) > 0
-      final_sql = extract_sql_from_markdown(res.content) if is_success else ""
-      sql_hash = sql_fingerprint(final_sql) if final_sql else None
-      error_msg = res.error if res.error else ("Empty Response" if not is_success else None)
+      for res in results:
+        is_success = res.error is None and len(res.content) > 0
+        final_sql = extract_sql_from_markdown(res.content) if is_success else ""
+        sql_hash = sql_fingerprint(final_sql) if final_sql else None
+        error_msg = res.error if res.error else ("Empty Response" if not is_success else None)
 
-      candidate = ModelCandidate(
-        experiment_id=experiment.id,
-        model_identifier=res.model_identifier,
-        model_tag=res.provider_name,
-        generated_sql=final_sql,
-        sql_hash=sql_hash,
-        latency_ms=res.latency_ms,
-        is_selected=False,
-        execution_success=None,
-        error_message=error_msg,
-      )
-      db.add(candidate)
+        candidate = ModelCandidate(
+          experiment_id=experiment.id,
+          model_identifier=res.model_identifier,
+          model_tag=res.provider_name,
+          generated_sql=final_sql,
+          sql_hash=sql_hash,
+          latency_ms=res.latency_ms,
+          is_selected=False,
+          execution_success=None,
+          error_message=error_msg,
+        )
+        db.add(candidate)
 
-    await db.commit()
     await db.refresh(experiment)
 
     return ExperimentResponse.model_validate(experiment)
@@ -365,6 +371,7 @@ class SQLGeneratorService:
   ) -> AppResult[ExperimentJobResponse]:
     """
     Dispatches an Arena Text-to-SQL generation experiment asynchronously in the background
+
     and returns a `'pending'` `ExperimentJobResponse` immediately.
 
     Args:
@@ -473,15 +480,15 @@ class SQLGeneratorService:
         )
       )
 
-    for cand in exp.candidates:
-      cand.is_selected = (cand.id == candidate_id) if payload.is_selected else False
+    async with UnitOfWork(db):
+      for cand in exp.candidates:
+        cand.is_selected = (cand.id == candidate_id) if payload.is_selected else False
 
-    if payload.execution_success is not None:
-      target_cand.execution_success = payload.execution_success
-    if payload.error_message is not None:
-      target_cand.error_message = payload.error_message
+      if payload.execution_success is not None:
+        target_cand.execution_success = payload.execution_success
+      if payload.error_message is not None:
+        target_cand.error_message = payload.error_message
 
-    await db.commit()
     await db.refresh(exp)
     return Ok(ExperimentResponse.model_validate(exp))
 
@@ -490,7 +497,7 @@ class SQLGeneratorService:
     runnable_sql: str,
     max_rows: int | None,
     olap_conn: DuckDBReadableConnectionProtocol | None = None,
-    conn_factory: ConnFactoryPreviewFn = duckdb_manager.get_readonly_connection,
+    conn_factory: ConnFactoryPreviewFn = duckdb_manager.get_readonly_connection_result,
     sql_runner_fn: SqlRunnerPreviewFn = run_sql_widget,
   ) -> SqlRunnerResultDict:
     """
@@ -510,7 +517,13 @@ class SQLGeneratorService:
     conn: DuckDBReadableConnectionProtocol | None = None
     with duckdb_manager.read_write_lock():
       try:
-        conn = olap_conn if olap_conn is not None else conn_factory()
+        if olap_conn is not None:
+          conn = olap_conn
+        else:
+          conn_res = resolve_duckdb_connection_result(conn_factory())
+          if isinstance(conn_res, Err):
+            return {"data": [], "columns": [], "error": conn_res.error.message}
+          conn = conn_res.value
         cursor = conn.cursor()
         return sql_runner_fn(cursor, {"query": runnable_sql, "max_rows": max_rows})
       except Exception as e:
@@ -523,7 +536,7 @@ class SQLGeneratorService:
     self,
     request: SQLExecutionRequest,
     olap_conn: DuckDBReadableConnectionProtocol | None = None,
-    conn_factory: ConnFactoryPreviewFn = duckdb_manager.get_pooled_readonly_connection,
+    conn_factory: ConnFactoryPreviewFn = duckdb_manager.get_pooled_readonly_connection_result,
     sql_runner_fn: SqlRunnerPreviewFn = run_sql_widget,
   ) -> AppResult[SQLExecutionResponse]:
     """

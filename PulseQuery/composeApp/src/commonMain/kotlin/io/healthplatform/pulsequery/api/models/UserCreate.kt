@@ -25,7 +25,8 @@ import kotlinx.serialization.Serializable
 /**
  * Payload for registering a new user.
  *
- * @property email * @param password
+ * @property email `email` property value.
+ * @property password `password` property value.
  * @property languagePreference */
 @Serializable
 data class UserCreate(

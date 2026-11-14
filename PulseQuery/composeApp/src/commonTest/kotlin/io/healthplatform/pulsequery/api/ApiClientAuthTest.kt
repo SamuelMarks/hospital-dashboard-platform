@@ -19,8 +19,17 @@ import io.healthplatform.pulsequery.api.infrastructure.collectionDelimiter
 import io.healthplatform.pulsequery.api.infrastructure.defaultMultiValueConverter
 import io.healthplatform.pulsequery.api.infrastructure.map
 import io.healthplatform.pulsequery.api.infrastructure.toMultiValue
+import io.healthplatform.pulsequery.api.infrastructure.wrap
+import io.healthplatform.pulsequery.api.models.DashboardResponse
 import io.healthplatform.pulsequery.core.error.PulseQueryError
 import io.healthplatform.pulsequery.mockEngine
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
+import io.ktor.http.content.PartData
+import io.ktor.http.headersOf
 import io.ktor.util.reflect.typeInfo
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -29,6 +38,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -57,50 +67,69 @@ class ApiClientAuthTest {
             httpClientConfig = config,
             jsonBlock = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         ) {
+        /** Authentications property. */
         override val authentications: Map<String, Authentication>
             get() = testAuths
 
         /**
-         * Delegates to protected [multipartFormRequest].
+         * Delegates to protected [multipartFormRequestResult].
          *
          * @param requestConfig Request metadata configuration.
          * @param body Optional multipart form parts.
          * @param authNames Authentication scheme names.
-         * @return Wrapped [io.healthplatform.pulsequery.api.infrastructure.HttpResponse].
+         * @return [Result] containing deserialized [DashboardResponse] list or a [PulseQueryError].
          */
         suspend fun callMultipart(
             requestConfig: RequestConfig<Unit>,
-            body: List<io.ktor.http.content.PartData>?,
+            body: List<PartData>?,
             authNames: List<String>
-        ) = multipartFormRequest(requestConfig, body, authNames)
+        ): Result<List<DashboardResponse>> =
+            multipartFormRequestResult<Unit, List<DashboardResponse>>(requestConfig, body, authNames)
 
         /**
-         * Delegates to protected [urlEncodedFormRequest].
+         * Delegates to protected [urlEncodedFormRequestResult].
          *
          * @param requestConfig Request metadata configuration.
          * @param body Optional form parameters.
          * @param authNames Authentication scheme names.
-         * @return Wrapped [io.healthplatform.pulsequery.api.infrastructure.HttpResponse].
+         * @return [Result] containing deserialized [DashboardResponse] list or a [PulseQueryError].
          */
         suspend fun callUrlEncoded(
             requestConfig: RequestConfig<Unit>,
-            body: io.ktor.http.Parameters?,
+            body: Parameters?,
             authNames: List<String>
-        ) = urlEncodedFormRequest(requestConfig, body, authNames)
+        ): Result<List<DashboardResponse>> =
+            urlEncodedFormRequestResult<Unit, List<DashboardResponse>>(requestConfig, body, authNames)
 
         /**
-         * Delegates to protected [request].
+         * Delegates to protected [requestResult].
          *
          * @param requestConfig Request metadata configuration.
          * @param body Optional request payload.
          * @param authNames Authentication scheme names.
-         * @return Wrapped [io.healthplatform.pulsequery.api.infrastructure.HttpResponse].
+         * @return [Result] containing deserialized [DashboardResponse] list or a [PulseQueryError].
          */
         suspend fun callRawRequest(
             requestConfig: RequestConfig<Unit>,
             body: String?,
             authNames: List<String>
-        ) = request(requestConfig, body, authNames)
+        ): Result<List<DashboardResponse>> =
+            requestResult<Unit, String, List<DashboardResponse>>(requestConfig, body, authNames)
+
+        /**
+         * Delegates to protected [jsonRequestResult].
+         *
+         * @param requestConfig Request metadata configuration.
+         * @param body Optional JSON payload.
+         * @param authNames Authentication scheme names.
+         * @return [Result] containing deserialized [DashboardResponse] list or a [PulseQueryError].
+         */
+        suspend fun callJsonRequest(
+            requestConfig: RequestConfig<Unit>,
+            body: String?,
+            authNames: List<String>
+        ): Result<List<DashboardResponse>> =
+            jsonRequestResult<Unit, String, List<DashboardResponse>>(requestConfig, body, authNames)
     }
 
     /** Verifies [ApiClient.setUsername] and [ApiClient.setPassword] fail when no basic auth is configured. */
@@ -109,12 +138,12 @@ class ApiClientAuthTest {
         val client = TestApiClient()
         val userRes = client.setUsername("admin")
         assertTrue(userRes.isFailure)
-        assertIs<PulseQueryError.Auth.Unconfigured>(userRes.exceptionOrNull())
+        assertIs<PulseQueryError.Auth.Unconfigured>(userRes.exceptionOrNull()).let {}
         assertEquals("No HTTP basic authentication configured", userRes.exceptionOrNull()?.message)
 
         val passRes = client.setPassword("secret")
         assertTrue(passRes.isFailure)
-        assertIs<PulseQueryError.Auth.Unconfigured>(passRes.exceptionOrNull())
+        assertIs<PulseQueryError.Auth.Unconfigured>(passRes.exceptionOrNull()).let {}
     }
 
     /** Verifies [ApiClient.setUsername] and [ApiClient.setPassword] succeed when [HttpBasicAuth] is registered. */
@@ -138,11 +167,11 @@ class ApiClientAuthTest {
         val client = TestApiClient()
         val keyRes = client.setApiKey("test-key")
         assertTrue(keyRes.isFailure)
-        assertIs<PulseQueryError.Auth.Unconfigured>(keyRes.exceptionOrNull())
+        assertIs<PulseQueryError.Auth.Unconfigured>(keyRes.exceptionOrNull()).let {}
 
         val prefixRes = client.setApiKeyPrefix("Bearer")
         assertTrue(prefixRes.isFailure)
-        assertIs<PulseQueryError.Auth.Unconfigured>(prefixRes.exceptionOrNull())
+        assertIs<PulseQueryError.Auth.Unconfigured>(prefixRes.exceptionOrNull()).let {}
     }
 
     /** Verifies [ApiClient.setApiKey] and [ApiClient.setApiKeyPrefix] succeed and filter by parameter name. */
@@ -180,7 +209,7 @@ class ApiClientAuthTest {
         val client = TestApiClient()
         val tokenRes = client.setAccessToken("jwt-token-123")
         assertTrue(tokenRes.isFailure)
-        assertIs<PulseQueryError.Auth.Unconfigured>(tokenRes.exceptionOrNull())
+        assertIs<PulseQueryError.Auth.Unconfigured>(tokenRes.exceptionOrNull()).let {}
     }
 
     /** Verifies [ApiClient.setAccessToken] updates the registered [OAuth] scheme. */
@@ -200,7 +229,7 @@ class ApiClientAuthTest {
         val client = TestApiClient()
         val bearerRes = client.setBearerToken("bearer-token-123")
         assertTrue(bearerRes.isFailure)
-        assertIs<PulseQueryError.Auth.Unconfigured>(bearerRes.exceptionOrNull())
+        assertIs<PulseQueryError.Auth.Unconfigured>(bearerRes.exceptionOrNull()).let {}
     }
 
     /** Verifies [ApiClient.setBearerToken] updates the registered [HttpBearerAuth] scheme. */
@@ -301,7 +330,8 @@ class ApiClientAuthTest {
         val octet3 = OctetByteArray(byteArrayOf(0x0f))
         assertEquals(2, octet1.value.size)
         assertEquals("OctetByteArray", OctetByteArray.descriptor.serialName)
-        assertEquals(octet1, octet1)
+        val sameOctetRef: Any = octet1
+        assertTrue(octet1.equals(sameOctetRef))
         assertEquals(octet1, octet2)
         assertNotEquals(octet1, octet3)
         assertFalse(octet1.equals(null))
@@ -320,7 +350,8 @@ class ApiClientAuthTest {
         val b64c = Base64ByteArray("other".encodeToByteArray())
         assertEquals(5, b64a.value.size)
         assertEquals("Base64ByteArray", Base64ByteArray.descriptor.serialName)
-        assertEquals(b64a, b64a)
+        val sameB64Ref: Any = b64a
+        assertTrue(b64a.equals(sameB64Ref))
         assertEquals(b64a, b64b)
         assertNotEquals(b64a, b64c)
         assertFalse(b64a.equals(null))
@@ -351,31 +382,79 @@ class ApiClientAuthTest {
     /** Verifies [io.healthplatform.pulsequery.api.infrastructure.HttpResponse] body mapping and safe extraction. */
     @Test
     fun testHttpResponseSafeBodyAndMappedBody() = runTest {
-        val dashApi = io.healthplatform.pulsequery.api.apis.DashboardsApi(
-            baseUrl = "http://localhost:8000",
-            httpClientEngine = mockEngine
+        val client = TestApiClient(engine = mockEngine)
+        val getCfg = RequestConfig<Unit>(
+            method = RequestMethod.GET,
+            path = "/api/v1/dashboards",
+            requiresAuthentication = false
         )
-        val resp = dashApi.listDashboardsApiV1DashboardsGet()
+        val rawResp = assertNotNull(
+            client.executeTypedRequestResult(getCfg, null, typeInfo<String?>(), emptyList()).getOrNull()
+        )
+        val resp = rawResp.wrap<List<DashboardResponse>>()
+        assertEquals(200, resp.status)
+        assertTrue(resp.success)
         assertTrue(resp.safeBody().isSuccess)
         assertTrue(resp.headers.isNotEmpty())
 
         val mapped = resp.map { size }
-        assertEquals(1, mapped.safeBody().getOrThrow())
+        assertEquals(1, mapped.safeBody().getOrNull())
         assertTrue(
-            mapped.safeTypedBody<List<io.healthplatform.pulsequery.api.models.DashboardResponse>>(
-                typeInfo<List<io.healthplatform.pulsequery.api.models.DashboardResponse>>()
+            mapped.safeTypedBody<List<DashboardResponse>>(
+                typeInfo<List<DashboardResponse>>()
             ).isSuccess
         )
+    }
+
+    /** Verifies [ApiClient.executeTypedRequestResult] and [Authentication.applyResult] failure propagation. */
+    @Test
+    fun testExecuteTypedRequestResultAndAuthFailurePropagation() = runTest {
+        val failingAuth = object : Authentication {
+            override fun apply(
+                query: MutableMap<String, List<String>>,
+                headers: MutableMap<String, String>
+            ) {
+                throw PulseQueryError.Auth.Unconfigured("missing key")
+            }
+        }
+        val apiKeyAuth = ApiKeyAuth("header", "X-API-KEY").apply { apiKey = "k1" }
+        val client = TestApiClient(
+            testAuths = mapOf("apiKey" to apiKeyAuth, "broken" to failingAuth),
+            engine = mockEngine
+        )
+        val getCfg = RequestConfig<Unit>(
+            method = RequestMethod.GET,
+            path = "/api/v1/dashboards",
+            requiresAuthentication = true
+        )
+
+        val okRes = client.executeTypedRequestResult(getCfg, null, typeInfo<String?>(), listOf("apiKey"))
+        assertTrue(okRes.isSuccess)
+
+        val undefRes = client.executeTypedRequestResult(getCfg, null, typeInfo<String?>(), listOf("nonexistent"))
+        assertTrue(undefRes.isFailure)
+        assertIs<PulseQueryError.Auth.Undefined>(undefRes.exceptionOrNull()).let {}
+
+        val brokenAuthRes = client.executeTypedRequestResult(getCfg, null, typeInfo<String?>(), listOf("broken"))
+        assertTrue(brokenAuthRes.isFailure)
+        assertIs<PulseQueryError.Auth.Unconfigured>(brokenAuthRes.exceptionOrNull()).let {}
     }
 
     /** Verifies [ApiClient] constructors, multipart/form requests, and all [RequestMethod] branches. */
     @Test
     fun testApiClientRequestsAndConstructors() = runTest {
+        val listDashboardEngine = MockEngine {
+            respond(
+                content = """[{"id": "1", "name": "Main", "owner_id": "1", "widgets": []}]""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
         var configInvoked = false
         val apiKeyAuth = ApiKeyAuth("header", "X-API-KEY").apply { apiKey = "k1" }
         val client = TestApiClient(
             testAuths = mapOf("apiKey" to apiKeyAuth),
-            engine = mockEngine,
+            engine = listDashboardEngine,
             config = { configInvoked = true }
         )
         assertTrue(configInvoked)
@@ -395,13 +474,13 @@ class ApiClientAuthTest {
             method = RequestMethod.POST,
             path = "/api/v1/dashboards",
             headers = mutableMapOf(
-                io.ktor.http.HttpHeaders.ContentType to "application/json",
+                HttpHeaders.ContentType to "application/json",
                 "X-Custom" to "val"
             ),
             requiresAuthentication = true
         )
-        client.callMultipart(mpCfg, null, listOf("apiKey"))
-        client.callMultipart(mpCfg, emptyList(), listOf("missingAuth"))
+        assertTrue(client.callMultipart(mpCfg, null, listOf("apiKey")).isSuccess)
+        assertTrue(client.callMultipart(mpCfg, emptyList(), listOf("missingAuth")).isFailure)
 
         // URL-encoded form requests (null and non-null body)
         val formCfg = RequestConfig<Unit>(
@@ -409,8 +488,8 @@ class ApiClientAuthTest {
             path = "/api/v1/dashboards",
             requiresAuthentication = false
         )
-        client.callUrlEncoded(formCfg, null, emptyList())
-        client.callUrlEncoded(formCfg, io.ktor.http.Parameters.Empty, emptyList())
+        assertTrue(client.callUrlEncoded(formCfg, null, emptyList()).isSuccess)
+        assertTrue(client.callUrlEncoded(formCfg, Parameters.Empty, emptyList()).isSuccess)
 
         // All RequestMethod variants (GET, DELETE, HEAD, OPTIONS, PATCH, POST, PUT)
         for (method in RequestMethod.entries) {
@@ -419,7 +498,13 @@ class ApiClientAuthTest {
                 path = "/api/v1/dashboards",
                 requiresAuthentication = false
             )
-            client.callRawRequest(cfg, "{}", emptyList())
+            assertTrue(client.callRawRequest(cfg, "{}", emptyList()).isSuccess)
         }
+        val jsonCfg = RequestConfig<Unit>(
+            method = RequestMethod.GET,
+            path = "/api/v1/dashboards",
+            requiresAuthentication = false
+        )
+        assertTrue(client.callJsonRequest(jsonCfg, null, emptyList()).isSuccess)
     }
 }

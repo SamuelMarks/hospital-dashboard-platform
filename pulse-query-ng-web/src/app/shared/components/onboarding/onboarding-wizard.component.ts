@@ -159,6 +159,15 @@ import { FocusTrapDirective } from '../../../core/accessibility/focus-trap.direc
         outline-offset: 2px;
       }
 
+      @media (prefers-reduced-motion: reduce) {
+        .dot {
+          transition: none;
+        }
+        .dot.active {
+          transform: none;
+        }
+      }
+
       .wizard-actions {
         display: flex;
         justify-content: space-between;

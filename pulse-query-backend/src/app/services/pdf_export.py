@@ -192,6 +192,7 @@ def _render_widget_block(widget: WidgetPdfInput, y_pos: int) -> tuple[list[str],
 class PdfDocumentBuilder:
   """
   Deterministic PDF-1.4 document builder that assembles page content streams,
+
   catalog/font objects, and cross-reference (`xref`) byte-offset tables.
   """
 

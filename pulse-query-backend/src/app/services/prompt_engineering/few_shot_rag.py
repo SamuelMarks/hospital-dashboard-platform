@@ -11,6 +11,8 @@ This approach leverages the model's ability to perform pattern matching and
 analogy, significantly reducing syntax errors for complex queries.
 """
 
+from __future__ import annotations
+
 from collections.abc import Sequence
 import json
 import os
@@ -21,20 +23,21 @@ from app.schemas.json_types import JsonObject
 from app.services.prompt_engineering.interfaces import PromptStrategy
 
 DATA_FILE_PATH = str(BACKEND_ROOT / "data" / "initial_templates.json")
-_default_retriever: "TemplateRetriever | None" = None
+_RETRIEVER_CACHE: dict[str, TemplateRetriever] = {}
 
 
-def get_default_template_retriever() -> "TemplateRetriever":
+def get_default_template_retriever() -> TemplateRetriever:
   """
   Returns a cached singleton `TemplateRetriever` loaded from `DATA_FILE_PATH`.
 
   Returns:
       TemplateRetriever: Cached template retriever instance.
   """
-  global _default_retriever
-  if _default_retriever is None:
-    _default_retriever = TemplateRetriever()
-  return _default_retriever
+  cached = _RETRIEVER_CACHE.get(DATA_FILE_PATH)
+  if cached is None:
+    cached = TemplateRetriever()
+    _RETRIEVER_CACHE[DATA_FILE_PATH] = cached
+  return cached
 
 
 class TemplateRetriever:
@@ -68,7 +71,7 @@ class TemplateRetriever:
     if not os.path.exists(DATA_FILE_PATH):
       return []
     try:
-      with open(DATA_FILE_PATH, "r", encoding="utf-8") as f:
+      with open(DATA_FILE_PATH, encoding="utf-8") as f:
         data: list[JsonObject] = json.load(f)
         return data
     except (OSError, ValueError, TypeError):
@@ -77,6 +80,7 @@ class TemplateRetriever:
   def _tokenize(self, text: str) -> set[str]:
     """
     Converts a string into a set of normalized keywords.
+
     Removes punctuation and common stop words.
 
     Args:
@@ -93,6 +97,7 @@ class TemplateRetriever:
   def _calculate_jaccard_similarity(self, query_tokens: set[str], doc_tokens: set[str]) -> float:
     """
     Computes the Jaccard Index between two sets.
+
     Formula: Intersection / Union.
 
     Args:
@@ -146,6 +151,7 @@ class TemplateRetriever:
 class FewShotRAGStrategy(PromptStrategy):
   """
   Implementation of "Strategy C".
+
   Augments the prompt with dynamically retrieved "Few-Shot" examples from the
   template library based on the specific question asked.
   """

@@ -1,6 +1,4 @@
-"""
-Pydantic schemas for Clinical Alert Rules management.
-"""
+"""Pydantic schemas for Clinical Alert Rules management."""
 
 from datetime import datetime
 from uuid import UUID
@@ -28,9 +26,7 @@ class AlertRuleBase(BaseModel):
 
 
 class AlertRuleCreate(AlertRuleBase):
-  """
-  Payload for creating a new clinical alert rule.
-  """
+  """Payload for creating a new clinical alert rule."""
 
   pass
 

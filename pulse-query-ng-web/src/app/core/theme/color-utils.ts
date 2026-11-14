@@ -16,7 +16,14 @@ import {
  * Type definition for a CSS Variable Map.
  * Key is the variable name (e.g., '--sys-primary'), Value is the Hex color string.
  */
-export type CssVariableMap = Record<string, string>;
+export interface CssVariableMap {
+  /** Primary seed color token. */
+  '--sys-primary': string;
+  /** Accessible foreground contrast color over `--sys-primary`. */
+  '--sys-on-primary': string;
+  /** Additional Material 3 CSS custom properties keyed by `--*` name. */
+  [key: string]: string;
+}
 
 /**
  * Generates a mapping of System Design Tokens to Hex Colors based on a seed.

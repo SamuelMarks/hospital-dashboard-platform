@@ -25,9 +25,12 @@ import kotlinx.serialization.Serializable
 /**
  * JAX Discrete Event Simulation (DES) evaluation summary comparing the user's MPAX solution against the manual hospital baseline and the expert-attained baseline.  Attributes:     use_case (OptimizationUseCase): Evaluated use case.     replications (int): Number of vectorized JAX Monte Carlo DES trajectories simulated.     horizon_days (int): Simulated operational horizon in days.     overall_expert_gap_pct (float): Relative optimality gap (%) vs. the expert baseline (0% = matches expert).     metrics (list[ExpertBaselineMetricItem]): Breakdown of primary clinical and financial metrics.     propensity_los_impact (PropensityLosImpactSchema | None): Propensity-matched LOS estimate (for Use Case 1).     postop_mean_to_median_ratio (float | None): Post-op admission tail ratio (for Use Case 2).
  *
- * @property useCase * @param overallExpertGapPct
- * @property metrics * @param replications
- * @property horizonDays * @param propensityLosImpact
+ * @property useCase `useCase` property value.
+ * @property overallExpertGapPct `overallExpertGapPct` property value.
+ * @property metrics `metrics` property value.
+ * @property replications `replications` property value.
+ * @property horizonDays `horizonDays` property value.
+ * @property propensityLosImpact `propensityLosImpact` property value.
  * @property postopMeanToMedianRatio */
 @Serializable
 data class DesEvaluationSummary(

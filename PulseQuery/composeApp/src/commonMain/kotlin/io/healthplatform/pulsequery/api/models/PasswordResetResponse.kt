@@ -25,7 +25,8 @@ import kotlinx.serialization.Serializable
 /**
  * Status confirmation after password reset or email dispatch.
  *
- * @property message * @param resetToken
+ * @property message `message` property value.
+ * @property resetToken `resetToken` property value.
  */
 @Serializable
 data class PasswordResetResponse(

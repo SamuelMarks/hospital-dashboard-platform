@@ -29,7 +29,7 @@ describe('TextEditorComponent', () => {
 
     fixture.componentRef.setInput('dashboardId', 'd1');
     fixture.componentRef.setInput('widgetId', 'w1');
-    fixture.componentRef.setInput('initialContent', 'Initial Text');
+    fixture.componentRef.setInput('content', 'Initial Text');
 
     fixture.detectChanges();
   });
@@ -55,11 +55,13 @@ describe('TextEditorComponent', () => {
     expect(mockApi.updateWidgetApiV1DashboardsWidgetsWidgetIdPut).not.toHaveBeenCalled();
   });
 
-  it('should emit contentChange on success', () => {
-    const emitSpy = vi.spyOn(component.contentChange, 'emit');
+  it('should update model content on success', () => {
+    const emitted: string[] = [];
+    component.content.subscribe((v) => emitted.push(v));
     component.formModel.set({ content: 'Emit Text' });
     component.save();
-    expect(emitSpy).toHaveBeenCalledWith('Emit Text');
+    expect(component.content()).toBe('Emit Text');
+    expect(emitted).toEqual(['Emit Text']);
   });
 
   it('should handle API errors and render accessible alert banner', () => {
@@ -92,17 +94,20 @@ describe('TextEditorComponent', () => {
 
   it('should submit form from template', () => {
     const saveSpy = vi.spyOn(component, 'save');
-    component.save();
+    const formEl = fixture.debugElement.query(By.css('form'));
+    formEl.triggerEventHandler('submit', new Event('submit'));
     expect(saveSpy).toHaveBeenCalled();
   });
 
-  it('should emit contentChange without API call when widgetId is LOCAL_DRAFT_WIDGET_ID', () => {
-    const emitSpy = vi.spyOn(component.contentChange, 'emit');
+  it('should update content model without API call when widgetId is LOCAL_DRAFT_WIDGET_ID', () => {
+    const emitted: string[] = [];
+    component.content.subscribe((v) => emitted.push(v));
     fixture.componentRef.setInput('widgetId', 'draft-local');
     fixture.detectChanges();
     component.formModel.set({ content: 'Local Draft Text' });
     component.save();
-    expect(emitSpy).toHaveBeenCalledWith('Local Draft Text');
+    expect(component.content()).toBe('Local Draft Text');
+    expect(emitted).toEqual(['Local Draft Text']);
     expect(mockApi.updateWidgetApiV1DashboardsWidgetsWidgetIdPut).not.toHaveBeenCalled();
   });
 

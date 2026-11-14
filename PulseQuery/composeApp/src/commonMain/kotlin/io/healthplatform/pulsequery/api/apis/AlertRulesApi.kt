@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.healthplatform.pulsequery.api.models.AlertRuleCreate
 import io.healthplatform.pulsequery.api.models.AlertRuleResponse
 import io.healthplatform.pulsequery.api.models.AlertRuleUpdate
@@ -69,12 +67,12 @@ open class AlertRulesApi : ApiClient {
      * Creates a new clinical alert rule with configured unit and occupancy threshold.  Args:     request (AlertRuleCreate): Creation payload with category, threshold, and severity.     current_user (User): Authenticated user.     db (AsyncSession): PostgreSQL async database session.  Returns:     AlertRule: The newly created and persisted alert rule.
      * @param alertRuleCreate Alert rule creation payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return AlertRuleResponse
+     * @return Result<AlertRuleResponse>
      */
     open suspend fun createAlertRuleApiV1AnalyticsAlertRulesPost(
         alertRuleCreate: AlertRuleCreate,
         token: kotlin.String? = null
-    ): HttpResponse<AlertRuleResponse> {
+    ): Result<AlertRuleResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = alertRuleCreate
@@ -91,11 +89,11 @@ open class AlertRulesApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -103,12 +101,12 @@ open class AlertRulesApi : ApiClient {
      * Creates a new clinical alert rule with configured unit and occupancy threshold.  Args:     request (AlertRuleCreate): Creation payload with category, threshold, and severity.     current_user (User): Authenticated user.     db (AsyncSession): PostgreSQL async database session.  Returns:     AlertRule: The newly created and persisted alert rule.
      * @param alertRuleCreate Alert rule creation payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return AlertRuleResponse
+     * @return Result<AlertRuleResponse>
      */
     open suspend fun createAlertRuleApiV1AnalyticsAlertRulesPost_0(
         alertRuleCreate: AlertRuleCreate,
         token: kotlin.String? = null
-    ): HttpResponse<AlertRuleResponse> {
+    ): Result<AlertRuleResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = alertRuleCreate
@@ -125,11 +123,11 @@ open class AlertRulesApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -137,12 +135,12 @@ open class AlertRulesApi : ApiClient {
      * Deletes an existing clinical alert rule by UUID.  Args:     rule_id (UUID): Unique alert rule identifier to remove.     current_user (User): Authenticated user.     db (AsyncSession): PostgreSQL async database session.  Raises:     HTTPException: 404 if the rule does not exist.
      * @param ruleId Unique alert rule identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return void
+     * @return Result<Unit>
      */
     open suspend fun deleteAlertRuleApiV1AnalyticsAlertRulesRuleIdDelete(
         ruleId: kotlin.String,
         token: kotlin.String? = null
-    ): HttpResponse<Unit> {
+    ): Result<Unit> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -160,11 +158,11 @@ open class AlertRulesApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -172,12 +170,12 @@ open class AlertRulesApi : ApiClient {
      * Retrieves a single clinical alert rule by its UUID.  Args:     rule_id (UUID): Unique alert rule identifier.     current_user (User): Authenticated user.     db (AsyncSession): PostgreSQL async database session.  Returns:     AlertRule: The requested alert rule entity.  Raises:     HTTPException: 404 if the rule does not exist.
      * @param ruleId Unique alert rule identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return AlertRuleResponse
+     * @return Result<AlertRuleResponse>
      */
     open suspend fun getAlertRuleApiV1AnalyticsAlertRulesRuleIdGet(
         ruleId: kotlin.String,
         token: kotlin.String? = null
-    ): HttpResponse<AlertRuleResponse> {
+    ): Result<AlertRuleResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -195,22 +193,22 @@ open class AlertRulesApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * List Alert Rules
      * Lists all configured hospital capacity alert rules.  Args:     current_user (User): Authenticated requesting user.     db (AsyncSession): PostgreSQL async database session.  Returns:     list[AlertRule]: List of active and inactive alert rules.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<AlertRuleResponse>
+     * @return Result<kotlin.collections.List<AlertRuleResponse>>
      */
     open suspend fun listAlertRulesApiV1AnalyticsAlertRulesGet(
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<AlertRuleResponse>> {
+    ): Result<kotlin.collections.List<AlertRuleResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -228,22 +226,22 @@ open class AlertRulesApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * List Alert Rules
      * Lists all configured hospital capacity alert rules.  Args:     current_user (User): Authenticated requesting user.     db (AsyncSession): PostgreSQL async database session.  Returns:     list[AlertRule]: List of active and inactive alert rules.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<AlertRuleResponse>
+     * @return Result<kotlin.collections.List<AlertRuleResponse>>
      */
     open suspend fun listAlertRulesApiV1AnalyticsAlertRulesGet_0(
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<AlertRuleResponse>> {
+    ): Result<kotlin.collections.List<AlertRuleResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -261,11 +259,11 @@ open class AlertRulesApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -274,13 +272,13 @@ open class AlertRulesApi : ApiClient {
      * @param ruleId Unique alert rule identifier.
      * @param alertRuleUpdate Partial alert rule update payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return AlertRuleResponse
+     * @return Result<AlertRuleResponse>
      */
     open suspend fun updateAlertRuleApiV1AnalyticsAlertRulesRuleIdPut(
         ruleId: kotlin.String,
         alertRuleUpdate: AlertRuleUpdate,
         token: kotlin.String? = null
-    ): HttpResponse<AlertRuleResponse> {
+    ): Result<AlertRuleResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = alertRuleUpdate
@@ -297,10 +295,10 @@ open class AlertRulesApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

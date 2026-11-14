@@ -15,7 +15,7 @@ import json
 from pathlib import Path
 from typing import Literal, TypedDict
 
-from app.core.result import Ok
+from app.core.result import unwrap_or_raise_http
 from app.schemas.json_types import JsonObject
 from app.schemas.optimization import OptimizationSolveRequest, OptimizationUseCase
 from app.services.optimization import (
@@ -123,8 +123,7 @@ def generate_optimization_scenarios() -> list[OptimizationBenchmarkDict]:
         prompt=prompt,
       )
     )
-    assert isinstance(sol_res, Ok)
-    sol = sol_res.value
+    sol = unwrap_or_raise_http(sol_res)
     baseline_metrics: dict[str, float] = {m.metric_key: m.expert_baseline_value for m in sol.des_evaluation.metrics}
 
     scenarios.append(

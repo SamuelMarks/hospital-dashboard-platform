@@ -1,5 +1,6 @@
 """
 Comprehensive unit and integration tests for the LLM + JAX + MPAX Hospital Operations
+
 Optimization Platform (`app.schemas.optimization`, `app.services.optimization`,
 and `app.api.routers.optimization`).
 
@@ -15,7 +16,8 @@ Verifies 100% function, line, and branch coverage across:
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
+from pathlib import Path
 import uuid
 
 from httpx import AsyncClient
@@ -174,6 +176,10 @@ def test_service_unit_solver_all_constraint_types_and_errors() -> None:
     [
       ServiceUnitConstraint(constraint_type="min_service_beds", service="General Pediatrics", unit="PCU 350", value=15.0),
       ServiceUnitConstraint(constraint_type="max_service_beds", service="General Pediatrics", unit="PCU 350", value=5.0),
+    ],
+    [
+      ServiceUnitConstraint(constraint_type="min_service_beds", service="General Pediatrics", unit="PCU 350", value=16.0),
+      ServiceUnitConstraint(constraint_type="min_service_beds", service="Pulmonary", unit="PCU 350", value=16.0),
     ],
     [ServiceUnitConstraint(constraint_type="min_service_beds", service="General Pediatrics", unit="PCU 350", value=99.0)],
   ]
@@ -349,7 +355,14 @@ async def test_optimization_router_and_copilot_end_to_end(
   opt_user: User,
   db_session: AsyncSession,
 ) -> None:
-  """Verify all `/api/v1/optimization` endpoints, session lifecycle, iterations, quick actions, and surveys."""
+  """
+  Verify all `/api/v1/optimization` endpoints, session lifecycle, iterations, quick actions, and surveys.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      opt_user (User): Authenticated user fixture for MPAX optimization API tests.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   _ = opt_user
 
   # 1. Institutions, Models, Quick Actions
@@ -618,3 +631,264 @@ async def test_optimization_router_and_copilot_end_to_end(
   del_res = await client.delete(f"/api/v1/optimization/sessions/{sess3_id}")
   assert del_res.status_code == 200
   assert del_res.json()["status"] == "deleted"
+
+
+def test_mpax_lp_runner_termination_statuses_and_solver_error_propagation(
+  tmp_path: Path,
+  monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  """
+  Verify MPAX `TerminationStatus` classification, post-solve constraint residual checks,
+
+  solver `Err` propagation across Use Cases 1-3, and DuckDB empirical census blending.
+
+  Args:
+      tmp_path (Path): Temporary pytest directory path fixture.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture.
+  """
+  from dataclasses import dataclass
+  import duckdb
+  import jax.numpy as jnp
+  from mpax.utils import TerminationStatus
+
+  from app.core.result import AppError
+  from app.database.duckdb import DuckDBReadableConnectionProtocol, ReadOnlyDuckDBConnectionProxy, duckdb_manager
+  from app.services.optimization import (
+    mpax_lp_runner,
+    service_unit_solver,
+    staffing_scheduling_solver,
+    surgical_scheduling_solver,
+  )
+  from app.services.optimization.mpax_lp_runner import (
+    MpaxLinearProgramProtocol,
+    _classify_termination_status,
+    optimization_solution_cache,
+    solve_mpax_linear_program_result,
+  )
+  from app.services.optimization.service_unit_solver import _build_baseline_matrix, _query_duckdb_empirical_counts
+
+  t_dir = tmp_path
+
+  # 1. _classify_termination_status branches
+  assert _classify_termination_status(int(TerminationStatus.OPTIMAL), 0.0, 0.0) == Ok("OPTIMAL")
+  infeas_st = _classify_termination_status(int(TerminationStatus.PRIMAL_INFEASIBLE), 0.0, 1.0)
+  assert isinstance(infeas_st, Err)
+  assert infeas_st.error.code == ErrorCode.OPTIMIZATION_INFEASIBLE
+  unb_st = _classify_termination_status(int(TerminationStatus.DUAL_INFEASIBLE), 1.0, 0.0)
+  assert isinstance(unb_st, Err)
+  assert unb_st.error.code == ErrorCode.OPTIMIZATION_UNBOUNDED
+  feas_st = _classify_termination_status(int(TerminationStatus.ITERATION_LIMIT), 5e-3, 5e-3)
+  assert feas_st == Ok("FEASIBLE")
+  nonconv_iter = _classify_termination_status(int(TerminationStatus.ITERATION_LIMIT), 0.25, 0.25)
+  assert isinstance(nonconv_iter, Err)
+  assert nonconv_iter.error.code == ErrorCode.OPTIMIZATION_SOLVER_NOT_CONVERGED
+  nonconv_other = _classify_termination_status(int(TerminationStatus.NUMERICAL_ERROR), 0.0, 0.0)
+  assert isinstance(nonconv_other, Err)
+  assert nonconv_other.error.code == ErrorCode.OPTIMIZATION_SOLVER_NOT_CONVERGED
+
+  # 2. Fake solver stub exercising non-converged return and post-projection residual failure
+  @dataclass(frozen=True)
+  class _StubMPAXOutput:
+    """Minimal typed MPAX output double for residual and status testing."""
+
+    termination_status: jax.Array
+    relative_optimality_gap: jax.Array
+    relative_primal_residual_norm: jax.Array
+    primal_solution: jax.Array
+
+  import jax
+
+  class _StubSolver:
+    """Typed solver double returning deterministic `_StubMPAXOutput`."""
+
+    def __init__(self, out: _StubMPAXOutput) -> None:
+      """
+      Initializes `_StubSolver`.
+
+      Args:
+          out (_StubMPAXOutput): Canned solver output.
+      """
+      self._out = out
+
+    def optimize(self, _lp: MpaxLinearProgramProtocol) -> _StubMPAXOutput:
+      """
+      Returns canned `_StubMPAXOutput`.
+
+      Args:
+          _lp (MpaxLinearProgramProtocol): Ignored LP structure.
+
+      Returns:
+          _StubMPAXOutput: Configured output.
+      """
+      return self._out
+
+  monkeypatch.setattr(mpax_lp_runner, "create_lp", lambda *args: args)
+
+  bad_status_solver = _StubSolver(
+    _StubMPAXOutput(
+      termination_status=jnp.asarray(int(TerminationStatus.DUAL_INFEASIBLE)),
+      relative_optimality_gap=jnp.asarray(0.5),
+      relative_primal_residual_norm=jnp.asarray(0.5),
+      primal_solution=jnp.asarray([0.0, 0.0]),
+    )
+  )
+  res_unb = solve_mpax_linear_program_result(
+    [1.0, 1.0],
+    [[1.0, 1.0]],
+    [10.0],
+    [[-1.0, 0.0]],
+    [-5.0],
+    [0.0, 0.0],
+    [10.0, 10.0],
+    solver=bad_status_solver,
+  )
+  assert isinstance(res_unb, Err)
+  assert res_unb.error.code == ErrorCode.OPTIMIZATION_UNBOUNDED
+
+  violating_solver = _StubSolver(
+    _StubMPAXOutput(
+      termination_status=jnp.asarray(int(TerminationStatus.OPTIMAL)),
+      relative_optimality_gap=jnp.asarray(0.0),
+      relative_primal_residual_norm=jnp.asarray(0.0),
+      primal_solution=jnp.asarray([0.0, 0.0]),
+    )
+  )
+  res_viol = solve_mpax_linear_program_result(
+    [1.0, 1.0],
+    [[1.0, 1.0]],
+    [10.0],
+    [[-1.0, 0.0]],
+    [-5.0],
+    [0.0, 0.0],
+    [2.0, 2.0],
+    solver=violating_solver,
+  )
+  assert isinstance(res_viol, Err)
+  assert res_viol.error.code == ErrorCode.OPTIMIZATION_INFEASIBLE
+
+  # Empty equality/inequality branch check
+  ok_empty_solver = _StubSolver(
+    _StubMPAXOutput(
+      termination_status=jnp.asarray(int(TerminationStatus.OPTIMAL)),
+      relative_optimality_gap=jnp.asarray(0.0),
+      relative_primal_residual_norm=jnp.asarray(0.0),
+      primal_solution=jnp.asarray([1.5]),
+    )
+  )
+  res_box_only = solve_mpax_linear_program_result(
+    [2.0],
+    [],
+    [],
+    [],
+    [],
+    [0.0],
+    [3.0],
+    solver=ok_empty_solver,
+  )
+  assert isinstance(res_box_only, Ok)
+  assert res_box_only.value.objective_value == 3.0
+
+  # 3. Solver Err propagation across Use Cases 1, 2, and 3
+  def _err_stub(
+    _cost: Sequence[float],
+    _a_eq: Sequence[Sequence[float]],
+    _b_eq: Sequence[float],
+    _g_ineq: Sequence[Sequence[float]],
+    _h_ineq: Sequence[float],
+    _lb: Sequence[float],
+    _ub: Sequence[float],
+  ) -> Err[AppError]:
+    """
+    Returns non-converged solver `Err` for error-propagation testing.
+
+    Args:
+        _cost (Sequence[float]): Ignored objective cost vector.
+        _a_eq (Sequence[Sequence[float]]): Ignored equality matrix.
+        _b_eq (Sequence[float]): Ignored equality RHS vector.
+        _g_ineq (Sequence[Sequence[float]]): Ignored inequality matrix.
+        _h_ineq (Sequence[float]): Ignored inequality RHS vector.
+        _lb (Sequence[float]): Ignored lower bounds.
+        _ub (Sequence[float]): Ignored upper bounds.
+
+    Returns:
+        Err[AppError]: Solver non-convergence error result.
+    """
+    _ = (_cost, _a_eq, _b_eq, _g_ineq, _h_ineq, _lb, _ub)
+    return Err(AppError(code=ErrorCode.OPTIMIZATION_SOLVER_NOT_CONVERGED, message="did not converge", status_code=422))
+
+  optimization_solution_cache.clear()
+  monkeypatch.setattr(service_unit_solver, "solve_mpax_linear_program_result", _err_stub)
+  monkeypatch.setattr(surgical_scheduling_solver, "solve_mpax_linear_program_result", _err_stub)
+  monkeypatch.setattr(staffing_scheduling_solver, "solve_mpax_linear_program_result", _err_stub)
+
+  assert isinstance(solve_service_unit_assignment_result("stanford_childrens"), Err)
+  assert isinstance(solve_surgical_scheduling_result("stanford_childrens"), Err)
+  assert isinstance(solve_staffing_optimization_result("stanford_childrens"), Err)
+
+  # 4. DuckDB empirical midnight census blending & graceful fallback branches
+  prof_res = get_institution_profile_result("stanford_childrens")
+  assert isinstance(prof_res, Ok)
+  prof = prof_res.value
+
+  # Branch: connection_factory returns Err
+  def _err_conn_factory() -> Err[AppError]:
+    """
+    Returns `DATABASE_UNAVAILABLE` error for connection fallback testing.
+
+    Returns:
+        Err[AppError]: Database unavailable error result.
+    """
+    return Err(AppError(code=ErrorCode.DATABASE_UNAVAILABLE, message="offline", status_code=503))
+
+  assert _query_duckdb_empirical_counts(prof, connection_factory=_err_conn_factory) is None
+
+  # Branch: missing file path in duckdb_manager.db_path
+  monkeypatch.setattr(duckdb_manager, "db_path", str(t_dir / "nonexistent_census.duckdb"))
+  assert _query_duckdb_empirical_counts(prof) is None
+
+  # Branch: DuckDB file exists without Synthetic_hospital_data table -> catches duckdb.Error -> None
+  empty_db_path = t_dir / "empty_census.duckdb"
+  raw_empty = duckdb.connect(str(empty_db_path))
+  raw_empty.execute("CREATE TABLE other_tbl (x INTEGER)")
+  raw_empty.close()
+  monkeypatch.setattr(duckdb_manager, "db_path", str(empty_db_path))
+  assert _query_duckdb_empirical_counts(prof) is None
+
+  # Branch: Synthetic_hospital_data exists with unmatched labels -> sum == 0 -> None
+  unmatched_db_path = t_dir / "unmatched_census.duckdb"
+  raw_unmatched = duckdb.connect(str(unmatched_db_path))
+  raw_unmatched.execute("CREATE TABLE Synthetic_hospital_data (Clinical_Service VARCHAR, Location VARCHAR)")
+  raw_unmatched.execute("INSERT INTO Synthetic_hospital_data VALUES ('UnknownSvc', 'UnknownLoc')")
+  raw_unmatched.close()
+
+  def _open_unmatched() -> Ok[DuckDBReadableConnectionProtocol]:
+    """
+    Opens read-only proxy to `unmatched_db_path`.
+
+    Returns:
+        Ok[DuckDBReadableConnectionProtocol]: Wrapped read-only DuckDB connection.
+    """
+    return Ok(ReadOnlyDuckDBConnectionProxy(duckdb.connect(str(unmatched_db_path), read_only=True)))
+
+  assert _query_duckdb_empirical_counts(prof, connection_factory=_open_unmatched) is None
+
+  # Branch: Populated Synthetic_hospital_data blends real empirical proportions
+  populated_db_path = t_dir / "populated_census.duckdb"
+  raw_pop = duckdb.connect(str(populated_db_path))
+  raw_pop.execute("CREATE TABLE Synthetic_hospital_data (Clinical_Service VARCHAR, Location VARCHAR)")
+  raw_pop.execute(
+    "INSERT INTO Synthetic_hospital_data VALUES "
+    "('Gen_Peds', 'PCU_Nursery_A'), "
+    "('Gen_Peds', 'PCU_Cardiology_A'), "
+    "('Cardiology', 'ICU_Cardiology_B'), "
+    "('Hem_Onc', 'PCU_Hem_Onc_A'), "
+    "('NICU', 'ICU_Neonatalogy_A')"
+  )
+  raw_pop.close()
+  monkeypatch.setattr(duckdb_manager, "db_path", str(populated_db_path))
+  emp_counts = _query_duckdb_empirical_counts(prof)
+  assert emp_counts is not None
+  assert emp_counts[("General Pediatrics", "PCU 350")] == 1.0
+  blended_matrix, blended_demands = _build_baseline_matrix(prof)
+  assert sum(blended_matrix.values()) > 0.0
+  assert len(blended_demands) == len(prof.clinical_services)

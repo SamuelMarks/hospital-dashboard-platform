@@ -39,7 +39,9 @@ describe('WidgetBuilderStore', () => {
     executeSqlPreviewApiV1AiExecutePost: ReturnType<typeof vi.fn>;
   };
   let mockDashboardStore: {
-    dataMap: ReturnType<typeof signal<Record<string, { columns?: string[] }>>>;
+    dataMap: ReturnType<
+      typeof signal<Record<string, { columns?: string[]; data?: Record<string, unknown>[] }>>
+    >;
     refreshWidget: ReturnType<typeof vi.fn>;
   };
 
@@ -62,7 +64,9 @@ describe('WidgetBuilderStore', () => {
         .mockReturnValue(of({ columns: ['col1'], data: [{ col1: 1 }], error: null })),
     };
     mockDashboardStore = {
-      dataMap: signal({ 'server-1': { columns: ['A', 'B'] } }),
+      dataMap: signal<Record<string, { columns?: string[]; data?: Record<string, unknown>[] }>>({
+        'server-1': { columns: ['A', 'B'] },
+      }),
       refreshWidget: vi.fn(),
     };
 
@@ -399,9 +403,7 @@ describe('WidgetBuilderStore', () => {
     expect(store.vizCompatibility().compatible).toBe(true);
 
     // executionResult with undefined columns/data
-    store.executionResult.set(
-      {} as unknown as { columns: string[]; data: Record<string, unknown>[] },
-    );
+    Reflect.apply(store.executionResult.set, store.executionResult, [{}]);
     expect(store.previewTableData()).toEqual({ columns: [], data: [] });
     store.executionResult.set(null);
 
@@ -410,7 +412,7 @@ describe('WidgetBuilderStore', () => {
       'server-1': {
         columns: ['only_col'],
         data: [{ only_col: 10 }],
-      } as unknown as { columns?: string[] },
+      },
     });
     store.draftWidget.set({
       id: 'server-1',

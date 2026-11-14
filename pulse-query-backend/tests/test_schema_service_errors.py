@@ -1,6 +1,4 @@
-"""
-Tests for schema service error handling.
-"""
+"""Tests for schema service error handling."""
 
 from pathlib import Path
 import pytest
@@ -35,7 +33,7 @@ class _FailingConn:
 class _FailingManager:
   """Stub DuckDB manager returning `_FailingConn`."""
 
-  def get_readonly_connection(self) -> _FailingConn:
+  def get_readonly_connection_result(self) -> _FailingConn:
     """
     Returns a `_FailingConn` instance.
 
@@ -89,7 +87,7 @@ class _EmptySchemaConn:
 class _EmptySchemaManager:
   """Stub DuckDB manager returning `_EmptySchemaConn`."""
 
-  def get_readonly_connection(self) -> _EmptySchemaConn:
+  def get_readonly_connection_result(self) -> _EmptySchemaConn:
     """
     Returns an `_EmptySchemaConn` instance.
 
@@ -163,7 +161,7 @@ class _SchemaManager:
     """Initializes `self.conn` with a `_SchemaConn` instance."""
     self.conn = _SchemaConn()
 
-  def get_readonly_connection(self) -> _SchemaConn:
+  def get_readonly_connection_result(self) -> _SchemaConn:
     """
     Returns `self.conn`.
 
@@ -246,7 +244,13 @@ def test_schema_service_with_attached_jaeb_tables(
   tmp_path: Path,
   monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-  """Verifies `SchemaService` lists and describes both `main` hospital tables and `jaeb.*` tables."""
+  """
+  Verifies `SchemaService` lists and describes both `main` hospital tables and `jaeb.*` tables.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   import duckdb
 
   from app.core.config import settings

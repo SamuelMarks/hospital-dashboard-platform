@@ -11,10 +11,10 @@ import io.healthplatform.pulsequery.api.models.AlertRuleUpdate
 import io.healthplatform.pulsequery.api.models.AlertSeverity
 import io.healthplatform.pulsequery.core.error.PulseQueryError
 import io.healthplatform.pulsequery.core.error.UiErrorKey
+import io.healthplatform.pulsequery.core.error.UiMessage
+import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.model.AlertRuleId
 import io.healthplatform.pulsequery.core.model.ClinicalRole
-import io.healthplatform.pulsequery.core.result.asResult
-import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
 import kotlinx.coroutines.CoroutineScope
@@ -29,16 +29,16 @@ import kotlinx.coroutines.launch
  *
  * @property rules List of configured hospital capacity [AlertRuleResponse] items.
  * @property isLoading Whether the alert rules list is currently being fetched.
- * @property errorMessage User-visible error message if loading or deleting fails.
+ * @property errorMessage User-visible localized [UiMessage] if loading or deleting fails.
  * @property isSaving Whether a create or update dialog mutation is currently in flight.
- * @property dialogError Validation or API error message inside the active create/edit dialog.
+ * @property dialogError Validation or API localized [UiMessage] inside the active create/edit dialog.
  */
 data class AlertRulesUiState(
     val rules: List<AlertRuleResponse> = emptyList(),
     val isLoading: Boolean = true,
-    val errorMessage: String? = null,
+    val errorMessage: UiMessage? = null,
     val isSaving: Boolean = false,
-    val dialogError: String? = null
+    val dialogError: UiMessage? = null
 )
 
 /**
@@ -51,9 +51,11 @@ class AlertRulesViewModel(
     private val scope: CoroutineScope,
     private val alertRulesApi: AlertRulesApi? = null
 ) {
+    /** Current alert rules api property. */
     private val currentAlertRulesApi: AlertRulesApi
         get() = alertRulesApi ?: AppContainer.alertRulesApi
 
+    /** State property. */
     private val _state = MutableStateFlow(AlertRulesUiState())
 
     /** Reactive [StateFlow] of the current [AlertRulesUiState]. */
@@ -74,7 +76,7 @@ class AlertRulesViewModel(
     suspend fun performLoadRules() {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentAlertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet().asResult()
+            currentAlertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet()
         }.fold(
             onSuccess = { list ->
                 _state.update { it.copy(rules = list, isLoading = false, errorMessage = null) }
@@ -83,7 +85,7 @@ class AlertRulesViewModel(
                 _state.update {
                     it.copy(
                         isLoading = false,
-                        errorMessage = e.messageOrDefault(UiErrorKey.LOAD_ALERT_RULES)
+                        errorMessage = e.toUiMessage(UiErrorKey.LOAD_ALERT_RULES)
                     )
                 }
             }
@@ -98,13 +100,13 @@ class AlertRulesViewModel(
     fun deleteRule(ruleId: String) {
         scope.launch {
             runResultPulseAsync {
-                currentAlertRulesApi.deleteAlertRuleApiV1AnalyticsAlertRulesRuleIdDelete(ruleId).asResult()
+                currentAlertRulesApi.deleteAlertRuleApiV1AnalyticsAlertRulesRuleIdDelete(ruleId)
             }.fold(
                 onSuccess = {
                     performLoadRules()
                 },
                 onFailure = { e ->
-                    _state.update { it.copy(errorMessage = e.messageOrDefault(UiErrorKey.DELETE_ALERT_RULE)) }
+                    _state.update { it.copy(errorMessage = e.toUiMessage(UiErrorKey.DELETE_ALERT_RULE)) }
                 }
             )
         }
@@ -168,6 +170,19 @@ class AlertRulesViewModel(
     }
 
     /**
+     * Maps a validation [Throwable] from [validateAlertRuleInputs] to its localized [UiMessage.Resource].
+     *
+     * @param err Validation failure returned by [validateAlertRuleInputs].
+     * @return Corresponding [UiMessage.Resource] for unit or threshold validation errors.
+     */
+    private fun validationErrorToUiMessage(err: Throwable): UiMessage =
+        if (err is PulseQueryError.Validation.RequiredField) {
+            UiMessage.Resource(UiErrorKey.ALERT_RULE_UNIT_REQUIRED)
+        } else {
+            UiMessage.Resource(UiErrorKey.ALERT_RULE_THRESHOLD_RANGE)
+        }
+
+    /**
      * Validates and creates a new capacity alert rule.
      *
      * @param unitCategory Hospital unit category name.
@@ -182,7 +197,7 @@ class AlertRulesViewModel(
         onSuccess: () -> Unit = {}
     ) {
         val (cleanUnit, threshold) = validateAlertRuleInputs(unitCategory, thresholdText).getOrElse { err ->
-            _state.update { it.copy(dialogError = err.message) }
+            _state.update { it.copy(dialogError = validationErrorToUiMessage(err)) }
             return
         }
 
@@ -196,7 +211,7 @@ class AlertRulesViewModel(
                         severity = severity,
                         isActive = true
                     )
-                ).asResult()
+                )
             }.fold(
                 onSuccess = {
                     _state.update { it.copy(isSaving = false, dialogError = null) }
@@ -207,7 +222,7 @@ class AlertRulesViewModel(
                     _state.update {
                         it.copy(
                             isSaving = false,
-                            dialogError = e.messageOrDefault(UiErrorKey.CREATE_ALERT_RULE)
+                            dialogError = e.toUiMessage(UiErrorKey.CREATE_ALERT_RULE)
                         )
                     }
                 }
@@ -234,7 +249,7 @@ class AlertRulesViewModel(
         onSuccess: () -> Unit = {}
     ) {
         val (cleanUnit, threshold) = validateAlertRuleInputs(unitCategory, thresholdText).getOrElse { err ->
-            _state.update { it.copy(dialogError = err.message) }
+            _state.update { it.copy(dialogError = validationErrorToUiMessage(err)) }
             return
         }
 
@@ -249,7 +264,7 @@ class AlertRulesViewModel(
                         severity = severity,
                         isActive = isActive
                     )
-                ).asResult()
+                )
             }.fold(
                 onSuccess = {
                     _state.update { it.copy(isSaving = false, dialogError = null) }
@@ -260,7 +275,7 @@ class AlertRulesViewModel(
                     _state.update {
                         it.copy(
                             isSaving = false,
-                            dialogError = e.messageOrDefault(UiErrorKey.UPDATE_ALERT_RULE)
+                            dialogError = e.toUiMessage(UiErrorKey.UPDATE_ALERT_RULE)
                         )
                     }
                 }

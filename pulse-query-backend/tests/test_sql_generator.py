@@ -30,6 +30,7 @@ def test_sql_cleaning_logic() -> None:
 async def test_generation_flow_persists_experiment_and_candidates(db_session: AsyncSession) -> None:
   """
   Verifies `sql_generator.run_arena_experiment` invokes the Arena client and persists
+
   both `ExperimentLog` and `ModelCandidate` records in the real SQLite database.
 
   Args:

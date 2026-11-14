@@ -7,17 +7,9 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { WidgetComponent } from './widget.component';
 import { DashboardStore } from '../dashboard/dashboard.store';
 import { WidgetResponse, DashboardsService } from '../api-client';
-import {
-  Component,
-  input,
-  signal,
-  WritableSignal,
-  NO_ERRORS_SCHEMA,
-  ErrorHandler,
-} from '@angular/core';
+import { signal, WritableSignal, ErrorHandler, TemplateRef, ViewContainerRef } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { VizTableComponent } from '../shared/visualizations/viz-table/viz-table.component';
-import { VizMetricComponent } from '../shared/visualizations/viz-metric/viz-metric.component';
 import { VizChartComponent } from '../shared/visualizations/viz-chart/viz-chart.component';
 import { VizPieComponent } from '../shared/visualizations/viz-pie/viz-pie.component';
 import { VizHeatmapComponent } from '../shared/visualizations/viz-heatmap/viz-heatmap.component';
@@ -28,8 +20,6 @@ import {
 } from '../shared/services/processor-catalog.service';
 import { VizScalarComponent } from '../shared/visualizations/viz-scalar/viz-scalar.component';
 import { VizMarkdownComponent } from '../shared/visualizations/viz-markdown/viz-markdown.component';
-import { ErrorBoundaryDirective } from '../core/error/error-boundary.directive';
-import { readTemplate } from '../../test-utils/component-resources';
 import { createMockInputEvent } from '../../test-utils/mock-factories';
 import { vi } from 'vitest';
 import { of } from 'rxjs';
@@ -37,90 +27,24 @@ import { MatDialog } from '@angular/material/dialog';
 import { ConfirmDialogComponent } from '../shared/components/dialogs/confirm-dialog.component';
 import { Router } from '@angular/router';
 
-// MOCK: @material/material-color-utilities
-vi.mock('@material/material-color-utilities', () => ({
-  argbFromHex: () => 0xffffffff,
-  hexFromArgb: () => '#ffffff',
-  themeFromSourceColor: () => ({ schemes: { light: {}, dark: {} } }),
-  Scheme: class {},
-  Theme: class {},
-  __esModule: true,
-}));
+/**
+ * Context object supplied to the widget safe-mode fallback template.
+ */
+interface SafeModeTemplateContext {
+  /** Rendering error object, string message, or null when unspecified. */
+  $implicit: Error | string | null;
+  /** Callback invoked when the user clicks the Retry button. */
+  retry: () => void;
+}
 
-/** Mock table visualization component. */
-@Component({
-  selector: 'viz-table',
-  template: '',
-})
-class MockVizTableComponent {
-  /** Dataset input. */
-  readonly dataSet = input<unknown>();
-  /** Config input. */
-  readonly config = input<unknown>();
-}
-/** Mock metric visualization component. */
-@Component({
-  selector: 'viz-metric',
-  template: '',
-})
-class MockVizMetricComponent {
-  /** Data input. */
-  readonly data = input<unknown>();
-  /** Config input. */
-  readonly config = input<unknown>();
-}
-/** Mock chart visualization component. */
-@Component({
-  selector: 'viz-chart',
-  template: '',
-})
-class MockVizChartComponent {
-  /** Dataset input. */
-  readonly dataSet = input<unknown>();
-  /** Config input. */
-  readonly config = input<unknown>();
-  /** Mode input. */
-  readonly mode = input<'bar' | 'line'>('bar');
-}
-/** Mock pie visualization component. */
-@Component({
-  selector: 'viz-pie',
-  template: '',
-})
-class MockVizPieComponent {
-  /** Dataset input. */
-  readonly dataSet = input<unknown>();
-  /** Config input. */
-  readonly config = input<unknown>();
-}
-/** Mock heatmap visualization component. */
-@Component({
-  selector: 'viz-heatmap',
-  template: '',
-})
-class MockVizHeatmapComponent {
-  /** Dataset input. */
-  readonly dataSet = input<unknown>();
-  /** Config input. */
-  readonly config = input<unknown>();
-}
-/** Mock scalar visualization component. */
-@Component({
-  selector: 'viz-scalar',
-  template: '',
-})
-class MockVizScalarComponent {
-  /** Data input. */
-  readonly data = input<unknown>();
-}
-/** Mock markdown visualization component. */
-@Component({
-  selector: 'viz-markdown',
-  template: '',
-})
-class MockVizMarkdownComponent {
-  /** Content input. */
-  readonly content = input<string | undefined>();
+/**
+ * Checks whether a candidate local template reference is an Angular TemplateRef.
+ *
+ * @param value - Candidate value read from a DebugNode local reference map.
+ * @returns True when the candidate is a TemplateRef instance.
+ */
+function isSafeModeTemplateRef(value: unknown): value is TemplateRef<SafeModeTemplateContext> {
+  return value instanceof TemplateRef;
 }
 
 describe('WidgetComponent', () => {
@@ -197,39 +121,20 @@ describe('WidgetComponent', () => {
         },
       ],
     })
-      .overrideComponent(WidgetComponent, {
-        set: {
-          schemas: [NO_ERRORS_SCHEMA],
-          template: readTemplate('./widget.component.html'),
-          styles: [],
-          templateUrl: undefined,
-          styleUrl: undefined,
-        },
+      .overrideComponent(VizTableComponent, {
+        set: { template: '<div data-testid="viz-table"></div>', imports: [] },
       })
-      .overrideComponent(WidgetComponent, {
-        remove: {
-          imports: [
-            VizTableComponent,
-            VizMetricComponent,
-            VizChartComponent,
-            VizPieComponent,
-            VizHeatmapComponent,
-            VizScalarComponent,
-            VizMarkdownComponent,
-          ],
-        },
-        add: {
-          imports: [
-            MockVizTableComponent,
-            MockVizMetricComponent,
-            MockVizChartComponent,
-            MockVizPieComponent,
-            MockVizHeatmapComponent,
-            MockVizScalarComponent,
-            MockVizMarkdownComponent,
-            ErrorBoundaryDirective,
-          ],
-        },
+      .overrideComponent(VizChartComponent, {
+        set: { template: '<div data-testid="viz-chart"></div>', imports: [] },
+      })
+      .overrideComponent(VizPieComponent, {
+        set: { template: '<div data-testid="viz-pie"></div>', imports: [] },
+      })
+      .overrideComponent(VizHeatmapComponent, {
+        set: { template: '<div data-testid="viz-heatmap"></div>', imports: [] },
+      })
+      .overrideComponent(VizMarkdownComponent, {
+        set: { template: '<div data-testid="viz-markdown"></div>', imports: [] },
       })
       .compileComponents();
 
@@ -352,7 +257,7 @@ describe('WidgetComponent', () => {
     dataMapSig.set({ w1: { columns: ['a'], data: [{ a: 1 }] } });
     fixture.detectChanges();
 
-    const viz = fixture.debugElement.query(By.directive(MockVizTableComponent));
+    const viz = fixture.debugElement.query(By.directive(VizTableComponent));
     expect(viz).toBeTruthy();
   });
 
@@ -437,7 +342,14 @@ describe('WidgetComponent', () => {
   it('should open confirm dialog on reset', () => {
     mockDialog.open.mockReturnValue({ afterClosed: () => of(true) });
     component.resetWidget();
-    expect(mockDialog.open).toHaveBeenCalledWith(ConfirmDialogComponent, expect.anything());
+    expect(mockDialog.open).toHaveBeenCalledWith(ConfirmDialogComponent, {
+      data: {
+        title: 'Reset Widget',
+        message: 'This will reset configuration to defaults. Continue?',
+        isDestructive: true,
+        confirmJson: 'Reset',
+      },
+    });
     expect(mockStore.resetWidgetToSafeMode).toHaveBeenCalledWith(mockWidget);
   });
 
@@ -736,7 +648,7 @@ describe('WidgetComponent', () => {
     });
     fixture.detectChanges();
     expect(component.visualizationType()).toBe('pie_chart');
-    expect(fixture.debugElement.query(By.directive(MockVizPieComponent))).toBeTruthy();
+    expect(fixture.debugElement.query(By.directive(VizPieComponent))).toBeTruthy();
 
     fixture.componentRef.setInput('widget', {
       ...mockWidget,
@@ -744,7 +656,7 @@ describe('WidgetComponent', () => {
     });
     fixture.detectChanges();
     expect(component.visualizationType()).toBe('line_chart');
-    expect(fixture.debugElement.query(By.directive(MockVizChartComponent))).toBeTruthy();
+    expect(fixture.debugElement.query(By.directive(VizChartComponent))).toBeTruthy();
 
     // Test incompatibility state and switchToSuggestedViz fallback
     fixture.componentRef.setInput('dataOverride', {
@@ -768,6 +680,170 @@ describe('WidgetComponent', () => {
     fallbackBtn.triggerEventHandler('click', null);
     fixture.detectChanges();
     expect(component.visualizationType()).toBe('table');
-    expect(fixture.debugElement.query(By.directive(MockVizTableComponent))).toBeTruthy();
+    expect(fixture.debugElement.query(By.directive(VizTableComponent))).toBeTruthy();
+
+    // Cover host aria-label fallback when widget title is empty and host keydown.escape binding
+    fixture.componentRef.setInput('widget', { ...mockWidget, title: '' });
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).getAttribute('aria-label')).toBe(
+      'Dashboard widget',
+    );
+    fixture.debugElement.triggerEventHandler('focus', new Event('focus'));
+    fixture.debugElement.triggerEventHandler('blur', new Event('blur'));
+    fixture.debugElement.triggerEventHandler(
+      'keydown.escape',
+      new KeyboardEvent('keydown', { key: 'Escape' }),
+    );
+  });
+
+  it('should cover header/query-bar/error outputs, loading skeleton, scalar/heatmap views, and safeModeTpl', () => {
+    const duplicateSpy = vi.fn();
+    const editSpy = vi.fn();
+    const deleteSpy = vi.fn();
+    component.duplicate.subscribe(duplicateSpy);
+    component.edit.subscribe(editSpy);
+    component.delete.subscribe(deleteSpy);
+
+    const headerDebug = fixture.debugElement.query(By.css('app-widget-header-actions'));
+    headerDebug.triggerEventHandler('toggleFocus', undefined);
+    headerDebug.triggerEventHandler('simulate', undefined);
+    headerDebug.triggerEventHandler('exportData', undefined);
+    headerDebug.triggerEventHandler('duplicate', undefined);
+    headerDebug.triggerEventHandler('edit', undefined);
+    headerDebug.triggerEventHandler('delete', undefined);
+    headerDebug.triggerEventHandler('refresh', undefined);
+
+    expect(mockStore.setFocusedWidget).toHaveBeenCalledWith('w1');
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/optimization'], {
+      queryParams: { prompt: 'SELECT 1' },
+    });
+    expect(duplicateSpy).toHaveBeenCalledTimes(1);
+    expect(editSpy).toHaveBeenCalledTimes(1);
+    expect(deleteSpy).toHaveBeenCalledTimes(1);
+    expect(mockStore.refreshWidget).toHaveBeenCalledWith('w1');
+
+    // Natural query bar two-way bindings and runQuery output
+    fixture.componentRef.setInput('widget', {
+      ...mockWidget,
+      config: { query: 'SELECT 1', allow_natural_text: true },
+    });
+    fixture.detectChanges();
+
+    const queryBarDebug = fixture.debugElement.query(By.css('app-widget-natural-query-bar'));
+    queryBarDebug.triggerEventHandler('activeProcessorChange', 'ollama:llama3');
+    queryBarDebug.triggerEventHandler('naturalTextInputChange', 'Count ICU admissions');
+    fixture.detectChanges();
+    expect(component.activeProcessor()).toBe('ollama:llama3');
+    expect(component.naturalTextInput()).toBe('Count ICU admissions');
+
+    mockStore.refreshWidget.mockClear();
+    queryBarDebug.triggerEventHandler('runQuery', undefined);
+    expect(mockStore.refreshWidget).toHaveBeenCalledWith('w1', true, {
+      naturalText: 'Count ICU admissions',
+      processor: 'ollama:llama3',
+    });
+
+    // Error state child component outputs
+    dataMapSig.set({ w1: { error: 'DATABASE_ERROR: connection lost' } });
+    fixture.detectChanges();
+    const errorStateDebug = fixture.debugElement.query(By.css('app-widget-error-state'));
+    mockStore.refreshWidget.mockClear();
+    errorStateDebug.triggerEventHandler('retry', undefined);
+    errorStateDebug.triggerEventHandler('openDiagnostics', undefined);
+    errorStateDebug.triggerEventHandler('fixQuery', undefined);
+    expect(mockStore.refreshWidget).toHaveBeenCalledWith('w1');
+    expect(mockConnectionService.openDiagnosticsDialog).toHaveBeenCalledTimes(1);
+    expect(editSpy).toHaveBeenCalledTimes(2);
+
+    // Loading skeleton branch
+    dataMapSig.set({});
+    isLoadingSig.set(true);
+    mockStore.isWidgetLoading.set(() => true);
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('[data-testid="loading-state"]'))).toBeTruthy();
+
+    isLoadingSig.set(false);
+    mockStore.isWidgetLoading.set(() => false);
+
+    // Scalar visualization branch (using real unstripped VizScalarComponent)
+    fixture.componentRef.setInput('widget', { ...mockWidget, visualization: 'scalar' });
+    dataMapSig.set({});
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.directive(VizScalarComponent))).toBeTruthy();
+
+    dataMapSig.set({ w1: { columns: ['total'], data: [{ total: 42 }] } });
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.directive(VizScalarComponent))).toBeTruthy();
+
+    dataMapSig.set({ w1: { value: 42, label: 'Total' } });
+    fixture.detectChanges();
+
+    // Heatmap visualization branch
+    fixture.componentRef.setInput('widget', { ...mockWidget, visualization: 'heatmap' });
+    dataMapSig.set({});
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.directive(VizHeatmapComponent))).toBeTruthy();
+
+    dataMapSig.set({
+      w1: {
+        columns: ['day', 'shift', 'cnt'],
+        data: [{ day: 'Mon', shift: 'Day', cnt: 12 }],
+      },
+    });
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.directive(VizHeatmapComponent))).toBeTruthy();
+
+    // Safe-mode fallback template (#safeModeTpl) across Error, string, null, and edit-mode branches
+    const tplNode = fixture.debugElement.childNodes.find((n) =>
+      isSafeModeTemplateRef(n.references['safeModeTpl']),
+    );
+    const safeModeTplCandidate: unknown = tplNode?.references['safeModeTpl'];
+    expect(isSafeModeTemplateRef(safeModeTplCandidate)).toBe(true);
+    if (isSafeModeTemplateRef(safeModeTplCandidate)) {
+      const vcr = fixture.debugElement.injector.get(ViewContainerRef);
+      const retrySpy = vi.fn();
+
+      isEditModeSig.set(false);
+      const viewWithError = vcr.createEmbeddedView(safeModeTplCandidate, {
+        $implicit: new Error('Crash details'),
+        retry: retrySpy,
+      });
+      fixture.detectChanges();
+      const errorRoot = viewWithError.rootNodes.find(
+        (n): n is HTMLElement => n instanceof HTMLElement,
+      );
+      expect(errorRoot?.textContent).toContain('Crash details');
+      expect(errorRoot?.querySelectorAll('button').length).toBe(1);
+      errorRoot?.querySelector<HTMLButtonElement>('button')?.click();
+      expect(retrySpy).toHaveBeenCalledTimes(1);
+
+      mockDialog.open.mockReturnValue({ afterClosed: () => of(true) });
+      isEditModeSig.set(true);
+      fixture.detectChanges();
+      viewWithError.detectChanges();
+      const actionButtons = errorRoot?.querySelectorAll<HTMLButtonElement>('button');
+      expect(actionButtons?.length).toBe(2);
+      actionButtons?.[1]?.click();
+      expect(mockStore.resetWidgetToSafeMode).toHaveBeenCalledTimes(1);
+      viewWithError.destroy();
+
+      const viewWithString = vcr.createEmbeddedView(safeModeTplCandidate, {
+        $implicit: 'String crash fallback',
+        retry: retrySpy,
+      });
+      fixture.detectChanges();
+      const stringRoot = viewWithString.rootNodes.find(
+        (n): n is HTMLElement => n instanceof HTMLElement,
+      );
+      expect(stringRoot?.textContent).toContain('String crash fallback');
+      viewWithString.destroy();
+
+      const viewWithNull = vcr.createEmbeddedView(safeModeTplCandidate, {
+        $implicit: null,
+        retry: retrySpy,
+      });
+      fixture.detectChanges();
+      viewWithNull.destroy();
+    }
   });
 });

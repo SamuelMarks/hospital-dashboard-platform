@@ -9,12 +9,11 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatChipsModule } from '@angular/material/chips';
-import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatDialog } from '@angular/material/dialog';
 import { extractEventInputValue } from '../shared/utils/dom-event.utils';
 
 import { DashboardStore } from '../dashboard/dashboard.store';
+import { WidgetExecutionPayload } from '../dashboard/dashboard.models';
 import { WidgetResponse } from '../api-client';
 import { ConnectionStatusService } from '../core/health/connection-status.service';
 import {
@@ -35,6 +34,9 @@ import { VizPieComponent } from '../shared/visualizations/viz-pie/viz-pie.compon
 import { VizHeatmapComponent } from '../shared/visualizations/viz-heatmap/viz-heatmap.component';
 import { VizScalarComponent } from '../shared/visualizations/viz-scalar/viz-scalar.component';
 import { VizMarkdownComponent } from '../shared/visualizations/viz-markdown/viz-markdown.component';
+import { WidgetErrorStateComponent } from './widget-error-state.component';
+import { WidgetHeaderActionsComponent } from './widget-header-actions.component';
+import { WidgetNaturalQueryBarComponent } from './widget-natural-query-bar.component';
 import {
   CanonicalVisualizationType,
   formatVizLabel,
@@ -78,8 +80,6 @@ const DEFAULT_WIDGET: WidgetResponse = {
     MatCardModule,
     MatIconModule,
     MatButtonModule,
-    MatChipsModule,
-    MatTooltipModule,
     SkeletonLoaderComponent,
     ErrorBoundaryDirective,
     VizTableComponent,
@@ -89,6 +89,9 @@ const DEFAULT_WIDGET: WidgetResponse = {
     VizHeatmapComponent,
     VizScalarComponent,
     VizMarkdownComponent,
+    WidgetHeaderActionsComponent,
+    WidgetNaturalQueryBarComponent,
+    WidgetErrorStateComponent,
   ],
 
   host: {
@@ -120,7 +123,7 @@ export class WidgetComponent {
   /** Widget configuration and metadata model passed from the parent dashboard grid. */
   readonly widgetInput = input<WidgetResponse>(DEFAULT_WIDGET, { alias: 'widget' });
   /** Optional preview execution payload override used by the Widget Builder live preview step. */
-  readonly dataOverride = input<unknown>(undefined);
+  readonly dataOverride = input<WidgetExecutionPayload>(undefined);
   /** Whether the widget host element currently holds DOM keyboard/pointer focus. */
   readonly isHostFocused = signal(false);
   /** Emits when the user clicks the edit action on the widget. */

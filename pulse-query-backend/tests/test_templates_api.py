@@ -129,7 +129,12 @@ async def test_limit_pagination(client: AsyncClient) -> None:
 
 @pytest.mark.asyncio
 async def test_instantiate_template_success_and_not_found(client: AsyncClient) -> None:
-  """Verifies `POST /api/v1/templates/{id}/instantiate` interpolates parameters and returns 404 when missing."""
+  """
+  Verifies `POST /api/v1/templates/{id}/instantiate` interpolates parameters and returns 404 when missing.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+  """
   email = f"inst_{uuid.uuid4()}@example.com"
   await client.post("/api/v1/auth/register", json={"email": email, "password": "x"})
   token = (await client.post("/api/v1/auth/login", data={"username": email, "password": "x"})).json()["access_token"]

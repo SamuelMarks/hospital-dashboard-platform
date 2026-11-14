@@ -25,8 +25,10 @@ import kotlinx.serialization.Serializable
 /**
  * Payload for creating a new template. Inherits validation from TemplateBase.
  *
- * @property title * @param sqlTemplate SQL with {{handlebars}} placeholders
- * @property category * @param description
+ * @property title `title` property value.
+ * @property sqlTemplate SQL with {{handlebars}} placeholders
+ * @property category `category` property value.
+ * @property description `description` property value.
  * @property parametersSchema JSON Schema definition for dynamic form generation.
  */
 @Serializable

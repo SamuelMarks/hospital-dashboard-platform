@@ -168,9 +168,9 @@ export class TemplateWizardPreviewStepComponent {
    * @param e - DOM scroll event from the SQL textarea.
    */
   syncScroll(e: Event): void {
-    const target = e.target as HTMLTextAreaElement;
-    const highlight = target.parentElement?.querySelector('.highlight-layer');
-    if (highlight) {
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    const highlight = target?.parentElement?.querySelector('.highlight-layer');
+    if (target && highlight) {
       highlight.scrollTop = target.scrollTop;
       highlight.scrollLeft = target.scrollLeft;
     }

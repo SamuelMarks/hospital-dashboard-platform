@@ -1,13 +1,10 @@
-"""
-Additional tests for chat router edge cases and voting ownership/parentage security.
-"""
+"""Additional tests for chat router edge cases and voting ownership/parentage security."""
 
 from collections.abc import AsyncGenerator
-from unittest.mock import AsyncMock, patch
 import uuid
 
-import pytest
 from httpx import AsyncClient
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -16,7 +13,8 @@ from app.core.security import create_access_token
 from app.main import app
 from app.models.chat import Conversation, Message, MessageCandidate
 from app.models.user import User
-from app.services.llm_client import ArenaResponse
+from app.services.llm_client import ArenaResponse, llm_client
+from tests.typed_test_doubles import DeterministicArenaSequencer, build_deterministic_combatant
 
 
 @pytest.fixture
@@ -159,58 +157,81 @@ GROUP BY Unit;
 
 @pytest.mark.asyncio
 async def test_generate_assistant_reply_with_target_models(db_session: AsyncSession, chat_user: User) -> None:
-  """Tests behavior when specific target models are provided."""
+  """
+  Tests behavior when specific target models are provided.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+  """
   conv = Conversation(user_id=chat_user.id, title="Test")
   db_session.add(conv)
   await db_session.commit()
 
-  mock_arena = AsyncMock(return_value=[ArenaResponse("M1", "m1", "SELECT 1", 10, None)])
-  with (
-    patch("app.api.routers.chat.llm_client.generate_arena_competition", mock_arena),
-    patch("app.api.routers.chat.schema_service.get_schema_context_string", return_value="schema"),
-  ):
-    msg = await chat_router._generate_assistant_reply(db_session, conv.id, target_models=["m1"])
+  c1, p1 = build_deterministic_combatant("custom/m1", "M1", ["```sql\nSELECT 1 AS target_val;\n```"])
+  llm_client.swarm = [c1]
+  msg = await chat_router._generate_assistant_reply(db_session, conv.id, target_models=["custom/m1"])
 
-  assert len(msg.candidates) >= 1
+  assert len(msg.candidates) == 1
+  assert msg.candidates[0].sql_snippet == "SELECT 1 AS target_val;"
+  assert msg.sql_preview is not None
+  assert msg.sql_preview.data == [{"target_val": 1}]
+  assert len(p1.calls) == 1
 
 
 @pytest.mark.asyncio
-async def test_generate_assistant_reply_empty_response(db_session: AsyncSession, chat_user: User) -> None:
-  """Tests behavior when ZERO models respond within the Arena."""
+async def test_generate_assistant_reply_empty_response(
+  db_session: AsyncSession, chat_user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  """
+  Tests behavior when ZERO models respond within the Arena.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   conv = Conversation(user_id=chat_user.id, title="Test")
   db_session.add(conv)
   await db_session.commit()
 
-  mock_arena = AsyncMock(return_value=[])
-  with (
-    patch("app.api.routers.chat.llm_client.generate_arena_competition", mock_arena),
-    patch("app.api.routers.chat.schema_service.get_schema_context_string", return_value="schema"),
-  ):
-    msg = await chat_router._generate_assistant_reply(db_session, conv.id)
-    assert len(msg.candidates) == 1
-    assert "All providers failed" in msg.candidates[0].content or "no models responded" in msg.candidates[0].content
+  empty_seq = DeterministicArenaSequencer(batches=[[]])
+  monkeypatch.setattr(llm_client, "generate_arena_competition", empty_seq)
+  msg = await chat_router._generate_assistant_reply(db_session, conv.id)
+  assert len(msg.candidates) == 1
+  assert "All providers failed" in msg.candidates[0].content or "no models responded" in msg.candidates[0].content
+  assert empty_seq.call_count == 1
 
 
 @pytest.mark.asyncio
 async def test_generate_assistant_reply_empty_content(db_session: AsyncSession, chat_user: User) -> None:
-  """Tests fallback when an LLM successfully responds but leaves content empty string."""
+  """
+  Tests fallback when an LLM successfully responds but leaves content empty string.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+  """
   conv = Conversation(user_id=chat_user.id, title="Test")
   db_session.add(conv)
   await db_session.commit()
 
-  mock_arena = AsyncMock(return_value=[ArenaResponse("M1", "m1", "", 10, None)])
-  with (
-    patch("app.api.routers.chat.llm_client.generate_arena_competition", mock_arena),
-    patch("app.api.routers.chat.schema_service.get_schema_context_string", return_value="schema"),
-  ):
-    msg = await chat_router._generate_assistant_reply(db_session, conv.id)
-    assert len(msg.candidates) >= 1
-    assert "(Empty Response)" in [c.content for c in msg.candidates]
+  c_empty, _ = build_deterministic_combatant("custom/m1", "M1", [""])
+  llm_client.swarm = [c_empty]
+  msg = await chat_router._generate_assistant_reply(db_session, conv.id)
+  assert len(msg.candidates) >= 1
+  assert "(Empty Response)" in [c.content for c in msg.candidates]
 
 
 @pytest.mark.asyncio
 async def test_generate_assistant_reply_expands_candidates(db_session: AsyncSession, chat_user: User) -> None:
-  """When fewer than 3 responses are returned, extras should be generated."""
+  """
+  When fewer than 3 responses are returned, extras should be generated across temperature steps.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+  """
   conv = Conversation(user_id=chat_user.id, title="Test")
   db_session.add(conv)
   await db_session.commit()
@@ -219,37 +240,47 @@ async def test_generate_assistant_reply_expands_candidates(db_session: AsyncSess
   db_session.add(msg)
   await db_session.commit()
 
-  mock_arena = AsyncMock(
-    side_effect=[
-      [ArenaResponse("Model A", "m1", "```sql SELECT 1```", 10)],
-      [ArenaResponse("Model B", "m2", "```sql SELECT 2```", 10)],
-      [ArenaResponse("Model C", "m3", "```sql SELECT 3```", 10)],
-    ]
+  c_expand, p_expand = build_deterministic_combatant(
+    "custom/m1",
+    "Model A",
+    [
+      "```sql\nSELECT 1 AS v;\n```",
+      "```sql\nSELECT 2 AS v;\n```",
+      "```sql\nSELECT 3 AS v;\n```",
+    ],
   )
-
-  with (
-    patch("app.api.routers.chat.llm_client.generate_arena_competition", mock_arena),
-    patch("app.api.routers.chat.schema_service.get_schema_context_string", return_value="schema"),
-  ):
-    assistant_msg = await chat_router._generate_assistant_reply(db_session, conv.id)
+  llm_client.swarm = [c_expand]
+  assistant_msg = await chat_router._generate_assistant_reply(db_session, conv.id)
 
   assert assistant_msg is not None
   assert len(assistant_msg.candidates) == 3
+  assert [c.sql_snippet for c in assistant_msg.candidates] == [
+    "SELECT 1 AS v;",
+    "SELECT 2 AS v;",
+    "SELECT 3 AS v;",
+  ]
+  assert len(p_expand.calls) == 3
 
 
 @pytest.mark.asyncio
-async def test_generate_assistant_reply_handles_exception(db_session: AsyncSession, chat_user: User) -> None:
-  """Exceptions during generation should return a fallback response."""
+async def test_generate_assistant_reply_handles_exception(
+  db_session: AsyncSession, chat_user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+  """
+  Exceptions during generation should return a fallback response.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   conv = Conversation(user_id=chat_user.id, title="Test")
   db_session.add(conv)
   await db_session.commit()
 
-  mock_arena = AsyncMock(side_effect=RuntimeError("boom"))
-  with (
-    patch("app.api.routers.chat.llm_client.generate_arena_competition", mock_arena),
-    patch("app.api.routers.chat.schema_service.get_schema_context_string", return_value="schema"),
-  ):
-    assistant_msg = await chat_router._generate_assistant_reply(db_session, conv.id)
+  err_seq = DeterministicArenaSequencer(batches=[RuntimeError("boom")])
+  monkeypatch.setattr(llm_client, "generate_arena_competition", err_seq)
+  assistant_msg = await chat_router._generate_assistant_reply(db_session, conv.id)
 
   assert assistant_msg is not None
   assert len(assistant_msg.candidates) == 1
@@ -258,7 +289,13 @@ async def test_generate_assistant_reply_handles_exception(db_session: AsyncSessi
 
 @pytest.mark.asyncio
 async def test_generate_assistant_reply_dedupes_model_names(db_session: AsyncSession, chat_user: User) -> None:
-  """Duplicate provider names should be made unique."""
+  """
+  Duplicate provider names should be made unique.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+  """
   conv = Conversation(user_id=chat_user.id, title="Dupes")
   db_session.add(conv)
   await db_session.commit()
@@ -267,19 +304,11 @@ async def test_generate_assistant_reply_dedupes_model_names(db_session: AsyncSes
   db_session.add(msg)
   await db_session.commit()
 
-  mock_arena = AsyncMock(
-    return_value=[
-      ArenaResponse("Model A", "m1", "```sql SELECT 1```", 10),
-      ArenaResponse("Model A", "m2", "```sql SELECT 2```", 10),
-      ArenaResponse("Model A", "m3", "```sql SELECT 3```", 10),
-    ]
-  )
-
-  with (
-    patch("app.api.routers.chat.llm_client.generate_arena_competition", mock_arena),
-    patch("app.api.routers.chat.schema_service.get_schema_context_string", return_value="schema"),
-  ):
-    assistant_msg = await chat_router._generate_assistant_reply(db_session, conv.id)
+  c1, _ = build_deterministic_combatant("custom/m1", "Model A", ["```sql\nSELECT 1 AS a;\n```"])
+  c2, _ = build_deterministic_combatant("custom/m2", "Model A", ["```sql\nSELECT 2 AS b;\n```"])
+  c3, _ = build_deterministic_combatant("custom/m3", "Model A", ["```sql\nSELECT 3 AS c;\n```"])
+  llm_client.swarm = [c1, c2, c3]
+  assistant_msg = await chat_router._generate_assistant_reply(db_session, conv.id)
 
   names = [c.model_name for c in assistant_msg.candidates]
   assert "Model A" in names
@@ -289,7 +318,13 @@ async def test_generate_assistant_reply_dedupes_model_names(db_session: AsyncSes
 
 @pytest.mark.asyncio
 async def test_create_conversation_defaults_title(client: AsyncClient, chat_user: User) -> None:
-  """Missing title/message should default to 'New Chat'."""
+  """
+  Missing title/message should default to 'New Chat'.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+  """
   _ = chat_user
   res = await client.post("/api/v1/conversations/", json={})
   assert res.status_code == 200
@@ -300,7 +335,13 @@ async def test_create_conversation_defaults_title(client: AsyncClient, chat_user
 
 @pytest.mark.asyncio
 async def test_update_conversation_not_found(client: AsyncClient, chat_user: User) -> None:
-  """Verifies updating a non-existent conversation returns 404."""
+  """
+  Verifies updating a non-existent conversation returns 404.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+  """
   _ = chat_user
   res = await client.put(f"/api/v1/conversations/{uuid.uuid4()}", json={"title": "x"})
   assert res.status_code == 404
@@ -308,7 +349,13 @@ async def test_update_conversation_not_found(client: AsyncClient, chat_user: Use
 
 @pytest.mark.asyncio
 async def test_delete_conversation_not_found(client: AsyncClient, chat_user: User) -> None:
-  """Verifies deleting a non-existent conversation returns 404."""
+  """
+  Verifies deleting a non-existent conversation returns 404.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+  """
   _ = chat_user
   res = await client.delete(f"/api/v1/conversations/{uuid.uuid4()}")
   assert res.status_code == 404
@@ -316,7 +363,13 @@ async def test_delete_conversation_not_found(client: AsyncClient, chat_user: Use
 
 @pytest.mark.asyncio
 async def test_get_messages_not_found(client: AsyncClient, chat_user: User) -> None:
-  """Verifies fetching messages for a non-existent conversation returns 404."""
+  """
+  Verifies fetching messages for a non-existent conversation returns 404.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+  """
   _ = chat_user
   res = await client.get(f"/api/v1/conversations/{uuid.uuid4()}/messages")
   assert res.status_code == 404
@@ -324,7 +377,14 @@ async def test_get_messages_not_found(client: AsyncClient, chat_user: User) -> N
 
 @pytest.mark.asyncio
 async def test_get_messages_success(client: AsyncClient, chat_user: User, db_session: AsyncSession) -> None:
-  """Verifies fetching messages for an owned conversation returns ordered messages."""
+  """
+  Verifies fetching messages for an owned conversation returns ordered messages.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   conv = Conversation(user_id=chat_user.id, title="Messages")
   db_session.add(conv)
   await db_session.commit()
@@ -342,7 +402,13 @@ async def test_get_messages_success(client: AsyncClient, chat_user: User, db_ses
 
 @pytest.mark.asyncio
 async def test_send_message_not_found(client: AsyncClient, chat_user: User) -> None:
-  """Verifies sending a message to a non-existent conversation returns 404."""
+  """
+  Verifies sending a message to a non-existent conversation returns 404.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+  """
   _ = chat_user
   res = await client.post(f"/api/v1/conversations/{uuid.uuid4()}/messages", json={"content": "hi"})
   assert res.status_code == 404
@@ -350,7 +416,14 @@ async def test_send_message_not_found(client: AsyncClient, chat_user: User) -> N
 
 @pytest.mark.asyncio
 async def test_vote_candidate_marks_same_sql_hash(client: AsyncClient, chat_user: User, db_session: AsyncSession) -> None:
-  """Voting should mark all candidates sharing the same sql_hash."""
+  """
+  Voting should mark all candidates sharing the same sql_hash.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   conv = Conversation(user_id=chat_user.id, title="Shared Hash")
   db_session.add(conv)
   await db_session.commit()
@@ -389,7 +462,14 @@ async def test_vote_candidate_marks_same_sql_hash(client: AsyncClient, chat_user
 
 @pytest.mark.asyncio
 async def test_vote_candidate_no_sql_hash(client: AsyncClient, chat_user: User, db_session: AsyncSession) -> None:
-  """Covers the branch when a candidate is missing sql_hash and strictly uses fallback ID."""
+  """
+  Covers the branch when a candidate is missing sql_hash and strictly uses fallback ID.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   conv = Conversation(user_id=chat_user.id, title="No Hash")
   db_session.add(conv)
   await db_session.commit()
@@ -421,7 +501,14 @@ async def test_vote_candidate_no_sql_hash(client: AsyncClient, chat_user: User, 
 async def test_vote_candidate_rejects_cross_message_and_user_role_tampering(
   client: AsyncClient, chat_user: User, db_session: AsyncSession
 ) -> None:
-  """Verifies voting on a candidate from another message or on a user-role message returns 404 without mutating state."""
+  """
+  Verifies voting on a candidate from another message or on a user-role message returns 404 without mutating state.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   conv = Conversation(user_id=chat_user.id, title="Security Check")
   db_session.add(conv)
   await db_session.flush()
@@ -462,29 +549,42 @@ async def test_vote_candidate_rejects_cross_message_and_user_role_tampering(
 
 @pytest.mark.asyncio
 async def test_send_message_success(client: AsyncClient, chat_user: User, db_session: AsyncSession) -> None:
-  """Sending a message should return an assistant reply."""
+  """
+  Sending a message should return an assistant reply with validated SQL previews.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   conv = Conversation(user_id=chat_user.id, title="Chat")
   db_session.add(conv)
   await db_session.commit()
 
-  with patch("app.api.routers.chat.llm_client.generate_arena_competition") as mock_arena:
-    mock_arena.return_value = [
-      ArenaResponse("Model A", "m1", "SQL A", 100),
-      ArenaResponse("Model B", "m2", "SQL B", 120),
-      ArenaResponse("Model C", "m3", "SQL C", 110),
-    ]
+  c1, _ = build_deterministic_combatant("custom/m1", "Model A", ["```sql\nSELECT 1 AS a;\n```"])
+  c2, _ = build_deterministic_combatant("custom/m2", "Model B", ["```sql\nSELECT 2 AS b;\n```"])
+  c3, _ = build_deterministic_combatant("custom/m3", "Model C", ["```sql\nSELECT 3 AS c;\n```"])
+  llm_client.swarm = [c1, c2, c3]
 
-    res = await client.post(f"/api/v1/conversations/{conv.id}/messages", json={"content": "hello"})
+  res = await client.post(f"/api/v1/conversations/{conv.id}/messages", json={"content": "hello"})
 
   assert res.status_code == 200
   data = res.json()
   assert data["role"] == "assistant"
-  assert len(data["candidates"]) >= 3
+  assert len(data["candidates"]) == 3
+  assert data["candidates"][0]["sql_snippet"] == "SELECT 1 AS a;"
 
 
 @pytest.mark.asyncio
 async def test_vote_candidate_not_found_cases(client: AsyncClient, chat_user: User, db_session: AsyncSession) -> None:
-  """Covers conversation, message, and candidate not found branches and asserts exact `AppError.code` values."""
+  """
+  Covers conversation, message, and candidate not found branches and asserts exact `AppError.code` values.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   from app.core.result import Err, ErrorCode
   from app.schemas.chat import MessageVoteRequest
   from app.services.chat_service import chat_service
@@ -546,9 +646,20 @@ async def test_vote_candidate_not_found_cases(client: AsyncClient, chat_user: Us
 
 @pytest.mark.asyncio
 async def test_chat_conversation_creation_title_variants(
-  client: AsyncClient, chat_user: User, db_session: AsyncSession
+  client: AsyncClient,
+  chat_user: User,
+  db_session: AsyncSession,
+  monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-  """Verifies conversation title derivation across empty, short, long, and explicit title payloads."""
+  """
+  Verifies conversation title derivation across empty, short, long, and explicit title payloads.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   headers = {"Authorization": f"Bearer {create_access_token(chat_user.id)}"}
   conv = Conversation(user_id=chat_user.id, title="Test")
   db_session.add(conv)
@@ -559,74 +670,50 @@ async def test_chat_conversation_creation_title_variants(
   db_session.add_all([msg_sys, msg_usr])
   await db_session.commit()
 
-  res_list: list[list[ArenaResponse]] = [[ArenaResponse("m1", "m1-v", "SEL 1", 100, None)], []]
+  title_seq = DeterministicArenaSequencer(
+    batches=[[ArenaResponse("m1", "m1-v", "```sql\nSELECT 1 AS title_ok;\n```", 100, None)], []],
+    repeat_last=False,
+  )
+  monkeypatch.setattr(llm_client, "generate_arena_competition", title_seq)
 
-  def se(
-    messages: list[dict[str, str]] | None = None,
-    temperature: float = 0.0,
-    max_tokens: int = 512,
-    stop: list[str] | None = None,
-    target_model_ids: list[str] | None = None,
-    admin_settings: None = None,
-  ) -> list[ArenaResponse]:
-    """
-    Side-effect helper popping canned `ArenaResponse` lists for sequential calls.
+  r0 = await client.post("/api/v1/chat/", json={"message": "Hi", "conversation_id": str(conv.id)}, headers=headers)
+  assert r0.status_code == 200
 
-    Args:
-        messages (list[dict[str, str]] | None): Conversation messages.
-        temperature (float): Sampling temperature.
-        max_tokens (int): Maximum completion tokens.
-        stop (list[str] | None): Optional stop sequences.
-        target_model_ids (list[str] | None): Target model identifiers.
-        admin_settings (None): Optional admin settings.
+  r1 = await client.post("/api/v1/conversations/", json={"title": "", "message": "First message"}, headers=headers)
+  assert r1.status_code == 200
+  assert r1.json()["title"] == "First message"
 
-    Returns:
-        list[ArenaResponse]: Next canned response list or empty list.
-    """
-    _ = (messages, temperature, max_tokens, stop, target_model_ids, admin_settings)
-    if res_list:
-      return res_list.pop(0)
-    return []
+  r2 = await client.post(
+    "/api/v1/conversations/",
+    json={
+      "title": "",
+      "message": "This is a long message that exceeds forty characters in length to test truncation.",
+    },
+    headers=headers,
+  )
+  assert r2.status_code == 200
+  assert r2.json()["title"].endswith("...")
 
-  with patch("app.api.routers.chat.llm_client.generate_arena_competition", side_effect=se):
-    r0 = await client.post("/api/v1/chat/", json={"message": "Hi", "conversation_id": str(conv.id)}, headers=headers)
-    assert r0.status_code == 200
+  r3 = await client.post(
+    "/api/v1/conversations/", json={"title": "Custom Title", "message": "Custom Message"}, headers=headers
+  )
+  assert r3.status_code == 200
+  assert r3.json()["title"] == "Custom Title"
 
-    r1 = await client.post("/api/v1/conversations/", json={"title": "", "message": "First message"}, headers=headers)
-    assert r1.status_code == 200
-    assert r1.json()["title"] == "First message"
-
-    r2 = await client.post(
-      "/api/v1/conversations/",
-      json={
-        "title": "",
-        "message": "This is a long message that exceeds forty characters in length to test truncation.",
-      },
-      headers=headers,
-    )
-    assert r2.status_code == 200
-    assert r2.json()["title"].endswith("...")
-
-    r3 = await client.post(
-      "/api/v1/conversations/", json={"title": "Custom Title", "message": "Custom Message"}, headers=headers
-    )
-    assert r3.status_code == 200
-    assert r3.json()["title"] == "Custom Title"
-
-    r4 = await client.post("/api/v1/conversations/", json={"title": "Empty", "message": ""}, headers=headers)
-    assert r4.status_code == 200
-    assert r4.json()["title"] == "Empty"
+  r4 = await client.post("/api/v1/conversations/", json={"title": "Empty", "message": ""}, headers=headers)
+  assert r4.status_code == 200
+  assert r4.json()["title"] == "Empty"
 
   # Verify local Ollama ad-hoc reply recovers fallback SQL and populates sql_snippet and sql_preview
+  from app.services import chat_service as chat_service_mod
   from app.services.chat_service import _is_local_ollama_identifier, chat_service
 
   assert _is_local_ollama_identifier(None) is False
   assert _is_local_ollama_identifier("ollama:gemma:2b") is True
 
-  with patch(
-    "app.services.chat_service.pad_arena_responses",
-    new=AsyncMock(
-      return_value=[
+  prose_seq = DeterministicArenaSequencer(
+    batches=[
+      [
         ArenaResponse(
           provider_name="Ollama: gemma:2b",
           model_identifier="ollama:gemma:2b",
@@ -636,23 +723,23 @@ async def test_chat_conversation_creation_title_variants(
           is_fallback=True,
         )
       ]
-    ),
-  ):
-    local_msg = await chat_service.generate_assistant_reply(
-      db=db_session,
-      conversation_id=conv.id,
-      target_models=["ollama:gemma:2b"],
-    )
-    assert local_msg.sql_snippet is not None
-    assert "FROM hospital_data" in local_msg.sql_snippet
-    assert local_msg.sql_preview is not None
-    assert len(local_msg.candidates) == 1
-    assert local_msg.candidates[0].sql_preview is not None
+    ]
+  )
+  monkeypatch.setattr(chat_service_mod, "pad_arena_responses", prose_seq)
+  local_msg = await chat_service.generate_assistant_reply(
+    db=db_session,
+    conversation_id=conv.id,
+    target_models=["ollama:gemma:2b"],
+  )
+  assert local_msg.sql_snippet is not None
+  assert "FROM hospital_data" in local_msg.sql_snippet
+  assert local_msg.sql_preview is not None
+  assert len(local_msg.candidates) == 1
+  assert local_msg.candidates[0].sql_preview is not None
 
-  with patch(
-    "app.services.chat_service.pad_arena_responses",
-    new=AsyncMock(
-      return_value=[
+  sql_seq = DeterministicArenaSequencer(
+    batches=[
+      [
         ArenaResponse(
           provider_name="Ollama: llama3.2:1b",
           model_identifier="ollama:llama3.2:1b",
@@ -662,29 +749,38 @@ async def test_chat_conversation_creation_title_variants(
           is_fallback=False,
         )
       ]
-    ),
-  ):
-    local_sql_msg = await chat_service.generate_assistant_reply(
-      db=db_session,
-      conversation_id=conv.id,
-      target_models=["ollama:llama3.2:1b"],
-    )
-    assert local_sql_msg.sql_snippet == "SELECT 1 AS ok;"
-    assert local_sql_msg.sql_preview is not None
+    ]
+  )
+  monkeypatch.setattr(chat_service_mod, "pad_arena_responses", sql_seq)
+  local_sql_msg = await chat_service.generate_assistant_reply(
+    db=db_session,
+    conversation_id=conv.id,
+    target_models=["ollama:llama3.2:1b"],
+  )
+  assert local_sql_msg.sql_snippet == "SELECT 1 AS ok;"
+  assert local_sql_msg.sql_preview is not None
 
 
 @pytest.mark.asyncio
 async def test_async_poll_and_binder_error_self_correction_and_treatment_group_prompt(
-  client: AsyncClient, chat_user: User, db_session: AsyncSession
+  client: AsyncClient,
+  chat_user: User,
+  db_session: AsyncSession,
 ) -> None:
   """
   Verifies:
+
   1. Exact prompt 'Show patient count, average age, and total severe hypoglycemia events grouped by treatment group.'
      with `ollama:gemma:2b` produces zero `Binder Error` and valid DuckDB preview results.
   2. Automatic `Binder Error` self-correction in `ChatService._validate_and_repair_candidate_sql`.
   3. Async message creation (`async_poll=True`) and polling `GET /api/v1/conversations/{id}/messages/{msg_id}`
      from `status == "pending"` to `status == "complete"`.
   4. Background task error handling and cache hydration branches in `ChatService`.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   import asyncio
   from collections.abc import AsyncIterator
@@ -749,32 +845,24 @@ async def test_async_poll_and_binder_error_self_correction_and_treatment_group_p
     "GROUP BY Clinical_Service, Location;\n"
     "```"
   )
-  with patch(
-    "app.services.chat_service.pad_arena_responses",
-    new=AsyncMock(
-      return_value=[
-        ArenaResponse(
-          provider_name="Ollama: gemma:2b",
-          model_identifier="ollama:gemma:2b",
-          content=bad_binder_sql,
-          latency_ms=15,
-          error=None,
-          is_fallback=False,
-        )
-      ]
-    ),
-  ):
-    repaired_msg = await chat_service.generate_assistant_reply(
-      db=db_session,
-      conversation_id=conv.id,
-      target_models=["ollama:gemma:2b"],
-    )
-    assert repaired_msg.status == "complete"
-    assert repaired_msg.sql_snippet is not None
-    assert "GROUP BY treatment_group" in repaired_msg.sql_snippet
-    assert repaired_msg.sql_preview is not None
-    assert repaired_msg.sql_preview.error is None
-    assert repaired_msg.sql_preview.row_count > 0
+  from app.services import chat_service as chat_service_mod
+
+  binder_combatant, _ = build_deterministic_combatant(
+    "ollama/gemma:2b", "Ollama: gemma:2b", [bad_binder_sql], provider="ollama"
+  )
+  llm_client.swarm = [binder_combatant]
+  repaired_msg = await chat_service.generate_assistant_reply(
+    db=db_session,
+    conversation_id=conv.id,
+    target_models=["ollama:gemma:2b"],
+    arena_client=llm_client,
+  )
+  assert repaired_msg.status == "complete"
+  assert repaired_msg.sql_snippet is not None
+  assert "GROUP BY treatment_group" in repaired_msg.sql_snippet
+  assert repaired_msg.sql_preview is not None
+  assert repaired_msg.sql_preview.error is None
+  assert repaired_msg.sql_preview.row_count > 0
 
   # Test _validate_and_repair_candidate_sql when candidate has no SQL and is not local/fallback,
   # and when repaired SQL still fails preview
@@ -798,10 +886,23 @@ async def test_async_poll_and_binder_error_self_correction_and_treatment_group_p
     sql_snippet="SELECT bad_col FROM nonexistent_tbl;",
     is_selected=False,
   )
-  with patch(
-    "app.services.chat_service.execute_readonly_duckdb_preview",
-    new=AsyncMock(return_value=SqlPreviewPayload(columns=[], rows=[], row_count=0, error="Binder Error")),
-  ):
+
+  async def _always_binder_error(_sql: str, max_rows: int = 50) -> SqlPreviewPayload:
+    """
+    Returns a deterministic `Binder Error` `SqlPreviewPayload`.
+
+    Args:
+        _sql (str): Ignored SQL query string accepted by the preview test double.
+        max_rows (int): Maximum number of preview rows requested from DuckDB.
+
+    Returns:
+        SqlPreviewPayload: Synthetic `SqlPreviewPayload` containing a DuckDB Binder Error.
+    """
+    _ = max_rows
+    return SqlPreviewPayload(columns=[], rows=[], row_count=0, error="Binder Error")
+
+  with pytest.MonkeyPatch.context() as mp:
+    mp.setattr(chat_service_mod, "execute_readonly_duckdb_preview", _always_binder_error)
     unrep_preview = await svc_instance._validate_and_repair_candidate_sql(
       cand_unrepairable,
       "ollama:gemma:2b",
@@ -815,39 +916,33 @@ async def test_async_poll_and_binder_error_self_correction_and_treatment_group_p
 
   @asynccontextmanager
   async def _test_session_factory() -> AsyncIterator[AsyncSession]:
-    """Yields an independent `TestingAsyncSessionLocal` session for background generation."""
+    """
+    Yields an independent `TestingAsyncSessionLocal` session for background generation.
+
+    Yields:
+        AsyncIterator[AsyncSession]: Independent async SQLAlchemy session bound to the test SQLite engine.
+    """
     async with TestingAsyncSessionLocal() as bg_session:
       yield bg_session
 
   gate = asyncio.Event()
-
-  async def _delayed_arena(
-    arena_client: None = None,
-    messages: list[dict[str, str]] | None = None,
-    target_count: int = 3,
-    temperature: float = 0.7,
-    max_tokens: int = 1000,
-    target_model_ids: list[str] | None = None,
-    admin_settings: None = None,
-    initial_responses: list[ArenaResponse] | None = None,
-  ) -> list[ArenaResponse]:
-    """Waits on `gate` before returning a valid `gemma:2b` response."""
-    _ = arena_client, messages, target_count, temperature, max_tokens, target_model_ids, admin_settings, initial_responses
-    await gate.wait()
-    return [
-      ArenaResponse(
-        provider_name="Ollama: gemma:2b",
-        model_identifier="ollama:gemma:2b",
-        content=f"```sql\n{synthesized_exact}\n```",
-        latency_ms=10,
-        error=None,
-      )
-    ]
-
-  with (
-    patch("app.services.chat_service.AsyncSessionLocal", side_effect=_test_session_factory),
-    patch("app.services.chat_service.pad_arena_responses", new=AsyncMock(side_effect=_delayed_arena)),
-  ):
+  delayed_seq = DeterministicArenaSequencer(
+    batches=[
+      [
+        ArenaResponse(
+          provider_name="Ollama: gemma:2b",
+          model_identifier="ollama:gemma:2b",
+          content=f"```sql\n{synthesized_exact}\n```",
+          latency_ms=10,
+          error=None,
+        )
+      ]
+    ],
+    gate=gate,
+  )
+  with pytest.MonkeyPatch.context() as mp:
+    mp.setattr(chat_service_mod, "AsyncSessionLocal", _test_session_factory)
+    mp.setattr(chat_service_mod, "pad_arena_responses", delayed_seq)
     conv_async_res = await chat_service.create_conversation_result(
       payload=ConversationCreate(
         title="Async Conv",
@@ -950,17 +1045,32 @@ async def test_async_poll_and_binder_error_self_correction_and_treatment_group_p
 
 
 @pytest.mark.asyncio
-async def test_background_assistant_generation_error_recovery_branches(chat_user: User, db_session: AsyncSession) -> None:
-  """Verifies error branches for `get_message_result` and `_run_background_assistant_generation`."""
+async def test_background_assistant_generation_error_recovery_branches(
+  chat_user: User,
+  db_session: AsyncSession,
+) -> None:
+  """
+  Verifies error branches for `get_message_result` and `_run_background_assistant_generation`.
+
+  Args:
+      chat_user (User): Authenticated test user fixture provisioned for chat API operations.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   from collections.abc import AsyncIterator
   from contextlib import asynccontextmanager
   from app.core.result import Err
+  from app.schemas.admin import AdminSettingsResponse
   from app.services.chat_service import chat_service
   from tests.conftest import TestingAsyncSessionLocal
 
   @asynccontextmanager
   async def _test_session_factory() -> AsyncIterator[AsyncSession]:
-    """Yields an independent `TestingAsyncSessionLocal` session for background generation."""
+    """
+    Yields an independent `TestingAsyncSessionLocal` session for background generation.
+
+    Yields:
+        AsyncIterator[AsyncSession]: Independent async SQLAlchemy session bound to the test SQLite engine.
+    """
     async with TestingAsyncSessionLocal() as bg_session:
       yield bg_session
 
@@ -984,12 +1094,27 @@ async def test_background_assistant_generation_error_recovery_branches(chat_user
   await db_session.commit()
   await db_session.refresh(fail_placeholder)
 
-  with patch.object(chat_service, "generate_assistant_reply", new=AsyncMock(side_effect=RuntimeError("LLM crash"))):
-    await chat_service._run_background_assistant_generation(
-      conversation_id=conv.id,
-      assistant_msg_id=fail_placeholder.id,
-      session_factory=_test_session_factory,
-    )
+  async def _crash_settings_1(_db: AsyncSession) -> AdminSettingsResponse:
+    """
+    Raises `RuntimeError` to trigger background error recovery.
+
+    Args:
+        _db (AsyncSession): Unused async SQLAlchemy database session accepted to match service signature.
+
+    Returns:
+        AdminSettingsResponse: Never returns normally; raises `RuntimeError` to test failure recovery.
+
+    Raises:
+        RuntimeError: Simulated `RuntimeError` raised intentionally to verify error handling.
+    """
+    raise RuntimeError("LLM crash")
+
+  await chat_service._run_background_assistant_generation(
+    conversation_id=conv.id,
+    assistant_msg_id=fail_placeholder.id,
+    session_factory=_test_session_factory,
+    admin_settings_fn=_crash_settings_1,
+  )
   await db_session.refresh(fail_placeholder)
   assert fail_placeholder.status == "failed"
   assert "LLM crash" in fail_placeholder.content
@@ -1003,14 +1128,32 @@ async def test_background_assistant_generation_error_recovery_branches(chat_user
     admin_settings_fn: None = None,
     existing_assistant_msg: Message | None = None,
   ) -> Message:
-    """Deletes `existing_assistant_msg` and raises `RuntimeError`."""
+    """
+    Deletes `existing_assistant_msg` and raises `RuntimeError`.
+
+    Args:
+        db (AsyncSession): Active database connection or async session passed to the target callable.
+        conversation_id (uuid.UUID): Target conversation UUID.
+        target_models (list[str] | None): Optional list of Arena model identifiers to query.
+        arena_client (None): Optional LLM Arena client override.
+        schema_svc (None): Optional DuckDB schema inspection service override.
+        admin_settings_fn (None): Optional async callback resolving administrative LLM settings.
+        existing_assistant_msg (Message | None): Optional pre-staged pending assistant Message ORM entity.
+
+    Returns:
+        Message: Never returns normally; deletes conversation then raises `RuntimeError`.
+
+    Raises:
+        RuntimeError: Simulated `RuntimeError` raised intentionally to verify error handling.
+    """
     _ = conversation_id, target_models, arena_client, schema_svc, admin_settings_fn
     if existing_assistant_msg is not None:
       await db.delete(existing_assistant_msg)
       await db.commit()
     raise RuntimeError("Deleted mid-run")
 
-  with patch.object(chat_service, "generate_assistant_reply", new=AsyncMock(side_effect=_delete_and_crash)):
+  with pytest.MonkeyPatch.context() as mp:
+    mp.setattr(chat_service, "generate_assistant_reply", _delete_and_crash)
     await chat_service._run_background_assistant_generation(
       conversation_id=conv.id,
       assistant_msg_id=fail_placeholder.id,
@@ -1026,7 +1169,15 @@ async def test_background_assistant_generation_error_recovery_branches(chat_user
 
   @asynccontextmanager
   async def _failing_err_session_factory() -> AsyncIterator[AsyncSession]:
-    """Succeeds on first session open, raises on error recovery session open."""
+    """
+    Succeeds on first session open, raises on error recovery session open.
+
+    Yields:
+        AsyncIterator[AsyncSession]: Async session on first call, then raises `RuntimeError` on error-recording retry.
+
+    Raises:
+        RuntimeError: Simulated `RuntimeError` raised intentionally to verify error handling.
+    """
     nonlocal call_idx
     call_idx += 1
     if call_idx > 1:
@@ -1034,9 +1185,24 @@ async def test_background_assistant_generation_error_recovery_branches(chat_user
     async with TestingAsyncSessionLocal() as bg_session:
       yield bg_session
 
-  with patch.object(chat_service, "generate_assistant_reply", new=AsyncMock(side_effect=RuntimeError("LLM crash 3"))):
-    await chat_service._run_background_assistant_generation(
-      conversation_id=conv.id,
-      assistant_msg_id=fail_placeholder2.id,
-      session_factory=_failing_err_session_factory,
-    )
+  async def _crash_settings_3(_db: AsyncSession) -> AdminSettingsResponse:
+    """
+    Raises `RuntimeError` when recovery session open will also fail.
+
+    Args:
+        _db (AsyncSession): Unused async SQLAlchemy database session accepted to match service signature.
+
+    Returns:
+        AdminSettingsResponse: Never returns normally; raises `RuntimeError` during settings lookup.
+
+    Raises:
+        RuntimeError: Simulated `RuntimeError` raised intentionally to verify error handling.
+    """
+    raise RuntimeError("LLM crash 3")
+
+  await chat_service._run_background_assistant_generation(
+    conversation_id=conv.id,
+    assistant_msg_id=fail_placeholder2.id,
+    session_factory=_failing_err_session_factory,
+    admin_settings_fn=_crash_settings_3,
+  )

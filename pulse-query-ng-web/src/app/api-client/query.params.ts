@@ -1,47 +1,43 @@
 /**
- * @fileoverview OpenAPI query parameter builder supporting form, deepObject, and delimited styles.
+ * @fileoverview OpenAPI query parameter builder supporting form, deepObject, and delimited styles
+ * without constructor parameters (`OpenApiHttpParams.withOptions(...)`).
  */
 import { HttpParams, HttpParameterCodec } from '@angular/common/http';
 import { CustomHttpParameterCodec, IdentityHttpParameterCodec } from './encoder';
 
 /**
- * OpenAPI query parameter serialization styles.
- */
-export enum QueryParamStyle {
-  /** JSON-serialized parameter value. */
-  Json,
-  /** Standard form-style query parameter. */
-  Form,
-  /** Bracketed nested key-value query parameter. */
-  DeepObject,
-  /** Space-delimited array parameter. */
-  SpaceDelimited,
-  /** Pipe-delimited array parameter. */
-  PipeDelimited,
-}
-
-/**
- * Allowed unencoded delimiter characters for non-exploded collection query parameters.
- */
-export type Delimiter = ',' | ' ' | '|';
-
-/**
- * Per-parameter serialization options for `OpenApiHttpParams`.
+ * Serialization options controlling multi-value query parameter expansion.
  */
 export interface ParamOptions {
-  /** When true, serialized as multiple repeated key=value pairs. */
+  /** Whether arrays/objects expand into repeated `key=val` pairs (`true`) or delimiter-joined values (`false`). */
   explode?: boolean;
-  /** Delimiter used when `explode` is false. */
-  delimiter?: Delimiter;
+  /** Delimiter character used when `explode` is `false`. */
+  delimiter?: ',' | ' ' | '|';
 }
 
 /**
- * Internal entry storing a parameter's values and resolved serialization options.
+ * Supported OpenAPI query parameter serialization styles.
+ */
+export enum QueryParamStyle {
+  /** JSON-encoded query parameter value. */
+  Json = 'json',
+  /** Standard RFC 6570 form-style query parameter (`?a=1&b=2`). */
+  Form = 'form',
+  /** Space-delimited array/object values. */
+  SpaceDelimited = 'spaceDelimited',
+  /** Pipe-delimited array/object values. */
+  PipeDelimited = 'pipeDelimited',
+  /** Bracketed nested object keys (`filter[status]=open`). */
+  DeepObject = 'deepObject',
+}
+
+/**
+ * Internal entry storing accumulated string values and resolved serialization options for a query key.
  */
 interface ParamEntry {
-  /** Raw string values associated with the parameter key. */
+  /** Collected string values for the query parameter. */
   values: string[];
-  /** Resolved explode and delimiter options. */
+  /** Resolved `explode` and `delimiter` options. */
   options: Required<ParamOptions>;
 }
 
@@ -52,22 +48,33 @@ export class OpenApiHttpParams {
   /** Internal map of parameter keys to values and serialization options. */
   private params = new Map<string, ParamEntry>();
   /** Default serialization options applied when not overridden per parameter. */
-  private defaults: Required<ParamOptions>;
+  private defaults: Required<ParamOptions> = {
+    explode: true,
+    delimiter: ',',
+  };
   /** Codec used to percent-encode keys and values. */
-  private encoder: HttpParameterCodec;
+  private encoder: HttpParameterCodec = new CustomHttpParameterCodec();
 
   /**
-   * Initializes a new `OpenApiHttpParams` builder.
+   * Factory creating an `OpenApiHttpParams` builder configured with an optional codec and defaults.
    *
    * @param encoder - Optional parameter codec.
    * @param defaults - Optional default `explode` and `delimiter` settings.
+   * @returns Configured `OpenApiHttpParams` builder instance.
    */
-  constructor(encoder?: HttpParameterCodec, defaults?: ParamOptions) {
-    this.encoder = encoder || new CustomHttpParameterCodec();
-    this.defaults = {
+  public static withOptions(
+    encoder?: HttpParameterCodec,
+    defaults?: ParamOptions,
+  ): OpenApiHttpParams {
+    const instance = new OpenApiHttpParams();
+    if (encoder) {
+      instance.encoder = encoder;
+    }
+    instance.defaults = {
       explode: defaults?.explode ?? true,
       delimiter: defaults?.delimiter ?? ',',
     };
+    return instance;
   }
 
   /**
@@ -88,39 +95,38 @@ export class OpenApiHttpParams {
    *
    * @param key - Query parameter name.
    * @param values - Single string value or array of string values.
-   * @param options - Optional serialization overrides.
+   * @param options - Optional `explode` and `delimiter` overrides.
    * @returns This `OpenApiHttpParams` instance for chaining.
    */
-  set(key: string, values: string[] | string, options?: ParamOptions): this {
-    const arr = Array.isArray(values) ? values.slice() : [values];
+  set(key: string, values: string | string[], options?: ParamOptions): this {
     const opts = this.resolveOptions(options);
+    const arr = Array.isArray(values) ? values.slice() : [values];
     this.params.set(key, { values: arr, options: opts });
     return this;
   }
 
   /**
-   * Appends a single value to the specified query parameter.
+   * Appends a single string value to an existing or new query parameter entry.
    *
    * @param key - Query parameter name.
-   * @param value - Value string to append.
-   * @param options - Optional serialization overrides.
+   * @param value - String value to append.
+   * @param options - Optional `explode` and `delimiter` overrides.
    * @returns This `OpenApiHttpParams` instance for chaining.
    */
   append(key: string, value: string, options?: ParamOptions): this {
     const entry = this.params.get(key);
-    if (entry) {
-      if (options) {
-        entry.options = this.resolveOptions({ ...entry.options, ...options });
-      }
-      entry.values.push(value);
-    } else {
-      this.set(key, [value], options);
+    if (!entry) {
+      return this.set(key, value, options);
+    }
+    entry.values.push(value);
+    if (options) {
+      entry.options = this.resolveOptions(options);
     }
     return this;
   }
 
   /**
-   * Serializes all stored parameters into a URL query string.
+   * Serializes all accumulated parameters into an encoded URL query string (without leading `?`).
    *
    * @returns Encoded query string.
    */
@@ -128,84 +134,96 @@ export class OpenApiHttpParams {
     const records = this.toRecord();
     const parts: string[] = [];
 
-    for (const key in records) {
-      parts.push(`${key}=${records[key]}`);
+    for (const [encodedKey, val] of Object.entries(records)) {
+      if (Array.isArray(val)) {
+        for (const v of val) {
+          parts.push(`${encodedKey}=${v}`);
+        }
+      } else {
+        parts.push(`${encodedKey}=${val}`);
+      }
     }
 
     return parts.join('&');
   }
 
   /**
-   * Converts stored parameters into a record suitable for `HttpParams.appendAll`.
+   * Converts accumulated parameters into a map of encoded keys to encoded string(s).
    *
-   * @returns Record mapping encoded keys to encoded values or value arrays.
+   * @returns Map of encoded parameter keys to encoded values.
    */
-  toRecord(): Record<string, string | number | boolean | readonly (string | number | boolean)[]> {
-    const parts: Record<
-      string,
-      string | number | boolean | readonly (string | number | boolean)[]
-    > = {};
+  toRecord(): Record<string, string | string[]> {
+    const out: Record<string, string | string[]> = {};
 
-    for (const [key, entry] of this.params.entries()) {
-      const encodedKey = this.encoder.encodeKey(key);
+    for (const [rawKey, { values, options }] of this.params.entries()) {
+      const encodedKey = this.encoder.encodeKey(rawKey);
 
-      if (entry.options.explode) {
-        parts[encodedKey] = entry.values.map((v) => this.encoder.encodeValue(v));
+      if (options.explode) {
+        out[encodedKey] = values.map((v) => this.encoder.encodeValue(v));
       } else {
-        const encodedValues = entry.values.map((v) => this.encoder.encodeValue(v));
-        parts[encodedKey] = encodedValues.join(entry.options.delimiter);
+        const joined = values.map((v) => this.encoder.encodeValue(v)).join(options.delimiter);
+        out[encodedKey] = joined;
       }
     }
 
-    return parts;
+    return out;
   }
 
   /**
-   * Converts this builder into an Angular `HttpParams` instance using `IdentityHttpParameterCodec`.
+   * Materializes the accumulated parameters as an Angular `HttpParams` instance using an identity codec
+   * so pre-encoded delimiters and keys are preserved verbatim.
    *
    * @returns Populated Angular `HttpParams` instance.
    */
   toHttpParams(): HttpParams {
-    const records = this.toRecord();
-    const httpParams = new HttpParams({ encoder: new IdentityHttpParameterCodec() });
-    return httpParams.appendAll(records);
+    const record = this.toRecord();
+    let httpParams = new HttpParams({ encoder: new IdentityHttpParameterCodec() });
+
+    for (const [key, val] of Object.entries(record)) {
+      if (Array.isArray(val)) {
+        for (const v of val) {
+          httpParams = httpParams.append(key, v);
+        }
+      } else {
+        httpParams = httpParams.set(key, val);
+      }
+    }
+
+    return httpParams;
   }
 }
 
 /**
- * Flattens an object into delimiter-separated key-value pairs on `OpenApiHttpParams`.
+ * Flattens an object's key-value pairs into a single delimiter-joined query parameter on `httpParams`.
  *
- * @param httpParams - Target `OpenApiHttpParams` accumulator.
- * @param key - Query parameter name.
- * @param item - Object record whose entries should be flattened.
- * @param delimiter - Separator character placed between entries.
- * @returns Updated `OpenApiHttpParams` instance.
+ * @param httpParams - Target `OpenApiHttpParams` builder.
+ * @param parameterName - Query parameter key.
+ * @param item - Object record whose entries should be serialized.
+ * @param delimiter - Delimiter separating keys and values.
+ * @returns Updated `OpenApiHttpParams` builder.
  */
 export function concatHttpParamsObject(
   httpParams: OpenApiHttpParams,
-  key: string,
+  parameterName: string,
   item: Record<string, unknown>,
-  delimiter: Delimiter,
+  delimiter: ',' | ' ' | '|',
 ): OpenApiHttpParams {
-  const keyAndValues: string[] = [];
+  let keyAndValues: string[] = [];
 
-  for (const k in item) {
-    keyAndValues.push(k);
-
-    const value = item[k];
-
+  for (const [key, value] of Object.entries(item)) {
+    keyAndValues.push(key);
     if (Array.isArray(value)) {
-      keyAndValues.push(...value.map(convertToString));
+      keyAndValues = keyAndValues.concat(value.map(convertToString));
     } else {
       keyAndValues.push(convertToString(value));
     }
   }
 
-  return httpParams.set(key, keyAndValues, { explode: false, delimiter: delimiter });
+  return httpParams.set(parameterName, keyAndValues, { explode: false, delimiter });
 }
 
 /**
- * Converts a Date or primitive value to its string representation.
+ * Converts an arbitrary query value into its canonical string representation.
  *
  * @param value - Value to stringify.
  * @returns ISO-8601 string for `Date` instances, or `String(value)` otherwise.

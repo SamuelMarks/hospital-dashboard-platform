@@ -4,6 +4,8 @@
 package io.healthplatform.pulsequery.ui.screens.analytics
 
 import io.healthplatform.pulsequery.api.apis.AnalyticsApi
+import io.healthplatform.pulsequery.core.error.UiErrorKey
+import io.healthplatform.pulsequery.core.error.UiMessage
 import io.healthplatform.pulsequery.di.AppContainer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -31,17 +33,25 @@ import kotlin.test.assertTrue
  */
 class AnalyticsViewModelTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(ContentNegotiation) {
@@ -49,14 +59,17 @@ class AnalyticsViewModelTest {
         }
     }
 
+    /** Verifies analytics ui state properties. */
     @Test
     fun testAnalyticsUiStateProperties() {
-        val state = AnalyticsUiState(records = emptyList(), isLoading = false, errorMessage = "err")
+        val errMsg = UiMessage.Resource(UiErrorKey.LOAD_ANALYTICS)
+        val state = AnalyticsUiState(records = emptyList(), isLoading = false, errorMessage = errMsg)
         assertTrue(state.records.isEmpty())
         assertFalse(state.isLoading)
-        assertEquals("err", state.errorMessage)
+        assertEquals(errMsg, state.errorMessage)
     }
 
+    /** Verifies load analytics success with default and explicit api. */
     @Test
     fun testLoadAnalyticsSuccessWithDefaultAndExplicitApi() = runTest {
         val jsonPayload = """
@@ -98,6 +111,7 @@ class AnalyticsViewModelTest {
         assertEquals(1, state2.records.size)
     }
 
+    /** Verifies load analytics failure with and without message. */
     @Test
     fun testLoadAnalyticsFailureWithAndWithoutMessage() = runTest {
         // 1. Failure with exception message
@@ -108,17 +122,20 @@ class AnalyticsViewModelTest {
         val vmWithMsg = AnalyticsViewModel(scope = this, analyticsApi = apiWithMsg)
         vmWithMsg.loadAnalytics()
         val state1 = vmWithMsg.state.first { !it.isLoading }
-        assertEquals("Backend analytics down", state1.errorMessage)
+        assertEquals(
+            UiMessage.ServerDetail(UiErrorKey.LOAD_ANALYTICS, "Backend analytics down"),
+            state1.errorMessage
+        )
 
-        // 2. Failure with null exception message uses fallbackError
+        // 2. Failure with null exception message uses fallbackKey
         val engineNullMsg = MockEngine {
             throw RuntimeException(null as String?)
         }
         val apiNullMsg = AnalyticsApi(baseUrl = "http://localhost", httpClient = createClient(engineNullMsg))
         val vmNullMsg = AnalyticsViewModel(scope = this, analyticsApi = apiNullMsg)
-        vmNullMsg.loadAnalytics(fallbackError = "Fallback error used")
+        vmNullMsg.loadAnalytics(fallbackKey = UiErrorKey.UNKNOWN_ERROR)
         val state2 = vmNullMsg.state.first { !it.isLoading }
         assertNotNull(state2.errorMessage)
-        assertEquals("Fallback error used", state2.errorMessage)
+        assertEquals(UiMessage.Resource(UiErrorKey.UNKNOWN_ERROR), state2.errorMessage)
     }
 }

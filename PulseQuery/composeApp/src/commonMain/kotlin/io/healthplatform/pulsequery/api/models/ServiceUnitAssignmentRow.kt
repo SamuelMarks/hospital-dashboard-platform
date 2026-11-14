@@ -25,10 +25,14 @@ import kotlinx.serialization.Serializable
 /**
  * Single row in the Use Case 1 Service-Unit Assignment MPAX optimization output.  Attributes:     service (str): Clinical service name.     unit (str): Hospital unit name.     is_home_unit (bool): True if `unit` is a designated specialized home unit for `service`.     baseline_patient_days (float): Historical/manual patient days assigned to this `(service, unit)` pair.     expert_baseline_patient_days (float): Expert Gurobi/MPAX reference patient days.     optimized_patient_days (float): User + LLM iterative MPAX optimized patient days.     allocated_beds (int): Integer beds dedicated to `service` on `unit`.     delta_patient_days (float): Change in patient days (`optimized_patient_days - baseline_patient_days`).
  *
- * @property service * @param unit
- * @property isHomeUnit * @param baselinePatientDays
- * @property expertBaselinePatientDays * @param optimizedPatientDays
- * @property allocatedBeds * @param deltaPatientDays
+ * @property service `service` property value.
+ * @property unit `unit` property value.
+ * @property isHomeUnit `isHomeUnit` property value.
+ * @property baselinePatientDays `baselinePatientDays` property value.
+ * @property expertBaselinePatientDays `expertBaselinePatientDays` property value.
+ * @property optimizedPatientDays `optimizedPatientDays` property value.
+ * @property allocatedBeds `allocatedBeds` property value.
+ * @property deltaPatientDays `deltaPatientDays` property value.
  */
 @Serializable
 data class ServiceUnitAssignmentRow(

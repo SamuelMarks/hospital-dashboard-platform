@@ -35,12 +35,14 @@ import kotlin.test.assertTrue
  */
 class RegisterScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -92,12 +94,14 @@ class RegisterScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         AppContainer.setHttpClientForTest(client)
     }
 
+    /** Verifies resolve password visual transformation helper. */
     @Test
     fun testResolvePasswordVisualTransformationHelper() {
         assertEquals(VisualTransformation.None, resolvePasswordVisualTransformation(true))
         assertEquals(PasswordVisualTransformation(), resolvePasswordVisualTransformation(false))
     }
 
+    /** Verifies register screen validation mismatched password and toggle visibility. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testRegisterScreenValidationMismatchedPasswordAndToggleVisibility() = runComposeUiTest {
@@ -122,6 +126,7 @@ class RegisterScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         onNodeWithText("Passwords do not match.").assertExists()
     }
 
+    /** Verifies register screen validation short password. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testRegisterScreenValidationShortPassword() = runComposeUiTest {
@@ -144,6 +149,7 @@ class RegisterScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         onNodeWithText("Password must be at least 6 characters.").assertExists()
     }
 
+    /** Verifies register screen success. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testRegisterScreenSuccess() = runComposeUiTest {
@@ -171,6 +177,7 @@ class RegisterScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         assertTrue(registered)
     }
 
+    /** Verifies register screen duplicate email error. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testRegisterScreenDuplicateEmailError() = runComposeUiTest {
@@ -196,6 +203,7 @@ class RegisterScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         onNodeWithText("An account with this email already exists.").assertExists()
     }
 
+    /** Verifies register screen navigate to login. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testRegisterScreenNavigateToLogin() = runComposeUiTest {

@@ -2,8 +2,8 @@
  * @fileoverview Generated OpenAPI Angular service for Hospital Analytics Platform.
  */
 
-import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
+import { Service } from '@angular/core';
+import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { InstitutionProfileSchema } from '../model/institution-profile-schema';
@@ -21,8 +21,6 @@ import { QuickActionDefinitionSchema } from '../model/quick-action-definition-sc
 import { QuickActionExecutionRequest } from '../model/quick-action-execution-request';
 import { QuickActionExecutionResponse } from '../model/quick-action-execution-response';
 
-import { BASE_PATH } from '../variables';
-import { Configuration } from '../configuration';
 import { BaseService } from '../api.base.service';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
@@ -31,14 +29,6 @@ import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
  */
 @Service()
 export class OptimizationService extends BaseService {
-  /** Angular HttpClient used to dispatch REST requests. */
-  protected readonly httpClient = inject(HttpClient);
-
-  /** Initializes the service with optional base path and OpenAPI configuration. */
-  constructor() {
-    super(inject(BASE_PATH, { optional: true }), inject(Configuration, { optional: true }));
-  }
-
   /**
    * Create Optimization Session
    * Creates a new iterative Hospital Optimization session for Use Case 1, 2, or 3.  Args:     payload (OptimizationSessionCreate): Session creation parameters.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSessionResponse: Created session state with initial MPAX baseline solution.
@@ -61,6 +51,17 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<OptimizationSessionResponse>;
+  /**
+   * Create Optimization Session
+   * Creates a new iterative Hospital Optimization session for Use Case 1, 2, or 3.  Args:     payload (OptimizationSessionCreate): Session creation parameters.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSessionResponse: Created session state with initial MPAX baseline solution.
+   * @endpoint post /api/v1/optimization/sessions
+   * @param optimizationSessionCreate Parameter `optimizationSessionCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public createOptimizationSessionApiV1OptimizationSessionsPost(
     optimizationSessionCreate: OptimizationSessionCreate,
     token?: string,
@@ -72,6 +73,17 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<OptimizationSessionResponse>>;
+  /**
+   * Create Optimization Session
+   * Creates a new iterative Hospital Optimization session for Use Case 1, 2, or 3.  Args:     payload (OptimizationSessionCreate): Session creation parameters.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSessionResponse: Created session state with initial MPAX baseline solution.
+   * @endpoint post /api/v1/optimization/sessions
+   * @param optimizationSessionCreate Parameter `optimizationSessionCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public createOptimizationSessionApiV1OptimizationSessionsPost(
     optimizationSessionCreate: OptimizationSessionCreate,
     token?: string,
@@ -83,6 +95,20 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<OptimizationSessionResponse>>;
+  /**
+   * Create Optimization Session
+   * Creates a new iterative Hospital Optimization session for Use Case 1, 2, or 3.  Args:     payload (OptimizationSessionCreate): Session creation parameters.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSessionResponse: Created session state with initial MPAX baseline solution.
+   * @endpoint post /api/v1/optimization/sessions
+   * @param optimizationSessionCreate Parameter `optimizationSessionCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public createOptimizationSessionApiV1OptimizationSessionsPost(
     optimizationSessionCreate: OptimizationSessionCreate,
     token?: string,
@@ -100,7 +126,7 @@ export class OptimizationService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -191,6 +217,17 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<Record<string, string | null>>;
+  /**
+   * Delete Optimization Session
+   * Deletes an iterative Hospital Optimization session owned by the authenticated user.  Args:     session_id (str): Target session UUID string.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     dict[str, str]: Deletion confirmation dictionary.
+   * @endpoint delete /api/v1/optimization/sessions/{session_id}
+   * @param sessionId Parameter `sessionId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public deleteOptimizationSessionApiV1OptimizationSessionsSessionIdDelete(
     sessionId: string,
     token?: string,
@@ -202,6 +239,17 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<Record<string, string | null>>>;
+  /**
+   * Delete Optimization Session
+   * Deletes an iterative Hospital Optimization session owned by the authenticated user.  Args:     session_id (str): Target session UUID string.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     dict[str, str]: Deletion confirmation dictionary.
+   * @endpoint delete /api/v1/optimization/sessions/{session_id}
+   * @param sessionId Parameter `sessionId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public deleteOptimizationSessionApiV1OptimizationSessionsSessionIdDelete(
     sessionId: string,
     token?: string,
@@ -213,6 +261,20 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<Record<string, string | null>>>;
+  /**
+   * Delete Optimization Session
+   * Deletes an iterative Hospital Optimization session owned by the authenticated user.  Args:     session_id (str): Target session UUID string.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     dict[str, str]: Deletion confirmation dictionary.
+   * @endpoint delete /api/v1/optimization/sessions/{session_id}
+   * @param sessionId Parameter `sessionId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public deleteOptimizationSessionApiV1OptimizationSessionsSessionIdDelete(
     sessionId: string,
     token?: string,
@@ -230,7 +292,7 @@ export class OptimizationService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -314,6 +376,18 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<QuickActionExecutionResponse>;
+  /**
+   * Execute Optimization Quick Action
+   * Executes a deterministic Quick Action (&#x60;patient_days_by_unit&#x60;, &#x60;patient_days_by_service&#x60;, &#x60;combined_analysis&#x60;, &#x60;summary_statistics&#x60;, &#x60;optimize_service_units&#x60;, &#x60;smooth_surgical_schedule&#x60;, or &#x60;optimize_nurse_staffing&#x60;).  Args:     action_id (str): Quick Action identifier.     request (QuickActionExecutionRequest): Institution and use-case request parameters.     current_user (User): Authenticated hospital user.  Returns:     QuickActionExecutionResponse: Tabular rows and optional solved MPAX payload.
+   * @endpoint post /api/v1/optimization/quick-actions/{action_id}
+   * @param actionId Parameter `actionId`.
+   * @param quickActionExecutionRequest Parameter `quickActionExecutionRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost(
     actionId: string,
     quickActionExecutionRequest: QuickActionExecutionRequest,
@@ -326,6 +400,18 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<QuickActionExecutionResponse>>;
+  /**
+   * Execute Optimization Quick Action
+   * Executes a deterministic Quick Action (&#x60;patient_days_by_unit&#x60;, &#x60;patient_days_by_service&#x60;, &#x60;combined_analysis&#x60;, &#x60;summary_statistics&#x60;, &#x60;optimize_service_units&#x60;, &#x60;smooth_surgical_schedule&#x60;, or &#x60;optimize_nurse_staffing&#x60;).  Args:     action_id (str): Quick Action identifier.     request (QuickActionExecutionRequest): Institution and use-case request parameters.     current_user (User): Authenticated hospital user.  Returns:     QuickActionExecutionResponse: Tabular rows and optional solved MPAX payload.
+   * @endpoint post /api/v1/optimization/quick-actions/{action_id}
+   * @param actionId Parameter `actionId`.
+   * @param quickActionExecutionRequest Parameter `quickActionExecutionRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost(
     actionId: string,
     quickActionExecutionRequest: QuickActionExecutionRequest,
@@ -338,6 +424,21 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<QuickActionExecutionResponse>>;
+  /**
+   * Execute Optimization Quick Action
+   * Executes a deterministic Quick Action (&#x60;patient_days_by_unit&#x60;, &#x60;patient_days_by_service&#x60;, &#x60;combined_analysis&#x60;, &#x60;summary_statistics&#x60;, &#x60;optimize_service_units&#x60;, &#x60;smooth_surgical_schedule&#x60;, or &#x60;optimize_nurse_staffing&#x60;).  Args:     action_id (str): Quick Action identifier.     request (QuickActionExecutionRequest): Institution and use-case request parameters.     current_user (User): Authenticated hospital user.  Returns:     QuickActionExecutionResponse: Tabular rows and optional solved MPAX payload.
+   * @endpoint post /api/v1/optimization/quick-actions/{action_id}
+   * @param actionId Parameter `actionId`.
+   * @param quickActionExecutionRequest Parameter `quickActionExecutionRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost(
     actionId: string,
     quickActionExecutionRequest: QuickActionExecutionRequest,
@@ -361,7 +462,7 @@ export class OptimizationService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -450,6 +551,16 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<OptimizationEvaluationSummaryResponse>;
+  /**
+   * Get Optimization Evaluation Summary
+   * Returns aggregated quantitative (DES Expert Baseline gap) and qualitative (User Survey) evaluation metrics across all hospital optimization sessions.  Args:     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationEvaluationSummaryResponse: Aggregated quantitative and qualitative metrics.
+   * @endpoint get /api/v1/optimization/surveys/summary
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationEvaluationSummaryApiV1OptimizationSurveysSummaryGet(
     token?: string,
     observe?: 'response',
@@ -460,6 +571,16 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<OptimizationEvaluationSummaryResponse>>;
+  /**
+   * Get Optimization Evaluation Summary
+   * Returns aggregated quantitative (DES Expert Baseline gap) and qualitative (User Survey) evaluation metrics across all hospital optimization sessions.  Args:     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationEvaluationSummaryResponse: Aggregated quantitative and qualitative metrics.
+   * @endpoint get /api/v1/optimization/surveys/summary
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationEvaluationSummaryApiV1OptimizationSurveysSummaryGet(
     token?: string,
     observe?: 'events',
@@ -470,6 +591,19 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<OptimizationEvaluationSummaryResponse>>;
+  /**
+   * Get Optimization Evaluation Summary
+   * Returns aggregated quantitative (DES Expert Baseline gap) and qualitative (User Survey) evaluation metrics across all hospital optimization sessions.  Args:     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationEvaluationSummaryResponse: Aggregated quantitative and qualitative metrics.
+   * @endpoint get /api/v1/optimization/surveys/summary
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationEvaluationSummaryApiV1OptimizationSurveysSummaryGet(
     token?: string,
     observe: 'body' | 'events' | 'response' = 'body',
@@ -480,7 +614,7 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -560,6 +694,16 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<InstitutionProfileSchema[]>;
+  /**
+   * Get Optimization Institutions
+   * Lists all partner hospital institution profiles and their operational baseline parameters.  Args:     current_user (User): Authenticated hospital user.  Returns:     list[InstitutionProfileSchema]: Partner hospital profiles.
+   * @endpoint get /api/v1/optimization/institutions
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationInstitutionsApiV1OptimizationInstitutionsGet(
     token?: string,
     observe?: 'response',
@@ -570,6 +714,16 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<InstitutionProfileSchema[]>>;
+  /**
+   * Get Optimization Institutions
+   * Lists all partner hospital institution profiles and their operational baseline parameters.  Args:     current_user (User): Authenticated hospital user.  Returns:     list[InstitutionProfileSchema]: Partner hospital profiles.
+   * @endpoint get /api/v1/optimization/institutions
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationInstitutionsApiV1OptimizationInstitutionsGet(
     token?: string,
     observe?: 'events',
@@ -580,6 +734,19 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<InstitutionProfileSchema[]>>;
+  /**
+   * Get Optimization Institutions
+   * Lists all partner hospital institution profiles and their operational baseline parameters.  Args:     current_user (User): Authenticated hospital user.  Returns:     list[InstitutionProfileSchema]: Partner hospital profiles.
+   * @endpoint get /api/v1/optimization/institutions
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationInstitutionsApiV1OptimizationInstitutionsGet(
     token?: string,
     observe: 'body' | 'events' | 'response' = 'body',
@@ -590,7 +757,7 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -670,6 +837,16 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<ModelCompendiumEntrySchema[]>;
+  /**
+   * Get Optimization Model Compendium
+   * Lists the compendium of out-of-the-box, JAX/TPU fine-tuned, and LiteRT on-device models.  Args:     current_user (User): Authenticated hospital user.  Returns:     list[ModelCompendiumEntrySchema]: Supported LLM and LiteRT models.
+   * @endpoint get /api/v1/optimization/models
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationModelCompendiumApiV1OptimizationModelsGet(
     token?: string,
     observe?: 'response',
@@ -680,6 +857,16 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<ModelCompendiumEntrySchema[]>>;
+  /**
+   * Get Optimization Model Compendium
+   * Lists the compendium of out-of-the-box, JAX/TPU fine-tuned, and LiteRT on-device models.  Args:     current_user (User): Authenticated hospital user.  Returns:     list[ModelCompendiumEntrySchema]: Supported LLM and LiteRT models.
+   * @endpoint get /api/v1/optimization/models
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationModelCompendiumApiV1OptimizationModelsGet(
     token?: string,
     observe?: 'events',
@@ -690,6 +877,19 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<ModelCompendiumEntrySchema[]>>;
+  /**
+   * Get Optimization Model Compendium
+   * Lists the compendium of out-of-the-box, JAX/TPU fine-tuned, and LiteRT on-device models.  Args:     current_user (User): Authenticated hospital user.  Returns:     list[ModelCompendiumEntrySchema]: Supported LLM and LiteRT models.
+   * @endpoint get /api/v1/optimization/models
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationModelCompendiumApiV1OptimizationModelsGet(
     token?: string,
     observe: 'body' | 'events' | 'response' = 'body',
@@ -700,7 +900,7 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -782,6 +982,17 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<QuickActionDefinitionSchema[]>;
+  /**
+   * Get Optimization Quick Actions
+   * Lists Quick Action buttons available in the Hospital Optimization Workspace.  Args:     current_user (User): Authenticated hospital user.     use_case (str | None): Optional optimization use case filter.  Returns:     list[QuickActionDefinitionSchema]: Quick Action button definitions.
+   * @endpoint get /api/v1/optimization/quick-actions
+   * @param useCase Optional use case filter
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationQuickActionsApiV1OptimizationQuickActionsGet(
     useCase?: string,
     token?: string,
@@ -793,6 +1004,17 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<QuickActionDefinitionSchema[]>>;
+  /**
+   * Get Optimization Quick Actions
+   * Lists Quick Action buttons available in the Hospital Optimization Workspace.  Args:     current_user (User): Authenticated hospital user.     use_case (str | None): Optional optimization use case filter.  Returns:     list[QuickActionDefinitionSchema]: Quick Action button definitions.
+   * @endpoint get /api/v1/optimization/quick-actions
+   * @param useCase Optional use case filter
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationQuickActionsApiV1OptimizationQuickActionsGet(
     useCase?: string,
     token?: string,
@@ -804,6 +1026,20 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<QuickActionDefinitionSchema[]>>;
+  /**
+   * Get Optimization Quick Actions
+   * Lists Quick Action buttons available in the Hospital Optimization Workspace.  Args:     current_user (User): Authenticated hospital user.     use_case (str | None): Optional optimization use case filter.  Returns:     list[QuickActionDefinitionSchema]: Quick Action button definitions.
+   * @endpoint get /api/v1/optimization/quick-actions
+   * @param useCase Optional use case filter
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationQuickActionsApiV1OptimizationQuickActionsGet(
     useCase?: string,
     token?: string,
@@ -815,7 +1051,7 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -905,6 +1141,17 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<OptimizationSessionResponse>;
+  /**
+   * Get Optimization Session
+   * Retrieves a specific Hospital Optimization session and its iteration history.  Args:     session_id (str): Target session UUID string.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSessionResponse: Session state and chronological iteration history.
+   * @endpoint get /api/v1/optimization/sessions/{session_id}
+   * @param sessionId Parameter `sessionId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationSessionApiV1OptimizationSessionsSessionIdGet(
     sessionId: string,
     token?: string,
@@ -916,6 +1163,17 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<OptimizationSessionResponse>>;
+  /**
+   * Get Optimization Session
+   * Retrieves a specific Hospital Optimization session and its iteration history.  Args:     session_id (str): Target session UUID string.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSessionResponse: Session state and chronological iteration history.
+   * @endpoint get /api/v1/optimization/sessions/{session_id}
+   * @param sessionId Parameter `sessionId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationSessionApiV1OptimizationSessionsSessionIdGet(
     sessionId: string,
     token?: string,
@@ -927,6 +1185,20 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<OptimizationSessionResponse>>;
+  /**
+   * Get Optimization Session
+   * Retrieves a specific Hospital Optimization session and its iteration history.  Args:     session_id (str): Target session UUID string.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSessionResponse: Session state and chronological iteration history.
+   * @endpoint get /api/v1/optimization/sessions/{session_id}
+   * @param sessionId Parameter `sessionId`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getOptimizationSessionApiV1OptimizationSessionsSessionIdGet(
     sessionId: string,
     token?: string,
@@ -944,7 +1216,7 @@ export class OptimizationService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -1028,6 +1300,18 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<OptimizationIterationResponse>;
+  /**
+   * Iterate Optimization Session
+   * Submits a natural-language prompt or constraint update to an active optimization session, solves the updated JAX/MPAX model, and returns the clinical explanation + DES comparison.  Args:     session_id (str): Target optimization session UUID string.     request (OptimizationIterationRequest): Conversational turn request.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationIterationResponse: Completed turn with updated MPAX solution and explanation.
+   * @endpoint post /api/v1/optimization/sessions/{session_id}/iterate
+   * @param sessionId Parameter `sessionId`.
+   * @param optimizationIterationRequest Parameter `optimizationIterationRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public iterateOptimizationSessionApiV1OptimizationSessionsSessionIdIteratePost(
     sessionId: string,
     optimizationIterationRequest: OptimizationIterationRequest,
@@ -1040,6 +1324,18 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<OptimizationIterationResponse>>;
+  /**
+   * Iterate Optimization Session
+   * Submits a natural-language prompt or constraint update to an active optimization session, solves the updated JAX/MPAX model, and returns the clinical explanation + DES comparison.  Args:     session_id (str): Target optimization session UUID string.     request (OptimizationIterationRequest): Conversational turn request.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationIterationResponse: Completed turn with updated MPAX solution and explanation.
+   * @endpoint post /api/v1/optimization/sessions/{session_id}/iterate
+   * @param sessionId Parameter `sessionId`.
+   * @param optimizationIterationRequest Parameter `optimizationIterationRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public iterateOptimizationSessionApiV1OptimizationSessionsSessionIdIteratePost(
     sessionId: string,
     optimizationIterationRequest: OptimizationIterationRequest,
@@ -1052,6 +1348,21 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<OptimizationIterationResponse>>;
+  /**
+   * Iterate Optimization Session
+   * Submits a natural-language prompt or constraint update to an active optimization session, solves the updated JAX/MPAX model, and returns the clinical explanation + DES comparison.  Args:     session_id (str): Target optimization session UUID string.     request (OptimizationIterationRequest): Conversational turn request.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationIterationResponse: Completed turn with updated MPAX solution and explanation.
+   * @endpoint post /api/v1/optimization/sessions/{session_id}/iterate
+   * @param sessionId Parameter `sessionId`.
+   * @param optimizationIterationRequest Parameter `optimizationIterationRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public iterateOptimizationSessionApiV1OptimizationSessionsSessionIdIteratePost(
     sessionId: string,
     optimizationIterationRequest: OptimizationIterationRequest,
@@ -1075,7 +1386,7 @@ export class OptimizationService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -1164,6 +1475,16 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<OptimizationSessionResponse[]>;
+  /**
+   * List Optimization Sessions
+   * Lists all iterative Hospital Optimization sessions owned by the authenticated user.  Args:     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     list[OptimizationSessionResponse]: User\&#39;s optimization sessions.
+   * @endpoint get /api/v1/optimization/sessions
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listOptimizationSessionsApiV1OptimizationSessionsGet(
     token?: string,
     observe?: 'response',
@@ -1174,6 +1495,16 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<OptimizationSessionResponse[]>>;
+  /**
+   * List Optimization Sessions
+   * Lists all iterative Hospital Optimization sessions owned by the authenticated user.  Args:     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     list[OptimizationSessionResponse]: User\&#39;s optimization sessions.
+   * @endpoint get /api/v1/optimization/sessions
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listOptimizationSessionsApiV1OptimizationSessionsGet(
     token?: string,
     observe?: 'events',
@@ -1184,6 +1515,19 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<OptimizationSessionResponse[]>>;
+  /**
+   * List Optimization Sessions
+   * Lists all iterative Hospital Optimization sessions owned by the authenticated user.  Args:     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     list[OptimizationSessionResponse]: User\&#39;s optimization sessions.
+   * @endpoint get /api/v1/optimization/sessions
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public listOptimizationSessionsApiV1OptimizationSessionsGet(
     token?: string,
     observe: 'body' | 'events' | 'response' = 'body',
@@ -1194,7 +1538,7 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -1276,6 +1620,17 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<OptimizationSolutionPayload>;
+  /**
+   * Solve Optimization Stateless
+   * Solves Use Case 1, Use Case 2, or Use Case 3 statelessly in JAX/MPAX and evaluates against the JAX Discrete Event Simulation (DES) expert baseline.  Args:     request (OptimizationSolveRequest): Stateless optimization solve payload.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSolutionPayload: Solved assignments/schedule and DES baseline metrics.
+   * @endpoint post /api/v1/optimization/solve
+   * @param optimizationSolveRequest Parameter `optimizationSolveRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public solveOptimizationStatelessApiV1OptimizationSolvePost(
     optimizationSolveRequest: OptimizationSolveRequest,
     token?: string,
@@ -1287,6 +1642,17 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<OptimizationSolutionPayload>>;
+  /**
+   * Solve Optimization Stateless
+   * Solves Use Case 1, Use Case 2, or Use Case 3 statelessly in JAX/MPAX and evaluates against the JAX Discrete Event Simulation (DES) expert baseline.  Args:     request (OptimizationSolveRequest): Stateless optimization solve payload.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSolutionPayload: Solved assignments/schedule and DES baseline metrics.
+   * @endpoint post /api/v1/optimization/solve
+   * @param optimizationSolveRequest Parameter `optimizationSolveRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public solveOptimizationStatelessApiV1OptimizationSolvePost(
     optimizationSolveRequest: OptimizationSolveRequest,
     token?: string,
@@ -1298,6 +1664,20 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<OptimizationSolutionPayload>>;
+  /**
+   * Solve Optimization Stateless
+   * Solves Use Case 1, Use Case 2, or Use Case 3 statelessly in JAX/MPAX and evaluates against the JAX Discrete Event Simulation (DES) expert baseline.  Args:     request (OptimizationSolveRequest): Stateless optimization solve payload.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSolutionPayload: Solved assignments/schedule and DES baseline metrics.
+   * @endpoint post /api/v1/optimization/solve
+   * @param optimizationSolveRequest Parameter `optimizationSolveRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public solveOptimizationStatelessApiV1OptimizationSolvePost(
     optimizationSolveRequest: OptimizationSolveRequest,
     token?: string,
@@ -1315,7 +1695,7 @@ export class OptimizationService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -1406,6 +1786,17 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<OptimizationSurveyResponse>;
+  /**
+   * Submit Optimization Survey
+   * Submits a qualitative and quantitative UX evaluation survey comparing the self-service LLM-MPAX workflow against (A) the manual graduate-student email loop and (B) other hospital tech.  Args:     payload (OptimizationSurveyCreate): Survey submission payload.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSurveyResponse: Persisted survey record.
+   * @endpoint post /api/v1/optimization/surveys
+   * @param optimizationSurveyCreate Parameter `optimizationSurveyCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public submitOptimizationSurveyApiV1OptimizationSurveysPost(
     optimizationSurveyCreate: OptimizationSurveyCreate,
     token?: string,
@@ -1417,6 +1808,17 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<OptimizationSurveyResponse>>;
+  /**
+   * Submit Optimization Survey
+   * Submits a qualitative and quantitative UX evaluation survey comparing the self-service LLM-MPAX workflow against (A) the manual graduate-student email loop and (B) other hospital tech.  Args:     payload (OptimizationSurveyCreate): Survey submission payload.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSurveyResponse: Persisted survey record.
+   * @endpoint post /api/v1/optimization/surveys
+   * @param optimizationSurveyCreate Parameter `optimizationSurveyCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public submitOptimizationSurveyApiV1OptimizationSurveysPost(
     optimizationSurveyCreate: OptimizationSurveyCreate,
     token?: string,
@@ -1428,6 +1830,20 @@ export class OptimizationService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<OptimizationSurveyResponse>>;
+  /**
+   * Submit Optimization Survey
+   * Submits a qualitative and quantitative UX evaluation survey comparing the self-service LLM-MPAX workflow against (A) the manual graduate-student email loop and (B) other hospital tech.  Args:     payload (OptimizationSurveyCreate): Survey submission payload.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSurveyResponse: Persisted survey record.
+   * @endpoint post /api/v1/optimization/surveys
+   * @param optimizationSurveyCreate Parameter `optimizationSurveyCreate`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public submitOptimizationSurveyApiV1OptimizationSurveysPost(
     optimizationSurveyCreate: OptimizationSurveyCreate,
     token?: string,
@@ -1445,7 +1861,7 @@ export class OptimizationService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,

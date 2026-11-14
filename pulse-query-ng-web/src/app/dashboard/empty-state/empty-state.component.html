@@ -29,16 +29,7 @@
 
 <div class="cards-grid">
   <!-- Card 1: Wizard -->
-  <mat-card
-    appearance="outlined"
-    matRipple
-    class="action-card"
-    (click)="openWizard()"
-    tabindex="0"
-    (keydown.enter)="openWizard()"
-    (keydown.space)="openWizard(); $event.preventDefault()"
-    role="button"
-  >
+  <mat-card appearance="outlined" matRipple class="action-card">
     <div class="card-content-wrapper">
       <div class="card-icon-bg icon-wizard">
         <mat-icon aria-hidden="true">library_add</mat-icon>
@@ -47,43 +38,32 @@
       <p i18n class="card-desc">
         Browse pre-built metrics like "Admission Lag" or "Utilization Spikes".
       </p>
-      <div class="card-action"><span i18n class="fake-button">Open Wizard &rarr;</span></div>
+      <div class="card-action">
+        <button i18n type="button" class="card-action-btn" (click)="openWizard()">
+          Open Wizard &rarr;
+        </button>
+      </div>
     </div>
   </mat-card>
 
   <!-- Card 2: AI -->
-  <mat-card
-    appearance="outlined"
-    matRipple
-    class="action-card"
-    (click)="openAi()"
-    tabindex="0"
-    (keydown.enter)="openAi()"
-    (keydown.space)="openAi(); $event.preventDefault()"
-    role="button"
-  >
+  <mat-card appearance="outlined" matRipple class="action-card">
     <div class="card-content-wrapper">
       <div class="card-icon-bg icon-ai"><mat-icon aria-hidden="true">smart_toy</mat-icon></div>
       <h3 i18n class="card-title">Ask AI a Question</h3>
       <p i18n class="card-desc">
         Describe what you want to see. AI will generate the SQL and visualization.
       </p>
-      <div class="card-action"><span i18n class="fake-button">Open Assistant &rarr;</span></div>
+      <div class="card-action">
+        <button i18n type="button" class="card-action-btn" (click)="openAi()">
+          Open Assistant &rarr;
+        </button>
+      </div>
     </div>
   </mat-card>
 
   <!-- Card 3: Seeder -->
-  <mat-card
-    appearance="outlined"
-    matRipple
-    class="action-card"
-    (click)="!store.isLoading() && loadSamples()"
-    tabindex="0"
-    (keydown.enter)="!store.isLoading() && loadSamples()"
-    (keydown.space)="!store.isLoading() && loadSamples(); $event.preventDefault()"
-    role="button"
-    [attr.aria-disabled]="store.isLoading()"
-  >
+  <mat-card appearance="outlined" matRipple class="action-card">
     <div class="card-content-wrapper">
       <div class="card-icon-bg icon-seed"><mat-icon aria-hidden="true">restore</mat-icon></div>
       <h3 i18n class="card-title">Load Sample Data</h3>
@@ -91,11 +71,18 @@
         Instantly populate this dashboard with standard "Hospital Command Center" content.
       </p>
       <div class="card-action">
-        @if (store.isLoading()) {
-          <span i18n class="fake-button">Loading...</span>
-        } @else {
-          <span i18n class="fake-button">Auto-Fill</span>
-        }
+        <button
+          type="button"
+          class="card-action-btn"
+          [disabled]="store.isLoading()"
+          (click)="loadSamples()"
+        >
+          @if (store.isLoading()) {
+            <span i18n>Loading...</span>
+          } @else {
+            <span i18n>Auto-Fill</span>
+          }
+        </button>
       </div>
     </div>
   </mat-card>

@@ -12,7 +12,6 @@ complexity:
     active: true
     threshold: 10
     ignoreSingleWhenExpression: true
-    ignoreAnnotated: ['Composable']
   LargeClass:
     active: true
     threshold: 300
@@ -21,18 +20,16 @@ complexity:
     functionThreshold: 6
     constructorThreshold: 6
     ignoreDefaultParameters: true
-    ignoreAnnotated: ['Composable']
   LongMethod:
     active: true
     threshold: 120
-    ignoreAnnotated: ['Composable']
   TooManyFunctions:
     active: true
     thresholdInFiles: 30
     thresholdInClasses: 30
     thresholdInInterfaces: 30
     thresholdInObjects: 30
-    ignoreAnnotatedFunctions: ['Composable', 'Preview']
+    ignoreAnnotatedFunctions: ['Preview']
 
 style:
   active: true
@@ -88,7 +85,7 @@ style:
     ignoreEnums: true
     ignoreRanges: true
     ignoreExtensionFunctions: true
-    ignoreAnnotated: ['Composable', 'Preview']
+    ignoreAnnotated: ['Preview']
   ReturnCount:
     active: true
     max: 6
@@ -103,7 +100,7 @@ style:
     excludes: ['**/api/apis/**']
   UnusedPrivateMember:
     active: true
-    ignoreAnnotated: ['Composable', 'Preview']
+    ignoreAnnotated: ['Preview']
 
 naming:
   active: true

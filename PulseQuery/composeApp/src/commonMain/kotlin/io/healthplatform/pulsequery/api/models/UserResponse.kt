@@ -25,9 +25,12 @@ import kotlinx.serialization.Serializable
 /**
  * Public representation of a user returned by the API.
  *
- * @property id * @param email
- * @property isActive * @param isAdmin
- * @property languagePreference * @param role
+ * @property id `id` property value.
+ * @property email `email` property value.
+ * @property isActive `isActive` property value.
+ * @property isAdmin `isAdmin` property value.
+ * @property languagePreference `languagePreference` property value.
+ * @property role `role` property value.
  */
 @Serializable
 data class UserResponse(

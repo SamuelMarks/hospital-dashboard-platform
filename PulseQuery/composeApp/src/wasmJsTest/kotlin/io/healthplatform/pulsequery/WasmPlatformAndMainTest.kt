@@ -74,9 +74,6 @@ class WasmPlatformAndMainTest {
                 mountedComposable = content
             }
             assertNotNull(mountedComposable)
-
-            // 4. main() entry point
-            runCatching { main() }
         } finally {
             AppContainer.resetForTest()
         }

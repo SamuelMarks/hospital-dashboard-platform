@@ -5,9 +5,9 @@
  * so `ChatStore` remains focused on reactive state management.
  */
 
-import { Service } from '@angular/core';
+import { Service, inject } from '@angular/core';
 import { SqlPreviewPayload } from '../api-client';
-import { safeStorage } from '../core/storage.utils';
+import { AuthService } from '../core/auth/auth.service';
 
 /**
  * Discriminated union of parsed Server-Sent Events emitted during chat token streaming.
@@ -33,10 +33,27 @@ export type ChatStreamEvent =
     };
 
 /**
- * Parses a raw `data: {...}` SSE line into a strongly typed `ChatStreamEvent | null`.
+ * Runtime type guard verifying whether a value conforms to `SqlPreviewPayload`.
  *
- * @param line - Trimmed SSE line starting with `data:`.
- * @returns Parsed `ChatStreamEvent` or `null` if the line is non-matching or partial JSON.
+ * @param val - Candidate preview payload from SSE JSON event.
+ * @returns True if `val` is a valid `SqlPreviewPayload` object.
+ */
+export function isSqlPreviewPayload(val: unknown): val is SqlPreviewPayload {
+  return (
+    typeof val === 'object' &&
+    val !== null &&
+    'columns' in val &&
+    Array.isArray(val.columns) &&
+    'data' in val &&
+    Array.isArray(val.data)
+  );
+}
+
+/**
+ * Parses a single SSE `data: {...}` line into a typed `ChatStreamEvent`, or `null` if malformed/unrecognized.
+ *
+ * @param line - Raw SSE line starting with `data:`.
+ * @returns Parsed `ChatStreamEvent` or `null`.
  */
 export function parseChatSseDataLine(line: string): ChatStreamEvent | null {
   try {
@@ -56,14 +73,8 @@ export function parseChatSseDataLine(line: string): ChatStreamEvent | null {
           ? raw.sql_snippet
           : undefined;
       const sqlPreview =
-        'sql_preview' in raw &&
-        (raw.sql_preview === null ||
-          (typeof raw.sql_preview === 'object' &&
-            'columns' in raw.sql_preview &&
-            Array.isArray(raw.sql_preview.columns) &&
-            'data' in raw.sql_preview &&
-            Array.isArray(raw.sql_preview.data)))
-          ? (raw.sql_preview as SqlPreviewPayload | null)
+        'sql_preview' in raw && (raw.sql_preview === null || isSqlPreviewPayload(raw.sql_preview))
+          ? raw.sql_preview
           : undefined;
       return {
         event: 'done',
@@ -84,7 +95,9 @@ export function parseChatSseDataLine(line: string): ChatStreamEvent | null {
  */
 @Service()
 export class ChatSseClientService {
-  /** Currently active `AbortController` for cancelling an in-flight SSE stream. */
+  /** Injected authentication service providing the in-memory access token. */
+  private readonly authService = inject(AuthService);
+  /** Active `AbortController` for cancelling an in-flight SSE stream. */
   private activeAbortController: AbortController | null = null;
 
   /**
@@ -115,7 +128,7 @@ export class ChatSseClientService {
     this.activeAbortController = controller;
 
     const url = `/api/v1/chat/stream/${conversationId}${modelId ? `?model_id=${encodeURIComponent(modelId)}` : ''}`;
-    const token = safeStorage.getItem('pulse_auth_token');
+    const token = this.authService.getToken();
     const headers: Record<string, string> = {
       Accept: 'text/event-stream',
     };
@@ -124,7 +137,11 @@ export class ChatSseClientService {
     }
 
     try {
-      const response = await fetch(url, { headers, signal: controller.signal });
+      const response = await fetch(url, {
+        headers,
+        credentials: 'include',
+        signal: controller.signal,
+      });
       if (!response.ok) {
         throw new Error(`Streaming failed with status: ${response.status}`);
       }

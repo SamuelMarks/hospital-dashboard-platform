@@ -3,6 +3,7 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { PLATFORM_ID, signal } from '@angular/core';
 import { vi } from 'vitest';
@@ -166,30 +167,47 @@ describe('OnboardingWizardComponent', () => {
     }
   });
 
-  it('navigateToAction() calls complete() and navigates to the action route', async () => {
+  it('clicking action-button in DOM calls complete() and navigates to actionRoute', async () => {
     const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
-    const stepWithAction = ONBOARDING_STEPS.find((s) => s.actionRoute);
+    const stepWithAction = ONBOARDING_STEPS.find((s) => s.actionLabel && s.actionRoute);
     if (!stepWithAction) {
-      throw new Error('Missing step with actionRoute');
+      throw new Error('Missing step with actionLabel and actionRoute');
     }
     currentStepSig.set(stepWithAction);
     fixture.detectChanges();
 
-    component.navigateToAction();
+    const actionBtn = hostEl.querySelector(
+      '[data-testid="action-button"]',
+    ) as HTMLButtonElement | null;
+    expect(actionBtn).toBeTruthy();
+    actionBtn?.click();
     await fixture.whenStable();
 
-    expect(mockOnboarding.complete).toHaveBeenCalled();
+    expect(mockOnboarding.complete).toHaveBeenCalledTimes(1);
     expect(navigateSpy).toHaveBeenCalledWith([stepWithAction.actionRoute]);
   });
 
   it('navigateToAction() does nothing when no actionRoute', () => {
-    const firstStep = ONBOARDING_STEPS[0];
-    if (firstStep) {
-      currentStepSig.set({ ...firstStep, actionRoute: undefined });
+    const stepWithLabel = ONBOARDING_STEPS.find((s) => s.actionLabel) ?? ONBOARDING_STEPS[0];
+    if (stepWithLabel) {
+      currentStepSig.set({ ...stepWithLabel, actionRoute: undefined });
     }
     fixture.detectChanges();
+    expect(hostEl.querySelector('[data-testid="action-button"]')).toBeNull();
     component.navigateToAction();
     expect(mockOnboarding.complete).not.toHaveBeenCalled();
+  });
+
+  it('should call skip() on overlay escape output and keydown.escape event', () => {
+    const overlayDebug = fixture.debugElement.query(By.css('.overlay'));
+    expect(overlayDebug).toBeTruthy();
+
+    overlayDebug.triggerEventHandler('escape', undefined);
+    expect(mockOnboarding.skip).toHaveBeenCalledTimes(1);
+
+    const overlayEl = overlayDebug.nativeElement as HTMLElement;
+    overlayEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(mockOnboarding.skip).toHaveBeenCalledTimes(3);
   });
 
   it('should have role="dialog" on overlay', () => {

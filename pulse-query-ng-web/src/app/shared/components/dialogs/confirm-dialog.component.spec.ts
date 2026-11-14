@@ -45,7 +45,23 @@ describe('ConfirmDialogComponent', () => {
     expect(btn?.trim()).toBe('Yes');
   });
 
-  it('should use warn color for destructive actions', () => {
+  it('should use warn color for destructive actions and primary + defaultConfirmLabel otherwise', async () => {
     expect(component.data.isDestructive).toBe(true);
+
+    TestBed.resetTestingModule();
+    await TestBed.configureTestingModule({
+      imports: [ConfirmDialogComponent],
+      providers: [
+        { provide: MAT_DIALOG_DATA, useValue: { title: 'Info', message: 'Proceed?' } },
+        { provide: MatDialogRef, useValue: {} },
+      ],
+    }).compileComponents();
+    const nonDestructive = TestBed.createComponent(ConfirmDialogComponent);
+    nonDestructive.detectChanges();
+    const btnText = (
+      nonDestructive.debugElement.query(By.css('button[mat-flat-button]'))
+        .nativeElement as HTMLElement
+    ).textContent;
+    expect(btnText?.trim()).toBe('Confirm');
   });
 });

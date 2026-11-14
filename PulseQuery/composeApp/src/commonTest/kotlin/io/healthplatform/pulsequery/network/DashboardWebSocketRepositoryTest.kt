@@ -31,17 +31,20 @@ import kotlin.test.assertTrue
  */
 class DashboardWebSocketRepositoryTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /** Verifies initial state. */
     @Test
     fun testInitialState() {
         val repo = DashboardWebSocketRepository()
@@ -49,6 +52,7 @@ class DashboardWebSocketRepositoryTest {
         assertTrue(repo.activeCollaborators.value.isEmpty())
     }
 
+    /** Verifies connect with blank token ignored. */
     @Test
     fun testConnectWithBlankTokenIgnored() {
         val repo = DashboardWebSocketRepository()
@@ -59,6 +63,7 @@ class DashboardWebSocketRepositoryTest {
         assertFalse(repo.isConnected.value)
     }
 
+    /** Verifies build web socket url http and https. */
     @Test
     fun testBuildWebSocketUrlHttpAndHttps() {
         val httpRepo = DashboardWebSocketRepository(baseUrlProvider = { "http://localhost:8000/" })
@@ -74,8 +79,9 @@ class DashboardWebSocketRepositoryTest {
         )
     }
 
+    /** Verifies connect and default session connector and incoming frames. */
     @Test
-    fun testConnectAndDefaultSessionConnectorAndIncomingFrames(): Unit = kotlinx.coroutines.runBlocking {
+    fun testConnectAndDefaultSessionConnectorAndIncomingFrames() = io.healthplatform.pulsequery.runAsyncTest {
         // 1. Default sessionConnector against a standard MockEngine (fails gracefully inside runCatching)
         val mockClient = HttpClient(MockEngine { respond("No WS", HttpStatusCode.BadRequest) })
         AppContainer.setHttpClientForTest(mockClient)
@@ -110,6 +116,7 @@ class DashboardWebSocketRepositoryTest {
         var connectedUrl: String? = null
         val customSession = object : CollaborationSocketSession {
             override val incoming: ReceiveChannel<Frame> = sessionIncoming
+            /** Test stub override implementation. */
             override suspend fun sendText(text: String) {
                 sentMessages.add(text)
             }
@@ -188,6 +195,7 @@ class DashboardWebSocketRepositoryTest {
             httpClient = mockClient,
             coroutineScope = this,
             sessionFactory = { _, _ ->
+                /** Test stub override implementation. */
                 object : CollaborationSocketSession {
                     override val incoming: ReceiveChannel<Frame> = neverClosingChannel
                     override suspend fun sendText(text: String) {
@@ -209,6 +217,7 @@ class DashboardWebSocketRepositoryTest {
         neverClosingChannel.close()
     }
 
+    /** Verifies collaborators and disconnect lifecycle. */
     @Test
     fun testCollaboratorsAndDisconnectLifecycle() {
         val repo = DashboardWebSocketRepository()
@@ -231,6 +240,7 @@ class DashboardWebSocketRepositoryTest {
         assertTrue(repo.activeCollaborators.value.isEmpty())
     }
 
+    /** Verifies remote widget update emission. */
     @Test
     fun testRemoteWidgetUpdateEmission() = runTest {
         val repo = DashboardWebSocketRepository()
@@ -239,6 +249,7 @@ class DashboardWebSocketRepositoryTest {
         assertEquals("widget-42", emitted)
     }
 
+    /** Verifies on remote widget update emission. */
     @Test
     fun testOnRemoteWidgetUpdateEmission() = runTest {
         val repo = DashboardWebSocketRepository()
@@ -247,6 +258,7 @@ class DashboardWebSocketRepositoryTest {
         assertEquals("widget-99", result)
     }
 
+    /** Verifies collaboration event data model. */
     @Test
     fun testCollaborationEventDataModel() {
         val peer = CollaboratorPresence(userId = "u2", email = "test@doc.org", role = "NURSE", connectedAt = "now")

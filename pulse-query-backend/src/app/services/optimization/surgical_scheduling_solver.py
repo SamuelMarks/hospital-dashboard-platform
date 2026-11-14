@@ -27,7 +27,7 @@ from app.services.optimization.des_baseline_engine import evaluate_surgical_sche
 from app.services.optimization.institution_profiles import get_institution_profile_result
 from app.services.optimization.mpax_lp_runner import (
   optimization_solution_cache,
-  solve_mpax_linear_program,
+  solve_mpax_linear_program_result,
 )
 
 DAYS_OF_WEEK: tuple[Literal["Mon", "Tue", "Wed", "Thu", "Fri"], ...] = (
@@ -97,6 +97,7 @@ def estimate_postop_los_distribution(
 ) -> tuple[float, list[float]]:
   r"""
   Estimates expected post-operative Length of Stay (LOS) and daily carryover weights in JAX
+
   accounting for long-tailed recovery distributions (Shi, Mahdian, Blanchet, Glynn, Shin & Scheinker, 2023).
 
   Args:
@@ -281,6 +282,58 @@ def _build_surgical_schedule_rows(
   return rows
 
 
+def _build_surgical_lp_system(
+  role_to_unit: dict[str, str],
+  daily_unit_cap_override: dict[str, float],
+  l_bounds: list[float],
+) -> tuple[list[float], list[list[float]], list[float], list[list[float]], list[float]]:
+  """
+  Constructs objective vector $c$, equality system $(A, b)$, and inequality system $(G, h)$ for Use Case 2.
+
+  Args:
+      role_to_unit (dict[str, str]): Mapping from recovery unit role (`PICU`, `CVICU`, `ACUTE`) to unit name.
+      daily_unit_cap_override (dict[str, float]): Optional daily post-op admission cap overrides per unit.
+      l_bounds (list[float]): Variable lower bounds vector.
+
+  Returns:
+      tuple[list[float], list[list[float]], list[float], list[list[float]], list[float]]: `(cost_list, a_rows, b_vals, g_rows, h_vals)`.
+  """
+  num_days = len(DAYS_OF_WEEK)
+  num_vars = len(SURGICAL_COHORTS) * num_days
+  day_congestion_weights = (12.0, 11.0, 6.5, 6.0, 7.0)
+  cost_list = [
+    day_congestion_weights[d_idx]
+    * (1.0 + 0.15 * estimate_postop_los_distribution(c["median_los_days"], c["tail_sigma"])[0])
+    for c in SURGICAL_COHORTS
+    for d_idx in range(num_days)
+  ]
+
+  a_rows: list[list[float]] = []
+  b_vals: list[float] = []
+  g_rows: list[list[float]] = []
+  h_vals: list[float] = []
+
+  for p_idx, cohort in enumerate(SURGICAL_COHORTS):
+    eq_row = [0.0] * num_vars
+    for d_idx in range(num_days):
+      eq_row[p_idx * num_days + d_idx] = 1.0
+    a_rows.append(eq_row)
+    b_vals.append(cohort["weekly_cases"])
+
+    target_u = role_to_unit[cohort["recovery_unit_role"]]
+    cap_override = daily_unit_cap_override.get(target_u)
+    base_cap = cohort["weekly_cases"] * 0.26
+    daily_cap = min(base_cap, cap_override) if cap_override is not None else base_cap
+    for d_idx in range(num_days):
+      var_idx = p_idx * num_days + d_idx
+      ineq_row = [0.0] * num_vars
+      ineq_row[var_idx] = -1.0
+      g_rows.append(ineq_row)
+      h_vals.append(-max(daily_cap, l_bounds[var_idx]))
+
+  return cost_list, a_rows, b_vals, g_rows, h_vals
+
+
 def solve_surgical_scheduling_result(
   institution_id: str = "stanford_childrens",
   constraints: Sequence[SurgicalScheduleConstraint] = (),
@@ -315,7 +368,7 @@ def solve_surgical_scheduling_result(
   num_days = len(DAYS_OF_WEEK)
   num_vars = num_cohorts * num_days
   l_bounds = [0.0] * num_vars
-  u_bounds = [float("inf")] * num_vars
+  u_bounds = [float(cohort["weekly_cases"]) for cohort in SURGICAL_COHORTS for _ in range(num_days)]
   daily_unit_cap_override: dict[str, float] = {}
 
   for c in constraints:
@@ -337,36 +390,7 @@ def solve_surgical_scheduling_result(
         )
       )
 
-  day_congestion_weights = (12.0, 11.0, 6.5, 6.0, 7.0)
-  cost_list = [
-    day_congestion_weights[d_idx]
-    * (1.0 + 0.15 * estimate_postop_los_distribution(c["median_los_days"], c["tail_sigma"])[0])
-    for c in SURGICAL_COHORTS
-    for d_idx in range(num_days)
-  ]
-
-  a_rows: list[list[float]] = []
-  b_vals: list[float] = []
-  g_rows: list[list[float]] = []
-  h_vals: list[float] = []
-
-  for p_idx, cohort in enumerate(SURGICAL_COHORTS):
-    eq_row = [0.0] * num_vars
-    for d_idx in range(num_days):
-      eq_row[p_idx * num_days + d_idx] = 1.0
-    a_rows.append(eq_row)
-    b_vals.append(cohort["weekly_cases"])
-
-    target_u = role_to_unit[cohort["recovery_unit_role"]]
-    cap_override = daily_unit_cap_override.get(target_u)
-    base_cap = cohort["weekly_cases"] * 0.26
-    daily_cap = min(base_cap, cap_override) if cap_override is not None else base_cap
-    for d_idx in range(num_days):
-      var_idx = p_idx * num_days + d_idx
-      ineq_row = [0.0] * num_vars
-      ineq_row[var_idx] = -1.0
-      g_rows.append(ineq_row)
-      h_vals.append(-max(daily_cap, l_bounds[var_idx]))
+  cost_list, a_rows, b_vals, g_rows, h_vals = _build_surgical_lp_system(role_to_unit, daily_unit_cap_override, l_bounds)
 
   cache_key = json.dumps(
     {"uc": "surgical_scheduling", "inst": profile.institution_id, "c": [c.model_dump() for c in constraints]},
@@ -376,17 +400,20 @@ def solve_surgical_scheduling_result(
   if cached is not None:
     return Ok(cached)
 
-  primal, obj_val = solve_mpax_linear_program(cost_list, a_rows, b_vals, g_rows, h_vals, l_bounds, u_bounds)
+  lp_res = solve_mpax_linear_program_result(cost_list, a_rows, b_vals, g_rows, h_vals, l_bounds, u_bounds)
+  if isinstance(lp_res, Err):
+    return lp_res
+  lp_sol = lp_res.value
 
-  schedule_rows = _build_surgical_schedule_rows(primal, role_to_unit, unit_caps)
+  schedule_rows = _build_surgical_schedule_rows(lp_sol.primal, role_to_unit, unit_caps)
   des_summary = evaluate_surgical_schedule_des(schedule_rows=schedule_rows)
   elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
 
   payload = OptimizationSolutionPayload(
     use_case="surgical_scheduling",
     institution_id=profile.institution_id,
-    solver_status="OPTIMAL",
-    objective_value=obj_val,
+    solver_status=lp_sol.solver_status,
+    objective_value=lp_sol.objective_value,
     solve_time_ms=elapsed_ms,
     service_unit_assignments=[],
     surgical_schedule_assignments=schedule_rows,

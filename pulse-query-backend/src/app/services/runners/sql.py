@@ -12,86 +12,19 @@ import asyncio
 from collections.abc import Mapping
 import logging
 
-import sqlglot
-from sqlglot import exp
-
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
-from app.database.duckdb import DuckDBCursorProtocol as DuckDBCursorProtocol
+from app.database.duckdb_sql_guard import (
+  DuckDBCursorProtocol,
+  validate_query_ast_result,
+)
 from app.schemas.execution import SqlRunnerPayload, SqlRunnerResultDict
 from app.schemas.json_types import JsonValue, SqlRow
 
 logger = logging.getLogger(__name__)
 
-_FORBIDDEN_AST_TYPES: tuple[type[exp.Expression], ...] = (
-  exp.Drop,
-  exp.Delete,
-  exp.Update,
-  exp.Insert,
-  exp.Alter,
-  exp.Create,
-  exp.Command,
-  exp.Copy,
-  exp.Attach,
-  exp.Detach,
-)
-
 
 class SQLSecurityError(Exception):
-  """
-  Raised when a query violates security policies (Legacy checking).
-  """
-
-
-def validate_query_ast_result(query: str) -> AppResult[str]:
-  """
-  Validates a SQL query string and returns an explicit `AppResult[str]`.
-
-  Args:
-      query (str): Raw SQL string to validate.
-
-  Returns:
-      AppResult[str]: `Ok(cleaned_query)` if non-empty and valid, or `Err(AppError)` if empty.
-  """
-  if not query or not query.strip():
-    return Err(
-      AppError(
-        code=ErrorCode.SQL_VALIDATION_ERROR,
-        message="Empty query.",
-        status_code=400,
-      )
-    )
-
-  cleaned = query.strip()
-  try:
-    statements = sqlglot.parse(cleaned, read="duckdb")
-    if not statements or statements[0] is None:
-      return Err(
-        AppError(
-          code=ErrorCode.SQL_VALIDATION_ERROR,
-          message="Empty query.",
-          status_code=400,
-        )
-      )
-    for stmt in statements:
-      if stmt is not None and isinstance(stmt, _FORBIDDEN_AST_TYPES):
-        return Err(
-          AppError(
-            code=ErrorCode.SQL_VALIDATION_ERROR,
-            message=f"Forbidden SQL statement type: {stmt.key.upper()}",
-            status_code=400,
-          )
-        )
-  except sqlglot.errors.ParseError as e:
-    logger.warning(f"SQLParse Warning: {e}")
-    return Err(
-      AppError(
-        code=ErrorCode.SQL_VALIDATION_ERROR,
-        message=f"SQL Syntax Error: {e}",
-        status_code=400,
-      )
-    )
-
-  return Ok(cleaned)
+  """Raised when a query violates security policies (Legacy checking)."""
 
 
 def validate_query_ast(query: str) -> None:
@@ -152,7 +85,7 @@ def execute_sql_result(cursor: DuckDBCursorProtocol, config: Mapping[str, JsonVa
     return Ok(SqlRunnerPayload(data=[], columns=[]))
   except Exception as e:
     error_msg = f"SQL Execution Error: {e!s}"
-    logger.error(f"SQL Widget Error: {error_msg}")
+    logger.exception("SQL Widget Error")
     return Err(
       AppError(
         code=ErrorCode.SQL_EXECUTION_ERROR,
@@ -164,14 +97,14 @@ def execute_sql_result(cursor: DuckDBCursorProtocol, config: Mapping[str, JsonVa
 
 def run_sql_widget(cursor: DuckDBCursorProtocol, config: Mapping[str, JsonValue]) -> SqlRunnerResultDict:
   """
-  Executes a SQL query within a protected environment.
+  Executes the configured SQL query against the provided DuckDB cursor.
 
   Args:
-      cursor (DuckDBCursorProtocol): An active DuckDB standard cursor object.
-      config (Mapping[str, JsonValue]): The configuration dictionary containing the `query`.
+      cursor (DuckDBCursorProtocol): An active DuckDB cursor object (from a Read-Only connection).
+      config (Mapping[str, JsonValue]): Widget configuration dictionary containing `'query'`.
 
   Returns:
-      SqlRunnerResultDict: Execution result containing `data`, `columns`, and `error`.
+      SqlRunnerResultDict: Dictionary containing `'data'`, `'columns'`, and `'error'`.
   """
   result = execute_sql_result(cursor, config)
   if isinstance(result, Ok):
@@ -199,3 +132,14 @@ async def run_sql_widget_async(cursor: DuckDBCursorProtocol, config: Mapping[str
       SqlRunnerResultDict: Execution result dictionary containing `data`, `columns`, and `error`.
   """
   return await asyncio.to_thread(run_sql_widget, cursor, config)
+
+
+__all__ = [
+  "DuckDBCursorProtocol",
+  "SQLSecurityError",
+  "execute_sql_result",
+  "run_sql_widget",
+  "run_sql_widget_async",
+  "validate_query_ast",
+  "validate_query_ast_result",
+]

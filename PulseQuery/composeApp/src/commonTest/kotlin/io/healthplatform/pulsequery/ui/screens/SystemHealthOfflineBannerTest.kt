@@ -35,6 +35,7 @@ import kotlin.test.Test
  */
 class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
+    /** Healthy system response property. */
     private val healthySystemResponse = """
         {
           "overall_status": "healthy",
@@ -48,6 +49,7 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         }
     """.trimIndent()
 
+    /** Degraded database response property. */
     private val degradedDatabaseResponse = """
         {
           "overall_status": "critical",
@@ -61,9 +63,12 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         }
     """.trimIndent()
 
+    /** Mock system status property. */
     private var mockSystemStatus = HttpStatusCode.OK
+    /** Mock system json property. */
     private var mockSystemJson = healthySystemResponse
 
+    /** Executes setup mock engine. */
     private fun setupMockEngine() {
         val mockEngine = createUnconfinedMockEngine { request ->
             when {
@@ -96,6 +101,7 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         AppContainer.setHttpClientForTest(client)
     }
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.currentBaseUrl = "http://localhost"
@@ -103,13 +109,14 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         mockSystemJson = healthySystemResponse
     }
 
+    /** Verifies backend offline banner appears when server unreachable. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testBackendOfflineBannerAppearsWhenServerUnreachable() = runComposeUiTest {
         mockSystemStatus = HttpStatusCode.ServiceUnavailable
         setupMockEngine()
 
-        kotlinx.coroutines.runBlocking { AppContainer.networkHealthRepository.checkHealth() }
+        io.healthplatform.pulsequery.checkHealthUnconfined()
 
         setContent {
             App()
@@ -125,11 +132,14 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         mockSystemStatus = HttpStatusCode.OK
         mockSystemJson = healthySystemResponse
         onNodeWithContentDescription("Retry").performClick()
+        io.healthplatform.pulsequery.checkHealthUnconfined()
 
         // Banner should dismiss upon recovery
         waitUntilDoesNotExist(hasText("Backend Inaccessible"), timeoutMillis = 30000)
+        kotlin.test.assertFalse(io.healthplatform.pulsequery.isNavDestinationInRoute(null, "dashboard"))
     }
 
+    /** Verifies database error card appears in dashboard when degraded. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDatabaseErrorCardAppearsInDashboardWhenDegraded() = runComposeUiTest {
@@ -137,7 +147,7 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         mockSystemJson = degradedDatabaseResponse
         setupMockEngine()
 
-        kotlinx.coroutines.runBlocking { AppContainer.networkHealthRepository.checkHealth() }
+        io.healthplatform.pulsequery.checkHealthUnconfined()
 
         setContent {
             MaterialTheme {
@@ -150,6 +160,7 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         onNodeWithText("Retry Query").assertExists().assertHasClickAction()
     }
 
+    /** Verifies database error card appears in simulation when degraded. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDatabaseErrorCardAppearsInSimulationWhenDegraded() = runComposeUiTest {
@@ -157,7 +168,7 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         mockSystemJson = degradedDatabaseResponse
         setupMockEngine()
 
-        kotlinx.coroutines.runBlocking { AppContainer.networkHealthRepository.checkHealth() }
+        io.healthplatform.pulsequery.checkHealthUnconfined()
 
         setContent {
             MaterialTheme {
@@ -169,6 +180,7 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         onNodeWithText("Database Misconfiguration").assertExists()
     }
 
+    /** Verifies database error card appears in analytics when degraded. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDatabaseErrorCardAppearsInAnalyticsWhenDegraded() = runComposeUiTest {
@@ -176,7 +188,7 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         mockSystemJson = degradedDatabaseResponse
         setupMockEngine()
 
-        kotlinx.coroutines.runBlocking { AppContainer.networkHealthRepository.checkHealth() }
+        io.healthplatform.pulsequery.checkHealthUnconfined()
 
         setContent {
             MaterialTheme {
@@ -188,6 +200,7 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         onNodeWithText("Database Misconfiguration").assertExists()
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()

@@ -79,7 +79,13 @@ describe('errorInterceptor', () => {
     expect(mockSnackBar.open).toHaveBeenCalledWith(
       expect.stringContaining('Cannot reach Pulse Query Backend server'),
       'Troubleshoot',
-      expect.any(Object),
+      {
+        duration: 7000,
+        horizontalPosition: 'end',
+        verticalPosition: 'bottom',
+        politeness: 'assertive',
+        panelClass: ['snackbar-error'],
+      },
     );
     expect(mockConnectionService.openDiagnosticsDialog).toHaveBeenCalled();
   });
@@ -97,7 +103,13 @@ describe('errorInterceptor', () => {
     expect(mockSnackBar.open).toHaveBeenCalledWith(
       'Database service unavailable. Backend database may be misconfigured.',
       'Troubleshoot',
-      expect.any(Object),
+      {
+        duration: 7000,
+        horizontalPosition: 'end',
+        verticalPosition: 'bottom',
+        politeness: 'assertive',
+        panelClass: ['snackbar-error'],
+      },
     );
   });
 
@@ -116,11 +128,13 @@ describe('errorInterceptor', () => {
       { status: 404, statusText: 'Not Found' },
     );
 
-    expect(mockSnackBar.open).toHaveBeenCalledWith(
-      'Table missing. (Run reingest.)',
-      'Close',
-      expect.any(Object),
-    );
+    expect(mockSnackBar.open).toHaveBeenCalledWith('Table missing. (Run reingest.)', 'Close', {
+      duration: 5000,
+      horizontalPosition: 'end',
+      verticalPosition: 'bottom',
+      politeness: 'assertive',
+      panelClass: ['snackbar-error'],
+    });
 
     httpClient.get('/api/test2').subscribe({
       error: () => {},
@@ -133,11 +147,13 @@ describe('errorInterceptor', () => {
       },
       { status: 404, statusText: 'Not Found' },
     );
-    expect(mockSnackBar.open).toHaveBeenCalledWith(
-      'Table missing without hint.',
-      'Close',
-      expect.any(Object),
-    );
+    expect(mockSnackBar.open).toHaveBeenCalledWith('Table missing without hint.', 'Close', {
+      duration: 5000,
+      horizontalPosition: 'end',
+      verticalPosition: 'bottom',
+      politeness: 'assertive',
+      panelClass: ['snackbar-error'],
+    });
   });
 
   it('should display snackbar for 500 Server Error', () => {
@@ -176,7 +192,13 @@ describe('errorInterceptor', () => {
     expect(mockSnackBar.open).toHaveBeenCalledWith(
       'Validation Error: Check input fields.',
       'Close',
-      expect.any(Object),
+      {
+        duration: 5000,
+        horizontalPosition: 'end',
+        verticalPosition: 'bottom',
+        politeness: 'assertive',
+        panelClass: ['snackbar-error'],
+      },
     );
   });
 
@@ -200,11 +222,13 @@ describe('errorInterceptor', () => {
     const req = httpMock.expectOne('/api/test');
     req.flush({ foo: 'bar' }, { status: 500, statusText: 'Server Error' });
 
-    expect(mockSnackBar.open).toHaveBeenCalledWith(
-      'An unexpected error occurred.',
-      'Close',
-      expect.any(Object),
-    );
+    expect(mockSnackBar.open).toHaveBeenCalledWith('An unexpected error occurred.', 'Close', {
+      duration: 5000,
+      horizontalPosition: 'end',
+      verticalPosition: 'bottom',
+      politeness: 'assertive',
+      panelClass: ['snackbar-error'],
+    });
   });
 
   it('should use error.message when error body is null', () => {
@@ -221,7 +245,13 @@ describe('errorInterceptor', () => {
 
     result$.subscribe({ error: () => {} });
 
-    expect(mockSnackBar.open).toHaveBeenCalledWith(error.message, 'Close', expect.any(Object));
+    expect(mockSnackBar.open).toHaveBeenCalledWith(error.message, 'Close', {
+      duration: 5000,
+      horizontalPosition: 'end',
+      verticalPosition: 'bottom',
+      politeness: 'assertive',
+      panelClass: ['snackbar-error'],
+    });
   });
 
   it('should use default message when error body is non-object and message missing', () => {
@@ -234,11 +264,13 @@ describe('errorInterceptor', () => {
 
     result$.subscribe({ error: () => {} });
 
-    expect(mockSnackBar.open).toHaveBeenCalledWith(
-      'An unexpected error occurred.',
-      'Close',
-      expect.any(Object),
-    );
+    expect(mockSnackBar.open).toHaveBeenCalledWith('An unexpected error occurred.', 'Close', {
+      duration: 5000,
+      horizontalPosition: 'end',
+      verticalPosition: 'bottom',
+      politeness: 'assertive',
+      panelClass: ['snackbar-error'],
+    });
   });
 
   it('should throttle repeated status 0 error toasts within 3000ms', () => {
@@ -258,7 +290,13 @@ describe('errorInterceptor', () => {
     expect(mockSnackBar.open).toHaveBeenCalledWith(
       'Cannot reach Pulse Query Backend server. Please verify the API is running.',
       'Troubleshoot',
-      expect.any(Object),
+      {
+        duration: 7000,
+        horizontalPosition: 'end',
+        verticalPosition: 'bottom',
+        politeness: 'assertive',
+        panelClass: ['snackbar-error'],
+      },
     );
 
     // Call 1 second later (still < 3000ms) -> throttled

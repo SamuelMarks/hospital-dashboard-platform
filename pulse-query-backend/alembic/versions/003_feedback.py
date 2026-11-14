@@ -61,9 +61,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-  """
-  Revert migration: Drop feedback tracking tables.
-  """
+  """Revert migration: Drop feedback tracking tables."""
   op.drop_index(op.f("ix_model_candidates_experiment_id"), table_name="model_candidates")
   op.drop_table("model_candidates")
   op.drop_index(op.f("ix_experiment_logs_user_id"), table_name="experiment_logs")

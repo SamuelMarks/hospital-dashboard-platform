@@ -17,10 +17,41 @@ import {
   ModelInfo,
 } from '../api-client';
 import { ConnectionStatusService } from '../core/health/connection-status.service';
-import { extractEventInputValue } from '../shared/utils/dom-event.utils';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin, Subject, timer } from 'rxjs';
 import { switchMap } from 'rxjs/operators';
+
+/**
+ * Keyed model visibility selection entry bound inside the Signal Form.
+ */
+export interface VisibleModelChoice {
+  /** Stable model identifier. */
+  id: string;
+  /** Human-readable display name. */
+  name: string;
+  /** Whether the model is visible to clinical users. */
+  enabled: boolean;
+}
+
+/**
+ * Strongly typed Signal Form state model for `AdminComponent`.
+ */
+export interface AdminFormModel {
+  /** OpenAI API key value. */
+  openai: string;
+  /** Anthropic API key value. */
+  anthropic: string;
+  /** Custom Ollama base URL override. */
+  ollamaApiBase: string;
+  /** Draft `any-llm` provider slug input. */
+  newProviderSlug: string;
+  /** Draft `any-llm` provider API key input. */
+  newProviderKey: string;
+  /** Draft `provider:model` specification input. */
+  newModelSpec: string;
+  /** Keyed list of model visibility choices. */
+  models: VisibleModelChoice[];
+}
 
 /**
  * Component providing the administration interface for API keys, `gemma-4-sql`, model selection, and system diagnostics.
@@ -41,7 +72,7 @@ import { switchMap } from 'rxjs/operators';
     `
       .admin-container {
         padding: 20px;
-        max-width: 640px;
+        max-width: 680px;
         margin: 0 auto;
         color: var(--sys-on-surface);
       }
@@ -60,6 +91,32 @@ import { switchMap } from 'rxjs/operators';
       }
       .full-width-field {
         width: 100%;
+      }
+      .subsection-heading {
+        font-size: 0.875rem;
+        font-weight: 600;
+        margin: 1rem 0 0.5rem;
+        color: var(--sys-on-surface);
+      }
+      .inline-form-row {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-bottom: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .inline-field {
+        flex: 1 1 180px;
+      }
+      .configured-entry-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.75rem;
+        padding: 0.25rem 0;
+      }
+      .mono-spec {
+        font-family: monospace;
       }
       .model-item {
         margin-bottom: 0.5rem;
@@ -97,66 +154,62 @@ import { switchMap } from 'rxjs/operators';
 })
 export class AdminComponent implements OnInit {
   /** Backend administration API service. */
-  private adminService = inject(AdminService);
+  private readonly adminService = inject(AdminService);
   /** AI model management API service. */
-  private aiService = inject(AiService);
+  private readonly aiService = inject(AiService);
   /** Destroy reference for cleaning up subscriptions and timers. */
-  private destroyRef = inject(DestroyRef);
+  private readonly destroyRef = inject(DestroyRef);
   /** Service monitoring backend and database health statuses. */
-  private connectionService = inject(ConnectionStatusService);
+  private readonly connectionService = inject(ConnectionStatusService);
   /** Reactive trigger stream that schedules automatic status message clearing after 3000ms. */
   private readonly statusMessageTrigger$ = new Subject<string>();
 
   /** Whether the initial admin settings have finished loading. */
-  settingsLoaded = signal<boolean>(false);
+  readonly settingsLoaded = signal<boolean>(false);
   /** List of all available LLM models from the backend. */
-  availableModels = signal<ModelInfo[]>([]);
+  readonly availableModels = signal<ModelInfo[]>([]);
   /** Status or feedback message displayed to the administrator. */
-  message = signal<string>('');
+  readonly message = signal<string>('');
   /** Whether a settings save operation is currently in progress. */
-  isSaving = signal<boolean>(false);
+  readonly isSaving = signal<boolean>(false);
   /** Additional `any-llm` provider API keys (e.g. `groq`, `mistral`, `gemini`, `cohere`). */
-  customProviderKeys = signal<Record<string, string>>({});
+  readonly customProviderKeys = signal<Record<string, string>>({});
   /** Configured `any-llm` model identifiers (`provider:model`). */
-  configuredModels = signal<string[]>([]);
-  /** Optional custom Ollama base URL override. */
-  ollamaApiBase = signal<string>('');
+  readonly configuredModels = signal<string[]>([]);
   /** Selected `gemma-4-sql` backend engine (`mlx`, `jax`, `pytorch`, `keras`, `maxtext`, `api`). */
-  gemma4SqlBackend = signal<string>('mlx');
+  readonly gemma4SqlBackend = signal<string>('mlx');
   /** Target `gemma-4-sql` model identifier. */
-  gemma4SqlModelName = signal<string>('google/gemma-4-sql-9b');
+  readonly gemma4SqlModelName = signal<string>('google/gemma-4-sql-9b');
   /** Live LLM connection test result from `/api/v1/admin/llm/test-connection`. */
-  lastConnectionTestResult = signal<LlmProviderHealthResponse | null>(null);
-  /** New custom `any-llm` provider slug input. */
-  newProviderSlug = signal<string>('');
-  /** New custom `any-llm` provider API key input. */
-  newProviderKey = signal<string>('');
-  /** New `any-llm` model (`provider:model`) input. */
-  newModelSpec = signal<string>('');
+  readonly lastConnectionTestResult = signal<LlmProviderHealthResponse | null>(null);
+
+  /** Reactive signal model backing all form inputs via Angular Signal Forms. */
+  readonly formModel = signal<AdminFormModel>({
+    openai: '',
+    anthropic: '',
+    ollamaApiBase: '',
+    newProviderSlug: '',
+    newProviderKey: '',
+    newModelSpec: '',
+    models: [],
+  });
+
+  /** Signal-based form instance bound to `formModel`. */
+  readonly adminForm = form(this.formModel);
 
   /** Computed list of custom `any-llm` provider key entries. */
   readonly customProviderEntries = computed(() => Object.entries(this.customProviderKeys()));
 
   /**
-   * Extracts string value from a DOM input event.
-   *
-   * @param event - DOM input event.
-   * @returns Extracted string value.
-   */
-  getEventValue(event: Event): string {
-    return extractEventInputValue(event);
-  }
-
-  /**
-   * Adds or updates a custom Mozilla `any-llm` provider API key entry.
+   * Adds or updates a custom Mozilla `any-llm` provider API key entry from the Signal Form draft fields.
    */
   addCustomProviderKey(): void {
-    const slug = this.newProviderSlug().trim().toLowerCase();
-    const key = this.newProviderKey().trim();
+    const current = this.formModel();
+    const slug = current.newProviderSlug.trim().toLowerCase();
+    const key = current.newProviderKey.trim();
     if (!slug || !key) return;
     this.customProviderKeys.update((curr) => ({ ...curr, [slug]: key }));
-    this.newProviderSlug.set('');
-    this.newProviderKey.set('');
+    this.formModel.update((m) => ({ ...m, newProviderSlug: '', newProviderKey: '' }));
   }
 
   /**
@@ -173,15 +226,15 @@ export class AdminComponent implements OnInit {
   }
 
   /**
-   * Adds a new `provider:model` specification to `configuredModels`.
+   * Adds a new `provider:model` specification to `configuredModels` from the Signal Form draft field.
    */
   addConfiguredModel(): void {
-    const spec = this.newModelSpec().trim();
+    const spec = this.formModel().newModelSpec.trim();
     if (!spec || (!spec.includes(':') && !spec.includes('/'))) return;
     if (!this.configuredModels().includes(spec)) {
       this.configuredModels.update((curr) => [...curr, spec]);
     }
-    this.newModelSpec.set('');
+    this.formModel.update((m) => ({ ...m, newModelSpec: '' }));
   }
 
   /**
@@ -201,11 +254,12 @@ export class AdminComponent implements OnInit {
    */
   testProviderConnection(provider: string, modelId?: string): void {
     if (!this.adminService.testLlmConnectionApiV1AdminLlmTestConnectionPost) return;
+    const ollamaBase = this.formModel().ollamaApiBase.trim();
     this.adminService
       .testLlmConnectionApiV1AdminLlmTestConnectionPost({
         provider,
         model_id: modelId || null,
-        api_base: provider === 'ollama' ? this.ollamaApiBase().trim() || null : null,
+        api_base: provider === 'ollama' ? ollamaBase || null : null,
         gemma4_sql_backend: provider === 'gemma4sql' ? this.gemma4SqlBackend().trim() : null,
         run_inference_smoke_test: true,
       })
@@ -222,16 +276,6 @@ export class AdminComponent implements OnInit {
         },
       });
   }
-
-  /** Reactive signal model backing the admin settings form. */
-  formModel = signal<{ openai: string; anthropic: string; models: boolean[] }>({
-    openai: '',
-    anthropic: '',
-    models: [],
-  });
-
-  /** Signal-based form instance bound to `formModel`. */
-  adminForm = form(this.formModel);
 
   /** Computed signal returning the current PostgreSQL connection status label. */
   readonly pgStatus = computed(
@@ -305,7 +349,6 @@ export class AdminComponent implements OnInit {
         }
         this.customProviderKeys.set(extraKeys);
         this.configuredModels.set(settings.configured_models || []);
-        this.ollamaApiBase.set(settings.ollama_api_base || '');
         if (settings.gemma4_sql_backend) {
           this.gemma4SqlBackend.set(settings.gemma4_sql_backend);
         }
@@ -316,7 +359,15 @@ export class AdminComponent implements OnInit {
         this.formModel.set({
           openai: rawKeys['openai'] || '',
           anthropic: rawKeys['anthropic'] || '',
-          models: models.map((model) => settings.visible_models.includes(model.id)),
+          ollamaApiBase: settings.ollama_api_base || '',
+          newProviderSlug: '',
+          newProviderKey: '',
+          newModelSpec: '',
+          models: models.map((model) => ({
+            id: model.id,
+            name: model.name,
+            enabled: settings.visible_models.includes(model.id),
+          })),
         });
 
         this.settingsLoaded.set(true);
@@ -337,9 +388,9 @@ export class AdminComponent implements OnInit {
       finalKeys['anthropic'] = formValue.anthropic.trim();
     }
 
-    const selectedModels = this.availableModels()
-      .filter((_, index) => formValue.models[index])
-      .map((model) => model.id);
+    const selectedModels = formValue.models
+      .filter((choice) => choice.enabled)
+      .map((choice) => choice.id);
 
     const payload: AdminSettingsUpdateRequest = {
       api_keys: finalKeys,
@@ -348,8 +399,8 @@ export class AdminComponent implements OnInit {
     if (this.configuredModels().length > 0) {
       payload.configured_models = this.configuredModels();
     }
-    if (this.ollamaApiBase().trim()) {
-      payload.ollama_api_base = this.ollamaApiBase().trim();
+    if (formValue.ollamaApiBase.trim()) {
+      payload.ollama_api_base = formValue.ollamaApiBase.trim();
     }
 
     this.adminService

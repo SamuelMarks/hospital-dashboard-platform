@@ -1,6 +1,4 @@
-"""
-Tests for Network Security, SSRF Prevention, and DNS Rebinding Interception.
-"""
+"""Tests for Network Security, SSRF Prevention, and DNS Rebinding Interception."""
 
 import ipaddress
 import socket
@@ -146,7 +144,12 @@ def test_validate_safe_url_public_ip() -> None:
 
 
 def test_validate_safe_url_dns_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
-  """Test DNS resolution branches for public, private, and malformed IPs."""
+  """
+  Test DNS resolution branches for public, private, and malformed IPs.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr(
     "app.core.network_security.socket.getaddrinfo",
     lambda host, port: [(None, None, None, None, ("10.200.1.1", 80))],
@@ -186,7 +189,12 @@ def test_validate_safe_url_dns_resolution(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_validate_safe_url_parse_exception(monkeypatch: pytest.MonkeyPatch) -> None:
-  """Test handling when urlparse raises an exception."""
+  """
+  Test handling when urlparse raises an exception.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr(
     "app.core.network_security.urlparse",
     lambda url: (_ for _ in ()).throw(ValueError("Simulated parse error")),

@@ -19,9 +19,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-  """
-  Create alert_rules table.
-  """
+  """Create alert_rules table."""
   op.create_table(
     "alert_rules",
     sa.Column("id", sa.UUID(), nullable=False),
@@ -36,8 +34,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-  """
-  Drop alert_rules table.
-  """
+  """Drop alert_rules table."""
   op.drop_index(op.f("ix_alert_rules_unit_category"), table_name="alert_rules")
   op.drop_table("alert_rules")

@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.healthplatform.pulsequery.api.models.InstitutionProfileSchema
 import io.healthplatform.pulsequery.api.models.ModelCompendiumEntrySchema
 import io.healthplatform.pulsequery.api.models.OptimizationEvaluationSummaryResponse
@@ -80,12 +78,12 @@ open class OptimizationApi : ApiClient {
      * Creates a new iterative Hospital Optimization session for Use Case 1, 2, or 3.  Args:     payload (OptimizationSessionCreate): Session creation parameters.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSessionResponse: Created session state with initial MPAX baseline solution.
      * @param optimizationSessionCreate Parameter `optimizationSessionCreate`.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return OptimizationSessionResponse
+     * @return Result<OptimizationSessionResponse>
      */
     open suspend fun createOptimizationSessionApiV1OptimizationSessionsPost(
         optimizationSessionCreate: OptimizationSessionCreate,
         token: kotlin.String? = null
-    ): HttpResponse<OptimizationSessionResponse> {
+    ): Result<OptimizationSessionResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = optimizationSessionCreate
@@ -102,11 +100,11 @@ open class OptimizationApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -114,12 +112,12 @@ open class OptimizationApi : ApiClient {
      * Deletes an iterative Hospital Optimization session owned by the authenticated user.  Args:     session_id (str): Target session UUID string.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     dict[str, str]: Deletion confirmation dictionary.
      * @param sessionId Parameter `sessionId`.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.Map<kotlin.String, kotlin.String>
+     * @return Result<kotlin.collections.Map<kotlin.String, kotlin.String>>
      */
     open suspend fun deleteOptimizationSessionApiV1OptimizationSessionsSessionIdDelete(
         sessionId: kotlin.String,
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.Map<kotlin.String, kotlin.String>> {
+    ): Result<kotlin.collections.Map<kotlin.String, kotlin.String>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -137,11 +135,11 @@ open class OptimizationApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -150,13 +148,13 @@ open class OptimizationApi : ApiClient {
      * @param actionId Parameter `actionId`.
      * @param quickActionExecutionRequest Parameter `quickActionExecutionRequest`.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return QuickActionExecutionResponse
+     * @return Result<QuickActionExecutionResponse>
      */
     open suspend fun executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost(
         actionId: kotlin.String,
         quickActionExecutionRequest: QuickActionExecutionRequest,
         token: kotlin.String? = null
-    ): HttpResponse<QuickActionExecutionResponse> {
+    ): Result<QuickActionExecutionResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = quickActionExecutionRequest
@@ -173,22 +171,22 @@ open class OptimizationApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * Get Optimization Evaluation Summary
      * Returns aggregated quantitative (DES Expert Baseline gap) and qualitative (User Survey) evaluation metrics across all hospital optimization sessions.  Args:     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationEvaluationSummaryResponse: Aggregated quantitative and qualitative metrics.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return OptimizationEvaluationSummaryResponse
+     * @return Result<OptimizationEvaluationSummaryResponse>
      */
     open suspend fun getOptimizationEvaluationSummaryApiV1OptimizationSurveysSummaryGet(
         token: kotlin.String? = null
-    ): HttpResponse<OptimizationEvaluationSummaryResponse> {
+    ): Result<OptimizationEvaluationSummaryResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -206,22 +204,22 @@ open class OptimizationApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * Get Optimization Institutions
      * Lists all partner hospital institution profiles and their operational baseline parameters.  Args:     current_user (User): Authenticated hospital user.  Returns:     list[InstitutionProfileSchema]: Partner hospital profiles.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<InstitutionProfileSchema>
+     * @return Result<kotlin.collections.List<InstitutionProfileSchema>>
      */
     open suspend fun getOptimizationInstitutionsApiV1OptimizationInstitutionsGet(
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<InstitutionProfileSchema>> {
+    ): Result<kotlin.collections.List<InstitutionProfileSchema>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -239,22 +237,22 @@ open class OptimizationApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * Get Optimization Model Compendium
      * Lists the compendium of out-of-the-box, JAX/TPU fine-tuned, and LiteRT on-device models.  Args:     current_user (User): Authenticated hospital user.  Returns:     list[ModelCompendiumEntrySchema]: Supported LLM and LiteRT models.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<ModelCompendiumEntrySchema>
+     * @return Result<kotlin.collections.List<ModelCompendiumEntrySchema>>
      */
     open suspend fun getOptimizationModelCompendiumApiV1OptimizationModelsGet(
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<ModelCompendiumEntrySchema>> {
+    ): Result<kotlin.collections.List<ModelCompendiumEntrySchema>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -272,11 +270,11 @@ open class OptimizationApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -284,12 +282,12 @@ open class OptimizationApi : ApiClient {
      * Lists Quick Action buttons available in the Hospital Optimization Workspace.  Args:     current_user (User): Authenticated hospital user.     use_case (str | None): Optional optimization use case filter.  Returns:     list[QuickActionDefinitionSchema]: Quick Action button definitions.
      * @param useCase Optional use case filter (optional)
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<QuickActionDefinitionSchema>
+     * @return Result<kotlin.collections.List<QuickActionDefinitionSchema>>
      */
     open suspend fun getOptimizationQuickActionsApiV1OptimizationQuickActionsGet(
         useCase: kotlin.String? = null,
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<QuickActionDefinitionSchema>> {
+    ): Result<kotlin.collections.List<QuickActionDefinitionSchema>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -308,11 +306,11 @@ open class OptimizationApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -320,12 +318,12 @@ open class OptimizationApi : ApiClient {
      * Retrieves a specific Hospital Optimization session and its iteration history.  Args:     session_id (str): Target session UUID string.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSessionResponse: Session state and chronological iteration history.
      * @param sessionId Parameter `sessionId`.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return OptimizationSessionResponse
+     * @return Result<OptimizationSessionResponse>
      */
     open suspend fun getOptimizationSessionApiV1OptimizationSessionsSessionIdGet(
         sessionId: kotlin.String,
         token: kotlin.String? = null
-    ): HttpResponse<OptimizationSessionResponse> {
+    ): Result<OptimizationSessionResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -343,11 +341,11 @@ open class OptimizationApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -356,13 +354,13 @@ open class OptimizationApi : ApiClient {
      * @param sessionId Parameter `sessionId`.
      * @param optimizationIterationRequest Parameter `optimizationIterationRequest`.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return OptimizationIterationResponse
+     * @return Result<OptimizationIterationResponse>
      */
     open suspend fun iterateOptimizationSessionApiV1OptimizationSessionsSessionIdIteratePost(
         sessionId: kotlin.String,
         optimizationIterationRequest: OptimizationIterationRequest,
         token: kotlin.String? = null
-    ): HttpResponse<OptimizationIterationResponse> {
+    ): Result<OptimizationIterationResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = optimizationIterationRequest
@@ -379,22 +377,22 @@ open class OptimizationApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * List Optimization Sessions
      * Lists all iterative Hospital Optimization sessions owned by the authenticated user.  Args:     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     list[OptimizationSessionResponse]: User&#39;s optimization sessions.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<OptimizationSessionResponse>
+     * @return Result<kotlin.collections.List<OptimizationSessionResponse>>
      */
     open suspend fun listOptimizationSessionsApiV1OptimizationSessionsGet(
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<OptimizationSessionResponse>> {
+    ): Result<kotlin.collections.List<OptimizationSessionResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -412,11 +410,11 @@ open class OptimizationApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -424,12 +422,12 @@ open class OptimizationApi : ApiClient {
      * Solves Use Case 1, Use Case 2, or Use Case 3 statelessly in JAX/MPAX and evaluates against the JAX Discrete Event Simulation (DES) expert baseline.  Args:     request (OptimizationSolveRequest): Stateless optimization solve payload.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSolutionPayload: Solved assignments/schedule and DES baseline metrics.
      * @param optimizationSolveRequest Parameter `optimizationSolveRequest`.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return OptimizationSolutionPayload
+     * @return Result<OptimizationSolutionPayload>
      */
     open suspend fun solveOptimizationStatelessApiV1OptimizationSolvePost(
         optimizationSolveRequest: OptimizationSolveRequest,
         token: kotlin.String? = null
-    ): HttpResponse<OptimizationSolutionPayload> {
+    ): Result<OptimizationSolutionPayload> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = optimizationSolveRequest
@@ -446,11 +444,11 @@ open class OptimizationApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -458,12 +456,12 @@ open class OptimizationApi : ApiClient {
      * Submits a qualitative and quantitative UX evaluation survey comparing the self-service LLM-MPAX workflow against (A) the manual graduate-student email loop and (B) other hospital tech.  Args:     payload (OptimizationSurveyCreate): Survey submission payload.     db (AsyncSession): Active PostgreSQL async session.     current_user (User): Authenticated hospital user.  Returns:     OptimizationSurveyResponse: Persisted survey record.
      * @param optimizationSurveyCreate Parameter `optimizationSurveyCreate`.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return OptimizationSurveyResponse
+     * @return Result<OptimizationSurveyResponse>
      */
     open suspend fun submitOptimizationSurveyApiV1OptimizationSurveysPost(
         optimizationSurveyCreate: OptimizationSurveyCreate,
         token: kotlin.String? = null
-    ): HttpResponse<OptimizationSurveyResponse> {
+    ): Result<OptimizationSurveyResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = optimizationSurveyCreate
@@ -480,10 +478,10 @@ open class OptimizationApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

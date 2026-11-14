@@ -11,20 +11,20 @@ Covers all three clinical operational use cases from `MPAX_PROJECT_PLAN.md` and
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal, TypeAlias
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.schemas.json_types import JsonObject, SqlScalar
 
-OptimizationUseCase: TypeAlias = Literal[
+type OptimizationUseCase = Literal[
   "service_unit",
   "surgical_scheduling",
   "staffing_optimization",
 ]
 
-QuickActionType: TypeAlias = Literal[
+type QuickActionType = Literal[
   "patient_days_by_unit",
   "patient_days_by_service",
   "combined_analysis",
@@ -367,6 +367,7 @@ class StaffingShiftAssignmentRow(BaseModel):
 class ExpertBaselineMetricItem(BaseModel):
   """
   Quantitative comparison of a single operational KPI across Manual Historical,
+
   Expert-Attained Baseline (Gurobi/MPAX reference), and User + LLM MPAX Policy.
 
   Attributes:
@@ -397,6 +398,7 @@ class ExpertBaselineMetricItem(BaseModel):
 class DesEvaluationSummary(BaseModel):
   """
   JAX Discrete Event Simulation (DES) evaluation summary comparing the user's MPAX solution
+
   against the manual hospital baseline and the expert-attained baseline.
 
   Attributes:
@@ -629,6 +631,7 @@ class OptimizationSessionResponse(BaseModel):
 class OptimizationSurveyCreate(BaseModel):
   """
   Payload for submitting the structured qualitative & quantitative UX evaluation survey
+
   mandated in `[Technical_addendum]_MPAX_PROJECT_PLAN.md`.
 
   Attributes:
@@ -750,8 +753,8 @@ __all__ = [
   "OptimizationIterationResponse",
   "OptimizationSessionCreate",
   "OptimizationSessionResponse",
-  "OptimizationSolveRequest",
   "OptimizationSolutionPayload",
+  "OptimizationSolveRequest",
   "OptimizationSurveyCreate",
   "OptimizationSurveyResponse",
   "OptimizationUseCase",

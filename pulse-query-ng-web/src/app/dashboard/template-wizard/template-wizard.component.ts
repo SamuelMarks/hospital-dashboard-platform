@@ -108,6 +108,74 @@ export interface WizardData {
         border-color: var(--sys-surface-border);
         background-color: var(--sys-hover);
       }
+      .wizard-header-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-right: 8px;
+      }
+      .wizard-shell {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        overflow: hidden;
+        background-color: var(--sys-background);
+      }
+      .wizard-body {
+        flex-grow: 1;
+      }
+      .wizard-stepper {
+        height: 100%;
+      }
+      .step-pane {
+        padding-top: 16px;
+        background-color: var(--sys-background);
+      }
+      .step-pane-scroll {
+        padding-top: 16px;
+        height: 384px;
+        overflow-y: auto;
+        background-color: var(--sys-background);
+      }
+      .mode-radio-group {
+        display: flex;
+        gap: 24px;
+        margin-bottom: 16px;
+      }
+      .custom-sql-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: 16px;
+      }
+      .custom-sql-field {
+        width: 100%;
+      }
+      .sql-preview {
+        height: 256px;
+        font-family: monospace;
+        font-size: 0.875rem;
+      }
+      .params-banner {
+        font-size: 0.875rem;
+        padding: 12px;
+        border-radius: 6px;
+        border: 1px solid var(--sys-primary);
+        margin-bottom: 24px;
+        background-color: var(--sys-primary-container);
+        color: var(--sys-on-primary-container);
+      }
+      .wizard-actions {
+        padding: 16px;
+        border-top: 1px solid var(--sys-surface-border);
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 12px;
+        flex: none;
+        z-index: 10;
+        background-color: var(--sys-surface);
+      }
     `,
   ],
 })
@@ -261,6 +329,16 @@ export class TemplateWizardComponent implements OnInit {
   toggleCategory(cat: string): void {
     const newCat = this.selectedCategory() === cat ? null : cat;
     this.selectedCategory.set(newCat);
+    this.loadTemplates();
+  }
+
+  /**
+   * Applies category model updates emitted by `WidgetBuilderMarketplaceStepComponent`.
+   *
+   * @param cat - Selected category or `null`.
+   */
+  onSelectedCategoryChange(cat: string | null): void {
+    this.selectedCategory.set(cat);
     this.loadTemplates();
   }
 

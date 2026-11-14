@@ -1,5 +1,6 @@
 /**
- * @fileoverview Unit tests for AdminComponent.
+ * @fileoverview Unit tests for AdminComponent verifying Signal Forms bindings,
+ * custom `any-llm` provider keys, keyed visible model tracking, and diagnostics actions.
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -10,7 +11,6 @@ import { of, throwError, delay } from 'rxjs';
 import { FormRoot, FormField } from '@angular/forms/signals';
 import { vi, describe, beforeEach, it, expect, afterEach } from 'vitest';
 import { signal, WritableSignal } from '@angular/core';
-import { createMockInputEvent } from '../../test-utils/mock-factories';
 
 describe('AdminComponent', () => {
   let component: AdminComponent;
@@ -124,7 +124,7 @@ describe('AdminComponent', () => {
       await fixture.whenStable();
     });
 
-    it('should create and load settings', () => {
+    it('should create and load keyed model choices in Signal Form', () => {
       expect(component).toBeTruthy();
       expect(adminServiceMock.readAdminSettingsApiV1AdminSettingsGet).toHaveBeenCalled();
       expect(aiServiceMock.listAvailableModelsApiV1AiModelsGet).toHaveBeenCalledWith(true);
@@ -133,8 +133,8 @@ describe('AdminComponent', () => {
       expect(val.openai).toBe('test-key');
       expect(val.anthropic).toBe('');
 
-      expect(val.models[0]).toBe(true);
-      expect(val.models[1]).toBe(false);
+      expect(val.models[0]).toMatchObject({ id: 'model-1', name: 'Model 1', enabled: true });
+      expect(val.models[1]).toMatchObject({ id: 'model-2', name: 'Model 2', enabled: false });
 
       expect(component.settingsLoaded()).toBe(true);
       expect(component.availableModels().length).toBe(2);
@@ -146,13 +146,8 @@ describe('AdminComponent', () => {
       component.formModel.update((m) => ({
         ...m,
         anthropic: ' test-anthropic-key ',
+        models: m.models.map((choice, idx) => (idx === 1 ? { ...choice, enabled: true } : choice)),
       }));
-
-      component.formModel.update((m) => {
-        const newModels = [...m.models];
-        newModels[1] = true;
-        return { ...m, models: newModels };
-      });
 
       component.saveSettings();
 
@@ -275,7 +270,7 @@ describe('AdminComponent', () => {
       vi.useRealTimers();
     });
 
-    it('should manage custom any-llm provider keys, configured models, and ollamaApiBase', () => {
+    it('should manage custom any-llm provider keys, configured models, and ollamaApiBase via Signal Form', () => {
       adminServiceMock.readAdminSettingsApiV1AdminSettingsGet.mockReturnValue(
         of({
           api_keys: { openai: 'sk-1', groq: 'g-123' },
@@ -289,7 +284,7 @@ describe('AdminComponent', () => {
       component.ngOnInit();
       expect(component.customProviderKeys()).toEqual({ groq: 'g-123' });
       expect(component.configuredModels()).toEqual(['ollama:llama3']);
-      expect(component.ollamaApiBase()).toBe('http://localhost:11434');
+      expect(component.formModel().ollamaApiBase).toBe('http://localhost:11434');
       expect(component.gemma4SqlBackend()).toBe('jax');
       expect(component.gemma4SqlModelName()).toBe('google/gemma-4-sql-2b');
 
@@ -298,7 +293,7 @@ describe('AdminComponent', () => {
       expect(component.lastConnectionTestResult()?.status).toBe('connected');
       expect(component.message()).toContain('Ollama Llama 3: connected');
 
-      component.ollamaApiBase.set('   ');
+      component.formModel.update((m) => ({ ...m, ollamaApiBase: '   ' }));
       adminServiceMock.testLlmConnectionApiV1AdminLlmTestConnectionPost?.mockReturnValueOnce(
         of({
           provider: 'gemma4sql',
@@ -318,40 +313,42 @@ describe('AdminComponent', () => {
       delete adminServiceMock.testLlmConnectionApiV1AdminLlmTestConnectionPost;
       component.testProviderConnection('ollama');
 
-      // Add and remove custom provider key
-      component.newProviderSlug.set('  ');
-      component.newProviderKey.set('k');
+      // Add and remove custom provider key via Signal Form model
+      component.formModel.update((m) => ({ ...m, newProviderSlug: '  ', newProviderKey: 'k' }));
       component.addCustomProviderKey();
       expect(component.customProviderEntries().length).toBe(1);
 
-      component.newProviderSlug.set('Mistral');
-      component.newProviderKey.set('m-key');
+      component.formModel.update((m) => ({
+        ...m,
+        newProviderSlug: 'Mistral',
+        newProviderKey: 'm-key',
+      }));
       component.addCustomProviderKey();
       expect(component.customProviderKeys()['mistral']).toBe('m-key');
+      expect(component.formModel().newProviderSlug).toBe('');
+      expect(component.formModel().newProviderKey).toBe('');
 
       component.removeCustomProviderKey('groq');
       expect(component.customProviderKeys()['groq']).toBeUndefined();
 
-      // Add and remove configured models
-      component.newModelSpec.set('invalid_spec');
+      // Add and remove configured models via Signal Form model
+      component.formModel.update((m) => ({ ...m, newModelSpec: 'invalid_spec' }));
       component.addConfiguredModel();
       expect(component.configuredModels().length).toBe(1);
 
-      component.newModelSpec.set('ollama:llama3'); // duplicate
+      component.formModel.update((m) => ({ ...m, newModelSpec: 'ollama:llama3' })); // duplicate
       component.addConfiguredModel();
       expect(component.configuredModels().length).toBe(1);
 
-      component.newModelSpec.set('groq:mixtral-8x7b');
+      component.formModel.update((m) => ({ ...m, newModelSpec: 'groq:mixtral-8x7b' }));
       component.addConfiguredModel();
       expect(component.configuredModels()).toContain('groq:mixtral-8x7b');
+      expect(component.formModel().newModelSpec).toBe('');
 
       component.removeConfiguredModel('ollama:llama3');
       expect(component.configuredModels()).toEqual(['groq:mixtral-8x7b']);
 
-      expect(component.getEventValue(createMockInputEvent('http://ollama:11434'))).toBe(
-        'http://ollama:11434',
-      );
-      component.ollamaApiBase.set('http://ollama:11434');
+      component.formModel.update((m) => ({ ...m, ollamaApiBase: 'http://ollama:11434' }));
 
       component.saveSettings();
       expect(adminServiceMock.writeAdminSettingsApiV1AdminSettingsPut).toHaveBeenCalledWith({
@@ -360,6 +357,132 @@ describe('AdminComponent', () => {
         configured_models: ['groq:mixtral-8x7b'],
         ollama_api_base: 'http://ollama:11434',
       });
+    });
+
+    it('should trigger all DOM form, provider, model, and diagnostics template bindings', () => {
+      const hostEl = fixture.nativeElement as HTMLElement;
+
+      // Seed custom provider keys and configured models and render @for blocks
+      component.customProviderKeys.set({ groq: 'g-123', mistral: 'm-456' });
+      component.configuredModels.set(['ollama:llama3']);
+      fixture.detectChanges();
+
+      expect(hostEl.querySelectorAll('[data-testid="btn-remove-provider-key"]').length).toBe(2);
+      expect(hostEl.querySelectorAll('[data-testid="btn-remove-configured-model"]').length).toBe(1);
+
+      // Click Test Ollama Connection and Test gemma-4-sql Engine buttons
+      const testOllamaBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="btn-test-ollama"]',
+      );
+      const testGemmaBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="btn-test-gemma4sql"]',
+      );
+      expect(testOllamaBtn).toBeTruthy();
+      expect(testGemmaBtn).toBeTruthy();
+      testOllamaBtn?.click();
+      fixture.detectChanges();
+      expect(
+        adminServiceMock.testLlmConnectionApiV1AdminLlmTestConnectionPost,
+      ).toHaveBeenCalledWith({
+        provider: 'ollama',
+        model_id: null,
+        api_base: null,
+        gemma4_sql_backend: null,
+        run_inference_smoke_test: true,
+      });
+      expect(hostEl.querySelector('.message')?.textContent).toContain('Ollama Llama 3');
+
+      testGemmaBtn?.click();
+      fixture.detectChanges();
+      expect(
+        adminServiceMock.testLlmConnectionApiV1AdminLlmTestConnectionPost,
+      ).toHaveBeenCalledWith({
+        provider: 'gemma4sql',
+        model_id: component.gemma4SqlModelName(),
+        api_base: null,
+        gemma4_sql_backend: component.gemma4SqlBackend(),
+        run_inference_smoke_test: true,
+      });
+
+      // Click Add Key and Remove Provider Key buttons
+      component.formModel.update((m) => ({
+        ...m,
+        newProviderSlug: 'gemini',
+        newProviderKey: 'gem-789',
+      }));
+      fixture.detectChanges();
+
+      const addProviderBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="btn-add-provider-key"]',
+      );
+      expect(addProviderBtn).toBeTruthy();
+      addProviderBtn?.click();
+      fixture.detectChanges();
+      expect(component.customProviderKeys()['gemini']).toBe('gem-789');
+      expect(hostEl.querySelectorAll('[data-testid="btn-remove-provider-key"]').length).toBe(3);
+
+      const removeProviderBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="btn-remove-provider-key"]',
+      );
+      expect(removeProviderBtn).toBeTruthy();
+      removeProviderBtn?.click();
+      fixture.detectChanges();
+      expect(hostEl.querySelectorAll('[data-testid="btn-remove-provider-key"]').length).toBe(2);
+
+      // Click Add Model and Remove Configured Model buttons
+      component.formModel.update((m) => ({
+        ...m,
+        newModelSpec: 'groq:mixtral-8x7b',
+      }));
+      fixture.detectChanges();
+
+      const addModelBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="btn-add-configured-model"]',
+      );
+      expect(addModelBtn).toBeTruthy();
+      addModelBtn?.click();
+      fixture.detectChanges();
+      expect(component.configuredModels()).toContain('groq:mixtral-8x7b');
+      expect(hostEl.querySelectorAll('[data-testid="btn-remove-configured-model"]').length).toBe(2);
+
+      const removeModelBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="btn-remove-configured-model"]',
+      );
+      expect(removeModelBtn).toBeTruthy();
+      removeModelBtn?.click();
+      fixture.detectChanges();
+      expect(hostEl.querySelectorAll('[data-testid="btn-remove-configured-model"]').length).toBe(1);
+
+      // Click Open Diagnostics and Re-ingest CSVs buttons
+      const allButtons = Array.from(hostEl.querySelectorAll<HTMLButtonElement>('button'));
+      const openDiagBtn = allButtons.find((btn) => btn.textContent?.includes('Open Diagnostics'));
+      const reingestBtn = allButtons.find((btn) => btn.textContent?.includes('Re-ingest CSVs'));
+      expect(openDiagBtn).toBeTruthy();
+      expect(reingestBtn).toBeTruthy();
+
+      openDiagBtn?.click();
+      expect(mockConnectionService.openDiagnosticsDialog).toHaveBeenCalledTimes(1);
+
+      reingestBtn?.click();
+      fixture.detectChanges();
+      expect(mockConnectionService.triggerReingest).toHaveBeenCalledTimes(1);
+
+      // Cover disabled binding with isSaving true/false and trigger <form> (submit)
+      component.isSaving.set(true);
+      fixture.detectChanges();
+      const submitBtn = hostEl.querySelector<HTMLButtonElement>('button[type="submit"]');
+      expect(submitBtn?.disabled).toBe(true);
+
+      component.isSaving.set(false);
+      fixture.detectChanges();
+      expect(submitBtn?.disabled).toBe(false);
+
+      adminServiceMock.writeAdminSettingsApiV1AdminSettingsPut.mockClear();
+      const formEl = hostEl.querySelector<HTMLFormElement>('form');
+      expect(formEl).toBeTruthy();
+      formEl?.dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+      expect(adminServiceMock.writeAdminSettingsApiV1AdminSettingsPut).toHaveBeenCalledTimes(1);
     });
   });
 

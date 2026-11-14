@@ -10,18 +10,14 @@ from app.services.prompt_engineering.zero_shot import ZeroShotStrategy
 
 
 def test_zero_shot_strategy_inheritance() -> None:
-  """
-  Verify that ZeroShotStrategy correctly implements the PromptStrategy abstract base class.
-  """
+  """Verify that ZeroShotStrategy correctly implements the PromptStrategy abstract base class."""
   strategy = ZeroShotStrategy()
   assert isinstance(strategy, PromptStrategy)
   assert strategy.get_strategy_name() == "zero-shot"
 
 
 def test_build_messages_structure() -> None:
-  """
-  Verify the message list structure matches OpenAI/AnyLLM requirements.
-  """
+  """Verify the message list structure matches OpenAI/AnyLLM requirements."""
   strategy = ZeroShotStrategy()
   schema = "Table: patients (id INT)"
   query = "Count patients"
@@ -45,6 +41,7 @@ def test_build_messages_structure() -> None:
 def test_build_messages_context_injection() -> None:
   """
   Verify that the schema context and user query are accurately injected
+
   into the final string payload.
   """
   strategy = ZeroShotStrategy()
@@ -61,6 +58,7 @@ def test_build_messages_context_injection() -> None:
 def test_system_constraints() -> None:
   """
   Verify strictly that the system prompt contains the critical negative constraints
+
   required for the baseline control group.
   """
   strategy = ZeroShotStrategy()

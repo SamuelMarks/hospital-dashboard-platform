@@ -9,9 +9,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class ColumnInfo(BaseModel):
-  """
-  Metadata for a single database column.
-  """
+  """Metadata for a single database column."""
 
   name: str
   type: str
@@ -20,9 +18,7 @@ class ColumnInfo(BaseModel):
 
 
 class TableInfo(BaseModel):
-  """
-  Metadata for a database table, including its columns.
-  """
+  """Metadata for a database table, including its columns."""
 
   table_name: str
   columns: list[ColumnInfo]

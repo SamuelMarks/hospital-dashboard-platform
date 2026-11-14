@@ -38,11 +38,11 @@
               <app-widget-builder-marketplace-step
                 [categories]="categories()"
                 [selectedCategory]="selectedCategory()"
+                (selectedCategoryChange)="onSelectedCategoryChange($event)"
+                (searchQueryChange)="onSearchQueryChange($event)"
                 [loadingTemplates]="loadingTemplates()"
                 [templates]="templates()"
                 [selectedTemplateId]="selectedTemplateId()"
-                (searchInput)="updateSearch($event)"
-                (categoryToggle)="toggleCategory($event)"
                 (templateSelect)="selectTemplate($event)"
               ></app-widget-builder-marketplace-step>
             </mat-tab>
@@ -93,7 +93,7 @@
                 <app-sql-builder
                   [dashboardId]="data.dashboardId"
                   [widgetId]="widget.id"
-                  [initialSql]="draftSqlQuery()"
+                  [sql]="draftSqlQuery()"
                   (sqlChange)="onSqlChange($event)"
                   class="h-full block"
                 ></app-sql-builder>
@@ -101,7 +101,7 @@
                 <app-http-config
                   [dashboardId]="data.dashboardId"
                   [widgetId]="widget.id"
-                  [initialConfig]="widget.config"
+                  [config]="widget.config"
                   (configChange)="onConfigChange($event)"
                   class="h-full block"
                 ></app-http-config>
@@ -109,7 +109,7 @@
                 <app-text-editor
                   [dashboardId]="data.dashboardId"
                   [widgetId]="widget.id"
-                  [initialContent]="draftTextContent()"
+                  [content]="draftTextContent()"
                   (contentChange)="onContentChange($event)"
                   class="h-full block"
                 ></app-text-editor>
@@ -176,7 +176,7 @@
           [processors]="processorCatalog.processors()"
           (titleChange)="updateTitle($event)"
           (subtitleChange)="updateSubtitle($event)"
-          (vizTypeChange)="updateVizType($event)"
+          (selectedVisualizationChange)="onSelectedVisualizationChange($event)"
           (xKeyChange)="updateXKey($event)"
           (yKeyChange)="updateYKey($event)"
         ></app-widget-builder-visualize-step>

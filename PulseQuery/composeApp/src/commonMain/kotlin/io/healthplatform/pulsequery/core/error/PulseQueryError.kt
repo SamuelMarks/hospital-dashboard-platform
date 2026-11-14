@@ -303,6 +303,61 @@ sealed class PulseQueryError(
     }
 
     /**
+     * Errors arising from On-Device Machine Learning (LiteRT / ODML) model discovery,
+     * SHA-256 artifact integrity verification, or runtime hot-loading.
+     *
+     * @param message Diagnostic ML error summary.
+     * @param cause Optional underlying cause.
+     */
+    sealed class Ml(
+        message: String,
+        cause: Throwable? = null
+    ) : PulseQueryError(message, cause) {
+        /**
+         * Requested LiteRT model identifier does not exist in the local catalog.
+         *
+         * @property modelId Unresolved model identifier.
+         */
+        data class ModelNotFound(
+            val modelId: String
+        ) : Ml("LiteRT model '$modelId' not found in on-device catalog.")
+
+        /**
+         * Descriptor SHA-256 checksum string is malformed (not 64 hexadecimal characters).
+         *
+         * @property artifactFilename Artifact filename with malformed checksum metadata.
+         */
+        data class InvalidChecksumFormat(
+            val artifactFilename: String
+        ) : Ml("Invalid SHA-256 checksum format for LiteRT artifact '$artifactFilename'.")
+
+        /**
+         * Computed SHA-256 digest of artifact bytes did not match expected descriptor checksum.
+         *
+         * @property artifactFilename Verified artifact filename.
+         * @property expectedChecksum Expected 64-char SHA-256 hex digest.
+         * @property actualChecksum Computed 64-char SHA-256 hex digest.
+         */
+        data class ChecksumMismatch(
+            val artifactFilename: String,
+            val expectedChecksum: String,
+            val actualChecksum: String
+        ) : Ml(
+                "SHA-256 checksum mismatch for LiteRT artifact '$artifactFilename': " +
+                    "expected $expectedChecksum, got $actualChecksum."
+            )
+
+        /**
+         * Custom LiteRT model descriptor failed metadata validation.
+         *
+         * @property reason Specific descriptor validation failure description.
+         */
+        data class InvalidDescriptor(
+            val reason: String
+        ) : Ml(reason)
+    }
+
+    /**
      * Unclassified or generic runtime errors.
      *
      * @property message Error details.

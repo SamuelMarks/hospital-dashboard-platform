@@ -18,12 +18,12 @@ import io.healthplatform.pulsequery.api.models.ModelInfo
 import io.healthplatform.pulsequery.api.models.SQLExecutionRequest
 import io.healthplatform.pulsequery.api.models.SQLExecutionResponse
 import io.healthplatform.pulsequery.core.error.UiErrorKey
+import io.healthplatform.pulsequery.core.error.UiMessage
+import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.model.CandidateId
 import io.healthplatform.pulsequery.core.model.ConversationId
 import io.healthplatform.pulsequery.core.model.MessageAuthorRole
 import io.healthplatform.pulsequery.core.model.MessageId
-import io.healthplatform.pulsequery.core.result.asResult
-import io.healthplatform.pulsequery.core.result.asResultMap
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runCatchingPulseAsync
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
@@ -66,7 +66,7 @@ val DEFAULT_SQL_MODEL_INFO = ModelInfo(
  * @property isLoading Whether a conversation or message operation is in flight.
  * @property streamingCandidateText Live SSE token stream buffer while an assistant response is streaming.
  * @property inputText Current user input text in the chat composer.
- * @property errorMessage User-visible error message if an operation fails.
+ * @property errorMessage User-visible localized [UiMessage] error if an operation fails.
  * @property availableModels Discovered and configured LLM models and SQL processors (always includes `SQL [no model]`).
  * @property selectedModelIds Currently selected target model IDs for Arena queries.
  * @property sqlExecutionResults Map of message or candidate IDs to read-only DuckDB [SQLExecutionResponse] previews.
@@ -78,7 +78,7 @@ data class ChatUiState(
     val isLoading: Boolean = false,
     val streamingCandidateText: String? = null,
     val inputText: String = "",
-    val errorMessage: String? = null,
+    val errorMessage: UiMessage? = null,
     val availableModels: List<ModelInfo> = listOf(DEFAULT_SQL_MODEL_INFO),
     val selectedModelIds: Set<String> = emptySet(),
     val sqlExecutionResults: Map<String, SQLExecutionResponse> = emptyMap()
@@ -154,20 +154,25 @@ class ChatViewModel(
     private val tokenProvider: () -> String? = { AppContainer.currentToken },
     private val pollIntervalMs: Long = 800L
 ) {
+    /** Current chat api property. */
     private val currentChatApi: ChatApi get() = chatApi ?: AppContainer.chatApi
+    /** Current ai api property. */
     private val currentAiApi: AiApi get() = aiApi ?: AppContainer.aiApi
+    /** Current streaming repository property. */
     private val currentStreamingRepository: ChatStreamingRepository
         get() = streamingRepository ?: AppContainer.chatStreamingRepository
 
+    /** State property. */
     private val _state = MutableStateFlow(ChatUiState())
 
     /** Reactive [StateFlow] of the current [ChatUiState]. */
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
-    private val _notifications = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    /** Notifications property. */
+    private val _notifications = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
 
-    /** Stream of user-facing snackbar notification messages. */
-    val notifications: SharedFlow<String> = _notifications.asSharedFlow()
+    /** Stream of user-facing localized snackbar notification messages. */
+    val notifications: SharedFlow<UiMessage> = _notifications.asSharedFlow()
 
     /** Loads the user's conversation history from the backend on [scope]. */
     fun loadConversations() {
@@ -182,14 +187,17 @@ class ChatViewModel(
     /** Executes the suspending retrieval of available LLM models and processors from `/api/v1/ai/models`. */
     suspend fun performLoadAvailableModels() {
         runResultPulseAsync {
-            currentAiApi.listAvailableModelsApiV1AiModelsGet(showAll = false, includeSql = true, discoverOllama = true).asResult()
+            currentAiApi.listAvailableModelsApiV1AiModelsGet(showAll = false, includeSql = true, discoverOllama = true)
         }.fold(
             onSuccess = { models ->
                 val hasSql = models.any { it.id.equals("SQL", ignoreCase = true) }
                 val resolved = if (hasSql) models else listOf(DEFAULT_SQL_MODEL_INFO) + models
                 _state.update { it.copy(availableModels = resolved) }
             },
-            onFailure = { _notifications.tryEmit("Failed to refresh model connections") }
+            onFailure = {
+                _notifications.tryEmit(UiMessage.Resource(UiErrorKey.CHAT_REFRESH_MODELS_FAILED))
+                Unit
+            }
         )
     }
 
@@ -219,7 +227,7 @@ class ChatViewModel(
         if (sql.isBlank()) return
         scope.launch {
             runResultPulseAsync {
-                currentAiApi.executeSqlPreviewApiV1AiExecutePost(SQLExecutionRequest(sql = sql.trim(), maxRows = 100)).asResult()
+                currentAiApi.executeSqlPreviewApiV1AiExecutePost(SQLExecutionRequest(sql = sql.trim(), maxRows = 100))
             }.fold(
                 onSuccess = { res ->
                     _state.update { it.copy(sqlExecutionResults = it.sqlExecutionResults + (key to res)) }
@@ -227,6 +235,8 @@ class ChatViewModel(
                 onFailure = { e ->
                     val errResp = SQLExecutionResponse(emptyList(), emptyList(), e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR))
                     _state.update { it.copy(sqlExecutionResults = it.sqlExecutionResults + (key to errResp)) }
+                    _notifications.tryEmit(e.toUiMessage(UiErrorKey.EXECUTE_NATURAL_TEXT))
+                    Unit
                 }
             )
         }
@@ -234,7 +244,7 @@ class ChatViewModel(
 
     /** Executes the suspending retrieval of the user's conversation history from the backend. */
     suspend fun performLoadConversations() {
-        runResultPulseAsync { currentChatApi.listConversationsApiV1ConversationsGet().asResult() }.fold(
+        runResultPulseAsync { currentChatApi.listConversationsApiV1ConversationsGet() }.fold(
             onSuccess = { list ->
                 val currentActive = _state.value.activeConversation
                 val resolvedActive = if (currentActive == null && initialConversationId != null) {
@@ -248,9 +258,10 @@ class ChatViewModel(
                 }
             },
             onFailure = { e ->
-                val msg = "Failed to load conversations: ${e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)}"
+                val msg = e.toUiMessage(UiErrorKey.CHAT_LOAD_CONVERSATIONS_PREFIX)
                 _state.update { it.copy(errorMessage = msg) }
                 _notifications.tryEmit(msg)
+                Unit
             }
         )
     }
@@ -288,7 +299,7 @@ class ChatViewModel(
     suspend fun performLoadMessagesForConversation(conversationId: String) {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentChatApi.getMessagesApiV1ConversationsConversationIdMessagesGet(conversationId = conversationId).asResult()
+            currentChatApi.getMessagesApiV1ConversationsConversationIdMessagesGet(conversationId = conversationId)
         }.fold(
             onSuccess = { msgs ->
                 _state.update {
@@ -300,9 +311,10 @@ class ChatViewModel(
                 }
             },
             onFailure = { e ->
-                val msg = "Failed to load messages: ${e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)}"
+                val msg = e.toUiMessage(UiErrorKey.CHAT_LOAD_MESSAGES_PREFIX)
                 _state.update { it.copy(errorMessage = msg) }
                 _notifications.tryEmit(msg)
+                Unit
             }
         )
         _state.update { it.copy(isLoading = false) }
@@ -325,7 +337,7 @@ class ChatViewModel(
     fun deleteConversation(id: String) {
         scope.launch {
             runResultPulseAsync {
-                currentChatApi.deleteConversationApiV1ConversationsConversationIdDelete(id).asResult()
+                currentChatApi.deleteConversationApiV1ConversationsConversationIdDelete(id)
             }.fold(
                 onSuccess = {
                     if (_state.value.activeConversation?.id == id) {
@@ -334,9 +346,10 @@ class ChatViewModel(
                     loadConversations()
                 },
                 onFailure = { e ->
-                    val msg = "Failed to delete conversation: ${e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)}"
+                    val msg = e.toUiMessage(UiErrorKey.CHAT_DELETE_CONVERSATION_PREFIX)
                     _state.update { it.copy(errorMessage = msg) }
                     _notifications.tryEmit(msg)
+                    Unit
                 }
             )
         }
@@ -379,7 +392,7 @@ class ChatViewModel(
                 if (active == null) {
                     currentChatApi.createConversationApiV1ConversationsPost(
                         ConversationCreate(textToSend.take(20), textToSend, targets, asyncPoll = true)
-                    ).asResultMap { detail: ConversationDetail ->
+                    ).map { detail: ConversationDetail ->
                         val created = ConversationResponse(detail.id, detail.userId, detail.createdAt, detail.updatedAt, detail.title)
                         val initialMessages = detail.messages.orEmpty()
                         _state.update {
@@ -396,7 +409,7 @@ class ChatViewModel(
                     currentChatApi.sendMessageApiV1ConversationsConversationIdMessagesPost(
                         conversationId = active.id,
                         messageCreate = MessageCreate(content = textToSend, targetModels = targets, asyncPoll = true)
-                    ).asResultMap { sentMsg ->
+                    ).map { sentMsg ->
                         if (sentMsg.status == "pending") {
                             _state.update { it.copy(messages = it.messages + sentMsg) }
                         }
@@ -411,9 +424,10 @@ class ChatViewModel(
                     pollPendingMessagesForConversation(targetConv.id)
                 },
                 onFailure = { e ->
-                    val msg = "Failed to send message: ${e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)}"
+                    val msg = e.toUiMessage(UiErrorKey.CHAT_SEND_MESSAGE_PREFIX)
                     _state.update { it.copy(errorMessage = msg, streamingCandidateText = null) }
                     _notifications.tryEmit(msg)
+                    Unit
                 }
             )
             _state.update { it.copy(isLoading = false, streamingCandidateText = null) }
@@ -459,16 +473,16 @@ class ChatViewModel(
                     conversationId = active.id,
                     messageId = messageId,
                     messageVoteRequest = MessageVoteRequest(candidateId = candidateId)
-                ).asResult()
+                )
             }.fold(
                 onSuccess = {
-                    _notifications.tryEmit("Vote recorded successfully")
                     loadMessages()
                 },
                 onFailure = { e ->
-                    val msg = e.messageOrDefault(UiErrorKey.RECORD_VOTE)
+                    val msg = e.toUiMessage(UiErrorKey.RECORD_VOTE)
                     _state.update { it.copy(errorMessage = msg) }
                     _notifications.tryEmit(msg)
+                    Unit
                 }
             )
         }
@@ -482,7 +496,6 @@ class ChatViewModel(
      */
     fun stageToCart(title: String, sql: String) {
         queryCartRepository.addQuery(title, sql)
-        _notifications.tryEmit("Query staged to cart")
     }
 
     /**

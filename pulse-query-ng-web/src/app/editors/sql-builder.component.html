@@ -1,13 +1,12 @@
 <div class="wrapper">
   <mat-tab-group
-    class="flex-grow flex flex-col"
-    style="height: 100%"
+    class="builder-tabs"
     [selectedIndex]="selectedTabIndex()"
     (selectedIndexChange)="selectedTabIndex.set($event)"
     animationDuration="0ms"
   >
     <mat-tab label="Code Editor" i18n-label>
-      <div class="flex flex-col h-full p-4 gap-4 overflow-hidden">
+      <div class="code-tab-layout">
         <!-- Error Banner -->
         @if (validationError()) {
           <div class="error-banner" data-testid="error-banner" role="alert">
@@ -17,7 +16,9 @@
               style="font-size: 18px; width: 18px; height: 18px"
               >cancel</mat-icon
             >
-            <div class="flex-1"><strong i18n>Syntax Error:</strong> {{ validationError() }}</div>
+            <div class="error-banner-body">
+              <strong i18n>Syntax Error:</strong> {{ validationError() }}
+            </div>
             <button
               mat-icon-button
               class="icon-btn-micro"
@@ -31,41 +32,35 @@
         }
 
         <!-- 1. CodeMirror Editor Region -->
-        <div class="cm-wrapper shadow-inner">
+        <div class="cm-wrapper">
           <div #editorHost class="cm-host"></div>
         </div>
 
         <!-- 2. Action Bar -->
-        <div class="flex justify-between items-center flex-shrink-0">
+        <div class="action-bar">
           <!-- Parameters Injection Menu -->
           <button
             mat-stroked-button
             [matMenuTriggerFor]="paramsMenu"
             i18n-matTooltip
             matTooltip="Inject Global Filters"
-            i18n-aria-label
-            aria-label="Inject Global Filters"
           >
-            <mat-icon aria-hidden="true" class="mr-1">data_object</mat-icon>
+            <mat-icon aria-hidden="true" class="btn-icon-leading">data_object</mat-icon>
             <span i18n>Insert Param</span>
           </button>
           <mat-menu #paramsMenu="matMenu">
             @for (key of availableParams(); track key) {
               <button mat-menu-item (click)="insertParam(key)">
                 <span>{{ '{' + '{' + key + '}' + '}' }}</span>
-                <span class="text-xs ml-2" style="color: var(--sys-text-secondary)"
-                  >({{ globalParams()[key] }})</span
-                >
+                <span class="param-value-preview">({{ globalParams()[key] }})</span>
               </button>
             }
             @if (availableParams().length === 0) {
-              <div i18n class="px-4 py-2 text-xs" style="color: var(--sys-text-secondary)">
-                No global params set
-              </div>
+              <div i18n class="empty-params-hint">No global params set</div>
             }
           </mat-menu>
 
-          <div class="flex gap-2">
+          <div class="action-buttons">
             @if (enableCart()) {
               <button
                 mat-stroked-button
@@ -74,13 +69,13 @@
                 i18n-matTooltip
                 matTooltip="Save query to cart"
               >
-                <mat-icon aria-hidden="true" class="mr-1">shopping_cart</mat-icon>
+                <mat-icon aria-hidden="true" class="btn-icon-leading">shopping_cart</mat-icon>
                 <span i18n>Save to Cart</span>
               </button>
             }
             <button mat-flat-button (click)="runQuery()" [disabled]="isRunning()">
               @if (isRunning()) {
-                <mat-spinner diameter="20" class="mr-2"></mat-spinner>
+                <mat-spinner diameter="20" class="btn-spinner-leading"></mat-spinner>
               }
               <span i18n>Run Query</span>
             </button>
@@ -91,23 +86,11 @@
         <div class="result-container" role="status" aria-live="polite">
           <div class="viz-scroll-wrapper">
             @if (latestResult(); as res) {
-              <viz-table [dataSet]="res" class="h-full block w-full"></viz-table>
+              <viz-table [dataSet]="res" class="preview-table-fill"></viz-table>
             } @else if (isRunning()) {
-              <div
-                i18n
-                class="flex items-center justify-center h-full"
-                style="color: var(--sys-text-secondary)"
-              >
-                Executing...
-              </div>
+              <div i18n class="result-placeholder">Executing...</div>
             } @else {
-              <div
-                i18n
-                class="flex items-center justify-center h-full"
-                style="color: var(--sys-text-secondary)"
-              >
-                Run query to see results
-              </div>
+              <div i18n class="result-placeholder">Run query to see results</div>
             }
           </div>
         </div>
@@ -117,7 +100,7 @@
     <!-- AI Tab: Implements the Conversation UI requirements -->
     <mat-tab label="AI Assistant" i18n-label>
       <div class="ai-wrapper">
-        <app-conversation class="h-full"></app-conversation>
+        <app-conversation class="conversation-fill"></app-conversation>
       </div>
     </mat-tab>
   </mat-tab-group>

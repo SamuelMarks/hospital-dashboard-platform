@@ -44,6 +44,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,9 +53,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.healthplatform.pulsequery.ui.components.asComposeString
+import io.healthplatform.pulsequery.ui.components.formatResolvedUiMessage
+import io.healthplatform.pulsequery.ui.components.toStringResource
 import io.healthplatform.pulsequery.ui.screens.admin.AdminUiState
 import io.healthplatform.pulsequery.ui.screens.admin.AdminViewModel
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
 import pulsequery.composeapp.generated.resources.add_key
@@ -63,14 +72,11 @@ import pulsequery.composeapp.generated.resources.admin_settings
 import pulsequery.composeapp.generated.resources.api_keys
 import pulsequery.composeapp.generated.resources.delete_key
 import pulsequery.composeapp.generated.resources.delete_model
-import pulsequery.composeapp.generated.resources.failed_to_load_admin_settings
-import pulsequery.composeapp.generated.resources.failed_to_save_admin_settings
 import pulsequery.composeapp.generated.resources.key
 import pulsequery.composeapp.generated.resources.model_name
 import pulsequery.composeapp.generated.resources.provider
 import pulsequery.composeapp.generated.resources.retry
 import pulsequery.composeapp.generated.resources.save_settings
-import pulsequery.composeapp.generated.resources.settings_saved_successfully
 import pulsequery.composeapp.generated.resources.staff_user_management
 import pulsequery.composeapp.generated.resources.staff_user_management_desc
 import pulsequery.composeapp.generated.resources.users_action
@@ -118,10 +124,12 @@ internal fun formatApiKeyPreview(provider: String, keyValue: String): String {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@NonRestartableComposable
 fun AdminScreen(
-    onNavigateToUserManagement: () -> Unit = {},
+    onNavigateToUserManagement: (() -> Unit)? = null,
     viewModel: AdminViewModel? = null
 ) {
+    val resolvedNavigateUsers = onNavigateToUserManagement ?: {}
     val coroutineScope = rememberCoroutineScope()
     val vm = remember(viewModel, coroutineScope) {
         viewModel ?: AdminViewModel(scope = coroutineScope)
@@ -130,39 +138,34 @@ fun AdminScreen(
     val uiState by vm.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val errorLoadBase = stringResource(Res.string.failed_to_load_admin_settings, "")
-    val errorSaveBase = stringResource(Res.string.failed_to_save_admin_settings, "")
-    val saveSuccessMsg = stringResource(Res.string.settings_saved_successfully)
-
     LaunchedEffect(vm) {
-        vm.performLoadSettings(errorPrefix = errorLoadBase)
+        vm.performLoadSettings()
+    }
+
+    LaunchedEffect(vm, snackbarHostState) {
+        vm.notifications.collect { msg ->
+            snackbarHostState.showSnackbar(
+                formatResolvedUiMessage(getString(msg.key.toStringResource()), msg)
+            )
+        }
     }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            AdminScreenTopBar(onNavigateToUserManagement = onNavigateToUserManagement)
+            AdminScreenTopBar(onNavigateToUserManagement = resolvedNavigateUsers)
         },
         floatingActionButton = {
             AdminScreenFab(
-                onSave = {
-                    vm.saveSettings(
-                        successMessage = saveSuccessMsg,
-                        errorPrefix = errorSaveBase
-                    )
-                }
+                onSave = { vm.saveSettings() }
             )
         }
     ) { paddingValues ->
         AdminScreenBody(
             uiState = uiState,
             paddingValues = paddingValues,
-            onNavigateToUserManagement = onNavigateToUserManagement,
-            onRetryLoad = { vm.loadSettings(errorPrefix = errorLoadBase) },
-            onAddApiKey = { k, v -> vm.putApiKey(k, v) },
-            onRemoveApiKey = { k -> vm.removeApiKey(k) },
-            onAddModel = { m -> vm.addVisibleModel(m) },
-            onRemoveModel = { m -> vm.removeVisibleModel(m) }
+            vm = vm,
+            onNavigateToUserManagement = resolvedNavigateUsers
         )
     }
 }
@@ -176,7 +179,12 @@ fun AdminScreen(
 @Composable
 private fun AdminScreenTopBar(onNavigateToUserManagement: () -> Unit) {
     TopAppBar(
-        title = { Text(stringResource(Res.string.admin_settings)) },
+        title = {
+            Text(
+                stringResource(Res.string.admin_settings),
+                modifier = Modifier.semantics { heading() }
+            )
+        },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.surface,
             titleContentColor = MaterialTheme.colorScheme.onSurface
@@ -197,6 +205,7 @@ private fun AdminScreenTopBar(onNavigateToUserManagement: () -> Unit) {
  * @param onSave Callback invoked when the FAB is clicked.
  */
 @Composable
+@NonRestartableComposable
 private fun AdminScreenFab(onSave: () -> Unit) {
     ExtendedFloatingActionButton(
         onClick = onSave,
@@ -210,34 +219,31 @@ private fun AdminScreenFab(onSave: () -> Unit) {
  *
  * @param uiState Current [AdminUiState].
  * @param paddingValues Scaffold inner padding.
+ * @param vm Active [AdminViewModel] handling API key and model mutations.
  * @param onNavigateToUserManagement Callback navigating to user management screen.
- * @param onRetryLoad Callback invoked when retrying failed initial load.
- * @param onAddApiKey Callback invoked to add a provider API key.
- * @param onRemoveApiKey Callback invoked to remove a provider API key.
- * @param onAddModel Callback invoked to add a visible model.
- * @param onRemoveModel Callback invoked to remove a visible model.
  */
 @Composable
 private fun AdminScreenBody(
     uiState: AdminUiState,
     paddingValues: PaddingValues,
-    onNavigateToUserManagement: () -> Unit,
-    onRetryLoad: () -> Unit,
-    onAddApiKey: (String, String) -> Unit,
-    onRemoveApiKey: (String) -> Unit,
-    onAddModel: (String) -> Unit,
-    onRemoveModel: (String) -> Unit
+    vm: AdminViewModel,
+    onNavigateToUserManagement: () -> Unit
 ) {
     Box(
         modifier = Modifier.fillMaxSize().padding(paddingValues),
         contentAlignment = Alignment.Center
     ) {
         if (uiState.isLoading && uiState.apiKeys.isEmpty()) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
         } else if (uiState.errorMessage != null && uiState.apiKeys.isEmpty()) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(text = uiState.errorMessage.orEmpty(), color = MaterialTheme.colorScheme.error)
-                Button(onClick = onRetryLoad) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
+            ) {
+                Text(text = uiState.errorMessage.asComposeString(), color = MaterialTheme.colorScheme.error)
+                Button(onClick = { vm.loadSettings() }) {
                     Text(stringResource(Res.string.retry))
                 }
             }
@@ -255,16 +261,17 @@ private fun AdminScreenBody(
                 Text(
                     text = stringResource(Res.string.api_keys),
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.semantics { heading() }
                 )
 
-                AdminAddApiKeyRow(onAddApiKey = onAddApiKey)
+                AdminAddApiKeyRow(onAddApiKey = { k, v -> vm.putApiKey(k, v) })
 
                 uiState.apiKeys.entries.forEach { (key, value) ->
                     AdminApiKeyCard(
                         provider = key,
                         keyValue = value,
-                        onDelete = { onRemoveApiKey(key) }
+                        onDelete = { vm.removeApiKey(key) }
                     )
                 }
 
@@ -273,23 +280,28 @@ private fun AdminScreenBody(
                 Text(
                     text = stringResource(Res.string.visible_models),
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.semantics { heading() }
                 )
 
                 AdminAddModelRow(
                     existingModels = uiState.visibleModels,
-                    onAddModel = onAddModel
+                    onAddModel = { m -> vm.addVisibleModel(m) }
                 )
 
                 uiState.visibleModels.forEach { model ->
                     AdminVisibleModelCard(
                         model = model,
-                        onDelete = { onRemoveModel(model) }
+                        onDelete = { vm.removeVisibleModel(model) }
                     )
                 }
 
                 if (uiState.isLoading) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                    )
                 }
             }
         }
@@ -383,6 +395,7 @@ private fun AdminAddApiKeyRow(onAddApiKey: (String, String) -> Unit) {
  * @param onDelete Callback invoked when the delete icon button is clicked.
  */
 @Composable
+@NonRestartableComposable
 private fun AdminApiKeyCard(
     provider: String,
     keyValue: String,
@@ -405,6 +418,7 @@ private fun AdminApiKeyCard(
  * @param onDelete Callback invoked when the delete icon button is clicked.
  */
 @Composable
+@NonRestartableComposable
 private fun AdminApiKeyCardBody(
     provider: String,
     keyValue: String,
@@ -470,6 +484,7 @@ private fun AdminAddModelRow(
  * @param onDelete Callback invoked when the delete icon button is clicked.
  */
 @Composable
+@NonRestartableComposable
 private fun AdminVisibleModelCard(
     model: String,
     onDelete: () -> Unit
@@ -486,6 +501,7 @@ private fun AdminVisibleModelCard(
  * @param onDelete Callback invoked when the delete icon button is clicked.
  */
 @Composable
+@NonRestartableComposable
 private fun AdminVisibleModelCardBody(
     model: String,
     onDelete: () -> Unit

@@ -18,23 +18,28 @@
 
 package io.healthplatform.pulsequery.api.models
 
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectSerializer
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectWriter
+import io.healthplatform.pulsequery.api.infrastructure.optField
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
- * Request payload for executing a deterministic Quick Action (`patient_days_by_unit`, etc.).  Attributes:     institution_id (str): Target hospital institution profile ID.     use_case (OptimizationUseCase): Active optimization use case.
+ * Request payload for executing a deterministic Quick Action (`patient_days_by_unit`, etc.).
  *
- * @property institutionId * @param useCase
+ * @property institutionId `institutionId` property value.
+ * @property useCase `useCase` property value.
  */
-@Serializable
+@Serializable(with = QuickActionExecutionRequest.Codec::class)
 data class QuickActionExecutionRequest(
     @SerialName(value = "institution_id") val institutionId: kotlin.String? = "stanford_childrens",
     @SerialName(value = "use_case") val useCase: QuickActionExecutionRequest.UseCase? = UseCase.service_unit
 ) {
-
     /**
-     *
-     *
      * Values: service_unit,surgical_scheduling,staffing_optimization
      */
     @Serializable
@@ -45,5 +50,24 @@ data class QuickActionExecutionRequest(
         @SerialName(value = "surgical_scheduling") surgical_scheduling("surgical_scheduling"),
         /** Enumerated wire option. */
         @SerialName(value = "staffing_optimization") staffing_optimization("staffing_optimization")
+    }
+
+    /** JSON object codec for [QuickActionExecutionRequest]. */
+    object Codec : JsonObjectSerializer<QuickActionExecutionRequest>(
+        "io.healthplatform.pulsequery.api.models.QuickActionExecutionRequest"
+    ) {
+        private val strNullSer = String.serializer().nullable
+        private val useCaseSer = UseCase.serializer().nullable
+
+        override fun fromJsonObject(json: Json, obj: JsonObject): QuickActionExecutionRequest =
+            QuickActionExecutionRequest(
+                institutionId = obj.optField(json, "institution_id", strNullSer, "stanford_childrens"),
+                useCase = obj.optField(json, "use_case", useCaseSer, UseCase.service_unit)
+            )
+
+        override fun writeFields(writer: JsonObjectWriter, value: QuickActionExecutionRequest) {
+            writer.put("institution_id", strNullSer, value.institutionId, "stanford_childrens")
+            writer.put("use_case", useCaseSer, value.useCase, UseCase.service_unit)
+        }
     }
 }

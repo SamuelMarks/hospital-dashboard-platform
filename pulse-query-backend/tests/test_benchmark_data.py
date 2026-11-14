@@ -22,17 +22,27 @@ DATA_FILE = os.path.join(CURRENT_DIR, "../data/benchmark_gold.json")
 
 @pytest.fixture
 def benchmark_data() -> list[JsonObject]:
-  """Load the gold dataset from disk."""
+  """
+  Load the gold dataset from disk.
+
+  Returns:
+      list[JsonObject]: List of benchmark question and gold-SQL dictionaries.
+  """
   if not os.path.exists(DATA_FILE):
     pytest.fail(f"Benchmark file missing at {DATA_FILE}")
 
-  with open(DATA_FILE, "r", encoding="utf-8") as f:
+  with open(DATA_FILE, encoding="utf-8") as f:
     data: list[JsonObject] = json.load(f)
     return data
 
 
 def test_meta_header_exists(benchmark_data: list[JsonObject]) -> None:
-  """Verify the file starts with a metadata object describing schema."""
+  """
+  Verify the file starts with a metadata object describing schema.
+
+  Args:
+      benchmark_data (list[JsonObject]): Loaded gold-standard SQL benchmark entries from JSON.
+  """
   header = benchmark_data[0]
   assert "_meta" in header
   meta = header["_meta"]
@@ -41,7 +51,12 @@ def test_meta_header_exists(benchmark_data: list[JsonObject]) -> None:
 
 
 def test_row_count_and_themes(benchmark_data: list[JsonObject]) -> None:
-  """Verify all 30 business themes are represented."""
+  """
+  Verify all 30 business themes are represented.
+
+  Args:
+      benchmark_data (list[JsonObject]): Loaded gold-standard SQL benchmark entries from JSON.
+  """
   # Exclude metadata row
   data_rows = [r for r in benchmark_data if "_meta" not in r]
 
@@ -58,7 +73,11 @@ def test_row_count_and_themes(benchmark_data: list[JsonObject]) -> None:
 def test_sql_syntax_validity(benchmark_data: list[JsonObject]) -> None:
   """
   Verify that every 'gold_sql' entry is syntactically valid DuckDB SQL.
+
   Uses the application's own AST validator.
+
+  Args:
+      benchmark_data (list[JsonObject]): Loaded gold-standard SQL benchmark entries from JSON.
   """
   data_rows = [r for r in benchmark_data if "_meta" not in r]
 
@@ -90,6 +109,9 @@ def test_sql_syntax_validity(benchmark_data: list[JsonObject]) -> None:
 def test_schema_concordance(benchmark_data: list[JsonObject]) -> None:
   """
   Ensure rows have the required keys: question, gold_sql, complexity.
+
+  Args:
+      benchmark_data (list[JsonObject]): Loaded gold-standard SQL benchmark entries from JSON.
   """
   data_rows = [r for r in benchmark_data if "_meta" not in r]
 

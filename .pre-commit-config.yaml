@@ -13,7 +13,7 @@ repos:
         pass_filenames: false
       - id: auto-format
         name: Auto Format
-        entry: /bin/sh -c "uv run --project pulse-query-backend ruff format . && npx --prefix pulse-query-ng-web prettier --write ."
+        entry: /bin/sh -c "uv run --project pulse-query-backend ruff format . && ([ -d pulse-query-ng-web/node_modules ] || (cd pulse-query-ng-web && npm install --legacy-peer-deps)) && npx --prefix pulse-query-ng-web prettier --write ."
         language: system
         pass_filenames: false
       - id: backend-sqlite-setup

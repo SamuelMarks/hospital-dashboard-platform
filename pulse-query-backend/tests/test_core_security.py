@@ -1,6 +1,4 @@
-"""
-Tests for password hashing and JWT helpers.
-"""
+"""Tests for password hashing and JWT helpers."""
 
 from datetime import timedelta
 

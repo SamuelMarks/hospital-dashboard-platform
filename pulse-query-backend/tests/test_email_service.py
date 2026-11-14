@@ -38,7 +38,12 @@ async def test_mock_email_service() -> None:
 async def test_mock_email_service_queue_capacity_and_production_warning(
   monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-  """Verifies bounded queue eviction and production environment warning."""
+  """
+  Verifies bounded queue eviction and production environment warning.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setenv("ENVIRONMENT", "production")
   with patch("app.services.email.mock_service.logger.warning") as mock_warn:
     bounded_service = MockEmailService(max_messages=2)
@@ -129,7 +134,13 @@ def test_get_email_service_provider_resolution() -> None:
 
 @pytest.mark.asyncio
 async def test_forgot_password_handles_email_service_exception(client: AsyncClient, db_session: AsyncSession) -> None:
-  """Verifies forgot-password route handles email transmission failure gracefully without crashing."""
+  """
+  Verifies forgot-password route handles email transmission failure gracefully without crashing.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   import uuid
   from app.models.user import User
   from app.services.email import get_email_service

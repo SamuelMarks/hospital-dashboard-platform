@@ -9,9 +9,7 @@ import io.healthplatform.pulsequery.api.models.UserCreate
 import io.healthplatform.pulsequery.api.models.UserResponse
 import io.healthplatform.pulsequery.core.error.PulseQueryError
 import io.healthplatform.pulsequery.core.error.UiErrorKey
-import io.healthplatform.pulsequery.core.result.asResult
 import io.healthplatform.pulsequery.core.result.messageOrDefault
-import io.healthplatform.pulsequery.core.result.runCatchingPulseAsync
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
 import kotlinx.coroutines.CoroutineScope
@@ -73,9 +71,11 @@ class AuthViewModel(
     private val authApi: AuthApi? = null,
     private val sessionMutator: AuthSessionMutator = AuthSessionMutator()
 ) {
+    /** Current auth api property. */
     private val currentAuthApi: AuthApi
         get() = authApi ?: AppContainer.authApi
 
+    /** State property. */
     private val _state = MutableStateFlow(AuthUiState())
 
     /** Reactive [StateFlow] of the current [AuthUiState]. */
@@ -189,7 +189,7 @@ class AuthViewModel(
     ): Result<Unit> {
         if (current.isRegisterMode) {
             val userCreate = UserCreate(email = current.email, password = current.password)
-            currentAuthApi.registerUserApiV1AuthRegisterPost(userCreate).asResult()
+            currentAuthApi.registerUserApiV1AuthRegisterPost(userCreate)
                 .onFailure { return Result.failure(it) }
         }
 
@@ -201,10 +201,10 @@ class AuthViewModel(
             clientId = null,
             clientSecret = null
         )
-        return tokenResponse.asResult().map { tokenBody ->
+        return tokenResponse.map { tokenBody ->
             sessionMutator.onUpdateToken(tokenBody.accessToken)
             val meResponse = currentAuthApi.readUsersMeApiV1AuthMeGet()
-            meResponse.asResult().fold(
+            meResponse.fold(
                 onSuccess = { user ->
                     sessionMutator.onUpdateUser(user)
                     _state.update { it.copy(isLoading = false, errorMessage = null) }
@@ -262,12 +262,7 @@ class AuthViewModel(
 
         scope.launch {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
-            runCatchingPulseAsync {
-                executeRegistrationFlow(validated, onRegisterSuccess)
-            }.onFailure { e ->
-                val displayMsg = formatRegistrationError(e)
-                _state.update { it.copy(isLoading = false, errorMessage = displayMsg) }
-            }
+            executeRegistrationFlow(validated, onRegisterSuccess)
         }
     }
 
@@ -318,8 +313,9 @@ class AuthViewModel(
         req: UserCreate,
         onRegisterSuccess: () -> Unit
     ) {
-        val res = currentAuthApi.registerUserApiV1AuthRegisterPost(req)
-        res.asResult().fold(
+        runResultPulseAsync {
+            currentAuthApi.registerUserApiV1AuthRegisterPost(req)
+        }.fold(
             onSuccess = {
                 _state.update {
                     it.copy(
@@ -329,13 +325,8 @@ class AuthViewModel(
                 }
                 onRegisterSuccess()
             },
-            onFailure = {
-                val displayMsg = if (res.status == 400) {
-                    UiErrorKey.AUTH_EMAIL_EXISTS.fallbackMessage
-                } else {
-                    "${UiErrorKey.REGISTRATION_FAILED.fallbackMessage} (Error ${res.status})."
-                }
-                _state.update { it.copy(isLoading = false, errorMessage = displayMsg) }
+            onFailure = { err ->
+                _state.update { it.copy(isLoading = false, errorMessage = formatRegistrationError(err)) }
             }
         )
     }
@@ -348,6 +339,9 @@ class AuthViewModel(
      */
     private fun formatRegistrationError(error: Throwable): String {
         val pulseError = PulseQueryError.fromThrowable(error)
+        if (pulseError is PulseQueryError.Http && pulseError.statusCode != 400) {
+            return "${UiErrorKey.REGISTRATION_FAILED.fallbackMessage} (Error ${pulseError.statusCode})."
+        }
         val msg = pulseError.messageOrDefault(UiErrorKey.REGISTRATION_FAILED.fallbackMessage)
         return if (isDuplicateRegistrationError(pulseError, msg)) {
             UiErrorKey.AUTH_EMAIL_EXISTS.fallbackMessage

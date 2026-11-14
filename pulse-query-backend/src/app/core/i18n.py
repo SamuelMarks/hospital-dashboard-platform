@@ -1,6 +1,4 @@
-"""
-Internationalization and localization support for the application.
-"""
+"""Internationalization and localization support for the application."""
 
 import json
 import logging
@@ -111,7 +109,7 @@ class Translator:
       for f in p.glob("*.json"):
         lang = f.stem
         try:
-          with open(f, "r", encoding="utf-8") as file:
+          with open(f, encoding="utf-8") as file:
             data = json.load(file)
             if lang not in self.messages:
               self.messages[lang] = {}

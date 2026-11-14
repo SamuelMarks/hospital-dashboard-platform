@@ -25,10 +25,14 @@ import kotlinx.serialization.Serializable
 /**
  * Aggregated quantitative (DES Expert Baseline) and qualitative (User Survey) evaluation metrics.  Attributes:     total_sessions (int): Total optimization sessions created.     total_iterations (int): Total conversational MPAX iterations executed.     mean_expert_baseline_gap_pct (float): Average optimality gap (%) relative to expert baseline.     survey_count (int): Total qualitative user experience surveys submitted.     mean_score_vs_manual_process (float): Mean 1-5 rating comparing against the manual graduate-student loop.     mean_score_vs_other_workflow_tech (float): Mean 1-5 rating comparing against other hospital workflow tech.     mean_interpretability_score (float): Mean 1-5 rating of result transparency and interpretability.     recent_surveys (list[OptimizationSurveyResponse]): Most recent survey submissions.
  *
- * @property totalSessions * @param totalIterations
- * @property meanExpertBaselineGapPct * @param surveyCount
- * @property meanScoreVsManualProcess * @param meanScoreVsOtherWorkflowTech
- * @property meanInterpretabilityScore * @param recentSurveys
+ * @property totalSessions `totalSessions` property value.
+ * @property totalIterations `totalIterations` property value.
+ * @property meanExpertBaselineGapPct `meanExpertBaselineGapPct` property value.
+ * @property surveyCount `surveyCount` property value.
+ * @property meanScoreVsManualProcess `meanScoreVsManualProcess` property value.
+ * @property meanScoreVsOtherWorkflowTech `meanScoreVsOtherWorkflowTech` property value.
+ * @property meanInterpretabilityScore `meanInterpretabilityScore` property value.
+ * @property recentSurveys `recentSurveys` property value.
  */
 @Serializable
 data class OptimizationEvaluationSummaryResponse(

@@ -1,6 +1,4 @@
-"""
-Tests for Token Hashing, JTI Uniqueness, and Cryptographic Invariants in `app.core.security`.
-"""
+"""Tests for Token Hashing, JTI Uniqueness, and Cryptographic Invariants in `app.core.security`."""
 
 import hashlib
 from uuid import uuid4

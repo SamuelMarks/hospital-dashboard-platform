@@ -1,5 +1,6 @@
 """
 Tests for AI Context Integration.
+
 Extended to verify Complex Multitable SQL execution paths.
 """
 
@@ -44,7 +45,11 @@ def complex_db() -> Generator[duckdb.DuckDBPyConnection, None, None]:
 def test_midnight_noon_calculus(complex_db: duckdb.DuckDBPyConnection) -> None:
   """
   Test the Q20 'Midnight vs Noon' query logic specifically.
+
   This query uses correlated subqueries which can be tricky in some SQL dialects.
+
+  Args:
+      complex_db (duckdb.DuckDBPyConnection): DuckDB connection populated with multi-unit clinical edge-case fixtures.
   """
   query = """
     WITH daily_dates AS (
@@ -71,6 +76,9 @@ def test_midnight_noon_calculus(complex_db: duckdb.DuckDBPyConnection) -> None:
 def test_transfer_join_logic(complex_db: duckdb.DuckDBPyConnection) -> None:
   """
   Verifies Q10 multi-hop unit transfer self-join logic matching sequential transfers on CSN.
+
+  Args:
+      complex_db (duckdb.DuckDBPyConnection): DuckDB connection populated with multi-unit clinical edge-case fixtures.
   """
   query = """
     SELECT

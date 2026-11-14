@@ -3,10 +3,11 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ShareDashboardDialog } from './share-dashboard.dialog';
 import { HttpClient } from '@angular/common/http';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockInputEvent } from '../../../test-utils/mock-factories';
 
@@ -155,5 +156,88 @@ describe('ShareDashboardDialog', () => {
     mockHttp.get.mockReturnValue(throwError(() => ({})));
     component.loadShares();
     expect(component.errorMessage()).toBe('Failed to load collaborators');
+  });
+
+  it('should render loading spinner, private hint, error banner, and handle template events', () => {
+    const loadSubject = new Subject<typeof sampleShares>();
+    mockHttp.get.mockReturnValue(loadSubject.asObservable());
+
+    const loadingFixture = TestBed.createComponent(ShareDashboardDialog);
+    loadingFixture.detectChanges();
+    expect(loadingFixture.debugElement.query(By.css('mat-spinner'))).toBeTruthy();
+
+    loadSubject.next([]);
+    loadSubject.complete();
+    loadingFixture.detectChanges();
+    expect(loadingFixture.debugElement.query(By.css('.private-hint'))).toBeTruthy();
+    loadingFixture.destroy();
+
+    mockHttp.get.mockReturnValue(of(sampleShares));
+    fixture.detectChanges();
+
+    const emailInputDebug = fixture.debugElement.query(By.css('[data-testid="input-share-email"]'));
+    expect(emailInputDebug.nativeElement instanceof HTMLInputElement).toBe(true);
+    if (emailInputDebug.nativeElement instanceof HTMLInputElement) {
+      emailInputDebug.nativeElement.value = 'doctor@hospital.org';
+      emailInputDebug.nativeElement.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+    expect(component.emailInput()).toBe('doctor@hospital.org');
+
+    const roleSelectDebug = fixture.debugElement.query(By.css('[data-testid="select-share-role"]'));
+    roleSelectDebug.triggerEventHandler('valueChange', 'EDIT');
+    fixture.detectChanges();
+    expect(component.roleInput()).toBe('EDIT');
+
+    const postSubject = new Subject<(typeof sampleShares)[number]>();
+    mockHttp.post.mockReturnValue(postSubject.asObservable());
+
+    const addBtnDebug = fixture.debugElement.query(By.css('[data-testid="btn-add-share"]'));
+    if (addBtnDebug.nativeElement instanceof HTMLButtonElement) {
+      expect(addBtnDebug.nativeElement.disabled).toBe(false);
+      addBtnDebug.nativeElement.click();
+    }
+    fixture.detectChanges();
+    expect(component.isSubmitting()).toBe(true);
+    if (addBtnDebug.nativeElement instanceof HTMLButtonElement) {
+      expect(addBtnDebug.nativeElement.disabled).toBe(true);
+    }
+
+    postSubject.next({
+      id: 's2',
+      dashboard_id: 'd1',
+      user_id: 'u2',
+      user_email: 'doctor@hospital.org',
+      permission_level: 'EDIT',
+    });
+    postSubject.complete();
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('.role-badge-edit'))).toBeTruthy();
+
+    if (emailInputDebug.nativeElement instanceof HTMLInputElement) {
+      emailInputDebug.nativeElement.value = 'invalid@hospital.org';
+      emailInputDebug.nativeElement.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+
+    mockHttp.post.mockReturnValue(throwError(() => ({ error: { detail: 'Invite rejected' } })));
+    const formDebug = fixture.debugElement.query(By.css('.share-form'));
+    if (formDebug.nativeElement instanceof HTMLFormElement) {
+      formDebug.nativeElement.dispatchEvent(new Event('submit', { cancelable: true }));
+    }
+    fixture.detectChanges();
+    const errorBanner = fixture.debugElement.query(By.css('.share-error-banner'));
+    expect(errorBanner).toBeTruthy();
+    if (errorBanner.nativeElement instanceof HTMLElement) {
+      expect(errorBanner.nativeElement.textContent).toContain('Invite rejected');
+    }
+
+    mockHttp.delete.mockReturnValue(of(null));
+    const revokeBtnDebug = fixture.debugElement.query(By.css('[data-testid="btn-revoke-s2"]'));
+    if (revokeBtnDebug.nativeElement instanceof HTMLButtonElement) {
+      revokeBtnDebug.nativeElement.click();
+    }
+    fixture.detectChanges();
+    expect(mockHttp.delete).toHaveBeenCalledWith('/api/v1/dashboards/d1/shares/s2');
   });
 });

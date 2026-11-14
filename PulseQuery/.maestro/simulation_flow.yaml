@@ -1,17 +1,15 @@
 appId: io.healthplatform.pulsequery
 ---
 - launchApp
-- tapOn: "Simulation"
-- assertVisible: "Capacity Simulation"
-- tapOn: "ICU Capacity"
-- eraseText
-- inputText: "15"
-- hideKeyboard
-- tapOn: "WARD Capacity"
-- eraseText
-- inputText: "80"
-- hideKeyboard
-- tapOn: "Run Simulation"
 - extendedWaitUntil:
-    visible: "Status: SUCCESS"
-    timeout: 10000
+    visible: "Optimization"
+    timeout: 20000
+- tapOn: "Optimization"
+- extendedWaitUntil:
+    visible: "Hospital Operations Optimization Copilot"
+    timeout: 20000
+- assertVisible: "1. Service-Unit Assignments"
+- tapOn: "Type your message here..."
+- inputText: "Cap Pediatric ICU overflow"
+- hideKeyboard
+- tapOn: "Optimize with JAX & MPAX"

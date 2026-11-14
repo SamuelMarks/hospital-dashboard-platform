@@ -26,7 +26,8 @@ import kotlinx.serialization.Serializable
  * Schema for PostgreSQL status.
  *
  * @property status Connection status (e.g. connected, error, unknown).
- * @property latencyMs * @param details
+ * @property latencyMs `latencyMs` property value.
+ * @property details `details` property value.
  * @property error */
 @Serializable
 data class PostgresHealthSchema(

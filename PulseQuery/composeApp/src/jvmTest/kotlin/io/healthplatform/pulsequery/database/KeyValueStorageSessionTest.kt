@@ -16,9 +16,12 @@ import kotlin.test.assertNull
  */
 class KeyValueStorageSessionTest {
 
+    /** Database property. */
     private lateinit var database: PulseQueryDatabase
+    /** Storage property. */
     private lateinit var storage: KeyValueStorage
 
+    /** Executes setup. */
     @BeforeTest
     fun setup() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
@@ -29,18 +32,20 @@ class KeyValueStorageSessionTest {
         AppContainer.keyValueStorage = storage
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /** Verifies token persistence in storage. */
     @Test
     fun testTokenPersistenceInStorage() {
         AppContainer.currentToken = "access-xyz"
         AppContainer.refreshToken = "refresh-abc"
 
-        assertEquals("access-xyz", storage.get(AppContainer.KEY_AUTH_TOKEN))
-        assertEquals("refresh-abc", storage.get(AppContainer.KEY_REFRESH_TOKEN))
+        assertEquals("access-xyz", storage.getResult(AppContainer.KEY_AUTH_TOKEN).getOrNull())
+        assertEquals("refresh-abc", storage.getResult(AppContainer.KEY_REFRESH_TOKEN).getOrNull())
 
         // Simulate new app launch: reset in-memory container state and reattach storage
         AppContainer.resetForTest()
@@ -52,6 +57,7 @@ class KeyValueStorageSessionTest {
         assertEquals("refresh-abc", AppContainer.refreshToken)
     }
 
+    /** Verifies logout clears storage. */
     @Test
     fun testLogoutClearsStorage() {
         AppContainer.currentToken = "access-xyz"
@@ -61,7 +67,7 @@ class KeyValueStorageSessionTest {
 
         assertNull(AppContainer.currentToken)
         assertNull(AppContainer.refreshToken)
-        assertNull(storage.get(AppContainer.KEY_AUTH_TOKEN))
-        assertNull(storage.get(AppContainer.KEY_REFRESH_TOKEN))
+        assertNull(storage.getResult(AppContainer.KEY_AUTH_TOKEN).getOrNull())
+        assertNull(storage.getResult(AppContainer.KEY_REFRESH_TOKEN).getOrNull())
     }
 }

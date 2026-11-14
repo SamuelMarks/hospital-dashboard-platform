@@ -20,6 +20,12 @@ from app.models.user import User
 async def export_test_user(db_session: AsyncSession) -> AsyncGenerator[User, None]:
   """
   Creates a persisted user and sets up authentication override.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+
+  Yields:
+      AsyncGenerator[User, None]: Persisted `User` instance authenticated for dashboard export requests.
   """
   user = User(
     id=uuid.uuid4(),
@@ -48,6 +54,11 @@ async def test_export_dashboard_json_format(
 ) -> None:
   """
   Verifies that JSON export returns the full layout, metadata, and widget snapshot data.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      export_test_user (User): Authenticated test user fixture for dashboard export verification.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   dash = Dashboard(
     id=uuid.uuid4(),
@@ -100,6 +111,11 @@ async def test_export_dashboard_csv_format_and_injection_sanitization(
 ) -> None:
   """
   Verifies CSV export and asserts leading formula injection characters are escaped.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      export_test_user (User): Authenticated test user fixture for dashboard export verification.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   # Create dashboard with potentially malicious formula triggers in name and data
   dash = Dashboard(
@@ -155,6 +171,11 @@ async def test_export_dashboard_sql_error_and_empty_data(
 ) -> None:
   """
   Verifies CSV export handling when a query has an error or returns no rows.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      export_test_user (User): Authenticated test user fixture for dashboard export verification.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   dash = Dashboard(
     id=uuid.uuid4(),
@@ -207,6 +228,10 @@ async def test_export_dashboard_sql_error_and_empty_data(
 async def test_export_dashboard_not_found(client: AsyncClient, export_test_user: User) -> None:
   """
   Verifies 404 response when exporting a non-existent dashboard.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      export_test_user (User): Authenticated test user fixture for dashboard export verification.
   """
   random_id = uuid.uuid4()
   response = await client.get(f"/api/v1/dashboards/{random_id}/export")
@@ -218,6 +243,11 @@ async def test_export_dashboard_not_found(client: AsyncClient, export_test_user:
 async def test_export_dashboard_pdf_format(client: AsyncClient, export_test_user: User, db_session: AsyncSession) -> None:
   """
   Verifies clinical PDF report export returns valid PDF binary stream and headers.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      export_test_user (User): Authenticated test user fixture for dashboard export verification.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   dash = Dashboard(
     id=uuid.uuid4(),
@@ -280,6 +310,10 @@ async def test_export_dashboard_pdf_format(client: AsyncClient, export_test_user
 async def test_export_dashboard_pdf_not_found(client: AsyncClient, export_test_user: User) -> None:
   """
   Verifies 404 response when exporting PDF for a non-existent dashboard.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      export_test_user (User): Authenticated test user fixture for dashboard export verification.
   """
   random_id = uuid.uuid4()
   response = await client.get(f"/api/v1/dashboards/{random_id}/export/pdf")
@@ -288,9 +322,7 @@ async def test_export_dashboard_pdf_not_found(client: AsyncClient, export_test_u
 
 
 def test_generate_clinical_pdf_report_branches() -> None:
-  """
-  Unit tests for generate_clinical_pdf_report covering all edge branches.
-  """
+  """Unit tests for generate_clinical_pdf_report covering all edge branches."""
   from datetime import UTC, datetime
 
   from app.schemas.json_types import JsonObject
@@ -339,6 +371,10 @@ async def test_export_endpoints_query_token_authentication(client: AsyncClient, 
   Verifies that JSON, CSV, and PDF export endpoints accept JWT query tokens.
 
   Tests the browser download workflow where Authorization headers cannot be supplied.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   from app.core import security
   from app.main import app
@@ -409,7 +445,12 @@ async def test_export_endpoints_query_token_authentication(client: AsyncClient, 
 
 @pytest.mark.asyncio
 async def test_export_dashboard_report_result_and_widget_collaborator(db_session: AsyncSession) -> None:
-  """Verifies `export_dashboard_report_result` (json, csv, pdf, invalid) and `dashboard_widget_service.create_widget_result`."""
+  """
+  Verifies `export_dashboard_report_result` (json, csv, pdf, invalid) and `dashboard_widget_service.create_widget_result`.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   from app.core.result import Err, ErrorCode, Ok
   from app.schemas.widget import SqlConfig, WidgetCreateSql
   from app.services.dashboard_service import (

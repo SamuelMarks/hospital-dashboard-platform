@@ -1,6 +1,4 @@
-"""
-Dashboard collaborator sharing service for granting, listing, and revoking dashboard access.
-"""
+"""Dashboard collaborator sharing service for granting, listing, and revoking dashboard access."""
 
 from __future__ import annotations
 
@@ -11,15 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
+from app.database.unit_of_work import UnitOfWork
 from app.models.dashboard import DashboardShare
 from app.models.user import User
 from app.schemas.dashboard import DashboardShareCreate, DashboardShareResponse
 
 
 class DashboardShareService:
-  """
-  Manages collaborator share creation, listing, and revocation for dashboards.
-  """
+  """Manages collaborator share creation, listing, and revocation for dashboards."""
 
   async def share_dashboard_result(
     self,
@@ -72,18 +69,18 @@ class DashboardShareService:
     )
     existing = (await db.execute(existing_stmt)).scalars().first()
 
-    if existing:
-      existing.permission_level = perm
-      share = existing
-    else:
-      share = DashboardShare(
-        dashboard_id=dashboard_id,
-        user_id=target_user.id,
-        permission_level=perm,
-      )
-      db.add(share)
+    async with UnitOfWork(db):
+      if existing:
+        existing.permission_level = perm
+        share = existing
+      else:
+        share = DashboardShare(
+          dashboard_id=dashboard_id,
+          user_id=target_user.id,
+          permission_level=perm,
+        )
+        db.add(share)
 
-    await db.commit()
     await db.refresh(share)
 
     return Ok(
@@ -153,8 +150,8 @@ class DashboardShareService:
       msg = get_translated_message(None, "error.share_not_found", "Share not found")
       return Err(AppError(code=ErrorCode.SHARE_NOT_FOUND, message=msg, status_code=404))
 
-    await db.delete(share)
-    await db.commit()
+    async with UnitOfWork(db):
+      await db.delete(share)
     return Ok(True)
 
 

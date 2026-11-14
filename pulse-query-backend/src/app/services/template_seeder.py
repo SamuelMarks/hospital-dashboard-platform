@@ -24,10 +24,12 @@ from app.core.diagnostics import (
   format_missing_template_warning_banner,
 )
 from app.database.postgres import AsyncSessionLocal
+from app.database.unit_of_work import UnitOfWork
 from app.models import register_orm_models
 from app.models.dashboard import Dashboard, Widget
 from app.models.template import WidgetTemplate
 from app.schemas.json_types import JsonObject, JsonValue
+from app.services.provisioning import provisioning_service
 from app.services.sql_utils import interpolate_template_parameters
 
 register_orm_models()
@@ -82,9 +84,7 @@ def _coerce_template_seed(item: TemplateSeedSchema | Mapping[str, JsonValue]) ->
 
 
 class TemplateSeeder:
-  """
-  Service class to manage the seeding lifecycle of Analytics Templates.
-  """
+  """Service class to manage the seeding lifecycle of Analytics Templates."""
 
   def __init__(self, file_path: str | Path | None = None) -> None:
     """
@@ -123,7 +123,7 @@ class TemplateSeeder:
         list[TemplateSeedSchema]: Parsed and validated list of `TemplateSeedSchema` entries.
     """
     target = str(data_file) if data_file is not None else DATA_FILE
-    with open(target, "r", encoding="utf-8") as f:
+    with open(target, encoding="utf-8") as f:
       raw_data: list[JsonObject] = json.load(f)
       return [_coerce_template_seed(entry) for entry in raw_data]
 
@@ -166,9 +166,9 @@ class TemplateSeeder:
     items: list[TemplateSeedSchema | JsonObject] = (
       list(templates_data) if templates_data is not None else list(self._read_template_file(self.file_path))
     )
-    await self._process_batch(db, items)
-    await self._ensure_templates_view(db)
-    await db.commit()
+    async with UnitOfWork(db):
+      await self._process_batch(db, items)
+      await self._ensure_templates_view(db)
     diagnostics_registry.template_status = TemplateDiagnosticState(
       status="ready" if len(items) > 0 else "empty",
       template_count=len(items),
@@ -185,6 +185,7 @@ class TemplateSeeder:
   ) -> None:
     """
     Orchestrates the loading of default templates into the database.
+
     Designed to be called during ASGI startup.
 
     Args:
@@ -214,12 +215,11 @@ class TemplateSeeder:
       templates_data = TemplateSeeder._read_template_file(target)
 
       if db is not None:
-        await TemplateSeeder._process_batch(db, templates_data)
-        await db.commit()
+        async with UnitOfWork(db):
+          await TemplateSeeder._process_batch(db, templates_data)
       else:
-        async with AsyncSessionLocal() as session:
+        async with AsyncSessionLocal() as session, UnitOfWork(session):
           await TemplateSeeder._process_batch(session, templates_data)
-          await session.commit()
 
       diagnostics_registry.template_status = TemplateDiagnosticState(
         status="ready" if len(templates_data) > 0 else "empty",
@@ -239,7 +239,7 @@ class TemplateSeeder:
       logger.info(f"✅ Template Seeding Complete: {len(templates_data)} items processed.")
 
     except json.JSONDecodeError as e:
-      logger.error(f"❌ Invalid JSON in Content Pack: {e}")
+      logger.exception("❌ Invalid JSON in Content Pack")
       diagnostics_registry.template_status = TemplateDiagnosticState(
         status="empty",
         template_count=0,
@@ -254,7 +254,7 @@ class TemplateSeeder:
         remediation=f"Validate JSON formatting in {target}.",
       )
     except (SQLAlchemyError, ValidationError, OSError, RuntimeError, ValueError, TypeError, KeyError) as e:
-      logger.exception(f"❌ Unexpected seeding error: {e}")
+      logger.exception("❌ Unexpected seeding error")
       diagnostics_registry.add_warning(
         code="TEMPLATE_SEEDING_ERROR",
         message=f"Unexpected error while seeding templates: {e}",
@@ -266,6 +266,7 @@ class TemplateSeeder:
   async def _process_batch(db: AsyncSession, data_list: Sequence[TemplateSeedSchema | JsonObject]) -> None:
     """
     Iterates through the data list, upserts each template record, and synchronizes
+
     existing 'Hospital Command Center' widgets with the updated template SQL.
 
     Args:
@@ -305,6 +306,7 @@ class TemplateSeeder:
   async def _sync_command_center_widgets(db: AsyncSession, data_list: Sequence[TemplateSeedSchema | JsonObject]) -> None:
     """
     Updates existing 'Hospital Command Center' SQL widgets whose titles match seeded templates
+
     so their queries stay in sync with the latest `initial_templates.json` definitions.
 
     Args:
@@ -326,8 +328,6 @@ class TemplateSeeder:
 
     if not interpolated_by_title:
       return
-
-    from app.services.provisioning import provisioning_service
 
     stmt = (
       select(Widget)

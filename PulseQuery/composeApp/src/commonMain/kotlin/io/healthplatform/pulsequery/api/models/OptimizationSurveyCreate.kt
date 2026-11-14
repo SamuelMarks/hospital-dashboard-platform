@@ -25,9 +25,12 @@ import kotlinx.serialization.Serializable
 /**
  * Payload for submitting the structured qualitative & quantitative UX evaluation survey mandated in `[Technical_addendum]_MPAX_PROJECT_PLAN.md`.  Attributes:     session_id (str | None): Optional optimization session UUID being evaluated.     use_case (OptimizationUseCase): Evaluated optimization use case.     role_category (str): Clinical/operational role of the respondent.     score_vs_manual_process (int): 1-5 rating vs. the current manual graduate-student email loop.     score_vs_other_workflow_tech (int): 1-5 rating vs. other hospital workflow technology (EHR/spreadsheets).     interpretability_score (int): 1-5 rating of result transparency and clinical interpretability.     qualitative_feedback (str): Free-text feedback on workflow impact and suggested improvements.
  *
- * @property scoreVsManualProcess * @param scoreVsOtherWorkflowTech
- * @property interpretabilityScore * @param sessionId
- * @property useCase * @param roleCategory
+ * @property scoreVsManualProcess `scoreVsManualProcess` property value.
+ * @property scoreVsOtherWorkflowTech `scoreVsOtherWorkflowTech` property value.
+ * @property interpretabilityScore `interpretabilityScore` property value.
+ * @property sessionId `sessionId` property value.
+ * @property useCase `useCase` property value.
+ * @property roleCategory `roleCategory` property value.
  * @property qualitativeFeedback */
 @Serializable
 data class OptimizationSurveyCreate(

@@ -8,6 +8,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { catchError, throwError } from 'rxjs';
 import { ConnectionStatusService } from '../health/connection-status.service';
 import { DATE_NOW } from '../time.token';
+import { narrowRecordPayload } from '../../widget/widget-data.guards';
 
 /** Timestamp of the last network unreachable toast to prevent spamming. */
 let lastNetworkToastTime = 0;
@@ -53,22 +54,23 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         } else if (error.status === 503) {
           message = $localize`Database service unavailable. Backend database may be misconfigured.`;
           action = troubleshootAction;
-        } else if (error.error && typeof error.error === 'object') {
-          // Type safety check for dynamic backend response objects
-          const errObj = error.error as Record<string, unknown>;
-          if (errObj['code'] && errObj['message']) {
-            message = String(errObj['message']);
-            if (errObj['remediation_hint']) {
-              message += ` (${String(errObj['remediation_hint'])})`;
+        } else {
+          const errObj = narrowRecordPayload(error.error);
+          if (errObj) {
+            if (errObj['code'] && errObj['message']) {
+              message = String(errObj['message']);
+              if (errObj['remediation_hint']) {
+                message += ` (${String(errObj['remediation_hint'])})`;
+              }
+            } else if (errObj['detail']) {
+              message = Array.isArray(errObj['detail'])
+                ? $localize`Validation Error: Check input fields.`
+                : String(errObj['detail']);
             }
-          } else if (errObj['detail']) {
-            message = Array.isArray(errObj['detail'])
-              ? $localize`Validation Error: Check input fields.`
-              : String(errObj['detail']);
+          } else if (error.message) {
+            // Fallback to client-side error message
+            message = error.message;
           }
-        } else if (error.message) {
-          // Fallback to client-side error message
-          message = error.message;
         }
 
         // Dispatch UI Notification

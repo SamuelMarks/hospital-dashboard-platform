@@ -18,7 +18,13 @@ BASE_URL = "http://testserver/api/v1/benchmarks"
 
 @pytest.mark.asyncio
 async def test_get_sql_benchmarks_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verify `GET /sql` returns parsed SQL benchmark items from a real temporary JSON file."""
+  """
+  Verify `GET /sql` returns parsed SQL benchmark items from a real temporary JSON file.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   gold_file = tmp_path / "benchmark_gold.json"
   gold_file.write_text(json.dumps([{"theme": "test", "question": "Count ICU", "gold_sql": "SELECT 1"}]), encoding="utf-8")
   monkeypatch.setattr(benchmarks_router, "DATA_DIR", tmp_path)
@@ -31,7 +37,13 @@ async def test_get_sql_benchmarks_success(tmp_path: Path, monkeypatch: pytest.Mo
 
 @pytest.mark.asyncio
 async def test_get_sql_benchmarks_not_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verify `GET /sql` returns 404 when benchmark file is missing in `DATA_DIR`."""
+  """
+  Verify `GET /sql` returns 404 when benchmark file is missing in `DATA_DIR`.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr(benchmarks_router, "DATA_DIR", tmp_path)
   async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
     response = await client.get("/sql")
@@ -41,7 +53,13 @@ async def test_get_sql_benchmarks_not_found(tmp_path: Path, monkeypatch: pytest.
 
 @pytest.mark.asyncio
 async def test_get_sql_benchmarks_read_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verify `GET /sql` returns 500 when the benchmark file contains malformed JSON."""
+  """
+  Verify `GET /sql` returns 500 when the benchmark file contains malformed JSON.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   gold_file = tmp_path / "benchmark_gold.json"
   gold_file.write_text("{malformed json", encoding="utf-8")
   monkeypatch.setattr(benchmarks_router, "DATA_DIR", tmp_path)
@@ -53,7 +71,13 @@ async def test_get_sql_benchmarks_read_error(tmp_path: Path, monkeypatch: pytest
 
 @pytest.mark.asyncio
 async def test_get_optimization_benchmarks_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verify `GET /optimization` returns parsed optimization benchmark scenario items from a temporary JSON file."""
+  """
+  Verify `GET /optimization` returns parsed optimization benchmark scenario items from a temporary JSON file.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   opt_file = tmp_path / "optimization_benchmarks.json"
   opt_file.write_text(
     json.dumps([{"id": "opt-uc1-001", "use_case": "service_unit", "theme": "Capacity"}]),
@@ -69,7 +93,13 @@ async def test_get_optimization_benchmarks_success(tmp_path: Path, monkeypatch: 
 
 @pytest.mark.asyncio
 async def test_get_optimization_benchmarks_not_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-  """Verify `GET /optimization` returns 404 when scenario file is missing in `DATA_DIR`."""
+  """
+  Verify `GET /optimization` returns 404 when scenario file is missing in `DATA_DIR`.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr(benchmarks_router, "DATA_DIR", tmp_path)
   async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as client:
     response = await client.get("/optimization")

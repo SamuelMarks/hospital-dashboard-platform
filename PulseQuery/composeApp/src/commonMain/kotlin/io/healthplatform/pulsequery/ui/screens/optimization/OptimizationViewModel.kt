@@ -23,14 +23,13 @@ import io.healthplatform.pulsequery.api.models.QuickActionExecutionRequest
 import io.healthplatform.pulsequery.api.models.QuickActionExecutionResponse
 import io.healthplatform.pulsequery.core.error.PulseQueryError
 import io.healthplatform.pulsequery.core.error.UiErrorKey
+import io.healthplatform.pulsequery.core.error.UiMessage
+import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.model.InstitutionId
 import io.healthplatform.pulsequery.core.model.OptimizationUseCaseType
 import io.healthplatform.pulsequery.core.model.QuickActionId
 import io.healthplatform.pulsequery.core.model.SurveyScore
 import io.healthplatform.pulsequery.core.result.andThenSus
-import io.healthplatform.pulsequery.core.result.asResult
-import io.healthplatform.pulsequery.core.result.asResultMap
-import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
 import io.healthplatform.pulsequery.ml.LiteRtModelDescriptor
@@ -41,7 +40,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 
 /**
  * Immutable UI state for the Hospital Operations Optimization Copilot & Workspace screen.
@@ -58,10 +56,9 @@ import kotlinx.serialization.Serializable
  * @property quickActionReport Latest executed [QuickActionExecutionResponse] table report.
  * @property activeLiteRtModel Currently hot-loaded on-device [LiteRtModelDescriptor], if active.
  * @property isLoading Whether a solver or Quick Action request is in progress.
- * @property errorMessage User-visible error message, or null when healthy.
+ * @property errorMessage User-visible localized [UiMessage] error, or null when healthy.
  * @property surveySubmitted Flag indicating whether the qualitative UX survey was submitted.
  */
-@Serializable
 data class OptimizationUiState(
     val selectedUseCase: OptimizationUseCaseType = OptimizationUseCaseType.SERVICE_UNIT,
     val selectedInstitutionId: InstitutionId = InstitutionId("stanford_childrens"),
@@ -75,7 +72,7 @@ data class OptimizationUiState(
     val quickActionReport: QuickActionExecutionResponse? = null,
     val activeLiteRtModel: LiteRtModelDescriptor? = null,
     val isLoading: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: UiMessage? = null,
     val surveySubmitted: Boolean = false
 )
 
@@ -94,12 +91,15 @@ class OptimizationViewModel(
     private val liteRtManager: LiteRtModelManager? = null,
     initialState: OptimizationUiState = OptimizationUiState()
 ) {
+    /** Current api property. */
     private val currentApi: OptimizationApi
         get() = optimizationApi ?: AppContainer.optimizationApi
 
+    /** Current lite rt property. */
     private val currentLiteRt: LiteRtModelManager
         get() = liteRtManager ?: AppContainer.liteRtModelManager
 
+    /** State property. */
     private val _state = MutableStateFlow(initialState)
 
     /** Reactive [StateFlow] of the current [OptimizationUiState]. */
@@ -123,11 +123,11 @@ class OptimizationViewModel(
     suspend fun performInitializeWorkspace(): Result<Unit> {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         return runResultPulseAsync {
-            currentApi.getOptimizationInstitutionsApiV1OptimizationInstitutionsGet().asResult().andThenSus { insts ->
-                currentApi.getOptimizationModelCompendiumApiV1OptimizationModelsGet().asResult().andThenSus { mods ->
+            currentApi.getOptimizationInstitutionsApiV1OptimizationInstitutionsGet().andThenSus { insts ->
+                currentApi.getOptimizationModelCompendiumApiV1OptimizationModelsGet().andThenSus { mods ->
                     currentApi.getOptimizationQuickActionsApiV1OptimizationQuickActionsGet(
                         useCase = _state.value.selectedUseCase.wireValue
-                    ).asResult().andThenSus { qas ->
+                    ).andThenSus { qas ->
                         currentApi.solveOptimizationStatelessApiV1OptimizationSolvePost(
                             OptimizationSolveRequest(
                                 useCase = toRequestUseCase(_state.value.selectedUseCase),
@@ -135,7 +135,7 @@ class OptimizationViewModel(
                                 modelId = _state.value.selectedModelId,
                                 prompt = null
                             )
-                        ).asResultMap { sol ->
+                        ).map { sol ->
                             _state.update {
                                 it.copy(
                                     institutions = insts,
@@ -154,7 +154,7 @@ class OptimizationViewModel(
             _state.update {
                 it.copy(
                     isLoading = false,
-                    errorMessage = err.messageOrDefault(UiErrorKey.OPTIMIZATION_FAILED)
+                    errorMessage = err.toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)
                 )
             }
         }
@@ -238,7 +238,7 @@ class OptimizationViewModel(
             },
             onFailure = { err ->
                 _state.update {
-                    it.copy(errorMessage = err.messageOrDefault(UiErrorKey.LITERT_HOT_LOAD_FAILED))
+                    it.copy(errorMessage = err.toUiMessage(UiErrorKey.LITERT_HOT_LOAD_FAILED))
                 }
             }
         )
@@ -276,7 +276,7 @@ class OptimizationViewModel(
                     institutionId = _state.value.selectedInstitutionId.value,
                     useCase = reqUseCase
                 )
-            ).asResultMap { resp ->
+            ).map { resp ->
                 _state.update {
                     it.copy(
                         quickActionReport = resp,
@@ -291,7 +291,7 @@ class OptimizationViewModel(
             _state.update {
                 it.copy(
                     isLoading = false,
-                    errorMessage = err.messageOrDefault(UiErrorKey.QUICK_ACTION_FAILED)
+                    errorMessage = err.toUiMessage(UiErrorKey.QUICK_ACTION_FAILED)
                 )
             }
         }
@@ -316,7 +316,7 @@ class OptimizationViewModel(
         val cleanedPrompt = current.prompt.trim()
         if (cleanedPrompt.isEmpty()) {
             val err = PulseQueryError.Http.BadRequest("Prompt cannot be empty")
-            _state.update { it.copy(errorMessage = err.message) }
+            _state.update { it.copy(errorMessage = err.toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)) }
             return Result.failure(err)
         }
 
@@ -336,7 +336,7 @@ class OptimizationViewModel(
                         initialPrompt = cleanedPrompt,
                         modelId = current.selectedModelId
                     )
-                ).asResult().andThenSus { created ->
+                ).andThenSus { created ->
                     if (created.latestSolution != null) {
                         _state.update {
                             it.copy(
@@ -355,7 +355,7 @@ class OptimizationViewModel(
                                 prompt = cleanedPrompt,
                                 modelId = current.selectedModelId
                             )
-                        ).asResultMap { sol ->
+                        ).map { sol ->
                             _state.update {
                                 it.copy(
                                     activeSession = created,
@@ -375,7 +375,7 @@ class OptimizationViewModel(
                         prompt = cleanedPrompt,
                         modelId = current.selectedModelId
                     )
-                ).asResultMap { turn ->
+                ).map { turn ->
                     val updatedIterations = (existingSession.iterations ?: emptyList()) + turn
                     _state.update {
                         it.copy(
@@ -395,7 +395,7 @@ class OptimizationViewModel(
             _state.update {
                 it.copy(
                     isLoading = false,
-                    errorMessage = err.messageOrDefault(UiErrorKey.OPTIMIZATION_FAILED)
+                    errorMessage = err.toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)
                 )
             }
         }
@@ -442,12 +442,12 @@ class OptimizationViewModel(
                     roleCategory = "Physician",
                     qualitativeFeedback = feedback
                 )
-            ).asResultMap {
+            ).map {
                 _state.update { it.copy(surveySubmitted = true, errorMessage = null) }
             }
         }.onFailure { err ->
             _state.update {
-                it.copy(errorMessage = err.messageOrDefault(UiErrorKey.SURVEY_SUBMISSION_FAILED))
+                it.copy(errorMessage = err.toUiMessage(UiErrorKey.SURVEY_SUBMISSION_FAILED))
             }
         }
     }

@@ -11,11 +11,12 @@ import io.healthplatform.pulsequery.core.model.ProcessorSelectionOption
 /**
  * Representation of an individual dynamic parameter field extracted from a template's schema.
  *
- * @property key The parameter identifier matching the handlebars placeholder.
- * @property title The display label for the input field.
- * @property type The parameter datatype (e.g., string, integer, number).
- * @property defaultValue The default initial value for the field.
- * @property isRequired Whether this parameter must be populated before widget creation.
+ *
+ * @property key Key value.
+ * @property title Title value.
+ * @property type Type value.
+ * @property defaultValue Default value value.
+ * @property isRequired Is required value.
  */
 data class ParameterField(
     val key: String,

@@ -143,6 +143,10 @@ describe('OnboardingService', () => {
     expect(svc.currentStepIndex()).toBe(0);
     svc.goToStep(999);
     expect(svc.currentStepIndex()).toBe(0);
+
+    const stepIdxSig = Reflect.get(svc, '_currentStepIndex') as { set: (n: number) => void };
+    stepIdxSig.set(999);
+    expect(svc.currentStep()).toEqual(ONBOARDING_STEPS[0]);
   });
 
   it('skip() marks complete and hides wizard', () => {

@@ -6,8 +6,8 @@ package io.healthplatform.pulsequery.ui.screens.analytics
 import io.healthplatform.pulsequery.api.apis.AnalyticsApi
 import io.healthplatform.pulsequery.api.models.LlmOutputAnalyticsRow
 import io.healthplatform.pulsequery.core.error.UiErrorKey
-import io.healthplatform.pulsequery.core.result.asResult
-import io.healthplatform.pulsequery.core.result.messageOrDefault
+import io.healthplatform.pulsequery.core.error.UiMessage
+import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
 import kotlinx.coroutines.CoroutineScope
@@ -22,12 +22,12 @@ import kotlinx.coroutines.launch
  *
  * @property records List of [LlmOutputAnalyticsRow] records fetched from the backend.
  * @property isLoading Whether the analytics list is currently loading.
- * @property errorMessage User-visible error message if the request fails.
+ * @property errorMessage User-visible localized [UiMessage] if the request fails.
  */
 data class AnalyticsUiState(
     val records: List<LlmOutputAnalyticsRow> = emptyList(),
     val isLoading: Boolean = true,
-    val errorMessage: String? = null
+    val errorMessage: UiMessage? = null
 )
 
 /**
@@ -40,9 +40,11 @@ class AnalyticsViewModel(
     private val scope: CoroutineScope,
     private val analyticsApi: AnalyticsApi? = null
 ) {
+    /** Current analytics api property. */
     private val currentAnalyticsApi: AnalyticsApi
         get() = analyticsApi ?: AppContainer.analyticsApi
 
+    /** State property. */
     private val _state = MutableStateFlow(AnalyticsUiState())
 
     /** Reactive [StateFlow] of the current [AnalyticsUiState]. */
@@ -51,23 +53,23 @@ class AnalyticsViewModel(
     /**
      * Fetches the latest LLM output analytics records from the backend on [scope].
      *
-     * @param fallbackError Default error message if the exception has no message.
+     * @param fallbackKey Fallback [UiErrorKey] used when no specific domain error mapping applies.
      */
-    fun loadAnalytics(fallbackError: String = UiErrorKey.UNKNOWN_ERROR.fallbackMessage) {
+    fun loadAnalytics(fallbackKey: UiErrorKey = UiErrorKey.LOAD_ANALYTICS) {
         scope.launch {
-            performLoadAnalytics(fallbackError)
+            performLoadAnalytics(fallbackKey)
         }
     }
 
     /**
      * Executes the suspending retrieval of LLM output analytics records from the backend.
      *
-     * @param fallbackError Default error message if the exception has no message.
+     * @param fallbackKey Fallback [UiErrorKey] used when no specific domain error mapping applies.
      */
-    suspend fun performLoadAnalytics(fallbackError: String) {
+    suspend fun performLoadAnalytics(fallbackKey: UiErrorKey = UiErrorKey.LOAD_ANALYTICS) {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentAnalyticsApi.listLlmOutputsApiV1AnalyticsLlmGet(limit = 100).asResult()
+            currentAnalyticsApi.listLlmOutputsApiV1AnalyticsLlmGet(limit = 100)
         }.fold(
             onSuccess = { rows ->
                 _state.update { it.copy(records = rows, isLoading = false, errorMessage = null) }
@@ -76,7 +78,7 @@ class AnalyticsViewModel(
                 _state.update {
                     it.copy(
                         isLoading = false,
-                        errorMessage = e.messageOrDefault(fallbackError)
+                        errorMessage = e.toUiMessage(fallbackKey)
                     )
                 }
             }

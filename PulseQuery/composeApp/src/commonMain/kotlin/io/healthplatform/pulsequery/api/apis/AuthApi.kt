@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.healthplatform.pulsequery.api.models.ForgotPasswordRequest
 import io.healthplatform.pulsequery.api.models.PasswordResetResponse
 import io.healthplatform.pulsequery.api.models.RefreshTokenRequest
@@ -73,11 +71,11 @@ open class AuthApi : ApiClient {
      * Forgot Password
      * Generates a secure password reset token and dispatches reset instructions.  Args:     payload (ForgotPasswordRequest): Email address of requesting user.     db (AsyncSession): PostgreSQL async database session.     email_service (EmailNotificationService): Transactional email service dependency.  Returns:     PasswordResetResponse: Confirmation message (reset token omitted from response).
      * @param forgotPasswordRequest Password reset request payload.
-     * @return PasswordResetResponse
+     * @return Result<PasswordResetResponse>
      */
     open suspend fun forgotPasswordApiV1AuthForgotPasswordPost(
         forgotPasswordRequest: ForgotPasswordRequest
-    ): HttpResponse<PasswordResetResponse> {
+    ): Result<PasswordResetResponse> {
         val localVariableAuthNames = listOf<String>()
 
         val localVariableBody = forgotPasswordRequest
@@ -93,11 +91,11 @@ open class AuthApi : ApiClient {
             requiresAuthentication = false,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -110,7 +108,7 @@ open class AuthApi : ApiClient {
      * @param scope OAuth2 requested permission scopes (optional, default to "")
      * @param clientId OAuth2 client identifier (optional)
      * @param clientSecret OAuth2 client secret (optional)
-     * @return Token
+     * @return Result<Token>
      */
     open suspend fun loginAccessTokenApiV1AuthLoginPost(
         username: kotlin.String,
@@ -120,7 +118,7 @@ open class AuthApi : ApiClient {
         scope: kotlin.String? = "",
         clientId: kotlin.String? = null,
         clientSecret: kotlin.String? = null
-    ): HttpResponse<Token> {
+    ): Result<Token> {
         val localVariableAuthNames = listOf<String>()
 
         val localVariableBody =
@@ -145,20 +143,20 @@ open class AuthApi : ApiClient {
             requiresAuthentication = false,
         )
 
-        return urlEncodedFormRequest(
+        return urlEncodedFormRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * Read Users Me
      * Fetch the current logged in user profile.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return UserResponse
+     * @return Result<UserResponse>
      */
-    open suspend fun readUsersMeApiV1AuthMeGet(token: kotlin.String? = null): HttpResponse<UserResponse> {
+    open suspend fun readUsersMeApiV1AuthMeGet(token: kotlin.String? = null): Result<UserResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -176,20 +174,20 @@ open class AuthApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * Refresh Access Token
      * Rotates refresh token and issues a new access and refresh token pair.  Args:     payload (RefreshTokenRequest): Active refresh token.     db (AsyncSession): PostgreSQL async database session.  Returns:     Token: New rotated access and refresh tokens.  Raises:     HTTPException: 401 if refresh token is invalid, expired, or revoked.
      * @param refreshTokenRequest Refresh token rotation payload.
-     * @return Token
+     * @return Result<Token>
      */
-    open suspend fun refreshAccessTokenApiV1AuthRefreshPost(refreshTokenRequest: RefreshTokenRequest): HttpResponse<Token> {
+    open suspend fun refreshAccessTokenApiV1AuthRefreshPost(refreshTokenRequest: RefreshTokenRequest): Result<Token> {
         val localVariableAuthNames = listOf<String>()
 
         val localVariableBody = refreshTokenRequest
@@ -205,11 +203,11 @@ open class AuthApi : ApiClient {
             requiresAuthentication = false,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -217,12 +215,12 @@ open class AuthApi : ApiClient {
      * Register a new user in the system.  Steps: 1. Verify email uniqueness. 2. Create User record. 3. Flush session (to generate User ID). 4. Call Provisioning Service to create default dashboard/widgets. 5. Commit transaction.  Args:     user_in (UserCreate): The payload containing email and password.     db (AsyncSession): Database session.  Returns:     User: The newly created user object.  Raises:     HTTPException: If email already exists.
      * @param userCreate User registration payload.
      * @param acceptLanguage Preferred response language header (optional)
-     * @return UserResponse
+     * @return Result<UserResponse>
      */
     open suspend fun registerUserApiV1AuthRegisterPost(
         userCreate: UserCreate,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<UserResponse> {
+    ): Result<UserResponse> {
         val localVariableAuthNames = listOf<String>()
 
         val localVariableBody = userCreate
@@ -239,22 +237,22 @@ open class AuthApi : ApiClient {
             requiresAuthentication = false,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * Reset Password
      * Resets user account password and revokes existing sessions.  Args:     payload (ResetPasswordRequest): Reset token and new password.     db (AsyncSession): PostgreSQL async database session.  Returns:     PasswordResetResponse: Success confirmation message.  Raises:     HTTPException: 400 if reset token is invalid or expired.     HTTPException: 404 if the user cannot be located.
      * @param resetPasswordRequest Password reset confirmation payload.
-     * @return PasswordResetResponse
+     * @return Result<PasswordResetResponse>
      */
     open suspend fun resetPasswordApiV1AuthResetPasswordPost(
         resetPasswordRequest: ResetPasswordRequest
-    ): HttpResponse<PasswordResetResponse> {
+    ): Result<PasswordResetResponse> {
         val localVariableAuthNames = listOf<String>()
 
         val localVariableBody = resetPasswordRequest
@@ -270,20 +268,20 @@ open class AuthApi : ApiClient {
             requiresAuthentication = false,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * Revoke Session
      * Revokes an active refresh token session.  Args:     payload (RefreshTokenRequest): Refresh token to revoke.     db (AsyncSession): PostgreSQL async database session.
      * @param refreshTokenRequest Refresh token revocation payload.
-     * @return void
+     * @return Result<Unit>
      */
-    open suspend fun revokeSessionApiV1AuthRevokePost(refreshTokenRequest: RefreshTokenRequest): HttpResponse<Unit> {
+    open suspend fun revokeSessionApiV1AuthRevokePost(refreshTokenRequest: RefreshTokenRequest): Result<Unit> {
         val localVariableAuthNames = listOf<String>()
 
         val localVariableBody = refreshTokenRequest
@@ -299,10 +297,10 @@ open class AuthApi : ApiClient {
             requiresAuthentication = false,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

@@ -25,10 +25,14 @@ import kotlinx.serialization.Serializable
 /**
  * Single row in the Use Case 3 (Physician & Nurse Scheduling) MPAX optimization output.  Attributes:     unit (str): Hospital unit name.     season_window (str): Weekday / month-of-year seasonal demand window (e.g., `'Winter Mon-Wed Surge'`).     scheduled_core_rns (float): Scheduled core unit RN FTE shifts per day.     scheduled_float_rns (float): Cross-unit float pool RN FTE shifts allocated.     scheduled_physicians (float): Scheduled attending/fellow physician shifts.     unexpected_overtime_shifts (float): Expected non-voluntary overtime shifts per week.     administrative_a_days (float): Expected A-days (shifts sent home due to low volume) per week.     staffing_cost_per_patient_day (float): Total RN staffing cost per patient day ($ USD).     net_margin_contribution (float): Estimated net revenue minus staffing cost per patient day ($ USD).
  *
- * @property unit * @param seasonWindow
- * @property scheduledCoreRns * @param scheduledFloatRns
- * @property scheduledPhysicians * @param unexpectedOvertimeShifts
- * @property administrativeADays * @param staffingCostPerPatientDay
+ * @property unit `unit` property value.
+ * @property seasonWindow `seasonWindow` property value.
+ * @property scheduledCoreRns `scheduledCoreRns` property value.
+ * @property scheduledFloatRns `scheduledFloatRns` property value.
+ * @property scheduledPhysicians `scheduledPhysicians` property value.
+ * @property unexpectedOvertimeShifts `unexpectedOvertimeShifts` property value.
+ * @property administrativeADays `administrativeADays` property value.
+ * @property staffingCostPerPatientDay `staffingCostPerPatientDay` property value.
  * @property netMarginContribution */
 @Serializable
 data class StaffingShiftAssignmentRow(

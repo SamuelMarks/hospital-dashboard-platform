@@ -60,28 +60,48 @@ def runner(tmp_path: Path) -> BenchmarkRunner:
 
 
 def test_compare_results_exact_match(runner: BenchmarkRunner) -> None:
-  """Test standard equivalence."""
+  """
+  Test standard equivalence.
+
+  Args:
+      runner (BenchmarkRunner): Configured benchmark runner instance used for SQL accuracy evaluation.
+  """
   gold = [(1, "A"), (2, "B")]
   gen = [(1, "A"), (2, "B")]
   assert runner._compare_results(gold, gen) is True
 
 
 def test_compare_results_order_insensitivity(runner: BenchmarkRunner) -> None:
-  """Test that row order does not fail the check (Set comparison)."""
+  """
+  Test that row order does not fail the check (Set comparison).
+
+  Args:
+      runner (BenchmarkRunner): Configured benchmark runner instance used for SQL accuracy evaluation.
+  """
   gold = [(1, "A"), (2, "B")]
   gen = [(2, "B"), (1, "A")]
   assert runner._compare_results(gold, gen) is True
 
 
 def test_compare_results_mismatch(runner: BenchmarkRunner) -> None:
-  """Test that different data returns False."""
+  """
+  Test that different data returns False.
+
+  Args:
+      runner (BenchmarkRunner): Configured benchmark runner instance used for SQL accuracy evaluation.
+  """
   gold = [(1, "A")]
   gen = [(1, "B")]
   assert runner._compare_results(gold, gen) is False
 
 
 def test_compare_results_float_rounding(runner: BenchmarkRunner) -> None:
-  """Test that floating point differences are handled via string normalization."""
+  """
+  Test that floating point differences are handled via string normalization.
+
+  Args:
+      runner (BenchmarkRunner): Configured benchmark runner instance used for SQL accuracy evaluation.
+  """
   gold = [(10.001,)]
   gen = [(10.004,)]
   assert runner._compare_results(gold, gen) is True
@@ -91,17 +111,29 @@ def test_compare_results_float_rounding(runner: BenchmarkRunner) -> None:
 
 
 def test_compare_results_empty_sets(runner: BenchmarkRunner) -> None:
-  """Test handling of empty result sets."""
+  """
+  Test handling of empty result sets.
+
+  Args:
+      runner (BenchmarkRunner): Configured benchmark runner instance used for SQL accuracy evaluation.
+  """
   assert runner._compare_results([], []) is True
   assert runner._compare_results([(1,)], []) is False
 
 
 def test_execute_sql_safety(runner: BenchmarkRunner) -> None:
-  """Test that `_execute_sql` catches DuckDB errors and returns them as strings."""
-  with patch("scripts.run_benchmark.duckdb_manager.get_readonly_connection") as mock_get:
+  """
+  Test that `_execute_sql` catches DuckDB errors and returns them as strings.
+
+  Args:
+      runner (BenchmarkRunner): Configured benchmark runner instance used for SQL accuracy evaluation.
+  """
+  from app.core.result import Ok
+
+  with patch("scripts.run_benchmark.duckdb_manager.get_readonly_connection_result") as mock_get:
     mock_conn = MagicMock()
     mock_conn.execute.side_effect = Exception("Syntax Error")
-    mock_get.return_value = mock_conn
+    mock_get.return_value = Ok(mock_conn)
 
     rows, err = runner._execute_sql("BAD SQL")
     assert rows is None
@@ -110,8 +142,14 @@ def test_execute_sql_safety(runner: BenchmarkRunner) -> None:
 
 
 def test_execute_sql_real_duckdb_integration(runner: BenchmarkRunner) -> None:
-  """Verifies `_execute_sql` and `_compare_results` against a real in-memory DuckDB connection."""
+  """
+  Verifies `_execute_sql` and `_compare_results` against a real in-memory DuckDB connection.
+
+  Args:
+      runner (BenchmarkRunner): Configured benchmark runner instance used for SQL accuracy evaluation.
+  """
   import duckdb
+  from app.core.result import Ok
 
   mem_conn = duckdb.connect(":memory:")
   mem_conn.execute("CREATE TABLE hospital_data (Service VARCHAR, Patient_Count INTEGER)")
@@ -121,13 +159,24 @@ def test_execute_sql_real_duckdb_integration(runner: BenchmarkRunner) -> None:
     """Proxy delegating `execute` to `mem_conn` while keeping `mem_conn` open across calls."""
 
     def execute(self, query: str) -> duckdb.DuckDBPyConnection:
-      """Executes `query` on the underlying in-memory DuckDB connection."""
+      """
+      Executes `query` on the underlying in-memory DuckDB connection.
+
+      Args:
+          query (str): SQL query or natural-language search query string.
+
+      Returns:
+          duckdb.DuckDBPyConnection: Simulated cursor or connection result returned after query execution.
+      """
       return mem_conn.execute(query)
 
     def close(self) -> None:
       """No-op close so multiple queries can inspect the same in-memory table."""
 
-  with patch("scripts.run_benchmark.duckdb_manager.get_readonly_connection", side_effect=_NonClosingProxy):
+  with patch(
+    "scripts.run_benchmark.duckdb_manager.get_readonly_connection_result",
+    side_effect=lambda: Ok(_NonClosingProxy()),
+  ):
     gold_rows, gold_err = runner._execute_sql("SELECT Service, SUM(Patient_Count) FROM hospital_data GROUP BY Service")
     gen_rows, gen_err = runner._execute_sql(
       "SELECT Service, SUM(Patient_Count) AS total FROM hospital_data GROUP BY Service ORDER BY Service DESC"
@@ -162,7 +211,11 @@ def _verify_and_cleanup_report(filepath: str) -> bool:
 async def test_full_run_dry_mode(runner: BenchmarkRunner) -> None:
   """
   Test the main loop in dry-run mode.
+
   Ensures it iterates strategies and writes the CSV report.
+
+  Args:
+      runner (BenchmarkRunner): Configured benchmark runner instance used for SQL accuracy evaluation.
   """
   with (
     patch.object(runner, "_execute_sql", return_value=([(10,)], None)) as mock_exec,
@@ -176,7 +229,13 @@ async def test_full_run_dry_mode(runner: BenchmarkRunner) -> None:
 
 @pytest.mark.asyncio
 async def test_benchmark_runner_edge_cases(runner: BenchmarkRunner, tmp_path: Path) -> None:
-  """Verify edge branches in BenchmarkRunner and end-to-end CLI execution writing CSV output."""
+  """
+  Verify edge branches in BenchmarkRunner and end-to-end CLI execution writing CSV output.
+
+  Args:
+      runner (BenchmarkRunner): Configured benchmark runner instance used for SQL accuracy evaluation.
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   from scripts.run_benchmark import main as runner_main
 
   # 1. Missing GOLD_FILE exits with 1
@@ -185,16 +244,24 @@ async def test_benchmark_runner_edge_cases(runner: BenchmarkRunner, tmp_path: Pa
       runner._load_dataset()
     assert exc.value.code == 1
 
-  # 2. _init_duckdb exception logs warning without crashing
-  with patch("scripts.run_benchmark.duckdb_manager.get_connection", side_effect=RuntimeError("duckdb locked")):
+  # 2. _init_duckdb exception and Err result log warnings without crashing
+  with patch("scripts.run_benchmark.duckdb_manager.get_connection_result", side_effect=RuntimeError("duckdb locked")):
     runner._init_duckdb()
+
+  from app.core.result import AppError, Err, ErrorCode, Ok
+
+  err_stub = Err(AppError(code=ErrorCode.DUCKDB_STORAGE_ERROR, message="storage locked"))
+  with patch("scripts.run_benchmark.duckdb_manager.get_connection_result", return_value=err_stub):
+    runner._init_duckdb()
+  with patch("scripts.run_benchmark.duckdb_manager.get_readonly_connection_result", return_value=err_stub):
+    assert runner._execute_sql("SELECT 1") == (None, "storage locked")
 
   # 3. _execute_sql with empty query and successful query
   assert runner._execute_sql("") == (None, "Empty Query")
-  with patch("scripts.run_benchmark.duckdb_manager.get_readonly_connection") as mock_get:
+  with patch("scripts.run_benchmark.duckdb_manager.get_readonly_connection_result") as mock_get:
     mock_conn = MagicMock()
     mock_conn.execute.return_value.fetchall.return_value = [(1,)]
-    mock_get.return_value = mock_conn
+    mock_get.return_value = Ok(mock_conn)
     rows, err = runner._execute_sql("SELECT 1")
     assert rows == [(1,)]
     assert err is None

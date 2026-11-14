@@ -16,6 +16,7 @@ import io.healthplatform.pulsequery.api.models.DashboardResponse
 import io.healthplatform.pulsequery.awaitIdle
 import io.healthplatform.pulsequery.createUnconfinedMockEngine
 import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.runAsyncTest
 import io.healthplatform.pulsequery.testing.BaseComposeTest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -28,7 +29,6 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -45,17 +45,25 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class SaveQueryDialogTest : BaseComposeTest() {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(ContentNegotiation) {
@@ -63,8 +71,9 @@ class SaveQueryDialogTest : BaseComposeTest() {
         }
     }
 
+    /** Verifies save query dialog ui state and helpers. */
     @Test
-    fun testSaveQueryDialogUiStateAndHelpers() = runBlocking {
+    fun testSaveQueryDialogUiStateAndHelpers() = io.healthplatform.pulsequery.runAsyncTest {
         val d1 = DashboardResponse(id = "d-1", name = "ICU Board", ownerId = "u-1")
         val uiState = SaveQueryDialogUiState(
             destination = SaveQueryDestination.TEMPLATE,
@@ -131,8 +140,9 @@ class SaveQueryDialogTest : BaseComposeTest() {
         assertEquals(SaveQueryDestination.DASHBOARD_WIDGET, defaultHolder.state.value.destination)
     }
 
+    /** Verifies state holder validation load and save branches. */
     @Test
-    fun testStateHolderValidationLoadAndSaveBranches() = runBlocking {
+    fun testStateHolderValidationLoadAndSaveBranches() = io.healthplatform.pulsequery.runAsyncTest {
         val successEngine = createUnconfinedMockEngine { request ->
             val path = request.url.encodedPath
             when {
@@ -227,6 +237,7 @@ class SaveQueryDialogTest : BaseComposeTest() {
         assertFalse(failHolder.state.value.isSaving)
     }
 
+    /** Verifies save query dialog compose widget dropdowns and save. */
     @Test
     fun testSaveQueryDialogComposeWidgetDropdownsAndSave() = runComposeUiTest {
         val engine = createUnconfinedMockEngine { request ->

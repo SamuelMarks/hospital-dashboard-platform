@@ -1,6 +1,4 @@
-"""
-Security tests for DuckDB filesystem sandboxing and isolation.
-"""
+"""Security tests for DuckDB filesystem sandboxing and isolation."""
 
 import os
 import tempfile
@@ -8,6 +6,7 @@ import tempfile
 import duckdb
 import pytest
 
+from app.core.result import Ok
 from app.database.duckdb import DuckDBManager
 
 
@@ -24,7 +23,9 @@ def test_duckdb_readonly_blocks_external_filesystem_access() -> None:
 
     # Open via DuckDBManager in read-only mode
     manager = DuckDBManager(tmp_path)
-    conn = manager.get_readonly_connection()
+    conn_res = manager.get_readonly_connection_result()
+    assert isinstance(conn_res, Ok)
+    conn = conn_res.value
 
     # Normal table read should succeed
     res = conn.execute("SELECT * FROM safe_table").fetchall()
@@ -46,7 +47,9 @@ def test_duckdb_readonly_blocks_external_filesystem_access() -> None:
 def test_duckdb_in_memory_readonly_sandbox() -> None:
   """Test that :memory: readonly mode is safely sandboxed against both external file reads and write queries."""
   manager = DuckDBManager(":memory:")
-  conn = manager.get_readonly_connection()
+  conn_res = manager.get_readonly_connection_result()
+  assert isinstance(conn_res, Ok)
+  conn = conn_res.value
 
   res = conn.execute("SELECT 42 AS answer").fetchall()
   assert res == [(42,)]

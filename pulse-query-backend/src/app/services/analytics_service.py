@@ -18,8 +18,13 @@ from sqlalchemy import String, cast, literal, null, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.core.result import AppResult, Ok
-from app.database.duckdb import DuckDBReadableConnectionProtocol, duckdb_manager, run_in_duckdb_thread
+from app.core.result import AppResult, Err, Ok
+from app.database.duckdb import (
+  DuckDBReadableConnectionProtocol,
+  duckdb_manager,
+  resolve_duckdb_connection_result,
+  run_in_duckdb_thread,
+)
 from app.models.alert_rule import AlertRule
 from app.models.chat import Conversation, Message, MessageCandidate
 from app.models.feedback import ExperimentLog
@@ -52,25 +57,28 @@ def _normalize_severity(raw_severity: str) -> SeverityLiteral:
 
 
 class AnalyticsService:
-  """
-  Domain service providing capacity alert evaluations and unified LLM candidate telemetry.
-  """
+  """Domain service providing capacity alert evaluations and unified LLM candidate telemetry."""
 
   def _fetch_census_rows_sync(
     self,
-    conn_factory: Callable[[], DuckDBReadableConnectionProtocol],
+    conn_factory: Callable[[], AppResult[DuckDBReadableConnectionProtocol] | DuckDBReadableConnectionProtocol],
   ) -> list[tuple[str, int, int]]:
     """
     Queries DuckDB synchronously for the latest unit census and historic peak capacity.
 
     Args:
-        conn_factory (Callable[[], DuckDBReadableConnectionProtocol]): Read-only DuckDB connection factory.
+        conn_factory (Callable[[], AppResult[DuckDBReadableConnectionProtocol] | DuckDBReadableConnectionProtocol]):
+            Read-only DuckDB connection factory.
 
     Returns:
         list[tuple[str, int, int]]: Tuples of `(unit_category, occupied_count, max_capacity)`.
     """
     with duckdb_manager.read_write_lock():
-      conn = conn_factory()
+      conn_res = resolve_duckdb_connection_result(conn_factory())
+      if isinstance(conn_res, Err):
+        logger.warning(f"Failed to query DuckDB census for alerts: {conn_res.error.message}")
+        return []
+      conn = conn_res.value
       try:
         cur = conn.cursor()
         query = """
@@ -105,14 +113,16 @@ class AnalyticsService:
   async def get_capacity_alerts_result(
     self,
     db: AsyncSession,
-    conn_factory: Callable[[], DuckDBReadableConnectionProtocol] | None = None,
+    conn_factory: Callable[[], AppResult[DuckDBReadableConnectionProtocol] | DuckDBReadableConnectionProtocol]
+    | None = None,
   ) -> AppResult[list[BedCapacityAlert]]:
     """
     Evaluates real-time DuckDB hospital census against active `AlertRule` records.
 
     Args:
         db (AsyncSession): Active PostgreSQL async session.
-        conn_factory (Callable[[], duckdb.DuckDBPyConnection] | None): Optional DuckDB connection factory.
+        conn_factory (Callable[[], AppResult[DuckDBReadableConnectionProtocol] | DuckDBReadableConnectionProtocol] | None):
+            Optional DuckDB connection factory.
 
     Returns:
         AppResult[list[BedCapacityAlert]]: `Ok(alerts)` containing triggered bed capacity alerts.
@@ -131,7 +141,7 @@ class AnalyticsService:
 
     alerts: list[BedCapacityAlert] = []
     now = datetime.now(UTC)
-    factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection
+    factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection_result
 
     try:
       rows = await run_in_duckdb_thread(self._fetch_census_rows_sync, factory)

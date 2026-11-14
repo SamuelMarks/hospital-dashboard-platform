@@ -34,9 +34,13 @@ MOCK_TEMPLATES = [
 async def test_provision_new_user_creates_dashboard(db_session: AsyncSession) -> None:
   """
   Test that a dashboard is created for the user.
+
   Uses the real db_session from conftest (in-memory SQLite/Postgres).
 
   Marked with asyncio to handle async DB session.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   # 1. Setup User
   user = User(id=MOCK_USER_ID, email="new@test.com", hashed_password="pw", is_active=True)
@@ -67,6 +71,7 @@ async def test_provision_new_user_creates_dashboard(db_session: AsyncSession) ->
 def test_provisioning_heuristic_logic() -> None:
   """
   Unit test for the visualization determination logic.
+
   Made synchronous as the method under test is synchronous.
   """
   svc = ProvisioningService()
@@ -95,6 +100,7 @@ def test_provisioning_heuristic_logic() -> None:
 def test_config_builder_injects_defaults() -> None:
   """
   Test that parameters in templates are replaced by defaults in the generated widget config.
+
   Made synchronous as the method under test is synchronous.
   """
   svc = ProvisioningService()
@@ -206,7 +212,12 @@ async def test_create_dashboard_from_templates_handles_empty_templates() -> None
 
 @pytest.mark.asyncio
 async def test_restore_defaults_calls_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
-  """restore_defaults should orchestrate name resolution and dashboard creation."""
+  """
+  restore_defaults should orchestrate name resolution and dashboard creation.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   svc = ProvisioningService()
   db = MagicMock()
   user = MagicMock()
@@ -221,7 +232,12 @@ async def test_restore_defaults_calls_helpers(monkeypatch: pytest.MonkeyPatch) -
 
 @pytest.mark.asyncio
 async def test_provisioning_edge_branches(db_session: AsyncSession) -> None:
-  """Verifies dashboard restoration suffix resolution and visual type heuristics on edge templates."""
+  """
+  Verifies dashboard restoration suffix resolution and visual type heuristics on edge templates.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   user = User(id=uuid.uuid4(), email=f"prov_{uuid.uuid4()}@test.com", hashed_password="pw", is_active=True)
   db_session.add(user)
   await db_session.commit()
@@ -302,11 +318,13 @@ def test_widget_model_subtitle_property_and_setter() -> None:
 def test_all_initial_templates_execute_and_return_rows() -> None:
   """
   Verifies that every template in `initial_templates.json` has a blueprint subtitle,
+
   executes cleanly against the seeded DuckDB tables, and returns non-empty rows.
   """
   import json
   from pathlib import Path
 
+  from app.core.result import Ok
   from app.database.duckdb import duckdb_manager
   from app.services.runners.sql import run_sql_widget
 
@@ -315,7 +333,9 @@ def test_all_initial_templates_execute_and_return_rows() -> None:
   assert len(raw_templates) >= 30
 
   svc = ProvisioningService()
-  conn = duckdb_manager.get_readonly_connection()
+  conn_res = duckdb_manager.get_readonly_connection_result()
+  assert isinstance(conn_res, Ok)
+  conn = conn_res.value
   try:
     cursor = conn.cursor()
     for item in raw_templates:

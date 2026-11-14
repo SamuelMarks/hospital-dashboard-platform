@@ -27,17 +27,13 @@ LlmConnectionStatus = Literal[
 
 
 class SQLGenerationRequest(BaseModel):
-  """
-  Request model for generating SQL from natural language.
-  """
+  """Request model for generating SQL from natural language."""
 
   prompt: str
 
 
 class SQLGenerationResponse(BaseModel):
-  """
-  Response model containing the generated SQL query.
-  """
+  """Response model containing the generated SQL query."""
 
   sql: str
 
@@ -45,9 +41,7 @@ class SQLGenerationResponse(BaseModel):
 
 
 class SQLExecutionRequest(BaseModel):
-  """
-  Request model for executing SQL and returning a preview result.
-  """
+  """Request model for executing SQL and returning a preview result."""
 
   sql: str
   max_rows: int | None = Field(default=100, ge=1, le=1000)
@@ -55,9 +49,7 @@ class SQLExecutionRequest(BaseModel):
 
 
 class SQLExecutionResponse(BaseModel):
-  """
-  Response model containing SQL execution results.
-  """
+  """Response model containing SQL execution results."""
 
   data: list[SqlRow]
   columns: list[str]

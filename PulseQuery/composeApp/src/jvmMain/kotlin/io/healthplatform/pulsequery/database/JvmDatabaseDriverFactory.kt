@@ -5,6 +5,7 @@ package io.healthplatform.pulsequery.database
 
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import io.healthplatform.pulsequery.core.result.runCatchingPulse
 import java.io.File
 
 /**
@@ -14,11 +15,11 @@ import java.io.File
  */
 class JvmDatabaseDriverFactory(private val dbFile: File? = null) : DatabaseDriverFactory {
     /**
-     * Creates and configures the JVM SQLite driver, ensuring the schema is initialized.
+     * Safely creates and configures the JVM SQLite driver wrapped in [Result], ensuring the schema is initialized.
      *
-     * @return Initialized [SqlDriver] backed by JDBC SQLite.
+     * @return [Result] containing initialized [SqlDriver] backed by JDBC SQLite, or [io.healthplatform.pulsequery.core.error.PulseQueryError].
      */
-    override fun createDriver(): SqlDriver {
+    override fun createDriverResult(): Result<SqlDriver> = runCatchingPulse {
         val url = if (dbFile != null) {
             "jdbc:sqlite:${dbFile.absolutePath}"
         } else {
@@ -28,6 +29,6 @@ class JvmDatabaseDriverFactory(private val dbFile: File? = null) : DatabaseDrive
         if (dbFile == null || !dbFile.exists()) {
             PulseQueryDatabase.Schema.create(driver)
         }
-        return driver
+        driver
     }
 }

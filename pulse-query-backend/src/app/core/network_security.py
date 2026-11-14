@@ -198,6 +198,7 @@ def validate_safe_url(
 ) -> tuple[bool, str | None]:
   """
   Validates a URL to prevent SSRF by ensuring it uses allowed schemes and does
+
   not target private, loopback, link-local, or cloud metadata endpoints.
 
   Args:
@@ -280,6 +281,7 @@ def resolve_and_pin_safe_ip_result(
 class SafeAsyncHTTPTransport(httpx.AsyncHTTPTransport):
   """
   Custom async HTTP transport verifying every request target URL including redirects
+
   against SSRF and private IP restrictions to prevent TOCTOU DNS rebinding vulnerabilities.
   """
 

@@ -55,7 +55,7 @@ register_orm_models()
 
 async def _background_ingest_loop(interval_minutes: int) -> None:
   """
-  Periodically triggers DuckDB CSV re-ingestion in the background.
+  Periodically triggers DuckDB CSV re-ingestion on a worker thread in the background.
 
   Args:
       interval_minutes (int): Ingestion loop frequency in minutes.
@@ -63,11 +63,17 @@ async def _background_ingest_loop(interval_minutes: int) -> None:
   while True:
     try:
       await asyncio.sleep(interval_minutes * 60)
-      data_ingestion_service.ingest_all_csvs()
+      await asyncio.to_thread(data_ingestion_service.ingest_all_csvs)
     except asyncio.CancelledError:
       break
-    except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError):
-      pass
+    except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as exc:
+      logger.exception("Background DuckDB CSV ingestion failed")
+      diagnostics_registry.add_warning(
+        code="DUCKDB_BACKGROUND_INGEST_FAILED",
+        message=f"Scheduled DuckDB CSV re-ingestion failed: {exc}",
+        severity="warning",
+        remediation="Verify CSV source files and DuckDB write permissions via POST /api/v1/system/reingest.",
+      )
 
 
 @asynccontextmanager
@@ -99,15 +105,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
       remediation="Run 'uv run alembic upgrade head' and verify PostgreSQL connection settings.",
     )
 
-  # 2. DuckDB Auto-Ingestion (Data Layer)
+  # 2. DuckDB Auto-Ingestion (Data Layer offloaded from event loop)
   duckdb_manager.validate_duckdb_storage()
-  data_ingestion_service.ingest_all_csvs()
+  await asyncio.to_thread(data_ingestion_service.ingest_all_csvs)
 
   # 3. Seed Content (Template Registry)
   await TemplateSeeder.seed_defaults()
 
-  # 4. DuckDB Initialization (Macros/Functions)
-  init_duckdb_on_startup()
+  # 4. DuckDB Initialization (Macros/Functions offloaded from event loop)
+  await asyncio.to_thread(init_duckdb_on_startup)
   duckdb_manager.validate_duckdb_storage()
 
   # 5. Optional Background Re-ingestion Scheduler
@@ -120,6 +126,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
   if ingest_task is not None:
     ingest_task.cancel()
 
+  duckdb_manager.close_readonly_pool()
   await engine.dispose()
 
 

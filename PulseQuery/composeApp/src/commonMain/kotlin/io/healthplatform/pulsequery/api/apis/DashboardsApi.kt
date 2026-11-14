@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.healthplatform.pulsequery.api.models.DashboardCreate
 import io.healthplatform.pulsequery.api.models.DashboardResponse
 import io.healthplatform.pulsequery.api.models.DashboardShareCreate
@@ -76,13 +74,13 @@ open class DashboardsApi : ApiClient {
      * @param dashboardId Target dashboard identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return DashboardResponse
+     * @return Result<DashboardResponse>
      */
     open suspend fun cloneDashboardApiV1DashboardsDashboardIdClonePost(
         dashboardId: kotlin.String,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<DashboardResponse> {
+    ): Result<DashboardResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -101,11 +99,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -113,12 +111,12 @@ open class DashboardsApi : ApiClient {
      * Create a new empty dashboard.
      * @param dashboardCreate Dashboard creation payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return DashboardResponse
+     * @return Result<DashboardResponse>
      */
     open suspend fun createDashboardApiV1DashboardsPost(
         dashboardCreate: DashboardCreate,
         token: kotlin.String? = null
-    ): HttpResponse<DashboardResponse> {
+    ): Result<DashboardResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = dashboardCreate
@@ -135,11 +133,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -149,14 +147,14 @@ open class DashboardsApi : ApiClient {
      * @param widgetIn Widget creation payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return WidgetResponse
+     * @return Result<WidgetResponse>
      */
     open suspend fun createWidgetApiV1DashboardsDashboardIdWidgetsPost(
         dashboardId: kotlin.String,
         widgetIn: WidgetIn,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<WidgetResponse> {
+    ): Result<WidgetResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = widgetIn
@@ -174,11 +172,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -187,13 +185,13 @@ open class DashboardsApi : ApiClient {
      * @param dashboardId Target dashboard identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return void
+     * @return Result<Unit>
      */
     open suspend fun deleteDashboardApiV1DashboardsDashboardIdDelete(
         dashboardId: kotlin.String,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<Unit> {
+    ): Result<Unit> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -212,11 +210,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -226,14 +224,14 @@ open class DashboardsApi : ApiClient {
      * @param shareId Target share record identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return void
+     * @return Result<Unit>
      */
     open suspend fun deleteDashboardShareApiV1DashboardsDashboardIdSharesShareIdDelete(
         dashboardId: kotlin.String,
         shareId: kotlin.String,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<Unit> {
+    ): Result<Unit> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -252,11 +250,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -265,13 +263,13 @@ open class DashboardsApi : ApiClient {
      * @param widgetId Target widget identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return void
+     * @return Result<Unit>
      */
     open suspend fun deleteWidgetApiV1DashboardsWidgetsWidgetIdDelete(
         widgetId: kotlin.String,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<Unit> {
+    ): Result<Unit> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -290,11 +288,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -304,14 +302,14 @@ open class DashboardsApi : ApiClient {
      * @param format Export file format ('json' or 'csv') (optional, default to "json")
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return kotlin.String
+     * @return Result<kotlin.String>
      */
     open suspend fun exportDashboardApiV1DashboardsDashboardIdExportGet(
         dashboardId: kotlin.String,
         format: kotlin.String? = "json",
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<kotlin.String> {
+    ): Result<kotlin.String> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -331,11 +329,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -344,13 +342,13 @@ open class DashboardsApi : ApiClient {
      * @param dashboardId Target dashboard identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return kotlin.ByteArray
+     * @return Result<kotlin.ByteArray>
      */
     open suspend fun exportDashboardPdfApiV1DashboardsDashboardIdExportPdfGet(
         dashboardId: kotlin.String,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<kotlin.ByteArray> {
+    ): Result<kotlin.ByteArray> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -369,11 +367,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -384,7 +382,7 @@ open class DashboardsApi : ApiClient {
      * @param format Export file format ('json' or 'csv') (optional, default to "json")
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return kotlin.String
+     * @return Result<kotlin.String>
      */
     open suspend fun exportWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdExportGet(
         dashboardId: kotlin.String,
@@ -392,7 +390,7 @@ open class DashboardsApi : ApiClient {
         format: kotlin.String? = "json",
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<kotlin.String> {
+    ): Result<kotlin.String> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -412,11 +410,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -425,13 +423,13 @@ open class DashboardsApi : ApiClient {
      * @param dashboardId Target dashboard identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return DashboardResponse
+     * @return Result<DashboardResponse>
      */
     open suspend fun getDashboardApiV1DashboardsDashboardIdGet(
         dashboardId: kotlin.String,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<DashboardResponse> {
+    ): Result<DashboardResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -450,11 +448,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -463,13 +461,13 @@ open class DashboardsApi : ApiClient {
      * @param dashboardId Target dashboard identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return kotlin.collections.List<DashboardShareResponse>
+     * @return Result<kotlin.collections.List<DashboardShareResponse>>
      */
     open suspend fun listDashboardSharesApiV1DashboardsDashboardIdSharesGet(
         dashboardId: kotlin.String,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<DashboardShareResponse>> {
+    ): Result<kotlin.collections.List<DashboardShareResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -488,22 +486,22 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * List Dashboards
      * List all dashboards owned by or shared with the current user.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<DashboardResponse>
+     * @return Result<kotlin.collections.List<DashboardResponse>>
      */
     open suspend fun listDashboardsApiV1DashboardsGet(
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<DashboardResponse>> {
+    ): Result<kotlin.collections.List<DashboardResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -521,22 +519,22 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * List Dashboards
      * List all dashboards owned by or shared with the current user.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<DashboardResponse>
+     * @return Result<kotlin.collections.List<DashboardResponse>>
      */
     open suspend fun listDashboardsApiV1DashboardsGet_0(
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<DashboardResponse>> {
+    ): Result<kotlin.collections.List<DashboardResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -554,11 +552,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -568,14 +566,14 @@ open class DashboardsApi : ApiClient {
      * @param widgetReorderRequest Widget reorder payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return kotlin.collections.Map<kotlin.String, JsonElement>
+     * @return Result<kotlin.collections.Map<kotlin.String, JsonElement>>
      */
     open suspend fun reorderWidgetsApiV1DashboardsDashboardIdReorderPost(
         dashboardId: kotlin.String,
         widgetReorderRequest: WidgetReorderRequest,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.Map<kotlin.String, JsonElement>> {
+    ): Result<kotlin.collections.Map<kotlin.String, JsonElement>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = widgetReorderRequest
@@ -593,22 +591,22 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
      * Restore Default Dashboard
      * Re-creates the standard &#39;Hospital Command Center&#39; dashboard. If the dashboard already exists, creates a copy with a suffix to prevent data loss. Populates the dashboard with all currently active templates in the registry.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return DashboardResponse
+     * @return Result<DashboardResponse>
      */
     open suspend fun restoreDefaultDashboardApiV1DashboardsRestoreDefaultsPost(
         token: kotlin.String? = null
-    ): HttpResponse<DashboardResponse> {
+    ): Result<DashboardResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -626,11 +624,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -640,14 +638,14 @@ open class DashboardsApi : ApiClient {
      * @param dashboardShareCreate Dashboard share creation payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return DashboardShareResponse
+     * @return Result<DashboardShareResponse>
      */
     open suspend fun shareDashboardApiV1DashboardsDashboardIdSharesPost(
         dashboardId: kotlin.String,
         dashboardShareCreate: DashboardShareCreate,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<DashboardShareResponse> {
+    ): Result<DashboardShareResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = dashboardShareCreate
@@ -665,11 +663,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -679,14 +677,14 @@ open class DashboardsApi : ApiClient {
      * @param dashboardCreate Dashboard creation payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return DashboardResponse
+     * @return Result<DashboardResponse>
      */
     open suspend fun updateDashboardApiV1DashboardsDashboardIdPut(
         dashboardId: kotlin.String,
         dashboardCreate: DashboardCreate,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<DashboardResponse> {
+    ): Result<DashboardResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = dashboardCreate
@@ -704,11 +702,11 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -718,14 +716,14 @@ open class DashboardsApi : ApiClient {
      * @param widgetUpdate Widget update payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
      * @param acceptLanguage Preferred response language header (optional)
-     * @return WidgetResponse
+     * @return Result<WidgetResponse>
      */
     open suspend fun updateWidgetApiV1DashboardsWidgetsWidgetIdPut(
         widgetId: kotlin.String,
         widgetUpdate: WidgetUpdate,
         token: kotlin.String? = null,
         acceptLanguage: kotlin.String? = null
-    ): HttpResponse<WidgetResponse> {
+    ): Result<WidgetResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = widgetUpdate
@@ -743,10 +741,10 @@ open class DashboardsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

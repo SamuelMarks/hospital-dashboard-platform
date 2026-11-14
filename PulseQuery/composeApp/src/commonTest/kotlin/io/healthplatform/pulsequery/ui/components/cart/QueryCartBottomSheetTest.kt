@@ -32,18 +32,26 @@ import kotlin.test.assertTrue
  */
 class QueryCartBottomSheetTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.queryCartRepository.clearCart()
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.queryCartRepository.clearCart()
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes install mock client.
+     *
+     * @param status Status input.
+     * @param body Body input.
+     */
     private fun installMockClient(status: HttpStatusCode, body: String) {
         val mockEngine = createUnconfinedMockEngine {
             respond(
@@ -61,6 +69,7 @@ class QueryCartBottomSheetTest : io.healthplatform.pulsequery.testing.BaseCompos
         )
     }
 
+    /** Verifies empty query cart rendering. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testEmptyQueryCartRendering() = runComposeUiTest {
@@ -77,6 +86,7 @@ class QueryCartBottomSheetTest : io.healthplatform.pulsequery.testing.BaseCompos
         onNodeWithText("Your query cart is empty. Stage queries from SQL Editor or Chat.").assertExists()
     }
 
+    /** Verifies staged queries rendering and actions. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testStagedQueriesRenderingAndActions() = runComposeUiTest {
@@ -109,6 +119,7 @@ class QueryCartBottomSheetTest : io.healthplatform.pulsequery.testing.BaseCompos
         assertEquals(0, AppContainer.queryCartRepository.stagedQueries.value.size)
     }
 
+    /** Verifies remove single staged query and deploy success. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testRemoveSingleStagedQueryAndDeploySuccess() = runComposeUiTest {
@@ -151,6 +162,7 @@ class QueryCartBottomSheetTest : io.healthplatform.pulsequery.testing.BaseCompos
         assertEquals(0, AppContainer.queryCartRepository.stagedQueries.value.size)
     }
 
+    /** Verifies deploy failure shows error. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testDeployFailureShowsError() = runComposeUiTest {
@@ -177,8 +189,9 @@ class QueryCartBottomSheetTest : io.healthplatform.pulsequery.testing.BaseCompos
         assertEquals(1, AppContainer.queryCartRepository.stagedQueries.value.size)
     }
 
+    /** Verifies deploy staged queries to dashboard helper. */
     @Test
-    fun testDeployStagedQueriesToDashboardHelper() = kotlinx.coroutines.runBlocking {
+    fun testDeployStagedQueriesToDashboardHelper() = io.healthplatform.pulsequery.runAsyncTest {
         installMockClient(
             HttpStatusCode.Created,
             """{"id":"w-1","dashboard_id":"dash-1","title":"Q1","type":"SQL","visualization":"table","config":{"query":"SELECT 1"}}"""

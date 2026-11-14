@@ -32,6 +32,7 @@ class CoverageError(RuntimeError):
 def scan_for_typing_and_reflection_smells(scan_dirs: Iterable[Path] | None = None) -> list[str]:
   """
   Scans Python ASTs for forbidden `Any`/`object` usages, `__dict__` reflection,
+
   `typing.cast`, and `getattr`/`setattr`/`hasattr` calls.
 
   Args:
@@ -95,17 +96,20 @@ def scan_for_coverage_bypasses() -> list[str]:
 
 def run(cmd: list[str], cwd: Path | None = None) -> None:
   """
-  Runs a subprocess command and logs non-zero exit codes.
+  Runs a subprocess command and raises `CoverageError` on non-zero exit codes.
 
   Args:
       cmd (list[str]): Command and argument tokens.
       cwd (Path | None): Optional working directory path.
+
+  Raises:
+      CoverageError: If the command exits with a non-zero return code.
   """
   print(f"+ {' '.join(cmd)}")
   try:
     subprocess.run(cmd, cwd=str(cwd) if cwd else None, check=True)
   except subprocess.CalledProcessError as exc:
-    print(f"Warning: Command failed with exit code {exc.returncode}")
+    raise CoverageError(f"Command {' '.join(cmd)} failed with exit code {exc.returncode}") from exc
 
 
 def format_percent(value: float) -> str:
@@ -120,7 +124,7 @@ def format_percent(value: float) -> str:
   """
   rounded = round(value, 1)
   if abs(rounded - round(rounded)) < 0.05:
-    return str(int(round(rounded)))
+    return str(round(rounded))
   return f"{rounded:.1f}"
 
 

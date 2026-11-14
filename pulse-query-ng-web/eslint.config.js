@@ -89,8 +89,8 @@ module.exports = defineConfig([
       ],
       '@typescript-eslint/no-empty-function': 'error',
       '@typescript-eslint/ban-ts-comment': 'error',
-      'no-useless-assignment': 'off',
-      'no-empty': 'off',
+      'no-useless-assignment': 'error',
+      'no-empty': 'error',
       '@angular-eslint/prefer-inject': 'error',
       '@angular-eslint/no-empty-lifecycle-method': 'error',
       '@angular-eslint/no-input-rename': ['error', { allowedNames: ['widget'] }],
@@ -102,7 +102,14 @@ module.exports = defineConfig([
           style: 'camelCase',
         },
       ],
-      '@angular-eslint/component-selector': 'off',
+      '@angular-eslint/component-selector': [
+        'error',
+        {
+          type: 'element',
+          prefix: ['app', 'viz'],
+          style: 'kebab-case',
+        },
+      ],
     },
   },
   {
@@ -123,7 +130,8 @@ module.exports = defineConfig([
     rules: {
       '@angular-eslint/template/click-events-have-key-events': 'error',
       '@angular-eslint/template/interactive-supports-focus': 'error',
-      '@angular-eslint/template/no-negated-async': 'off',
+      '@angular-eslint/template/no-negated-async': 'error',
+      '@angular-eslint/template/prefer-ngsrc': 'error',
       '@angular-eslint/template/label-has-associated-control': 'error',
       '@angular-eslint/template/alt-text': 'error',
       '@angular-eslint/template/elements-content': 'error',

@@ -25,10 +25,14 @@ import kotlinx.serialization.Serializable
 /**
  * Quantitative comparison of a single operational KPI across Manual Historical, Expert-Attained Baseline (Gurobi/MPAX reference), and User + LLM MPAX Policy.  Attributes:     metric_key (str): Machine-readable metric key.     label (str): Human-readable metric label.     unit_label (str): Measurement unit (e.g., `'patient-days'`, `'cancellations/mo'`, `'$/patient-day'`).     lower_is_better (bool): True if lower values represent better clinical/operational performance.     manual_historical_value (float): Value under current unoptimized hospital operations.     expert_baseline_value (float): Value attained by optimization experts (graduate-student baseline).     llm_mpax_value (float): Value attained by the decision maker using the LLM + JAX/MPAX interface.     improvement_vs_manual_pct (float): Percentage improvement of `llm_mpax_value` over `manual_historical_value`.     expert_attainment_pct (float): Percentage of the expert baseline improvement captured by the user's policy.
  *
- * @property metricKey * @param label
- * @property unitLabel * @param manualHistoricalValue
- * @property expertBaselineValue * @param llmMpaxValue
- * @property improvementVsManualPct * @param expertAttainmentPct
+ * @property metricKey `metricKey` property value.
+ * @property label `label` property value.
+ * @property unitLabel `unitLabel` property value.
+ * @property manualHistoricalValue `manualHistoricalValue` property value.
+ * @property expertBaselineValue `expertBaselineValue` property value.
+ * @property llmMpaxValue `llmMpaxValue` property value.
+ * @property improvementVsManualPct `improvementVsManualPct` property value.
+ * @property expertAttainmentPct `expertAttainmentPct` property value.
  * @property lowerIsBetter */
 @Serializable
 data class ExpertBaselineMetricItem(

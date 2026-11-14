@@ -25,9 +25,12 @@ import kotlinx.serialization.Serializable
 /**
  * Metadata describing a one-click Quick Action button in the Hospital Optimization Workspace.  Attributes:     action_id (QuickActionType): Canonical Quick Action identifier.     label (str): Display label shown on the Quick Action chip.     icon (str): Icon identifier or emoji badge matching the alpha bed-use tool.     description (str): Explanation of the analysis or optimization performed.     use_case (OptimizationUseCase): Associated clinical optimization use case.     default_prompt (str): Default natural-language prompt associated with this action.
  *
- * @property actionId * @param label
- * @property icon * @param description
- * @property useCase * @param defaultPrompt
+ * @property actionId `actionId` property value.
+ * @property label `label` property value.
+ * @property icon `icon` property value.
+ * @property description `description` property value.
+ * @property useCase `useCase` property value.
+ * @property defaultPrompt `defaultPrompt` property value.
  */
 @Serializable
 data class QuickActionDefinitionSchema(

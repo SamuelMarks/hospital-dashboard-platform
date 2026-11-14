@@ -25,7 +25,8 @@ import kotlinx.serialization.Serializable
 /**
  * Payload supplying reset token and the replacement password.
  *
- * @property token * @param newPassword
+ * @property token `token` property value.
+ * @property newPassword `newPassword` property value.
  */
 @Serializable
 data class ResetPasswordRequest(

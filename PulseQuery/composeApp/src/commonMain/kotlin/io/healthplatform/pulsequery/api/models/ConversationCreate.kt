@@ -18,21 +18,53 @@
 
 package io.healthplatform.pulsequery.api.models
 
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectSerializer
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectWriter
+import io.healthplatform.pulsequery.api.infrastructure.optField
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
- * Payload for starting a new conversation. If 'message' is provided, the conversation is initialized with it.
+ * Payload for starting a new conversation.
  *
  * @property title Optional conversation title.
  * @property message Initial message to kickstart the chat.
  * @property targetModels Optional list of model IDs to query.
  * @property asyncPoll Whether to return a pending assistant message immediately and poll for completion.
  */
-@Serializable
+@Serializable(with = ConversationCreate.Codec::class)
 data class ConversationCreate(
     @SerialName(value = "title") val title: kotlin.String? = null,
     @SerialName(value = "message") val message: kotlin.String? = null,
     @SerialName(value = "target_models") val targetModels: kotlin.collections.List<kotlin.String>? = null,
     @SerialName(value = "async_poll") val asyncPoll: kotlin.Boolean? = null
-)
+) {
+    /** JSON object codec for [ConversationCreate]. */
+    object Codec : JsonObjectSerializer<ConversationCreate>(
+        "io.healthplatform.pulsequery.api.models.ConversationCreate"
+    ) {
+        private val strNullSer = String.serializer().nullable
+        private val strListNullSer = ListSerializer(String.serializer()).nullable
+        private val boolNullSer = Boolean.serializer().nullable
+
+        override fun fromJsonObject(json: Json, obj: JsonObject): ConversationCreate =
+            ConversationCreate(
+                title = obj.optField(json, "title", strNullSer, null),
+                message = obj.optField(json, "message", strNullSer, null),
+                targetModels = obj.optField(json, "target_models", strListNullSer, null),
+                asyncPoll = obj.optField(json, "async_poll", boolNullSer, null)
+            )
+
+        override fun writeFields(writer: JsonObjectWriter, value: ConversationCreate) {
+            writer.put("title", strNullSer, value.title, null)
+            writer.put("message", strNullSer, value.message, null)
+            writer.put("target_models", strListNullSer, value.targetModels, null)
+            writer.put("async_poll", boolNullSer, value.asyncPoll, null)
+        }
+    }
+}

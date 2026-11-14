@@ -11,9 +11,7 @@ from app.schemas.json_types import JsonValue
 
 
 class AdminSetting(Base):
-  """
-  SQLAlchemy model representing a system-wide setting.
-  """
+  """SQLAlchemy model representing a system-wide setting."""
 
   __tablename__ = "admin_settings"
 
@@ -22,5 +20,10 @@ class AdminSetting(Base):
   setting_value: Mapped[JsonValue] = mapped_column(JSONB, nullable=True)
 
   def __repr__(self) -> str:
-    """Return distinct string representation."""
+    """
+    Return distinct string representation.
+
+    Returns:
+        str: Formatted `AdminSetting` debug representation.
+    """
     return f"<AdminSetting {self.setting_key}>"

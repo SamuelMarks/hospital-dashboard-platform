@@ -37,6 +37,7 @@ async def refresh_dashboard(
 ) -> dict[UUID, WidgetCachePayload]:
   """
   Refreshes data for ALL widgets in a specific dashboard.
+
   Injects `global_params` into SQL queries before execution.
 
   Args:
@@ -60,7 +61,7 @@ async def refresh_dashboard(
     authorization=authorization,
     http_runner_fn=run_http_widget,
     sql_runner_fn=run_sql_widget,
-    conn_factory=duckdb_manager.get_readonly_connection,
+    conn_factory=duckdb_manager.get_readonly_connection_result,
     cache_svc=cache_service,
   )
   return unwrap_or_raise_http(res)
@@ -81,6 +82,7 @@ async def refresh_widget(
 ) -> dict[UUID, WidgetCachePayload]:
   """
   Refreshes data for a SINGLE widget.
+
   Supports `?force_refresh=true` to bypass cache, optional `natural_text` and `processor`
   (either as query params or inside `WidgetRefreshRequest`), and optional global filter parameters.
 
@@ -122,7 +124,7 @@ async def refresh_widget(
     processor=effective_processor,
     http_runner_fn=run_http_widget,
     sql_runner_fn=run_sql_widget,
-    conn_factory=duckdb_manager.get_readonly_connection,
+    conn_factory=duckdb_manager.get_readonly_connection_result,
     cache_svc=cache_service,
   )
   return unwrap_or_raise_http(res)

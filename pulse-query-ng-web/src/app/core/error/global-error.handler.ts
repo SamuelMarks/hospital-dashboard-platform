@@ -5,6 +5,7 @@
  */
 
 import { ErrorHandler, Service, Injector, inject } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { HttpErrorResponse } from '@angular/common/http';
 import { BehaviorSubject } from 'rxjs';
@@ -22,6 +23,8 @@ import { BehaviorSubject } from 'rxjs';
 export class GlobalErrorHandler implements ErrorHandler {
   /** Angular dependency injector used to lazily resolve `MatSnackBar` without cyclic dependency issues. */
   private readonly injector = inject(Injector);
+  /** Injected DOM document reference for SSR-safe window reload access. */
+  private readonly document = inject(DOCUMENT);
 
   /**
    * Reactive stream of errors happened in the app.
@@ -67,12 +70,14 @@ export class GlobalErrorHandler implements ErrorHandler {
       .subscribe(() => this.reloadApp());
   }
 
-  /** Reloads the current browser window to recover from a fatal runtime error. */
+  /** Reloads the current browser window to recover from a fatal runtime error when running in a browser. */
   reloadApp(): void {
+    const win = this.document.defaultView;
+    if (!win) return;
     try {
-      window.location.reload();
+      win.location.reload();
     } catch {
-      // Ignore reload errors in non-browser environments (e.g., tests).
+      // Ignore reload errors in non-navigable test environments (e.g., JSDOM).
     }
   }
 

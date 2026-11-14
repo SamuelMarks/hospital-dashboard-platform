@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -126,10 +127,11 @@ internal fun normalizeTimeRangeSelection(preset: String): String? {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@NonRestartableComposable
 fun FilterRibbon(
     activeDepartment: String?,
     activeTimeRange: String?,
-    onFiltersChanged: (department: String?, timeRange: String?) -> Unit,
+    onFiltersChanged: (String?, String?) -> Unit,
     onResetFilters: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -159,7 +161,7 @@ fun FilterRibbon(
 private fun FilterRibbonContent(
     activeDepartment: String?,
     activeTimeRange: String?,
-    onFiltersChanged: (department: String?, timeRange: String?) -> Unit,
+    onFiltersChanged: (String?, String?) -> Unit,
     onResetFilters: () -> Unit
 ) {
     var showDeptMenu by remember { mutableStateOf(false) }

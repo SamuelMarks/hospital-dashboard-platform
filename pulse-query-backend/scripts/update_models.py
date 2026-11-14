@@ -34,8 +34,14 @@ def get_ollama_models() -> list[tuple[str, str]]:
   """
   print("🔍 Inspecting Ollama...")
   try:
-    result = subprocess.run(["ollama", "list"], capture_output=True, text=True, timeout=5)
-
+    result = subprocess.run(["ollama", "list"], capture_output=True, text=True, timeout=5, check=False)
+  except FileNotFoundError:
+    print("   ❌ Ollama not found in PATH.")
+    return []
+  except Exception as e:
+    print(f"   ❌ Error checking Ollama: {e}")
+    return []
+  else:
     if result.returncode != 0:
       print("   ⚠️ Ollama command failed (is it running?)")
       return []
@@ -54,13 +60,6 @@ def get_ollama_models() -> list[tuple[str, str]]:
       print(f"   ✅ Found: {model_id} (Alias: {alias})")
 
     return models
-
-  except FileNotFoundError:
-    print("   ❌ Ollama not found in PATH.")
-    return []
-  except Exception as e:
-    print(f"   ❌ Error checking Ollama: {e}")
-    return []
 
 
 def _prettify_model_name(raw: str) -> str:
@@ -115,9 +114,7 @@ def update_env_file(ollama_models: list[tuple[str, str]]) -> None:
 
 
 def inspect_cloud_keys() -> None:
-  """
-  Checks for the presence of cloud LLM API keys in the environment and prints their status.
-  """
+  """Checks for the presence of cloud LLM API keys in the environment and prints their status."""
   keys = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY", "MISTRAL_API_KEY", "XAI_API_KEY")
 
   nl = chr(10)
@@ -130,13 +127,11 @@ def inspect_cloud_keys() -> None:
       found = True
 
   if not found:
-    print("   ℹ️ No cloud API keys found in current environment.")
+    print("   [INFO] No cloud API keys found in current environment.")
 
 
 def main() -> None:
-  """
-  CLI entry point inspecting local Ollama models and cloud API keys and updating `.env`.
-  """
+  """CLI entry point inspecting local Ollama models and cloud API keys and updating `.env`."""
   print("=== Pulse Query Model Updater ===")
 
   local_models = get_ollama_models()

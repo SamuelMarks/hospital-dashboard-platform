@@ -30,9 +30,7 @@ router = APIRouter()
 
 
 class BenchmarkProgressUpdateRequest(BaseModel):
-  """
-  Request payload for updating active benchmark execution progress telemetry.
-  """
+  """Request payload for updating active benchmark execution progress telemetry."""
 
   active: bool
   completed: int
@@ -59,6 +57,7 @@ async def get_sql_benchmarks() -> list[BenchmarkScenarioSchema]:
 async def get_optimization_benchmarks() -> list[BenchmarkScenarioSchema]:
   """
   Returns the gold-standard Hospital Operations Optimization benchmarks across
+
   Use Case 1 (`service_unit`), Use Case 2 (`surgical_scheduling`), and Use Case 3 (`staffing_optimization`).
 
   Returns:

@@ -16,6 +16,7 @@ import io.healthplatform.pulsequery.api.models.DashboardShareResponse
 import io.healthplatform.pulsequery.awaitIdle
 import io.healthplatform.pulsequery.createUnconfinedMockEngine
 import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.runAsyncTest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -26,7 +27,6 @@ import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -42,17 +42,25 @@ import kotlin.test.assertTrue
  */
 class DashboardShareDialogTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes create client.
+     *
+     * @param engine Engine input.
+     * @return Configured mock [HttpClient].
+     */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
         expectSuccess = true
         install(ContentNegotiation) {
@@ -108,8 +116,9 @@ class DashboardShareDialogTest : io.healthplatform.pulsequery.testing.BaseCompos
         AppContainer.setHttpClientForTest(client)
     }
 
+    /** Verifies dashboard share state and view model all branches. */
     @Test
-    fun testDashboardShareStateAndViewModelAllBranches() = runBlocking {
+    fun testDashboardShareStateAndViewModelAllBranches() = io.healthplatform.pulsequery.runAsyncTest {
         val sampleShare = DashboardShareResponse(
             id = "s-1",
             dashboardId = "dash-1",
@@ -189,6 +198,7 @@ class DashboardShareDialogTest : io.healthplatform.pulsequery.testing.BaseCompos
         assertEquals("Backend share failure", vmFail.state.value.error)
     }
 
+    /** Verifies share dialog load and invite. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testShareDialogLoadAndInvite() = runComposeUiTest {
@@ -226,6 +236,7 @@ class DashboardShareDialogTest : io.healthplatform.pulsequery.testing.BaseCompos
         assertTrue(dismissed)
     }
 
+    /** Verifies share dialog revoke share. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testShareDialogRevokeShare() = runComposeUiTest {

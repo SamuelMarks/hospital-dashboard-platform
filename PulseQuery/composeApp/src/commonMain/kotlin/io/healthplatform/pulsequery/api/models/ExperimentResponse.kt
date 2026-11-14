@@ -25,9 +25,12 @@ import kotlinx.serialization.Serializable
 /**
  * Return schema containing the UUID and list of anonymous candidates.
  *
- * @property promptText * @param id
- * @property userId * @param createdAt
- * @property promptStrategy * @param candidates
+ * @property promptText `promptText` property value.
+ * @property id `id` property value.
+ * @property userId `userId` property value.
+ * @property createdAt `createdAt` property value.
+ * @property promptStrategy `promptStrategy` property value.
+ * @property candidates `candidates` property value.
  */
 @Serializable
 data class ExperimentResponse(

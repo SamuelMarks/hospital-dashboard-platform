@@ -3,7 +3,9 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Component, input, output, signal, NO_ERRORS_SCHEMA } from '@angular/core';
+import { provideHttpClient, withXhr } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal, WritableSignal } from '@angular/core';
 import { WidgetEditorDialog, WidgetEditorData } from './widget-editor.dialog';
 import { WidgetResponse, DashboardsService, DashboardResponse } from '../api-client';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
@@ -16,40 +18,38 @@ import {
   SQL_NO_MODEL_OPTION,
 } from '../shared/services/processor-catalog.service';
 import { of, throwError } from 'rxjs';
-import { readTemplate } from '../../test-utils/component-resources';
-import { createMockInputEvent } from '../../test-utils/mock-factories';
 import { vi } from 'vitest';
 
-/** Mock SQL builder component for unit testing `WidgetEditorDialog`. */
-@Component({
-  selector: 'app-sql-builder',
-  template: '<div data-testid="mock-sql-builder"></div>',
-})
-class MockSqlBuilderComponent {
-  /** Dashboard ID input. */
-  readonly dashboardId = input<string | undefined>();
-  /** Widget ID input. */
-  readonly widgetId = input<string | undefined>();
-  /** Initial SQL input. */
-  readonly initialSql = input<string | undefined>();
-  /** SQL change output. */
-  readonly sqlChange = output<string>();
+/**
+ * Mock representation of a processor model option for catalog signal tests.
+ */
+interface MockProcessorOption {
+  /** Unique processor identifier. */
+  id: string;
+  /** Display label shown in select options. */
+  name: string;
+  /** Backing model provider key. */
+  provider: string;
+  /** Whether the processor executes locally. */
+  isLocal: boolean;
+  /** Grouping category for optgroup rendering. */
+  category: string;
 }
 
-/** Mock HTTP config component for unit testing `WidgetEditorDialog`. */
-@Component({
-  selector: 'app-http-config',
-  template: '<div data-testid="mock-http-config"></div>',
-})
-class MockHttpConfigComponent {
-  /** Dashboard ID input. */
-  readonly dashboardId = input<string | undefined>();
-  /** Widget ID input. */
-  readonly widgetId = input<string | undefined>();
-  /** Initial config input. */
-  readonly initialConfig = input<Record<string, unknown> | undefined>();
-  /** Config change output. */
-  readonly configChange = output<Record<string, unknown>>();
+/**
+ * Mock representation of ProcessorCatalogService used in WidgetEditorDialog tests.
+ */
+interface MockProcessorCatalog {
+  /** All available processors signal. */
+  processors: WritableSignal<(typeof SQL_NO_MODEL_OPTION)[]>;
+  /** Direct SQL processor options signal. */
+  sqlProcessors: WritableSignal<(typeof SQL_NO_MODEL_OPTION)[]>;
+  /** Local Ollama processor options signal. */
+  ollamaProcessors: WritableSignal<MockProcessorOption[]>;
+  /** Configured any-llm processor options signal. */
+  anyLlmProcessors: WritableSignal<MockProcessorOption[]>;
+  /** Spy for loading processors on dialog initialization. */
+  loadProcessors: ReturnType<typeof vi.fn>;
 }
 
 describe('WidgetEditorDialog', () => {
@@ -62,8 +62,11 @@ describe('WidgetEditorDialog', () => {
   };
   let mockStore: {
     loadDashboard: ReturnType<typeof vi.fn>;
-    dataMap: ReturnType<typeof signal<Record<string, { columns?: string[] }>>>;
+    dataMap: ReturnType<
+      typeof signal<Record<string, { columns?: string[]; data?: Record<string, unknown>[] }>>
+    >;
   };
+  let mockProcessorCatalog: MockProcessorCatalog;
 
   const makeSqlWidget = (): WidgetResponse => ({
     id: 'w1',
@@ -86,7 +89,32 @@ describe('WidgetEditorDialog', () => {
     };
     mockStore = {
       loadDashboard: vi.fn(),
-      dataMap: signal({ w1: { columns: ['x', 'y'] } }),
+      dataMap: signal<Record<string, { columns?: string[]; data?: Record<string, unknown>[] }>>({
+        w1: { columns: ['x', 'y'] },
+      }),
+    };
+    mockProcessorCatalog = {
+      processors: signal([SQL_NO_MODEL_OPTION]),
+      sqlProcessors: signal([SQL_NO_MODEL_OPTION]),
+      ollamaProcessors: signal([
+        {
+          id: 'ollama:llama3',
+          name: 'Llama 3',
+          provider: 'ollama',
+          isLocal: true,
+          category: 'OLLAMA',
+        },
+      ]),
+      anyLlmProcessors: signal([
+        {
+          id: 'openai:gpt-4o',
+          name: 'GPT-4o',
+          provider: 'openai',
+          isLocal: false,
+          category: 'ANY_LLM',
+        },
+      ]),
+      loadProcessors: vi.fn(),
     };
 
     await TestBed.configureTestingModule({
@@ -98,42 +126,17 @@ describe('WidgetEditorDialog', () => {
         { provide: DashboardStore, useValue: mockStore },
         {
           provide: ProcessorCatalogService,
-          useValue: {
-            processors: signal([SQL_NO_MODEL_OPTION]),
-            sqlProcessors: signal([SQL_NO_MODEL_OPTION]),
-            ollamaProcessors: signal([
-              {
-                id: 'ollama:llama3',
-                name: 'Llama 3',
-                provider: 'ollama',
-                isLocal: true,
-                category: 'OLLAMA',
-              },
-            ]),
-            anyLlmProcessors: signal([
-              {
-                id: 'openai:gpt-4o',
-                name: 'GPT-4o',
-                provider: 'openai',
-                isLocal: false,
-                category: 'ANY_LLM',
-              },
-            ]),
-            loadProcessors: vi.fn(),
-          },
+          useValue: mockProcessorCatalog,
         },
+        provideHttpClient(withXhr()),
+        provideHttpClientTesting(),
       ],
     })
-      .overrideComponent(WidgetEditorDialog, {
-        remove: { imports: [SqlBuilderComponent, HttpConfigComponent] },
-        add: { imports: [MockSqlBuilderComponent, MockHttpConfigComponent] },
+      .overrideComponent(SqlBuilderComponent, {
+        set: { template: '<div data-testid="mock-sql-builder"></div>', imports: [] },
       })
-      .overrideComponent(WidgetEditorDialog, {
-        set: {
-          template: readTemplate('./widget-editor.dialog.html'),
-          templateUrl: undefined,
-          schemas: [NO_ERRORS_SCHEMA],
-        },
+      .overrideComponent(HttpConfigComponent, {
+        set: { template: '<div data-testid="mock-http-config"></div>', imports: [] },
       })
       .compileComponents();
 
@@ -154,6 +157,79 @@ describe('WidgetEditorDialog', () => {
 
     const httpBuilder = fixture.debugElement.query(By.css('[data-testid="mock-http-config"]'));
     expect(httpBuilder).toBeTruthy();
+  });
+
+  it('should hide visualization selector and body editors for TEXT widgets', () => {
+    component.data.widget = { ...sqlWidget, type: 'TEXT', visualization: 'markdown' };
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('[data-testid="editor-viz-type-select"]'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('[data-testid="mock-sql-builder"]'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('[data-testid="mock-http-config"]'))).toBeNull();
+    expect(
+      fixture.debugElement.query(By.css('[data-testid="natural-text-settings-panel"]')),
+    ).toBeNull();
+  });
+
+  it('should render SQL processor select when Ollama and any-llm processor lists are empty', () => {
+    mockProcessorCatalog.ollamaProcessors.set([]);
+    mockProcessorCatalog.anyLlmProcessors.set([]);
+    fixture.detectChanges();
+
+    expect(component.processorCatalog.ollamaProcessors()).toEqual([]);
+    expect(component.processorCatalog.anyLlmProcessors()).toEqual([]);
+    expect(
+      fixture.debugElement.query(By.css('[data-testid="editor-select-processor"]')),
+    ).toBeTruthy();
+  });
+
+  it('should handle visualization, processor, natural text, close, and save button template events', () => {
+    const saveSpy = vi.spyOn(component, 'saveSettings').mockImplementation(() => undefined);
+
+    const closeBtn = fixture.debugElement.query(By.css('button[mat-dialog-close]'));
+    expect(closeBtn).toBeTruthy();
+    closeBtn.triggerEventHandler('click', new MouseEvent('click'));
+    expect(mockDialogRef.close).toHaveBeenCalled();
+
+    const vizSelect = fixture.debugElement.query(By.css('[data-testid="editor-viz-type-select"]'));
+    vizSelect.triggerEventHandler('selectionChange', { value: 'table' });
+    fixture.detectChanges();
+    expect(component.effectiveVisualization()).toBe('table');
+    expect(component.supportsMapping()).toBe(false);
+
+    const nlToggle = fixture.debugElement.query(
+      By.css('[data-testid="editor-toggle-natural-text"]'),
+    );
+    nlToggle.triggerEventHandler('change', { checked: true });
+    fixture.detectChanges();
+    expect(component.allowNaturalText()).toBe(true);
+    expect(
+      fixture.debugElement.query(By.css('[data-testid="editor-input-natural-prompt"]')),
+    ).toBeTruthy();
+
+    const procSelect = fixture.debugElement.query(
+      By.css('[data-testid="editor-select-processor"]'),
+    );
+    procSelect.triggerEventHandler('selectionChange', { value: 'ollama:llama3' });
+    fixture.detectChanges();
+    expect(component.processor()).toBe('ollama:llama3');
+
+    component.isSaving.set(true);
+    fixture.detectChanges();
+    const saveMetadataBtn = fixture.debugElement.query(By.css('[data-testid="btn-save-metadata"]'));
+    expect((saveMetadataBtn.nativeElement as HTMLButtonElement).disabled).toBe(true);
+    component.isSaving.set(false);
+    fixture.detectChanges();
+
+    saveMetadataBtn.triggerEventHandler('click', null);
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+
+    const saveProcessorBtn = fixture.debugElement.query(
+      By.css('[data-testid="btn-save-processor-settings"]'),
+    );
+    expect(saveProcessorBtn).toBeTruthy();
+    saveProcessorBtn.triggerEventHandler('click', null);
+    expect(saveSpy).toHaveBeenCalledTimes(2);
   });
 
   it('should initialize xKey/yKey from config', () => {
@@ -335,14 +411,14 @@ describe('WidgetEditorDialog', () => {
 
   it('should trigger editor save handlers from template outputs', () => {
     const spy = vi.spyOn(component, 'handleEditorSave');
-    const sqlBuilder = fixture.debugElement.query(By.directive(MockSqlBuilderComponent));
+    const sqlBuilder = fixture.debugElement.query(By.directive(SqlBuilderComponent));
     expect(sqlBuilder).toBeTruthy();
     sqlBuilder.triggerEventHandler('sqlChange', 'SELECT 2');
     expect(spy).toHaveBeenCalled();
 
     component.data.widget = { ...sqlWidget, type: 'HTTP' };
     fixture.detectChanges();
-    const httpConfig = fixture.debugElement.query(By.directive(MockHttpConfigComponent));
+    const httpConfig = fixture.debugElement.query(By.directive(HttpConfigComponent));
     expect(httpConfig).toBeTruthy();
     httpConfig.triggerEventHandler('configChange', { url: 'http://x' });
     expect(spy).toHaveBeenCalledTimes(2);
@@ -353,12 +429,14 @@ describe('WidgetEditorDialog', () => {
     component.data.widget.visualization = 'bar_chart';
     mockStore.dataMap.set({ w1: { columns: ['x', 'y'] } });
     fixture.detectChanges();
-    const selects = fixture.debugElement.queryAll(By.css('mat-select'));
-    expect(selects.length).toBeGreaterThanOrEqual(2);
-    selects.forEach((sel, idx) => {
-      sel.triggerEventHandler('selectionChange', { value: idx === 0 ? 'x' : 'y' });
-    });
-    expect(component.xKey()).toBeTruthy();
+    const xSelect = fixture.debugElement.query(By.css('[data-testid="editor-select-xkey"]'));
+    const ySelect = fixture.debugElement.query(By.css('[data-testid="editor-select-ykey"]'));
+    expect(xSelect).toBeTruthy();
+    expect(ySelect).toBeTruthy();
+    xSelect.triggerEventHandler('selectionChange', { value: 'x' });
+    ySelect.triggerEventHandler('selectionChange', { value: 'y' });
+    expect(component.xKey()).toBe('x');
+    expect(component.yKey()).toBe('y');
 
     const updateBtn = fixture.debugElement.query(By.css('button[mat-flat-button]'));
     updateBtn.triggerEventHandler('click', null);
@@ -369,7 +447,7 @@ describe('WidgetEditorDialog', () => {
     component.data.widget.visualization = 'bar_chart';
     mockStore.dataMap.set({ w1: { columns: [] } });
     fixture.detectChanges();
-    const message = fixture.debugElement.query(By.css('.text-amber-700'));
+    const message = fixture.debugElement.query(By.css('.columns-empty-hint'));
     expect(message).toBeTruthy();
   });
 
@@ -479,8 +557,6 @@ describe('WidgetEditorDialog', () => {
     expect(nlInst.naturalTextPrompt()).toBe('Initial prompt');
     expect(nlInst.placeholderText()).toBe('Custom placeholder');
 
-    const fakeEvent = createMockInputEvent('Updated prompt');
-    expect(nlInst.getEventValue(fakeEvent)).toBe('Updated prompt');
     nlInst.naturalTextPrompt.set('Updated prompt');
     nlInst.placeholderText.set('Updated placeholder');
 

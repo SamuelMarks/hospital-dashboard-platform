@@ -1,6 +1,4 @@
-"""
-Unit tests for root `scripts/add_i18n.py` HTML i18n injection utility.
-"""
+"""Unit tests for root `scripts/add_i18n.py` HTML i18n injection utility."""
 
 from __future__ import annotations
 
@@ -56,7 +54,12 @@ def test_process_html_attributes_and_nested_tags() -> None:
 
 
 def test_main_scans_and_updates_html_files(tmp_path: Path) -> None:
-  """Verifies `main` updates eligible HTML files and skips `login.component.html` and unchanged files."""
+  """
+  Verifies `main` updates eligible HTML files and skips `login.component.html` and unchanged files.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   app_dir = tmp_path / "sub"
   app_dir.mkdir(parents=True)
 

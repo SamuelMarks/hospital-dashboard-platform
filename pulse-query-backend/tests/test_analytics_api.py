@@ -1,6 +1,4 @@
-"""
-Tests for Analytics API Router.
-"""
+"""Tests for Analytics API Router."""
 
 from collections.abc import AsyncGenerator
 import uuid
@@ -20,7 +18,15 @@ ANALYTICS_URL = "/api/v1/analytics/llm"
 
 @pytest.fixture
 async def analytics_user(db_session: AsyncSession) -> AsyncGenerator[User, None]:
-  """Create a user and override auth dependency."""
+  """
+  Create a user and override auth dependency.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+
+  Yields:
+      AsyncGenerator[User, None]: Persisted analytics `User` instance with active FastAPI auth override.
+  """
   user = User(email=f"analytics_{uuid.uuid4()}@example.com", hashed_password="pw", is_active=True)
   db_session.add(user)
   await db_session.commit()
@@ -37,7 +43,14 @@ async def analytics_user(db_session: AsyncSession) -> AsyncGenerator[User, None]
 async def test_analytics_llm_combines_chat_and_ai(
   client: AsyncClient, analytics_user: User, db_session: AsyncSession
 ) -> None:
-  """Ensure analytics endpoint returns chat and AI experiment rows."""
+  """
+  Ensure analytics endpoint returns chat and AI experiment rows.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      analytics_user (User): Persisted user fixture authorized for capacity analytics endpoints.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   now = datetime.now(UTC)
 
   # Chat arena data
@@ -115,7 +128,14 @@ async def test_analytics_llm_combines_chat_and_ai(
 async def test_get_capacity_alerts_with_configured_rules(
   client: AsyncClient, analytics_user: User, db_session: AsyncSession
 ) -> None:
-  """Test capacity alerts endpoint with custom AlertRules and DuckDB mock."""
+  """
+  Test capacity alerts endpoint with custom AlertRules and DuckDB mock.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      analytics_user (User): Persisted user fixture authorized for capacity analytics endpoints.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   _ = analytics_user
   from unittest.mock import MagicMock, patch
   from app.models.alert_rule import AlertRule
@@ -137,7 +157,7 @@ async def test_get_capacity_alerts_with_configured_rules(
   mock_conn = MagicMock()
   mock_conn.cursor.return_value = mock_cursor
 
-  with patch("app.api.routers.analytics.duckdb_manager.get_readonly_connection", return_value=mock_conn):
+  with patch("app.api.routers.analytics.duckdb_manager.get_readonly_connection_result", return_value=mock_conn):
     res = await client.get("/api/v1/analytics/alerts")
     assert res.status_code == 200
     alerts = res.json()
@@ -149,10 +169,18 @@ async def test_get_capacity_alerts_with_configured_rules(
 
 @pytest.mark.asyncio
 async def test_get_capacity_alerts_fallback_and_duckdb_exception(client: AsyncClient, analytics_user: User) -> None:
-  """Test capacity alerts fallback rules and graceful exception handling when DuckDB is inaccessible."""
+  """
+  Test capacity alerts fallback rules and graceful exception handling when DuckDB is inaccessible.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      analytics_user (User): Persisted user fixture authorized for capacity analytics endpoints.
+  """
   from unittest.mock import patch
 
-  with patch("app.api.routers.analytics.duckdb_manager.get_readonly_connection", side_effect=RuntimeError("DB Down")):
+  with patch(
+    "app.api.routers.analytics.duckdb_manager.get_readonly_connection_result", side_effect=RuntimeError("DB Down")
+  ):
     res = await client.get("/api/v1/analytics/alerts")
     assert res.status_code == 200
     assert res.json() == []

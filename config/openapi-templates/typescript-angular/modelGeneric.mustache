@@ -1,0 +1,23 @@
+/**
+ * @fileoverview Generated OpenAPI model for {{{appName}}}.
+ */
+{{#models}}
+{{#model}}
+{{#imports}}
+import { {{classname}} } from '{{filename}}';
+{{/imports}}
+{{^imports}}
+export {};
+{{/imports}}
+
+/**
+ * {{#description}}{{{.}}}{{/description}}{{^description}}Generated OpenAPI schema interface `{{classname}}`.{{/description}}
+ */
+export interface {{classname}} {
+{{#vars}}
+  /** {{#description}}{{{.}}}{{/description}}{{^description}}Property `{{name}}`.{{/description}} */
+  {{#isReadOnly}}readonly {{/isReadOnly}}{{name}}{{^required}}?{{/required}}: {{{dataType}}}{{#isNullable}} | null{{/isNullable}};
+{{/vars}}
+}
+{{/model}}
+{{/models}}

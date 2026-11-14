@@ -21,24 +21,35 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.filled.Analytics
+import androidx.compose.material.icons.filled.Bed
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -53,9 +64,11 @@ import io.healthplatform.pulsequery.core.model.OptimizationUseCaseType
 import io.healthplatform.pulsequery.core.model.QuickActionId
 import io.healthplatform.pulsequery.di.AppContainer
 import io.healthplatform.pulsequery.ui.components.DatabaseErrorCard
+import io.healthplatform.pulsequery.ui.components.asComposeString
 import io.healthplatform.pulsequery.ui.screens.optimization.OptimizationUiState
 import io.healthplatform.pulsequery.ui.screens.optimization.OptimizationViewModel
 import kotlinx.coroutines.CoroutineScope
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
 import pulsequery.composeapp.generated.resources.database_default_error
@@ -78,18 +91,39 @@ import pulsequery.composeapp.generated.resources.optimization_use_case_staffing
 import pulsequery.composeapp.generated.resources.optimization_use_case_surgical
 import pulsequery.composeapp.generated.resources.optimization_what_i_can_do
 import pulsequery.composeapp.generated.resources.optimization_what_i_can_do_desc
+import pulsequery.composeapp.generated.resources.quick_action_combined_analysis
+import pulsequery.composeapp.generated.resources.quick_action_optimize_service_units
+import pulsequery.composeapp.generated.resources.quick_action_optimize_staffing
+import pulsequery.composeapp.generated.resources.quick_action_patient_days_service
+import pulsequery.composeapp.generated.resources.quick_action_patient_days_unit
+import pulsequery.composeapp.generated.resources.quick_action_smooth_surgical
+import pulsequery.composeapp.generated.resources.quick_action_summary_statistics
 
 /**
- * Default Quick Action chips matching the Stanford Children's alpha Bed-Use Tool screenshot.
+ * Localized descriptor for an interactive Quick Action chip, separating decorative iconography
+ * from accessible localized labels across `en`, `es`, and `fr`.
+ *
+ * @property actionId Canonical Quick Action identifier.
+ * @property labelRes Localized Compose [StringResource] label.
+ * @property icon Decorative Material [ImageVector] icon.
  */
-private val DEFAULT_QUICK_ACTION_CHIPS: List<Pair<String, String>> = listOf(
-    "patient_days_by_unit" to "📊 Patient Days by Unit",
-    "patient_days_by_service" to "🏥 Patient Days by Service",
-    "combined_analysis" to "📈 Combined Analysis",
-    "summary_statistics" to "📋 Summary Statistics",
-    "optimize_service_units" to "🛏️ Optimize Service-Unit Assignments",
-    "smooth_surgical_schedule" to "🩺 Smooth Surgical Schedule (BEDS/POINTS)",
-    "optimize_nurse_staffing" to "👩‍⚕️ Optimize Nurse & Physician Staffing"
+private data class QuickActionChipDescriptor(
+    val actionId: String,
+    val labelRes: StringResource,
+    val icon: ImageVector
+)
+
+/**
+ * Default Quick Action chips localized via `Res.string.quick_action_*`.
+ */
+private val DEFAULT_QUICK_ACTION_CHIPS: List<QuickActionChipDescriptor> = listOf(
+    QuickActionChipDescriptor("patient_days_by_unit", Res.string.quick_action_patient_days_unit, Icons.Default.Analytics),
+    QuickActionChipDescriptor("patient_days_by_service", Res.string.quick_action_patient_days_service, Icons.Default.LocalHospital),
+    QuickActionChipDescriptor("combined_analysis", Res.string.quick_action_combined_analysis, Icons.Default.QueryStats),
+    QuickActionChipDescriptor("summary_statistics", Res.string.quick_action_summary_statistics, Icons.AutoMirrored.Filled.EventNote),
+    QuickActionChipDescriptor("optimize_service_units", Res.string.quick_action_optimize_service_units, Icons.Default.Bed),
+    QuickActionChipDescriptor("smooth_surgical_schedule", Res.string.quick_action_smooth_surgical, Icons.Default.MedicalServices),
+    QuickActionChipDescriptor("optimize_nurse_staffing", Res.string.quick_action_optimize_staffing, Icons.Default.Groups)
 )
 
 /**
@@ -293,6 +327,7 @@ private fun OptimizationTitleHeader() {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+@NonRestartableComposable
 private fun OptimizationUseCaseSelectorRow(
     selectedUseCase: OptimizationUseCaseType,
     onSelectUseCase: (OptimizationUseCaseType) -> Unit
@@ -450,14 +485,16 @@ private fun OptimizationCopilotCardContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            DEFAULT_QUICK_ACTION_CHIPS.forEach { (actionId, label) ->
+            DEFAULT_QUICK_ACTION_CHIPS.forEach { chip ->
+                val localizedLabel = stringResource(chip.labelRes)
                 AssistChip(
-                    onClick = { onQuickAction(actionId) },
-                    label = { Text(label) },
+                    onClick = { onQuickAction(chip.actionId) },
+                    leadingIcon = { Icon(imageVector = chip.icon, contentDescription = null) },
+                    label = { Text(localizedLabel) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .semantics { contentDescription = label }
-                        .testTag("qa-$actionId")
+                        .semantics { contentDescription = localizedLabel }
+                        .testTag("qa-${chip.actionId}")
                 )
             }
         }
@@ -535,7 +572,7 @@ private fun OptimizationStatusAndSolutionHeaderSection(state: OptimizationUiStat
                     .testTag("optimization-error")
             ) {
                 Text(
-                    text = errorMsg,
+                    text = errorMsg.asComposeString(),
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.padding(12.dp)
                 )

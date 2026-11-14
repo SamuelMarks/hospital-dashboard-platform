@@ -1,6 +1,5 @@
 /**
  * @fileoverview Unit tests for ThemeService.
- * Includes manual mocking of @material/material-color-utilities.
  * Configures DOCUMENT injection to use spies on the real JSDOM object
  * instead of a partial mock to satisfy Angular's internal SharedStylesHost requirements.
  */
@@ -10,22 +9,6 @@ import { TestBed } from '@angular/core/testing';
 import { PLATFORM_ID } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { vi } from 'vitest';
-
-// MOCK: @material/material-color-utilities
-// Prevents module resolution errors in JSDOM environment
-vi.mock('@material/material-color-utilities', () => ({
-  argbFromHex: () => 0xffffffff,
-  hexFromArgb: () => '#ffffff',
-  themeFromSourceColor: () => ({
-    schemes: {
-      light: new Proxy({}, { get: () => 0xffffffff }),
-      dark: new Proxy({}, { get: () => 0xffffffff }),
-    },
-  }),
-  Scheme: class {},
-  Theme: class {},
-  __esModule: true,
-}));
 
 describe('ThemeService', () => {
   let service: import('./theme.service').ThemeService;

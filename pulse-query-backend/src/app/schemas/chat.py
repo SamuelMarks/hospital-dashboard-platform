@@ -38,9 +38,7 @@ class SqlPreviewPayload(BaseModel):
 
 
 class MessageBase(BaseModel):
-  """
-  Shared properties for a message.
-  """
+  """Shared properties for a message."""
 
   content: str
 
@@ -48,6 +46,7 @@ class MessageBase(BaseModel):
 class MessageCreate(MessageBase):
   """
   Payload for sending a message from the User.
+
   Role is implicitly 'user'.
   """
 
@@ -63,9 +62,7 @@ class MessageCreate(MessageBase):
 
 
 class MessageCandidateResponse(BaseModel):
-  """
-  DTO for a single Arena Candidate.
-  """
+  """DTO for a single Arena Candidate."""
 
   id: UUID
   model_name: str
@@ -79,9 +76,7 @@ class MessageCandidateResponse(BaseModel):
 
 
 class MessageResponse(MessageBase):
-  """
-  API Response model for a persisted Message.
-  """
+  """API Response model for a persisted Message."""
 
   id: UUID
   conversation_id: UUID
@@ -100,17 +95,13 @@ class MessageResponse(MessageBase):
 
 
 class MessageVoteRequest(BaseModel):
-  """
-  Payload for voting on a candidate.
-  """
+  """Payload for voting on a candidate."""
 
   candidate_id: UUID
 
 
 class ConversationBase(BaseModel):
-  """
-  Shared properties for a conversation.
-  """
+  """Shared properties for a conversation."""
 
   title: str | None = None
 
@@ -118,6 +109,7 @@ class ConversationBase(BaseModel):
 class ConversationCreate(ConversationBase):
   """
   Payload for starting a new conversation.
+
   If 'message' is provided, the conversation is initialized with it.
   """
 
@@ -134,17 +126,13 @@ class ConversationCreate(ConversationBase):
 
 
 class ConversationUpdate(BaseModel):
-  """
-  Payload for updating conversation metadata (e.g. rename).
-  """
+  """Payload for updating conversation metadata (e.g. rename)."""
 
   title: str = Field(..., min_length=1, max_length=100)
 
 
 class ConversationResponse(ConversationBase):
-  """
-  API Response model for a Conversation metadata wrapper.
-  """
+  """API Response model for a Conversation metadata wrapper."""
 
   id: UUID
   user_id: UUID
@@ -155,8 +143,6 @@ class ConversationResponse(ConversationBase):
 
 
 class ConversationDetail(ConversationResponse):
-  """
-  Detailed view including message history.
-  """
+  """Detailed view including message history."""
 
   messages: list[MessageResponse] = []

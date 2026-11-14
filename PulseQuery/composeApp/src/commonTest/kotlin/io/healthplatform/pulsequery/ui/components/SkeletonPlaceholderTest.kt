@@ -16,6 +16,7 @@ import kotlin.test.Test
  */
 class SkeletonPlaceholderTest : BaseComposeTest() {
 
+    /** Verifies all skeleton placeholders render with semantics. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testAllSkeletonPlaceholdersRenderWithSemantics() = runComposeUiTest {

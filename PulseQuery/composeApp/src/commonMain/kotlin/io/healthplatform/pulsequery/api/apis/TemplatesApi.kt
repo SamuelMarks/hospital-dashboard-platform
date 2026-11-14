@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.healthplatform.pulsequery.api.models.TemplateCreate
 import io.healthplatform.pulsequery.api.models.TemplateResponse
 import io.healthplatform.pulsequery.api.models.TemplateUpdate
@@ -69,12 +67,12 @@ open class TemplatesApi : ApiClient {
      * Register a new analytics template in the system.  Args:     template_in (TemplateCreate): Validated template payload.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Returns:     WidgetTemplate: The persisted template object.
      * @param templateCreate Template creation payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return TemplateResponse
+     * @return Result<TemplateResponse>
      */
     open suspend fun createTemplateApiV1TemplatesPost(
         templateCreate: TemplateCreate,
         token: kotlin.String? = null
-    ): HttpResponse<TemplateResponse> {
+    ): Result<TemplateResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = templateCreate
@@ -91,11 +89,11 @@ open class TemplatesApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -103,12 +101,12 @@ open class TemplatesApi : ApiClient {
      * Hard delete a template from the registry.  Args:     template_id (UUID): The unique ID of the template.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Raises:     HTTPException: 404 if not found.
      * @param templateId Unique template identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return void
+     * @return Result<Unit>
      */
     open suspend fun deleteTemplateApiV1TemplatesTemplateIdDelete(
         templateId: kotlin.String,
         token: kotlin.String? = null
-    ): HttpResponse<Unit> {
+    ): Result<Unit> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -126,11 +124,11 @@ open class TemplatesApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -138,12 +136,12 @@ open class TemplatesApi : ApiClient {
      * Retrieve details for a specific template.  Args:     template_id (UUID): The unique ID of the template.     db (AsyncSession): Database session.     current_user (User): Authenticated user.  Returns:     WidgetTemplate: The requested template.  Raises:     HTTPException: 404 if not found.
      * @param templateId Unique template identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return TemplateResponse
+     * @return Result<TemplateResponse>
      */
     open suspend fun getTemplateApiV1TemplatesTemplateIdGet(
         templateId: kotlin.String,
         token: kotlin.String? = null
-    ): HttpResponse<TemplateResponse> {
+    ): Result<TemplateResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -161,11 +159,11 @@ open class TemplatesApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -175,14 +173,14 @@ open class TemplatesApi : ApiClient {
      * @param search Search title or description (optional)
      * @param limit Max records to return (optional, default to 30)
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<TemplateResponse>
+     * @return Result<kotlin.collections.List<TemplateResponse>>
      */
     open suspend fun listTemplatesApiV1TemplatesGet(
         category: kotlin.String? = null,
         search: kotlin.String? = null,
         limit: kotlin.Int? = 30,
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<TemplateResponse>> {
+    ): Result<kotlin.collections.List<TemplateResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -203,11 +201,11 @@ open class TemplatesApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -216,13 +214,13 @@ open class TemplatesApi : ApiClient {
      * @param templateId Unique template identifier.
      * @param templateUpdate Partial template update payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return TemplateResponse
+     * @return Result<TemplateResponse>
      */
     open suspend fun updateTemplateApiV1TemplatesTemplateIdPut(
         templateId: kotlin.String,
         templateUpdate: TemplateUpdate,
         token: kotlin.String? = null
-    ): HttpResponse<TemplateResponse> {
+    ): Result<TemplateResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = templateUpdate
@@ -239,10 +237,10 @@ open class TemplatesApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

@@ -7,8 +7,8 @@ package io.healthplatform.pulsequery.ui.screens.tv
 import io.healthplatform.pulsequery.api.apis.DashboardsApi
 import io.healthplatform.pulsequery.api.models.DashboardResponse
 import io.healthplatform.pulsequery.core.error.UiErrorKey
-import io.healthplatform.pulsequery.core.result.asResultMap
-import io.healthplatform.pulsequery.core.result.messageOrDefault
+import io.healthplatform.pulsequery.core.error.UiMessage
+import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
 import kotlinx.coroutines.CoroutineScope
@@ -23,12 +23,12 @@ import kotlinx.coroutines.launch
  *
  * @property activeDashboard Currently loaded [DashboardResponse] displayed on the wallboard.
  * @property isLoading Whether the wallboard dashboard is currently loading.
- * @property errorMessage User-visible error message if loading fails.
+ * @property errorMessage User-visible localized [UiMessage] if loading fails.
  */
 data class TvDashboardUiState(
     val activeDashboard: DashboardResponse? = null,
     val isLoading: Boolean = true,
-    val errorMessage: String? = null
+    val errorMessage: UiMessage? = null
 )
 
 /**
@@ -41,9 +41,11 @@ class TvDashboardViewModel(
     private val scope: CoroutineScope,
     private val dashboardsApi: DashboardsApi? = null
 ) {
+    /** Current dashboards api property. */
     private val currentDashboardsApi: DashboardsApi
         get() = dashboardsApi ?: AppContainer.dashboardsApi
 
+    /** State property. */
     private val _state = MutableStateFlow(TvDashboardUiState())
 
     /** Reactive [StateFlow] of the current [TvDashboardUiState]. */
@@ -64,7 +66,7 @@ class TvDashboardViewModel(
     suspend fun performLoadDashboard() {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentDashboardsApi.listDashboardsApiV1DashboardsGet().asResultMap { it.firstOrNull() }
+            currentDashboardsApi.listDashboardsApiV1DashboardsGet().map { it.firstOrNull() }
         }.fold(
             onSuccess = { db ->
                 _state.update {
@@ -79,7 +81,7 @@ class TvDashboardViewModel(
                 _state.update {
                     it.copy(
                         isLoading = false,
-                        errorMessage = e.messageOrDefault(UiErrorKey.LOAD_TV_DASHBOARD)
+                        errorMessage = e.toUiMessage(UiErrorKey.LOAD_TV_DASHBOARD)
                     )
                 }
             }

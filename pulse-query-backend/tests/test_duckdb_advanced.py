@@ -14,7 +14,13 @@ import pytest
 
 @pytest.fixture
 def db() -> Generator[duckdb.DuckDBPyConnection, None, None]:
-  """In-memory DB with specific test scenarios."""
+  """
+  In-memory DB with specific test scenarios.
+
+  Yields:
+      Generator[duckdb.DuckDBPyConnection, None, None]:
+          In-memory DuckDB connection initialized with advanced analytical macros.
+  """
   conn = duckdb.connect(":memory:")
 
   # 1. Utilization Table (Date, Rate)
@@ -40,6 +46,9 @@ def db() -> Generator[duckdb.DuckDBPyConnection, None, None]:
 def test_utilization_spikes_pattern(db: duckdb.DuckDBPyConnection) -> None:
   """
   Test finding 3 consecutive days > 1.0 using LEAD.
+
+  Args:
+      db (duckdb.DuckDBPyConnection): Active database connection or async session passed to the target callable.
   """
   query = """
     WITH windows AS (
@@ -64,6 +73,9 @@ def test_utilization_spikes_pattern(db: duckdb.DuckDBPyConnection) -> None:
 def test_turnover_lag_logic(db: duckdb.DuckDBPyConnection) -> None:
   """
   Test calculating time difference between row N and N+1.
+
+  Args:
+      db (duckdb.DuckDBPyConnection): Active database connection or async session passed to the target callable.
   """
   query = """
     SELECT
@@ -80,6 +92,9 @@ def test_turnover_lag_logic(db: duckdb.DuckDBPyConnection) -> None:
 def test_correlation_function(db: duckdb.DuckDBPyConnection) -> None:
   """
   Test DuckDB native corr() function works as expected.
+
+  Args:
+      db (duckdb.DuckDBPyConnection): Active database connection or async session passed to the target callable.
   """
   res = db.execute("SELECT corr(x, y) FROM corr_test").fetchone()
   assert res is not None

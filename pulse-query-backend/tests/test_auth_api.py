@@ -1,5 +1,6 @@
 """
 Tests for Authentication API.
+
 Updated to verify that dashboard provisioning occurs during registration.
 """
 
@@ -22,6 +23,10 @@ from app.models.user import User
 async def test_register_flow_provisions_dashboard(client: AsyncClient, db_session: AsyncSession) -> None:
   """
   Test that registration creates a user AND triggers provisioning.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   # 1. Seed a template so provisioning has something to do
   t = WidgetTemplate(title="Test Metric", sql_template="SELECT 1", category="Test")
@@ -57,6 +62,9 @@ async def test_register_flow_provisions_dashboard(client: AsyncClient, db_sessio
 async def test_register_duplicate_email(client: AsyncClient) -> None:
   """
   Test that registering with an existing email returns 400.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
   """
   email = f"dup_{uuid.uuid4()}@example.com"
   password = "pwd"
@@ -75,6 +83,9 @@ async def test_register_duplicate_email(client: AsyncClient) -> None:
 async def test_login_flow(client: AsyncClient) -> None:
   """
   Test registration followed by login creates a valid token.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
   """
   email = f"login_{uuid.uuid4()}@example.com"
   pwd = "password123"
@@ -96,6 +107,10 @@ async def test_login_flow(client: AsyncClient) -> None:
 async def test_login_failure(client: AsyncClient, db_session: AsyncSession) -> None:
   """
   Test invalid credentials.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   # Attempt login with non-existent user
   response = await client.post("/api/v1/auth/login", data={"username": "ghost@user.com", "password": "pwd"})
@@ -118,6 +133,10 @@ async def test_login_failure(client: AsyncClient, db_session: AsyncSession) -> N
 async def test_login_inactive_user(client: AsyncClient, db_session: AsyncSession) -> None:
   """
   Test login failure when user is inactive.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   email = f"inactive_{uuid.uuid4()}@example.com"
   pwd = "password123"
@@ -147,6 +166,9 @@ async def test_login_inactive_user(client: AsyncClient, db_session: AsyncSession
 async def test_me_protected(client: AsyncClient) -> None:
   """
   Test the /me endpoint requires authentication.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
   """
   # 1. Unauthenticated
   response = await client.get("/api/v1/auth/me")

@@ -135,6 +135,28 @@ describe('RegisterComponent', () => {
     expect(spy).toHaveBeenCalled();
   });
 
+  it('should submit form via DOM submit event and call authService.register', () => {
+    mockAuthService.register.mockReturnValue(of({ access_token: 'abc', token_type: 'bearer' }));
+
+    component.formModel.set({
+      email: 'dom@user.com',
+      password: 'strongPassword',
+      confirmPassword: 'strongPassword',
+    });
+    fixture.detectChanges();
+
+    const formEl = (fixture.nativeElement as HTMLElement).querySelector('form');
+    expect(formEl).toBeTruthy();
+    formEl?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+
+    expect(mockAuthService.register).toHaveBeenCalledWith({
+      email: 'dom@user.com',
+      password: 'strongPassword',
+    });
+    expect(router.navigate).toHaveBeenCalledWith(['/dashboard']);
+  });
+
   it('should toggle password visibility', () => {
     expect(component.passwordToggleLabel()).toBe('Show password');
     const initial = component.hidePassword();
@@ -143,17 +165,44 @@ describe('RegisterComponent', () => {
     expect(component.passwordToggleLabel()).toBe('Hide password');
   });
 
-  it('should toggle password visibility from template button', () => {
-    const btn = fixture.debugElement.query(By.css('button[matSuffix]'));
-    const initial = component.hidePassword();
-    btn.triggerEventHandler('click', new Event('click'));
-    expect(component.hidePassword()).toBe(!initial);
+  it('should toggle password visibility from template button and render text inputs and visibility icon', () => {
+    const hostEl = fixture.nativeElement as HTMLElement;
+    const passwordInput = hostEl.querySelector(
+      '[data-testid="input-password"]',
+    ) as HTMLInputElement;
+    const confirmInput = hostEl.querySelector(
+      '[data-testid="input-confirm-password"]',
+    ) as HTMLInputElement;
+    const btnDebug = fixture.debugElement.query(By.css('button[matSuffix]'));
+    const btnEl = btnDebug.nativeElement as HTMLButtonElement;
+
+    expect(passwordInput.type).toBe('password');
+    expect(confirmInput.type).toBe('password');
+    expect(btnEl.querySelector('mat-icon')?.textContent?.trim()).toBe('visibility_off');
+
+    btnEl.click();
+    fixture.detectChanges();
+
+    expect(component.hidePassword()).toBe(false);
+    expect(passwordInput.type).toBe('text');
+    expect(confirmInput.type).toBe('text');
+    expect(btnEl.querySelector('mat-icon')?.textContent?.trim()).toBe('visibility');
   });
 
   it('should show loading bar when loading', () => {
+    component.formModel.set({
+      email: 'valid@user.com',
+      password: 'strongPassword',
+      confirmPassword: 'strongPassword',
+    });
     component.isLoading.set(true);
     fixture.detectChanges();
     expect(fixture.debugElement.query(By.css('[data-testid="loading-bar"]'))).toBeTruthy();
+    const submitBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="submit-btn"]',
+    ) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+    expect(submitBtn.textContent).toContain('Creating Account...');
   });
 
   it('should render login link', () => {

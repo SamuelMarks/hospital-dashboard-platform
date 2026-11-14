@@ -5,7 +5,7 @@
  */
 
 import { Service, InjectionToken, inject, signal, OnDestroy, PLATFORM_ID } from '@angular/core';
-import { isPlatformBrowser } from '@angular/common';
+import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { Subject, Subscription, timer } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 
@@ -21,12 +21,29 @@ export interface BrowserLocationLike {
   readonly host: string;
 }
 
+/** Default fallback location used during Server-Side Rendering when `defaultView` is absent. */
+export const SSR_FALLBACK_LOCATION: BrowserLocationLike = {
+  protocol: 'http:',
+  hostname: 'localhost',
+  host: 'localhost',
+};
+
+/**
+ * Resolves `BrowserLocationLike` safely from an Angular `Document` reference.
+ *
+ * @param doc - Injected DOM `Document` instance.
+ * @returns Active `window.location` in browsers, or `SSR_FALLBACK_LOCATION` on the server.
+ */
+export function resolveBrowserLocation(doc: Document): BrowserLocationLike {
+  return doc.defaultView ? doc.defaultView.location : SSR_FALLBACK_LOCATION;
+}
+
 /**
  * Injection token providing the current browser location for WebSocket URL resolution.
  */
 export const BROWSER_LOCATION = new InjectionToken<BrowserLocationLike>('BROWSER_LOCATION', {
   providedIn: 'root',
-  factory: (): BrowserLocationLike => window.location,
+  factory: (): BrowserLocationLike => resolveBrowserLocation(inject(DOCUMENT)),
 });
 
 /**

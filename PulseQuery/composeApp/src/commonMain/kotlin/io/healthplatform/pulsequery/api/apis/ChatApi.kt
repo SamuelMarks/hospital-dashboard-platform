@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.healthplatform.pulsequery.api.models.ConversationCreate
 import io.healthplatform.pulsequery.api.models.ConversationDetail
 import io.healthplatform.pulsequery.api.models.ConversationResponse
@@ -73,12 +71,12 @@ open class ChatApi : ApiClient {
      * Create a new conversation and optionally seed the first message.
      * @param conversationCreate Conversation creation payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return ConversationDetail
+     * @return Result<ConversationDetail>
      */
     open suspend fun createConversationApiV1ChatPost(
         conversationCreate: ConversationCreate,
         token: kotlin.String? = null
-    ): HttpResponse<ConversationDetail> {
+    ): Result<ConversationDetail> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = conversationCreate
@@ -95,11 +93,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -107,12 +105,12 @@ open class ChatApi : ApiClient {
      * Create a new conversation and optionally seed the first message.
      * @param conversationCreate Conversation creation payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return ConversationDetail
+     * @return Result<ConversationDetail>
      */
     open suspend fun createConversationApiV1ConversationsPost(
         conversationCreate: ConversationCreate,
         token: kotlin.String? = null
-    ): HttpResponse<ConversationDetail> {
+    ): Result<ConversationDetail> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = conversationCreate
@@ -129,11 +127,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -141,12 +139,12 @@ open class ChatApi : ApiClient {
      * Delete a conversation and its messages.
      * @param conversationId Target conversation identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return void
+     * @return Result<Unit>
      */
     open suspend fun deleteConversationApiV1ChatConversationIdDelete(
         conversationId: kotlin.String,
         token: kotlin.String? = null
-    ): HttpResponse<Unit> {
+    ): Result<Unit> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -164,11 +162,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -176,12 +174,12 @@ open class ChatApi : ApiClient {
      * Delete a conversation and its messages.
      * @param conversationId Target conversation identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return void
+     * @return Result<Unit>
      */
     open suspend fun deleteConversationApiV1ConversationsConversationIdDelete(
         conversationId: kotlin.String,
         token: kotlin.String? = null
-    ): HttpResponse<Unit> {
+    ): Result<Unit> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -199,11 +197,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -211,12 +209,12 @@ open class ChatApi : ApiClient {
      * Return the ordered message history for a conversation.
      * @param conversationId Target conversation identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<MessageResponse>
+     * @return Result<kotlin.collections.List<MessageResponse>>
      */
     open suspend fun getMessagesApiV1ChatConversationIdMessagesGet(
         conversationId: kotlin.String,
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<MessageResponse>> {
+    ): Result<kotlin.collections.List<MessageResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -234,11 +232,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -246,12 +244,12 @@ open class ChatApi : ApiClient {
      * Return the ordered message history for a conversation.
      * @param conversationId Target conversation identifier.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<MessageResponse>
+     * @return Result<kotlin.collections.List<MessageResponse>>
      */
     open suspend fun getMessagesApiV1ConversationsConversationIdMessagesGet(
         conversationId: kotlin.String,
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<MessageResponse>> {
+    ): Result<kotlin.collections.List<MessageResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -269,11 +267,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -282,13 +280,13 @@ open class ChatApi : ApiClient {
      * @param limit Maximum number of conversations to return (optional, default to 50)
      * @param offset Pagination record offset (optional, default to 0)
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<ConversationResponse>
+     * @return Result<kotlin.collections.List<ConversationResponse>>
      */
     open suspend fun listConversationsApiV1ChatGet(
         limit: kotlin.Int? = 50,
         offset: kotlin.Int? = 0,
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<ConversationResponse>> {
+    ): Result<kotlin.collections.List<ConversationResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -308,11 +306,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -321,13 +319,13 @@ open class ChatApi : ApiClient {
      * @param limit Maximum number of conversations to return (optional, default to 50)
      * @param offset Pagination record offset (optional, default to 0)
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<ConversationResponse>
+     * @return Result<kotlin.collections.List<ConversationResponse>>
      */
     open suspend fun listConversationsApiV1ConversationsGet(
         limit: kotlin.Int? = 50,
         offset: kotlin.Int? = 0,
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<ConversationResponse>> {
+    ): Result<kotlin.collections.List<ConversationResponse>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -347,11 +345,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -360,13 +358,13 @@ open class ChatApi : ApiClient {
      * @param conversationId Target conversation identifier.
      * @param messageCreate Message creation payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return MessageResponse
+     * @return Result<MessageResponse>
      */
     open suspend fun sendMessageApiV1ChatConversationIdMessagesPost(
         conversationId: kotlin.String,
         messageCreate: MessageCreate,
         token: kotlin.String? = null
-    ): HttpResponse<MessageResponse> {
+    ): Result<MessageResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = messageCreate
@@ -383,11 +381,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -396,13 +394,13 @@ open class ChatApi : ApiClient {
      * @param conversationId Target conversation identifier.
      * @param messageCreate Message creation payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return MessageResponse
+     * @return Result<MessageResponse>
      */
     open suspend fun sendMessageApiV1ConversationsConversationIdMessagesPost(
         conversationId: kotlin.String,
         messageCreate: MessageCreate,
         token: kotlin.String? = null
-    ): HttpResponse<MessageResponse> {
+    ): Result<MessageResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = messageCreate
@@ -419,11 +417,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -432,13 +430,13 @@ open class ChatApi : ApiClient {
      * @param conversationId Target conversation identifier.
      * @param modelId Optional targeted LLM model identifier (optional)
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.String
+     * @return Result<kotlin.String>
      */
     open suspend fun streamConversationTokensApiV1ChatStreamConversationIdGet(
         conversationId: kotlin.String,
         modelId: kotlin.String? = null,
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.String> {
+    ): Result<kotlin.String> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -457,11 +455,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -470,13 +468,13 @@ open class ChatApi : ApiClient {
      * @param conversationId Target conversation identifier.
      * @param modelId Optional targeted LLM model identifier (optional)
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.String
+     * @return Result<kotlin.String>
      */
     open suspend fun streamConversationTokensApiV1ConversationsStreamConversationIdGet(
         conversationId: kotlin.String,
         modelId: kotlin.String? = null,
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.String> {
+    ): Result<kotlin.String> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -495,11 +493,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -508,13 +506,13 @@ open class ChatApi : ApiClient {
      * @param conversationId Target conversation identifier.
      * @param conversationUpdate Conversation title update payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return ConversationResponse
+     * @return Result<ConversationResponse>
      */
     open suspend fun updateConversationApiV1ChatConversationIdPut(
         conversationId: kotlin.String,
         conversationUpdate: ConversationUpdate,
         token: kotlin.String? = null
-    ): HttpResponse<ConversationResponse> {
+    ): Result<ConversationResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = conversationUpdate
@@ -531,11 +529,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -544,13 +542,13 @@ open class ChatApi : ApiClient {
      * @param conversationId Target conversation identifier.
      * @param conversationUpdate Conversation title update payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return ConversationResponse
+     * @return Result<ConversationResponse>
      */
     open suspend fun updateConversationApiV1ConversationsConversationIdPut(
         conversationId: kotlin.String,
         conversationUpdate: ConversationUpdate,
         token: kotlin.String? = null
-    ): HttpResponse<ConversationResponse> {
+    ): Result<ConversationResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = conversationUpdate
@@ -567,11 +565,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -581,14 +579,14 @@ open class ChatApi : ApiClient {
      * @param messageId Target message identifier.
      * @param messageVoteRequest Candidate vote selection payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return MessageResponse
+     * @return Result<MessageResponse>
      */
     open suspend fun voteCandidateApiV1ChatConversationIdMessagesMessageIdVotePost(
         conversationId: kotlin.String,
         messageId: kotlin.String,
         messageVoteRequest: MessageVoteRequest,
         token: kotlin.String? = null
-    ): HttpResponse<MessageResponse> {
+    ): Result<MessageResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = messageVoteRequest
@@ -605,11 +603,11 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -619,14 +617,14 @@ open class ChatApi : ApiClient {
      * @param messageId Target message identifier.
      * @param messageVoteRequest Candidate vote selection payload.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return MessageResponse
+     * @return Result<MessageResponse>
      */
     open suspend fun voteCandidateApiV1ConversationsConversationIdMessagesMessageIdVotePost(
         conversationId: kotlin.String,
         messageId: kotlin.String,
         messageVoteRequest: MessageVoteRequest,
         token: kotlin.String? = null
-    ): HttpResponse<MessageResponse> {
+    ): Result<MessageResponse> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody = messageVoteRequest
@@ -643,10 +641,10 @@ open class ChatApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return jsonRequest(
+        return jsonRequestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

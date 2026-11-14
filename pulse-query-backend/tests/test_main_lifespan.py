@@ -1,6 +1,4 @@
-"""
-Tests for the FastAPI lifespan hook.
-"""
+"""Tests for the FastAPI lifespan hook."""
 
 import asyncio
 from collections.abc import Callable
@@ -34,7 +32,12 @@ class _DummyConn:
 
 @pytest.mark.asyncio
 async def test_lifespan_invokes_startup_and_shutdown(monkeypatch: pytest.MonkeyPatch) -> None:
-  """Lifespan should run startup steps and dispose engine on shutdown."""
+  """
+  Lifespan should run startup steps and dispose engine on shutdown.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   dummy_conn = _DummyConn()
   dummy_engine = MagicMock()
   dummy_engine.begin.return_value = TypedAsyncContextManager(dummy_conn)
@@ -71,7 +74,12 @@ async def test_lifespan_invokes_startup_and_shutdown(monkeypatch: pytest.MonkeyP
 
 @pytest.mark.asyncio
 async def test_lifespan_scheduled_background_ingest(monkeypatch: pytest.MonkeyPatch) -> None:
-  """Lifespan should spawn and cancel background ingestion task when AUTO_INGEST_INTERVAL_MINUTES > 0."""
+  """
+  Lifespan should spawn and cancel background ingestion task when AUTO_INGEST_INTERVAL_MINUTES > 0.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   dummy_conn = _DummyConn()
   dummy_engine = MagicMock()
   dummy_engine.begin.return_value = TypedAsyncContextManager(dummy_conn)
@@ -114,7 +122,12 @@ async def test_lifespan_scheduled_background_ingest(monkeypatch: pytest.MonkeyPa
 
 @pytest.mark.asyncio
 async def test_background_ingest_loop_iteration_and_exception(monkeypatch: pytest.MonkeyPatch) -> None:
-  """`_background_ingest_loop` should trigger `ingest_all_csvs` and handle exceptions gracefully."""
+  """
+  `_background_ingest_loop` should trigger `ingest_all_csvs` and handle exceptions gracefully.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   call_count = 0
 
   def fake_ingest() -> int:
@@ -160,7 +173,12 @@ async def test_background_ingest_loop_iteration_and_exception(monkeypatch: pytes
 
 @pytest.mark.asyncio
 async def test_lifespan_handles_postgres_schema_init_error(monkeypatch: pytest.MonkeyPatch) -> None:
-  """Lifespan should log and record a critical warning when engine.begin() fails on startup."""
+  """
+  Lifespan should log and record a critical warning when engine.begin() fails on startup.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   monkeypatch.setattr(main_module, "check_configuration_hygiene", MagicMock())
   monkeypatch.setattr(main_module, "validate_postgres_connection", AsyncMock(return_value={"status": "error"}))
 
@@ -168,11 +186,26 @@ async def test_lifespan_handles_postgres_schema_init_error(monkeypatch: pytest.M
     """Stub async context manager raising RuntimeError on enter."""
 
     async def __aenter__(self) -> None:
-      """Raise error on enter."""
+      """
+      Raise error on enter.
+
+      Raises:
+          RuntimeError: Simulated `RuntimeError` raised intentionally to verify error handling.
+      """
       raise RuntimeError("schema init failed")
 
     async def __aexit__(self, exc_type: ExcType, exc: ExcVal, tb: ExcTb) -> bool:
-      """Exit context."""
+      """
+      Exit context.
+
+      Args:
+          exc_type (ExcType): Exception class passed to context manager `__aexit__`, if raised.
+          exc (ExcVal): Exception instance passed to context manager `__aexit__`, if raised.
+          tb (ExcTb): Traceback object passed to context manager `__aexit__`, if raised.
+
+      Returns:
+          bool: `False` so unhandled exceptions inside the async context propagate.
+      """
       _ = (exc_type, exc, tb)
       return False
 

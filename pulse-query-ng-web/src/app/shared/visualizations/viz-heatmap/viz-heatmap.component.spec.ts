@@ -68,7 +68,7 @@ describe('VizHeatmapComponent', () => {
   it('should render empty state when no data', () => {
     fixture.componentRef.setInput('dataSet', { columns: [], data: [] });
     fixture.detectChanges();
-    const empty = fixture.debugElement.query(By.css('.flex.items-center'));
+    const empty = fixture.debugElement.query(By.css('.viz-empty-state'));
     expect(empty).toBeTruthy();
   });
 

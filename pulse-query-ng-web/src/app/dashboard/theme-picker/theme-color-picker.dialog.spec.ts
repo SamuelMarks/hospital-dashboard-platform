@@ -3,6 +3,7 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { of, throwError } from 'rxjs';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -14,7 +15,6 @@ import {
 } from './theme-color-picker.dialog';
 import { DashboardsService } from '../../api-client';
 import { ThemeService } from '../../core/theme/theme.service';
-import * as colorUtils from '../../core/theme/color-utils';
 
 describe('ThemeColorPickerDialogComponent', () => {
   let component: ThemeColorPickerDialogComponent;
@@ -67,11 +67,11 @@ describe('ThemeColorPickerDialogComponent', () => {
     expect(component.previewTextColor()).toBeTruthy();
   });
 
-  it('should fallback previewTextColor to #ffffff if --sys-on-primary is absent', () => {
-    const spy = vi.spyOn(colorUtils, 'generateThemeVariables').mockReturnValue({});
+  it('should compute accessible --sys-on-primary previewTextColor across dark and light seeds', () => {
     component.selectedColor.set('#00796B');
-    expect(component.previewTextColor()).toBe('#ffffff');
-    spy.mockRestore();
+    expect(component.previewTextColor()).toMatch(/^#[0-9a-f]{6}$/i);
+    component.selectedColor.set('#FFF59D');
+    expect(component.previewTextColor()).toMatch(/^#[0-9a-f]{6}$/i);
   });
 
   it('should select a predefined clinical palette', () => {
@@ -286,5 +286,72 @@ describe('ThemeColorPickerDialogComponent', () => {
     const customFixture = TestBed.createComponent(ThemeColorPickerDialogComponent);
     const customComp = customFixture.componentInstance;
     expect(customComp.selectedColor()).toBe('#1565C0');
+  });
+
+  it('should handle template palette interactions and custom color input events', () => {
+    const cards = fixture.debugElement.queryAll(By.css('.palette-card'));
+    expect(cards.length).toBe(CLINICAL_PALETTES.length);
+
+    const firstCard = cards[0];
+    const secondCard = cards[1] ?? cards[0];
+    const firstPalette = CLINICAL_PALETTES[0];
+    const secondPalette = CLINICAL_PALETTES[1] ?? CLINICAL_PALETTES[0];
+    if (!firstCard || !secondCard || !firstPalette || !secondPalette) {
+      throw new Error('Expected clinical palettes');
+    }
+
+    secondCard.triggerEventHandler('click', null);
+    fixture.detectChanges();
+    expect(component.selectedColor()).toBe(secondPalette.hex);
+
+    firstCard.triggerEventHandler('keydown.enter', new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    expect(component.selectedColor()).toBe(firstPalette.hex);
+
+    const spaceEvent = new KeyboardEvent('keydown', { key: ' ' });
+    const preventDefaultSpy = vi.spyOn(spaceEvent, 'preventDefault');
+    secondCard.triggerEventHandler('keydown.space', spaceEvent);
+    fixture.detectChanges();
+    expect(preventDefaultSpy).toHaveBeenCalled();
+    expect(component.selectedColor()).toBe(secondPalette.hex);
+
+    const swatch = fixture.debugElement.query(By.css('.color-picker-swatch'));
+    const nativeSwatch = swatch.nativeElement as HTMLInputElement;
+    nativeSwatch.value = '#00796B';
+    const swatchEvent = new Event('input');
+    Object.defineProperty(swatchEvent, 'target', { value: nativeSwatch });
+    swatch.triggerEventHandler('input', swatchEvent);
+    fixture.detectChanges();
+    expect(component.selectedColor()).toBe('#00796b');
+
+    const hexInput = fixture.debugElement.query(By.css('.hex-form-field input'));
+    const nativeHexInput = hexInput.nativeElement as HTMLInputElement;
+    nativeHexInput.value = '#7B1FA2';
+    const hexEvent = new Event('input');
+    Object.defineProperty(hexEvent, 'target', { value: nativeHexInput });
+    hexInput.triggerEventHandler('input', hexEvent);
+    fixture.detectChanges();
+    expect(component.selectedColor()).toBe('#7B1FA2');
+  });
+
+  it('should wire header close, cancel, apply, and save buttons in template', () => {
+    const closeBtn = fixture.debugElement.query(By.css('[data-testid="close-dialog-btn"]'));
+    closeBtn.triggerEventHandler('click', null);
+    expect(mockDialogRef.close).toHaveBeenCalledTimes(1);
+
+    const cancelBtn = fixture.debugElement.query(By.css('.dialog-actions-row button[mat-button]'));
+    cancelBtn.triggerEventHandler('click', null);
+    expect(mockDialogRef.close).toHaveBeenCalledTimes(2);
+
+    const applyBtn = fixture.debugElement.query(By.css('[data-testid="btn-apply-theme"]'));
+    applyBtn.triggerEventHandler('click', null);
+    expect(mockThemeService.setSeedColor).toHaveBeenCalledWith('#1565C0');
+
+    const saveBtn = fixture.debugElement.query(By.css('[data-testid="btn-save-theme"]'));
+    saveBtn.triggerEventHandler('click', null);
+    expect(mockDashboardsApi.updateDashboardApiV1DashboardsDashboardIdPut).toHaveBeenCalledWith(
+      'dash-123',
+      { name: 'ICU Census Dashboard' },
+    );
   });
 });

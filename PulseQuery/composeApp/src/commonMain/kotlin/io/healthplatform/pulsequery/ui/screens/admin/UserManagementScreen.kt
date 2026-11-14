@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,10 +111,12 @@ internal fun resolveUserRoleDisplay(role: String?): String {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@NonRestartableComposable
 fun UserManagementScreen(
     viewModel: UserManagementViewModel? = null,
-    onNavigateBack: () -> Unit = {}
+    onNavigateBack: (() -> Unit)? = null
 ) {
+    val resolvedBack = onNavigateBack ?: {}
     val coroutineScope = rememberCoroutineScope()
     val vm = viewModel ?: remember(coroutineScope) {
         UserManagementViewModel(scope = coroutineScope)
@@ -126,17 +129,13 @@ fun UserManagementScreen(
 
     Scaffold(
         topBar = {
-            UserManagementTopBar(onNavigateBack = onNavigateBack)
+            UserManagementTopBar(onNavigateBack = resolvedBack)
         }
     ) { paddingValues ->
         UserManagementBody(
             state = state,
             paddingValues = paddingValues,
-            onRetry = { vm.loadUsers() },
-            onSearchChange = { vm.setSearchQuery(it) },
-            onRoleFilterSelect = { vm.setRoleFilter(it) },
-            onRoleChange = { id, role -> vm.updateRole(id, role) },
-            onStatusToggle = { id, status -> vm.toggleStatus(id, status) }
+            vm = vm
         )
     }
 }
@@ -148,6 +147,7 @@ fun UserManagementScreen(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@NonRestartableComposable
 private fun UserManagementTopBar(onNavigateBack: () -> Unit) {
     TopAppBar(
         title = {
@@ -172,21 +172,13 @@ private fun UserManagementTopBar(onNavigateBack: () -> Unit) {
  *
  * @param state Current [UserManagementUiState].
  * @param paddingValues Scaffold inner padding.
- * @param onRetry Callback invoked when retrying failed load.
- * @param onSearchChange Callback when search query text changes.
- * @param onRoleFilterSelect Callback when role filter chip is clicked.
- * @param onRoleChange Callback when new role is chosen for a user.
- * @param onStatusToggle Callback when active status toggle is switched.
+ * @param vm Active [UserManagementViewModel] handling search, filter, role, and status actions.
  */
 @Composable
 private fun UserManagementBody(
     state: UserManagementUiState,
     paddingValues: PaddingValues,
-    onRetry: () -> Unit,
-    onSearchChange: (String) -> Unit,
-    onRoleFilterSelect: (String?) -> Unit,
-    onRoleChange: (String, String) -> Unit,
-    onStatusToggle: (String, Boolean) -> Unit
+    vm: UserManagementViewModel
 ) {
     Box(
         modifier = Modifier
@@ -194,14 +186,6 @@ private fun UserManagementBody(
             .padding(paddingValues)
     ) {
         when (state) {
-            is UserManagementUiState.Loading -> {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
-                }
-            }
             is UserManagementUiState.Error -> {
                 Column(
                     modifier = Modifier
@@ -217,7 +201,7 @@ private fun UserManagementBody(
                         style = MaterialTheme.typography.bodyLarge
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    Button(onClick = onRetry) {
+                    Button(onClick = { vm.loadUsers() }) {
                         Text(stringResource(Res.string.retry))
                     }
                 }
@@ -225,11 +209,21 @@ private fun UserManagementBody(
             is UserManagementUiState.Success -> {
                 UserListContent(
                     state = state,
-                    onSearchChange = onSearchChange,
-                    onRoleFilterSelect = onRoleFilterSelect,
-                    onRoleChange = onRoleChange,
-                    onStatusToggle = onStatusToggle
+                    onSearchChange = { vm.setSearchQuery(it) },
+                    onRoleFilterSelect = { vm.setRoleFilter(it) },
+                    onRoleChange = { id, role -> vm.updateRole(id, role) },
+                    onStatusToggle = { id, status -> vm.toggleStatus(id, status) }
                 )
+            }
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
             }
         }
     }

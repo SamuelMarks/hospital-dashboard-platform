@@ -48,14 +48,24 @@ def _fetch_row(conn: duckdb.DuckDBPyConnection, query: str) -> tuple[SqlScalar, 
 
 
 def test_macro_is_outlier(db_conn: duckdb.DuckDBPyConnection) -> None:
-  """Validation for Outlier Logic (`abs(val - mean) > 2*SD`)."""
+  """
+  Validation for Outlier Logic (`abs(val - mean) > 2*SD`).
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+  """
   row = _fetch_row(db_conn, "SELECT IS_OUTLIER(15, 10, 2), IS_OUTLIER(11, 10, 2)")
   assert row[0] is True
   assert row[1] is False
 
 
 def test_macro_z_score(db_conn: duckdb.DuckDBPyConnection) -> None:
-  """Verifies `Z_SCORE(val, mean, sd)` calculation."""
+  """
+  Verifies `Z_SCORE(val, mean, sd)` calculation.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+  """
   row1 = _fetch_row(db_conn, "SELECT Z_SCORE(20, 10, 5)")
   assert row1[0] == 2.0
 
@@ -67,7 +77,12 @@ def test_macro_z_score(db_conn: duckdb.DuckDBPyConnection) -> None:
 
 
 def test_macro_correlation_matrix(db_conn: duckdb.DuckDBPyConnection) -> None:
-  """Verifies `CORRELATION_MATRIX(x, y)` correctly wraps Pearson correlation aggregation."""
+  """
+  Verifies `CORRELATION_MATRIX(x, y)` correctly wraps Pearson correlation aggregation.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+  """
   db_conn.execute("CREATE TABLE corr_test (a INTEGER, b INTEGER)")
   db_conn.execute("INSERT INTO corr_test VALUES (1, 2), (2, 4), (3, 6)")
 
@@ -78,21 +93,36 @@ def test_macro_correlation_matrix(db_conn: duckdb.DuckDBPyConnection) -> None:
 
 
 def test_macro_weekend_lag(db_conn: duckdb.DuckDBPyConnection) -> None:
-  """Verifies `WEEKEND_LAG(dt)` correctly identifies Fridays (5) and Saturdays (6)."""
+  """
+  Verifies `WEEKEND_LAG(dt)` correctly identifies Fridays (5) and Saturdays (6).
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+  """
   assert _fetch_row(db_conn, "SELECT WEEKEND_LAG('2023-01-06'::DATE)")[0] is True
   assert _fetch_row(db_conn, "SELECT WEEKEND_LAG('2023-01-07'::DATE)")[0] is True
   assert _fetch_row(db_conn, "SELECT WEEKEND_LAG('2023-01-01'::DATE)")[0] is False
 
 
 def test_macro_consecutive_overload(db_conn: duckdb.DuckDBPyConnection) -> None:
-  """Verifies `CONSECUTIVE_OVERLOAD` logic is TRUE only if all three values > limit."""
+  """
+  Verifies `CONSECUTIVE_OVERLOAD` logic is TRUE only if all three values > limit.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+  """
   limit = 100
   assert _fetch_row(db_conn, f"SELECT CONSECUTIVE_OVERLOAD(101, 102, 103, {limit})")[0] is True
   assert _fetch_row(db_conn, f"SELECT CONSECUTIVE_OVERLOAD(101, 99, 103, {limit})")[0] is False
 
 
 def test_macro_shift_change(db_conn: duckdb.DuckDBPyConnection) -> None:
-  """Verifies `SHIFT_CHANGE(dt, start, end)` correctly targets specified time windows."""
+  """
+  Verifies `SHIFT_CHANGE(dt, start, end)` correctly targets specified time windows.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+  """
   assert _fetch_row(db_conn, "SELECT SHIFT_CHANGE('2023-01-01 17:59:00'::TIMESTAMP, 18, 20)")[0] is False
   assert _fetch_row(db_conn, "SELECT SHIFT_CHANGE('2023-01-01 18:00:00'::TIMESTAMP, 18, 20)")[0] is True
   assert _fetch_row(db_conn, "SELECT SHIFT_CHANGE('2023-01-01 20:59:59'::TIMESTAMP, 18, 20)")[0] is True
@@ -105,7 +135,12 @@ def test_macro_shift_change(db_conn: duckdb.DuckDBPyConnection) -> None:
 
 
 def test_macro_generate_dates(db_conn: duckdb.DuckDBPyConnection) -> None:
-  """Verifies `GENERATE_DATES` table macro produces a contiguous range of dates."""
+  """
+  Verifies `GENERATE_DATES` table macro produces a contiguous range of dates.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+  """
   start = "2023-01-01"
   end = "2023-01-03"
 
@@ -121,7 +156,12 @@ def test_macro_generate_dates(db_conn: duckdb.DuckDBPyConnection) -> None:
 
 
 def test_macro_bed_turnover_events(db_conn: duckdb.DuckDBPyConnection) -> None:
-  """Verifies `BED_TURNOVER_EVENTS` deduplicates daily census snapshots and pairs each discharge with the next admit."""
+  """
+  Verifies `BED_TURNOVER_EVENTS` deduplicates daily census snapshots and pairs each discharge with the next admit.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+  """
   db_conn.execute("""
     CREATE TABLE synthetic_hospital_data (
       PiCSN VARCHAR,

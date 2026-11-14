@@ -1,22 +1,28 @@
 /**
- * @fileoverview Unit tests for AuthInterceptor.
+ * @fileoverview Unit tests for AuthInterceptor verifying Bearer attachment and `HttpOnly` cookie rotation.
  */
 
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient, withInterceptors, HttpClient, withXhr } from '@angular/common/http';
+import {
+  provideHttpClient,
+  withInterceptors,
+  HttpClient,
+  withXhr,
+  HttpRequest,
+} from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router } from '@angular/router';
 import { authInterceptor } from './auth.interceptor';
 import { AuthService } from './auth.service';
-import { HttpRequest } from '@angular/common/http';
 import { of, throwError } from 'rxjs';
+import { vi } from 'vitest';
 
 describe('authInterceptor', () => {
   let httpMock: HttpTestingController;
   let httpClient: HttpClient;
   let mockAuthService: {
     getToken: ReturnType<typeof vi.fn>;
-    getRefreshToken: ReturnType<typeof vi.fn>;
+    canAttemptRefresh: ReturnType<typeof vi.fn>;
     refreshToken: ReturnType<typeof vi.fn>;
     logout: ReturnType<typeof vi.fn>;
   };
@@ -29,7 +35,7 @@ describe('authInterceptor', () => {
   beforeEach(() => {
     mockAuthService = {
       getToken: vi.fn(),
-      getRefreshToken: vi.fn().mockReturnValue(null),
+      canAttemptRefresh: vi.fn().mockReturnValue(false),
       refreshToken: vi.fn(),
       logout: vi.fn(),
     };
@@ -57,7 +63,7 @@ describe('authInterceptor', () => {
     httpMock.verify();
   });
 
-  it('should add Authorization header when token exists', () => {
+  it('should add Authorization header when in-memory token exists', () => {
     mockAuthService.getToken.mockReturnValue('valid-token');
 
     httpClient.get('/api/data').subscribe();
@@ -66,7 +72,7 @@ describe('authInterceptor', () => {
     expect(req.request.headers.get('Authorization')).toBe('Bearer valid-token');
   });
 
-  it('should separate logic: should NOT add header if token is missing', () => {
+  it('should NOT add Authorization header if token is missing', () => {
     mockAuthService.getToken.mockReturnValue(null);
 
     httpClient.get('/api/public').subscribe();
@@ -75,7 +81,7 @@ describe('authInterceptor', () => {
     expect(req.request.headers.has('Authorization')).toBe(false);
   });
 
-  it('should redirect to login on 401 response', () => {
+  it('should redirect to login on 401 response when no refresh session is active', () => {
     mockAuthService.getToken.mockReturnValue('expired-token');
 
     httpClient.get('/api/protected').subscribe({
@@ -85,13 +91,9 @@ describe('authInterceptor', () => {
     });
 
     const req = httpMock.expectOne('/api/protected');
-
-    // Simulate 401
     req.flush('Token Expired', { status: 401, statusText: 'Unauthorized' });
 
-    // Interceptor tasks
     expect(mockAuthService.logout).toHaveBeenCalledWith(false);
-
     expect(mockRouter.navigate).toHaveBeenCalledWith(['/login'], {
       queryParams: { returnUrl: '/dashboard/123' },
     });
@@ -111,23 +113,7 @@ describe('authInterceptor', () => {
     });
   });
 
-  it('should fallback to root returnUrl when snapshot url empty', () => {
-    mockAuthService.getToken.mockReturnValue('expired-token');
-    mockRouter.routerState.snapshot.url = '';
-    mockRouter.url = '/somewhere';
-
-    httpClient.get('/api/protected').subscribe({ error: () => {} });
-
-    const req = httpMock.expectOne('/api/protected');
-    req.flush('Token Expired', { status: 401, statusText: 'Unauthorized' });
-
-    expect(mockRouter.navigate).toHaveBeenCalledWith(['/login'], {
-      queryParams: { returnUrl: '/' },
-    });
-  });
-
-  it('should NOT redirect on 401 if request url is login endpoint', () => {
-    // Logic bypass check
+  it('should NOT redirect on 401 if request url is an auth endpoint or already on /login', () => {
     mockRouter.url = '/login';
 
     httpClient.post('/api/auth/login', {}).subscribe({
@@ -136,6 +122,12 @@ describe('authInterceptor', () => {
 
     const req = httpMock.expectOne('/api/auth/login');
     req.flush('Bad Creds', { status: 401, statusText: 'Unauthorized' });
+
+    httpClient.post('/api/auth/revoke', {}).subscribe({
+      error: (err: { status: number }) => expect(err.status).toBe(401),
+    });
+    const revReq = httpMock.expectOne('/api/auth/revoke');
+    revReq.flush('Revoke 401', { status: 401, statusText: 'Unauthorized' });
 
     expect(mockAuthService.logout).not.toHaveBeenCalled();
     expect(mockRouter.navigate).not.toHaveBeenCalled();
@@ -162,9 +154,9 @@ describe('authInterceptor', () => {
     expect(mockAuthService.logout).toHaveBeenCalledWith(false);
   });
 
-  it('should refresh token and retry request on 401 when refresh token is present', () => {
+  it('should rotate via HttpOnly cookie and retry request on 401 when session is active', () => {
     mockAuthService.getToken.mockReturnValue('expired-access');
-    mockAuthService.getRefreshToken.mockReturnValue('valid-refresh');
+    mockAuthService.canAttemptRefresh.mockReturnValue(true);
     mockAuthService.refreshToken.mockReturnValue(
       of({ access_token: 'new-access-token', token_type: 'bearer' }),
     );
@@ -172,15 +164,12 @@ describe('authInterceptor', () => {
     let responseData: unknown = null;
     httpClient.get('/api/protected-data').subscribe((data) => (responseData = data));
 
-    // First request fails with 401
     const req1 = httpMock.expectOne('/api/protected-data');
     expect(req1.request.headers.get('Authorization')).toBe('Bearer expired-access');
     req1.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
 
-    // Refresh token service was called
     expect(mockAuthService.refreshToken).toHaveBeenCalled();
 
-    // Retried request is issued with new access token
     const retryReq = httpMock.expectOne('/api/protected-data');
     expect(retryReq.request.headers.get('Authorization')).toBe('Bearer new-access-token');
     retryReq.flush({ success: true });
@@ -188,9 +177,9 @@ describe('authInterceptor', () => {
     expect(responseData).toEqual({ success: true });
   });
 
-  it('should logout and redirect when token refresh fails', () => {
+  it('should logout and redirect when HttpOnly cookie token refresh fails', () => {
     mockAuthService.getToken.mockReturnValue('expired-access');
-    mockAuthService.getRefreshToken.mockReturnValue('expired-refresh');
+    mockAuthService.canAttemptRefresh.mockReturnValue(true);
     mockAuthService.refreshToken.mockReturnValue(throwError(() => new Error('Refresh failed')));
     mockRouter.routerState.snapshot.url = '';
 
@@ -207,7 +196,7 @@ describe('authInterceptor', () => {
 
   it('should handle concurrent 401 requests by subscribing to single refresh and retrying all', () => {
     mockAuthService.getToken.mockReturnValue('expired-access');
-    mockAuthService.getRefreshToken.mockReturnValue('valid-refresh');
+    mockAuthService.canAttemptRefresh.mockReturnValue(true);
     mockAuthService.refreshToken.mockReturnValue(
       of({ access_token: 'new-shared-access-token', token_type: 'bearer' }),
     );

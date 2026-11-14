@@ -34,48 +34,48 @@ class AppE2EWorkflowsTest {
         val registerResponse = AppContainer.authApi.registerUserApiV1AuthRegisterPost(
             UserCreate(email = email, password = password)
         )
-        assertTrue(registerResponse.success, "Registration failed")
+        assertTrue(registerResponse.isSuccess, "Registration failed")
 
         val loginResponse = AppContainer.authApi.loginAccessTokenApiV1AuthLoginPost(
             username = email,
             password = password,
             grantType = "password"
         )
-        assertTrue(loginResponse.success, "Login failed")
-        AppContainer.currentToken = loginResponse.body().accessToken
+        assertTrue(loginResponse.isSuccess, "Login failed")
+        AppContainer.currentToken = assertNotNull(loginResponse.getOrNull()).accessToken
 
         val meResponse = AppContainer.authApi.readUsersMeApiV1AuthMeGet()
-        assertTrue(meResponse.success, "Fetch Me failed")
-        assertNotNull(meResponse.body().id)
+        assertTrue(meResponse.isSuccess, "Fetch Me failed")
+        assertNotNull(assertNotNull(meResponse.getOrNull()).id)
 
         val dashResponse = AppContainer.dashboardsApi.listDashboardsApiV1DashboardsGet()
-        assertTrue(dashResponse.success, "Dashboards failed")
-        assertTrue(dashResponse.body().isNotEmpty(), "Expected seeded mock dashboards")
+        assertTrue(dashResponse.isSuccess, "Dashboards failed")
+        assertTrue(assertNotNull(dashResponse.getOrNull()).isNotEmpty(), "Expected seeded mock dashboards")
 
         val analyticsResponse = AppContainer.analyticsApi.listLlmOutputsApiV1AnalyticsLlmGet()
-        assertTrue(analyticsResponse.success, "Analytics failed")
-        assertTrue(analyticsResponse.body().isNotEmpty(), "Expected analytics records")
+        assertTrue(analyticsResponse.isSuccess, "Analytics failed")
+        assertTrue(assertNotNull(analyticsResponse.getOrNull()).isNotEmpty(), "Expected analytics records")
 
         val convResponse = AppContainer.chatApi.createConversationApiV1ConversationsPost(
             ConversationCreate(title = "Test E2E")
         )
-        assertTrue(convResponse.success, "Conversation create failed")
-        val convId = convResponse.body().id
+        assertTrue(convResponse.isSuccess, "Conversation create failed")
+        val convId = assertNotNull(convResponse.getOrNull()).id
 
         val msgResponse = AppContainer.chatApi.sendMessageApiV1ConversationsConversationIdMessagesPost(
             conversationId = convId,
             messageCreate = MessageCreate(content = "Hello AI")
         )
-        assertTrue(msgResponse.success, "Send Message failed")
-        assertEquals("user", msgResponse.body().role)
+        assertTrue(msgResponse.isSuccess, "Send Message failed")
+        assertEquals("user", assertNotNull(msgResponse.getOrNull()).role)
 
         val templatesResponse = AppContainer.templatesApi.listTemplatesApiV1TemplatesGet()
-        assertTrue(templatesResponse.success, "Templates failed")
-        assertTrue(templatesResponse.body().isNotEmpty(), "Expected widget templates")
+        assertTrue(templatesResponse.isSuccess, "Templates failed")
+        assertTrue(assertNotNull(templatesResponse.getOrNull()).isNotEmpty(), "Expected widget templates")
 
         val schemaResponse = AppContainer.schemaApi.getDatabaseSchemaApiV1SchemaGet()
-        assertTrue(schemaResponse.success, "Schema failed")
-        assertTrue(schemaResponse.body().isNotEmpty(), "Expected database schema tables")
+        assertTrue(schemaResponse.isSuccess, "Schema failed")
+        assertTrue(assertNotNull(schemaResponse.getOrNull()).isNotEmpty(), "Expected database schema tables")
         AppContainer.resetForTest()
     }
 }

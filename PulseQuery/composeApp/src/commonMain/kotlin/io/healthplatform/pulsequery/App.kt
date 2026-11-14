@@ -22,7 +22,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -149,30 +151,52 @@ enum class AppRoute(
 }
 
 /**
+ * Navigates to [targetRoute] while popping [popRoute] inclusively off the back stack.
+ *
+ * @param navController Active [NavHostController].
+ * @param targetRoute Destination route string.
+ * @param popRoute Route to pop inclusively.
+ */
+internal fun navigateAndPopInclusive(
+    navController: NavHostController,
+    targetRoute: String,
+    popRoute: String
+) {
+    navController.navigate(targetRoute) {
+        popUpTo(popRoute) { inclusive = true }
+    }
+}
+/**
+ * Checks whether [currentDestination] or any of its parent hierarchy nodes matches [route].
+ *
+ * @param currentDestination Active [NavDestination] or null.
+ * @param route Target route string.
+ * @return True if [route] is selected in the current hierarchy.
+ */
+internal fun isNavDestinationInRoute(currentDestination: NavDestination?, route: String): Boolean {
+    val dest = currentDestination ?: return false
+    return dest.hierarchy.any { it.route == route }
+}
+
+/**
  * Root Compose entry point handling Theme injection and Jetpack Navigation routing.
+ *
+ * @param startDestination Initial navigation destination route (defaults to `login`).
+ * @param externalNavController Optional externally-managed [NavHostController] for navigation testing.
  */
 @Composable
-fun App() {
+fun App(
+    startDestination: String = AppRoute.LOGIN.route,
+    externalNavController: NavHostController? = null
+) {
     PulseQueryTheme {
-        val navController = rememberNavController()
-        val navBackStackEntry by navController.currentBackStackEntryAsState()
-        val currentDestination = navBackStackEntry?.destination
-
+        val navController = externalNavController ?: rememberNavController()
         val isOnline by AppContainer.networkHealthRepository.isOnline.collectAsState()
         val isChecking by AppContainer.networkHealthRepository.isChecking.collectAsState()
 
         LaunchedEffect(Unit) {
             AppContainer.networkHealthRepository.checkHealth()
         }
-
-        val items = listOf(
-            AppRoute.DASHBOARD.route to Icons.Filled.Dashboard,
-            AppRoute.CHAT.route to Icons.AutoMirrored.Filled.Chat,
-            AppRoute.ANALYTICS.route to Icons.Filled.Analytics,
-            AppRoute.EDITOR.route to Icons.Filled.Edit,
-            AppRoute.OPTIMIZATION.route to Icons.Filled.Science,
-            AppRoute.ADMIN.route to Icons.Filled.Settings
-        )
 
         Scaffold(
             topBar = {
@@ -184,64 +208,35 @@ fun App() {
                 }
             },
             bottomBar = {
-                if (AppRoute.shouldShowBottomBar(currentDestination?.route)) {
-                    NavigationBar {
-                        items.forEach { (route, icon) ->
-                            NavigationBarItem(
-                                icon = { Icon(icon, contentDescription = null) },
-                                label = { Text(route.replaceFirstChar { it.uppercase() }) },
-                                selected = currentDestination?.hierarchy?.any { it.route == route } == true,
-                                onClick = {
-                                    navController.navigate(route) {
-                                        popUpTo(AppRoute.DASHBOARD.route) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
+                AppBottomNavigationBar(navController = navController)
             }
         ) { innerPadding ->
             NavHost(
                 navController = navController,
-                startDestination = AppRoute.LOGIN.route,
+                startDestination = startDestination,
                 modifier = Modifier.padding(innerPadding).fillMaxSize()
             ) {
                 composable(AppRoute.LOGIN.route) {
                     LoginScreen(
                         onLoginSuccess = {
-                            navController.navigate(AppRoute.DASHBOARD.route) {
-                                popUpTo(AppRoute.LOGIN.route) { inclusive = true }
-                            }
+                            navigateAndPopInclusive(navController, AppRoute.DASHBOARD.route, AppRoute.LOGIN.route)
                         },
-                        onNavigateToRegister = {
-                            navController.navigate(AppRoute.REGISTER.route)
-                        }
+                        onNavigateToRegister = { navController.navigate(AppRoute.REGISTER.route) }
                     )
                 }
                 composable(AppRoute.REGISTER.route) {
                     RegisterScreen(
                         onRegisterSuccess = {
-                            navController.navigate(AppRoute.LOGIN.route) {
-                                popUpTo(AppRoute.REGISTER.route) { inclusive = true }
-                            }
+                            navigateAndPopInclusive(navController, AppRoute.LOGIN.route, AppRoute.REGISTER.route)
                         },
-                        onNavigateToLogin = {
-                            navController.popBackStack()
-                        }
+                        onNavigateToLogin = { navController.popBackStack() }
                     )
                 }
                 composable(AppRoute.DASHBOARD.route) {
-                    DashboardScreen(
-                        onAddWidget = { dashboardId ->
-                            navController.navigate(AppRoute.wizardRoute(dashboardId))
-                        }
-                    )
+                    DashboardScreen(onAddWidget = { navController.navigate(AppRoute.wizardRoute(it)) })
                 }
                 composable(AppRoute.WIZARD_WITH_DASHBOARD.route) { backStackEntry ->
-                    val dashboardId = backStackEntry.savedStateHandle.get<String>("dashboardId") ?: ""
+                    val dashboardId = backStackEntry.savedStateHandle.get<String>("dashboardId").orEmpty()
                     WizardScreen(
                         dashboardId = dashboardId,
                         onComplete = { navController.popBackStack() },
@@ -257,45 +252,67 @@ fun App() {
                 }
                 composable(AppRoute.CHAT.route) { ChatScreen(conversationId = null) }
                 composable(AppRoute.ANALYTICS.route) {
-                    AnalyticsScreen(
-                        onNavigateToAlertRules = { navController.navigate(AppRoute.ALERT_RULES.route) }
-                    )
+                    AnalyticsScreen(onNavigateToAlertRules = { navController.navigate(AppRoute.ALERT_RULES.route) })
                 }
                 composable(AppRoute.ALERT_RULES.route) { AlertRulesScreen() }
                 composable(AppRoute.EDITOR.route) { EditorScreen() }
                 composable(AppRoute.OPTIMIZATION.route) { OptimizationScreen() }
                 composable(AppRoute.OPTIMIZATION_WITH_PROMPT.route) { backStackEntry ->
-                    val scenarioPrompt = backStackEntry.savedStateHandle.get<String>("prompt")
-                    OptimizationScreen(initialPrompt = scenarioPrompt)
+                    OptimizationScreen(initialPrompt = backStackEntry.savedStateHandle.get<String>("prompt"))
                 }
                 composable(AppRoute.BENCHMARKS.route) {
-                    BenchmarksScreen(
-                        onSimulateMpax = { prompt ->
-                            navController.navigate(AppRoute.optimizationRoute(prompt))
-                        }
-                    )
+                    BenchmarksScreen(onSimulateMpax = { navController.navigate(AppRoute.optimizationRoute(it)) })
                 }
                 composable(AppRoute.ADMIN.route) {
-                    AdminScreen(
-                        onNavigateToUserManagement = { navController.navigate(AppRoute.ADMIN_USERS.route) }
-                    )
+                    AdminScreen(onNavigateToUserManagement = { navController.navigate(AppRoute.ADMIN_USERS.route) })
                 }
                 composable(AppRoute.ADMIN_USERS.route) {
-                    UserManagementScreen(
-                        onNavigateBack = { navController.popBackStack() }
-                    )
+                    UserManagementScreen(onNavigateBack = { navController.popBackStack() })
                 }
                 composable(AppRoute.TV_DASHBOARD.route) {
-                    io.healthplatform.pulsequery.ui.screens.tv.TvDashboardScreen(
-                        onExit = { navController.popBackStack() }
-                    )
+                    io.healthplatform.pulsequery.ui.screens.tv.TvDashboardScreen(onExit = { navController.popBackStack() })
                 }
                 composable(AppRoute.WEAR_CENSUS.route) {
-                    io.healthplatform.pulsequery.ui.screens.wear.WearCensusScreen(
-                        onExit = { navController.popBackStack() }
-                    )
+                    io.healthplatform.pulsequery.ui.screens.wear.WearCensusScreen(onExit = { navController.popBackStack() })
                 }
             }
+        }
+    }
+}
+
+/**
+ * Renders the primary bottom navigation bar when the active route displays top-level tabs.
+ *
+ * @param navController Active [NavHostController] managing tab navigation.
+ */
+@Composable
+private fun AppBottomNavigationBar(navController: NavHostController) {
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = navBackStackEntry?.destination
+    if (!AppRoute.shouldShowBottomBar(currentDestination?.route)) return
+
+    val items = listOf(
+        Triple(AppRoute.DASHBOARD.route, "Dashboard", Icons.Filled.Dashboard),
+        Triple(AppRoute.CHAT.route, "Chat", Icons.AutoMirrored.Filled.Chat),
+        Triple(AppRoute.ANALYTICS.route, "Analytics", Icons.Filled.Analytics),
+        Triple(AppRoute.EDITOR.route, "Editor", Icons.Filled.Edit),
+        Triple(AppRoute.OPTIMIZATION.route, "Optimization", Icons.Filled.Science),
+        Triple(AppRoute.ADMIN.route, "Admin", Icons.Filled.Settings)
+    )
+    NavigationBar {
+        items.forEach { (route, labelText, icon) ->
+            NavigationBarItem(
+                icon = { Icon(icon, contentDescription = null) },
+                label = { Text(labelText) },
+                selected = isNavDestinationInRoute(currentDestination, route),
+                onClick = {
+                    navController.navigate(route) {
+                        popUpTo(AppRoute.DASHBOARD.route) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+            )
         }
     }
 }

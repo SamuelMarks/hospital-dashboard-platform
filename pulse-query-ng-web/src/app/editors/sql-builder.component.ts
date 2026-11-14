@@ -16,6 +16,7 @@ import {
   output,
   inject,
   signal,
+  linkedSignal,
   model,
   OnInit,
   computed,
@@ -52,6 +53,7 @@ import {
   VizTableComponent,
   TableDataSet,
 } from '../shared/visualizations/viz-table/viz-table.component';
+import { narrowRecordPayload, parseTableDataSet } from '../widget/widget-data.guards';
 import { ConversationComponent } from '../chat/conversation/conversation.component';
 import { ChatStore } from '../chat/chat.store';
 import { LoggerService } from '../core/logging/logger.service';
@@ -156,6 +158,62 @@ import { LoggerService } from '../core/logging/logger.service';
         width: 100%;
         overflow: hidden;
       }
+      .builder-tabs {
+        flex-grow: 1;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+      .code-tab-layout {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        padding: 16px;
+        gap: 16px;
+        overflow: hidden;
+      }
+      .error-banner-body {
+        flex: 1;
+      }
+      .action-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-shrink: 0;
+      }
+      .action-buttons {
+        display: flex;
+        gap: 8px;
+      }
+      .btn-icon-leading {
+        margin-right: 4px;
+      }
+      .btn-spinner-leading {
+        margin-right: 8px;
+      }
+      .param-value-preview {
+        font-size: 0.75rem;
+        margin-left: 8px;
+        color: var(--sys-text-secondary);
+      }
+      .empty-params-hint {
+        padding: 8px 16px;
+        font-size: 0.75rem;
+        color: var(--sys-text-secondary);
+      }
+      .preview-table-fill,
+      .conversation-fill {
+        height: 100%;
+        width: 100%;
+        display: block;
+      }
+      .result-placeholder {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        color: var(--sys-text-secondary);
+      }
     `,
   ],
   templateUrl: './sql-builder.component.html',
@@ -178,20 +236,18 @@ export class SqlBuilderComponent implements OnInit, AfterViewInit, OnDestroy {
   readonly dashboardId = input<string>('');
   /** Widget Id. */
   readonly widgetId = input<string>('');
-  /** Initial Sql. */
-  readonly initialSql = input<string>('');
+  /** Two-way bound SQL query string (`[(sql)]`). */
+  readonly sql = model<string>('');
   /** Optional: Set which tab opens by default. 0=Code, 1=AI */
   readonly initialTab = input<number>(0);
   /** Optional: Enable cart actions for ad-hoc flows. */
   readonly enableCart = input<boolean>(false);
 
-  /** Sql Change. */
-  readonly sqlChange = output<string>();
   /** Event emitted when user saves SQL to the query cart. */
   readonly saveToCart = output<string>();
 
-  /** Current Sql. */
-  readonly currentSql = model<string>('');
+  /** Working SQL buffer synchronized with `sql` via `linkedSignal`. */
+  readonly currentSql = linkedSignal<string>(() => this.sql());
   /** Whether running. */
   readonly isRunning = signal(false);
   /** Latest Result. */
@@ -217,10 +273,8 @@ export class SqlBuilderComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Adapter encapsulating CodeMirror 6 state, theme, and SQL schema autocomplete extensions. */
   private readonly codeMirrorAdapter = new SqlCodeMirrorAdapter();
 
-  /** Seeds `currentSql` and `selectedTabIndex` from the component's initial input bindings. */
+  /** Seeds `selectedTabIndex` from the component's initial input binding. */
   ngOnInit(): void {
-    if (this.initialSql()) this.currentSql.set(this.initialSql());
-    // Initialize tab selection from input
     this.selectedTabIndex.set(this.initialTab());
   }
 
@@ -302,7 +356,7 @@ export class SqlBuilderComponent implements OnInit, AfterViewInit, OnDestroy {
     const runnableSql = this.injectParameters(this.currentSql());
 
     if (this.widgetId() === LOCAL_DRAFT_WIDGET_ID) {
-      this.sqlChange.emit(this.currentSql());
+      this.sql.set(this.currentSql());
       this.aiApi
         .executeSqlPreviewApiV1AiExecutePost({ sql: runnableSql })
         .pipe(finalize(() => this.isRunning.set(false)))
@@ -326,21 +380,20 @@ export class SqlBuilderComponent implements OnInit, AfterViewInit, OnDestroy {
       .updateWidgetApiV1DashboardsWidgetsWidgetIdPut(this.widgetId(), update)
       .subscribe({
         next: () => {
-          this.sqlChange.emit(this.currentSql());
+          this.sql.set(this.currentSql());
           this.executionApi
             .refreshDashboardApiV1DashboardsDashboardIdRefreshPost(this.dashboardId())
             .pipe(finalize(() => this.isRunning.set(false)))
             .subscribe({
               next: (map: Record<string, unknown>) => {
-                const result = map[this.widgetId()] as
-                  (TableDataSet & { error?: string }) | undefined;
+                const rawRecord = narrowRecordPayload(map[this.widgetId()]);
+                const embeddedErr = rawRecord?.['error'];
 
-                // Logic Fix: Check for embedded error from backend runner
-                if (result && result.error) {
-                  this.validationError.set(result.error);
-                  this.latestResult.set(null); // Clear table to avoid ghost rendering
+                if (typeof embeddedErr === 'string' && embeddedErr.length > 0) {
+                  this.validationError.set(embeddedErr);
+                  this.latestResult.set(null);
                 } else {
-                  this.latestResult.set(result as TableDataSet);
+                  this.latestResult.set(parseTableDataSet(rawRecord));
                 }
               },
               error: () => this.validationError.set($localize`Network execution failed.`),
@@ -349,8 +402,8 @@ export class SqlBuilderComponent implements OnInit, AfterViewInit, OnDestroy {
         error: (err: HttpErrorResponse) => {
           this.isRunning.set(false);
           let msg = $localize`Failed to save query.`;
-          const errBody = err.error as { detail?: unknown } | null | undefined;
-          if (errBody && errBody.detail) msg = String(errBody.detail);
+          const errBody = narrowRecordPayload(err.error);
+          if (errBody && errBody['detail']) msg = String(errBody['detail']);
           this.validationError.set(msg);
         },
       });

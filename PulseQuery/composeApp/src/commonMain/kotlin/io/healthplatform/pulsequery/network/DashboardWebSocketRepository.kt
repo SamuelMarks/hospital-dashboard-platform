@@ -4,6 +4,9 @@
  */
 package io.healthplatform.pulsequery.network
 
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectSerializer
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectWriter
+import io.healthplatform.pulsequery.api.infrastructure.optField
 import io.healthplatform.pulsequery.core.error.PulseQueryError
 import io.healthplatform.pulsequery.core.model.WireSafeEnumSerializer
 import io.healthplatform.pulsequery.core.result.runCatchingPulse
@@ -28,18 +31,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Collaborator user profile received via real-time presence broadcast.
  *
- * @property userId Unique identifier of the collaborator.
- * @property email Collaborator email address.
- * @property role Clinical or administrative role.
- * @property connectedAt ISO timestamp when the session began.
+ * @property userId User id value.
+ * @property email Email value.
+ * @property role Role value.
+ * @property connectedAt Connected at value.
  */
-@Serializable
+@Serializable(with = CollaboratorPresence.Codec::class)
 data class CollaboratorPresence(
     @SerialName("user_id")
     val userId: String = "",
@@ -47,7 +52,32 @@ data class CollaboratorPresence(
     val role: String = "",
     @SerialName("connected_at")
     val connectedAt: String = ""
-)
+) {
+    /** JSON object codec for [CollaboratorPresence]. */
+    object Codec : JsonObjectSerializer<CollaboratorPresence>(
+        "io.healthplatform.pulsequery.network.CollaboratorPresence"
+    ) {
+        /** String field serializer. */
+        private val strSer = String.serializer()
+
+        /** Reconstructs [CollaboratorPresence] from [obj]. */
+        override fun fromJsonObject(json: Json, obj: JsonObject): CollaboratorPresence =
+            CollaboratorPresence(
+                userId = obj.optField(json, "user_id", strSer, ""),
+                email = obj.optField(json, "email", strSer, ""),
+                role = obj.optField(json, "role", strSer, ""),
+                connectedAt = obj.optField(json, "connected_at", strSer, "")
+            )
+
+        /** Writes [value] fields into [writer]. */
+        override fun writeFields(writer: JsonObjectWriter, value: CollaboratorPresence) {
+            writer.put("user_id", strSer, value.userId, "")
+            writer.put("email", strSer, value.email, "")
+            writer.put("role", strSer, value.role, "")
+            writer.put("connected_at", strSer, value.connectedAt, "")
+        }
+    }
+}
 
 /**
  * Safe non-throwing [WireSafeEnumSerializer] for [CollaborationEventType].
@@ -61,7 +91,8 @@ object CollaborationEventTypeSerializer : WireSafeEnumSerializer<CollaborationEv
 /**
  * Enumerated discriminator types for real-time WebSocket collaboration events.
  *
- * @property wireValue Raw wire event discriminator string.
+ *
+ * @property wireValue Wire value value.
  */
 @Serializable(with = CollaborationEventTypeSerializer::class)
 enum class CollaborationEventType(val wireValue: String) {
@@ -88,7 +119,7 @@ enum class CollaborationEventType(val wireValue: String) {
         /**
          * Resolves a [CollaborationEventType] from [raw], defaulting to [UNKNOWN].
          *
-         * @param raw Raw event discriminator string.
+         * @param raw Raw wire string.
          * @return Matching [CollaborationEventType].
          */
         fun fromWire(raw: String): CollaborationEventType =
@@ -99,10 +130,11 @@ enum class CollaborationEventType(val wireValue: String) {
 /**
  * Inbound real-time collaboration event structure.
  *
- * @property type Action type string (e.g. USER_JOINED, USER_LEFT, WIDGET_UPDATED).
- * @property user Individual collaborator profile.
- * @property activeUsers List of all currently online collaborators.
- * @property widgetId Target widget ID if event is a widget refresh.
+ *
+ * @property type Type value.
+ * @property user User value.
+ * @property activeUsers Active users value.
+ * @property widgetId Widget id value.
  */
 @Serializable
 data class CollaborationEvent(
@@ -136,6 +168,8 @@ interface CollaborationSocketSession {
 
 /**
  * Wraps a Ktor [WebSocketSession] as a [CollaborationSocketSession].
+ *
+ * @return Resulting as collaboration socket session value.
  */
 fun WebSocketSession.asCollaborationSocketSession(): CollaborationSocketSession {
     val delegate = this
@@ -170,26 +204,34 @@ class DashboardWebSocketRepository(
     private val sessionFactory: suspend (HttpClient, String) -> CollaborationSocketSession =
         { client, url -> client.webSocketSession(urlString = url).asCollaborationSocketSession() }
 ) {
+    /** Json property. */
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    /** Active collaborators property. */
     private val _activeCollaborators = MutableStateFlow<List<CollaboratorPresence>>(emptyList())
     /** StateFlow emitting currently connected collaborator profiles. */
     val activeCollaborators: StateFlow<List<CollaboratorPresence>> = _activeCollaborators.asStateFlow()
 
+    /** Is connected property. */
     private val _isConnected = MutableStateFlow(false)
     /** StateFlow indicating if real-time collaboration channel is active. */
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
+    /** Remote widget updates property. */
     private val _remoteWidgetUpdates = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 16)
     /** SharedFlow emitting widget IDs triggered for refresh by remote peers. */
     val remoteWidgetUpdates: SharedFlow<String> = _remoteWidgetUpdates.asSharedFlow()
 
+    /** Connection errors property. */
     private val _connectionErrors = MutableSharedFlow<PulseQueryError>(replay = 1, extraBufferCapacity = 16)
     /** SharedFlow emitting typed [PulseQueryError] events when WebSocket connection or frame parsing fails. */
     val connectionErrors: SharedFlow<PulseQueryError> = _connectionErrors.asSharedFlow()
 
+    /** Active dashboard id property. */
     private var activeDashboardId: String? = null
+    /** Session job property. */
     private var sessionJob: Job? = null
+    /** Active session property. */
     private var activeSession: CollaborationSocketSession? = null
 
     /**
@@ -261,7 +303,10 @@ class DashboardWebSocketRepository(
                         }
                     }
                     CollaborationEventType.WIDGET_UPDATED -> {
-                        event.widgetId?.let { _remoteWidgetUpdates.emit(it) }
+                        val wid = event.widgetId
+                        if (wid != null) {
+                            _remoteWidgetUpdates.emit(wid)
+                        }
                     }
                     CollaborationEventType.UNKNOWN -> Unit
                 }

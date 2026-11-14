@@ -15,6 +15,7 @@ import kotlin.test.Test
  */
 class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
+    /** Verifies bar chart semantics. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testBarChartSemantics() = runComposeUiTest {
@@ -25,10 +26,11 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
             }
         }
 
-        val expectedDesc = "Bar chart with 2 items: A: 10.0, B: 20.0"
+        val expectedDesc = "Bar chart with 2 items: A: ${10f}, B: ${20f}"
         onNodeWithContentDescription(expectedDesc).assertExists()
     }
 
+    /** Verifies bar chart empty data. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testBarChartEmptyData() = runComposeUiTest {
@@ -39,6 +41,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         }
     }
 
+    /** Verifies line chart semantics. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testLineChartSemantics() = runComposeUiTest {
@@ -49,10 +52,11 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
             }
         }
 
-        val expectedDesc = "Line chart with 2 items: X: 5.0, Y: 15.0"
+        val expectedDesc = "Line chart with 2 items: X: ${5f}, Y: ${15f}"
         onNodeWithContentDescription(expectedDesc).assertExists()
     }
 
+    /** Verifies line chart empty data. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testLineChartEmptyData() = runComposeUiTest {
@@ -63,6 +67,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         }
     }
 
+    /** Verifies pie chart semantics. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testPieChartSemantics() = runComposeUiTest {
@@ -73,13 +78,14 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
             }
         }
 
-        val expectedDesc = "Pie chart with 3 slices: ICU: 30.0, NICU: 20.0, SURG: 50.0"
+        val expectedDesc = "Pie chart with 3 slices: ICU: ${30f}, NICU: ${20f}, SURG: ${50f}"
         onNodeWithContentDescription(expectedDesc).assertExists()
         onNodeWithText("ICU").assertExists()
         onNodeWithText("NICU").assertExists()
         onNodeWithText("SURG").assertExists()
     }
 
+    /** Verifies pie chart empty data. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testPieChartEmptyData() = runComposeUiTest {
@@ -90,6 +96,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         }
     }
 
+    /** Verifies metric card semantics single value. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testMetricCardSemanticsSingleValue() = runComposeUiTest {
@@ -105,6 +112,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         onNodeWithText("Total Census").assertExists()
     }
 
+    /** Verifies metric card semantics multiple values. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testMetricCardSemanticsMultipleValues() = runComposeUiTest {
@@ -122,6 +130,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         onNodeWithText("12").assertExists()
     }
 
+    /** Verifies metric card empty data. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testMetricCardEmptyData() = runComposeUiTest {
@@ -132,6 +141,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         }
     }
 
+    /** Verifies table view semantics. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testTableViewSemantics() = runComposeUiTest {
@@ -142,7 +152,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
             }
         }
 
-        val expectedDesc = "Table view with 2 items: ICU: 15.0, CCU: 8.5"
+        val expectedDesc = "Table view with 2 items: ICU: ${15f}, CCU: ${8.5f}"
         onNodeWithContentDescription(expectedDesc).assertExists()
         onNodeWithText("Metric / Label").assertExists()
         onNodeWithText("Value").assertExists()
@@ -152,6 +162,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         onNodeWithText("8.5").assertExists()
     }
 
+    /** Verifies pie chart zero total and multi column table and markdown widget. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testPieChartZeroTotalAndMultiColumnTableAndMarkdownWidget() = runComposeUiTest {
@@ -179,7 +190,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
             }
         }
 
-        onNodeWithContentDescription("Pie chart with 2 slices: ZeroA: 0.0, ZeroB: 0.0").assertExists()
+        onNodeWithContentDescription("Pie chart with 2 slices: ZeroA: ${0f}, ZeroB: ${0f}").assertExists()
         onNodeWithText("unit name").assertExists()
         onNodeWithText("14.57").assertExists()
         onNodeWithText("No matching records for the active filters.").assertExists()

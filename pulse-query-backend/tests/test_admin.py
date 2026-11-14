@@ -150,7 +150,12 @@ async def test_admin_settings_unknown_key_and_reload_error(
 
 @pytest.mark.asyncio
 async def test_admin_ignore_unknown_setting_key(db_session: AsyncSession) -> None:
-  """Verifies `get_admin_settings` ignores unknown setting keys stored in `AdminSetting`."""
+  """
+  Verifies `get_admin_settings` ignores unknown setting keys stored in `AdminSetting`.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   from app.models.admin_setting import AdminSetting
   from app.services.admin import get_admin_settings
 
@@ -204,13 +209,27 @@ def test_verify_admin_key_constant_time_comparison() -> None:
 async def test_update_admin_settings_result_propagates_err(
   db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-  """Verifies `AdminService.update_admin_settings_result` propagates `Err` without raising."""
+  """
+  Verifies `AdminService.update_admin_settings_result` propagates `Err` without raising.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture for overriding attributes and environment variables.
+  """
   from app.core.result import AppError, AppResult, Err, ErrorCode
   from app.schemas.admin import AdminSettingsResponse, AdminSettingsUpdateRequest
   from app.services.admin import admin_service
 
   async def _fake_err(_db: AsyncSession) -> AppResult[AdminSettingsResponse]:
-    """Returns a deterministic `Err` result for testing error propagation."""
+    """
+    Returns a deterministic `Err` result for testing error propagation.
+
+    Args:
+        _db (AsyncSession): Unused async SQLAlchemy database session accepted to match service signature.
+
+    Returns:
+        AppResult[AdminSettingsResponse]: Simulated `Err` result wrapping a database error.
+    """
     return Err(AppError(code=ErrorCode.POSTGRES_UNAVAILABLE, message="read failed", status_code=500))
 
   monkeypatch.setattr(admin_service, "get_admin_settings_result", _fake_err)

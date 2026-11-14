@@ -12,12 +12,14 @@ import kotlin.test.assertTrue
  */
 class QueryCartRepositoryTest {
 
+    /** Verifies initial cart empty. */
     @Test
     fun testInitialCartEmpty() {
         val repo = QueryCartRepository()
         assertTrue(repo.stagedQueries.value.isEmpty())
     }
 
+    /** Verifies add and remove query. */
     @Test
     fun testAddAndRemoveQuery() {
         val repo = QueryCartRepository()

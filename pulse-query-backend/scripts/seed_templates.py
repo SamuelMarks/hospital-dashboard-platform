@@ -16,7 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import BACKEND_ROOT
-from app.database.postgres import AsyncSessionLocal
+from app.database.postgres import AsyncSessionLocal, engine
 from app.models import register_orm_models
 from app.schemas.json_types import JsonObject
 from app.services.template_seeder import TemplateSeeder, template_seeder
@@ -43,7 +43,7 @@ def _read_templates_disk(filepath: str) -> list[JsonObject] | None:
   """
   if not os.path.exists(filepath):
     return None
-  with open(filepath, "r", encoding="utf-8") as f:
+  with open(filepath, encoding="utf-8") as f:
     data: list[JsonObject] = json.load(f)
     return data
 
@@ -62,6 +62,7 @@ async def upsert_template(db: AsyncSession, data: JsonObject) -> None:
 async def seed_templates() -> int:
   """
   Main execution orchestration delegating batch upsert to `template_seeder.seed_Async`
+
   and verifying the total template count in PostgreSQL.
 
   Returns:
@@ -71,32 +72,33 @@ async def seed_templates() -> int:
 
   try:
     templates_data = _read_templates_disk(DATA_FILE)
-  except json.JSONDecodeError as e:
-    logger.error(f"❌ Invalid JSON format in content pack: {e}")
+  except json.JSONDecodeError:
+    logger.exception("❌ Invalid JSON format in content pack")
     return 0
 
   if templates_data is None:
     logger.error(f"❌ Data file not found at {DATA_FILE}")
     return 0
 
-  async with AsyncSessionLocal() as db:
-    try:
-      await template_seeder.seed_Async(db, templates_data=templates_data)
-      count_res = await db.execute(text("SELECT COUNT(*) FROM templates"))
-      total_count = int(count_res.scalar_one_or_none() or 0)
-      print(f"Total templates in pulse_query_db: {total_count}")
-      logger.info(f"✅ Seeding complete. Processed {len(templates_data)} templates (total in DB: {total_count}).")
-      return total_count
-    except Exception as e:
-      await db.rollback()
-      logger.exception(f"❌ Database error during seeding: {e}")
-      return 0
+  try:
+    async with AsyncSessionLocal() as db:
+      try:
+        await template_seeder.seed_Async(db, templates_data=templates_data)
+        count_res = await db.execute(text("SELECT COUNT(*) FROM templates"))
+        total_count = int(count_res.scalar_one_or_none() or 0)
+        print(f"Total templates in pulse_query_db: {total_count}")
+        logger.info(f"✅ Seeding complete. Processed {len(templates_data)} templates (total in DB: {total_count}).")
+      except Exception:
+        logger.exception("❌ Database error during seeding")
+        return 0
+      else:
+        return total_count
+  finally:
+    await engine.dispose()
 
 
 def main() -> None:
-  """
-  CLI entry point for running `seed_templates()` and asserting >= 10 templates exist.
-  """
+  """CLI entry point for running `seed_templates()` and asserting >= 10 templates exist."""
   count = asyncio.run(seed_templates())
   if isinstance(count, int) and count < 10:
     print(f"Error: Expected >= 10 templates in pulse_query_db, found {count}.")

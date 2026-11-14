@@ -7,8 +7,8 @@ package io.healthplatform.pulsequery.ui.screens.admin
 import io.healthplatform.pulsequery.api.apis.AdminApi
 import io.healthplatform.pulsequery.api.models.AdminSettingsUpdateRequest
 import io.healthplatform.pulsequery.core.error.UiErrorKey
-import io.healthplatform.pulsequery.core.result.asResult
-import io.healthplatform.pulsequery.core.result.messageOrDefault
+import io.healthplatform.pulsequery.core.error.UiMessage
+import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
 import kotlinx.coroutines.CoroutineScope
@@ -27,13 +27,13 @@ import kotlinx.coroutines.launch
  * @property apiKeys Map of configured LLM provider names to their masked or raw API keys.
  * @property visibleModels List of model identifiers visible to clinical users.
  * @property isLoading Whether an administrative load or save request is currently in flight.
- * @property errorMessage User-visible error message if an operation fails.
+ * @property errorMessage User-visible localized [UiMessage] if an operation fails.
  */
 data class AdminUiState(
     val apiKeys: Map<String, String> = emptyMap(),
     val visibleModels: List<String> = emptyList(),
     val isLoading: Boolean = true,
-    val errorMessage: String? = null
+    val errorMessage: UiMessage? = null
 )
 
 /**
@@ -46,39 +46,38 @@ class AdminViewModel(
     private val scope: CoroutineScope,
     private val adminApi: AdminApi? = null
 ) {
+    /** Current admin api property. */
     private val currentAdminApi: AdminApi
         get() = adminApi ?: AppContainer.adminApi
 
+    /** State property. */
     private val _state = MutableStateFlow(AdminUiState())
 
     /** Reactive [StateFlow] of the current [AdminUiState]. */
     val state: StateFlow<AdminUiState> = _state.asStateFlow()
 
-    private val _notifications = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    /** Notifications property. */
+    private val _notifications = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
 
-    /** Stream of user-facing snackbar notification messages. */
-    val notifications: SharedFlow<String> = _notifications.asSharedFlow()
+    /** Stream of user-facing localized snackbar notification messages. */
+    val notifications: SharedFlow<UiMessage> = _notifications.asSharedFlow()
 
     /**
      * Loads the current administrative settings from the backend on [scope].
-     *
-     * @param errorPrefix Prefix prepended to the error message if loading fails.
      */
-    fun loadSettings(errorPrefix: String = "Failed to load admin settings: ") {
+    fun loadSettings() {
         scope.launch {
-            performLoadSettings(errorPrefix)
+            performLoadSettings()
         }
     }
 
     /**
      * Executes the suspending retrieval of the current administrative settings from the backend.
-     *
-     * @param errorPrefix Prefix prepended to the error message if loading fails.
      */
-    suspend fun performLoadSettings(errorPrefix: String) {
+    suspend fun performLoadSettings() {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentAdminApi.readAdminSettingsApiV1AdminSettingsGet().asResult()
+            currentAdminApi.readAdminSettingsApiV1AdminSettingsGet()
         }.fold(
             onSuccess = { settings ->
                 _state.update {
@@ -94,7 +93,7 @@ class AdminViewModel(
                 _state.update {
                     it.copy(
                         isLoading = false,
-                        errorMessage = errorPrefix + e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)
+                        errorMessage = e.toUiMessage(UiErrorKey.ADMIN_LOAD_SETTINGS_PREFIX)
                     )
                 }
             }
@@ -158,14 +157,8 @@ class AdminViewModel(
 
     /**
      * Persists the current API keys and visible models to the backend.
-     *
-     * @param successMessage Message emitted to [notifications] upon successful save.
-     * @param errorPrefix Prefix prepended to the error message if saving fails.
      */
-    fun saveSettings(
-        successMessage: String = "Settings saved successfully",
-        errorPrefix: String = "Failed to save admin settings: "
-    ) {
+    fun saveSettings() {
         val snapshot = _state.value
         scope.launch {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
@@ -174,17 +167,17 @@ class AdminViewModel(
                     apiKeys = snapshot.apiKeys,
                     visibleModels = snapshot.visibleModels
                 )
-                currentAdminApi.writeAdminSettingsApiV1AdminSettingsPut(updateReq).asResult()
+                currentAdminApi.writeAdminSettingsApiV1AdminSettingsPut(updateReq)
             }.fold(
                 onSuccess = {
                     _state.update { it.copy(isLoading = false, errorMessage = null) }
-                    _notifications.tryEmit(successMessage)
+                    _notifications.tryEmit(UiMessage.Resource(UiErrorKey.ADMIN_SAVE_SETTINGS_SUCCESS))
                 },
                 onFailure = { e ->
                     _state.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = errorPrefix + e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)
+                            errorMessage = e.toUiMessage(UiErrorKey.ADMIN_SAVE_SETTINGS_PREFIX)
                         )
                     }
                 }

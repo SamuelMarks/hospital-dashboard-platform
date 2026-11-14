@@ -49,7 +49,7 @@ fun LineChart(
     if (data.isEmpty()) return
 
     val textMeasurer: TextMeasurer = rememberTextMeasurer()
-    val maxValue = max(data.maxOf { it.second }, 1f)
+    val maxValue = data.fold(1f) { acc, pair -> max(acc, pair.second) }
     val itemsSummary = data.joinToString(separator = ", ") { "${it.first}: ${it.second}" }
     val chartDescription = stringResource(Res.string.a11y_line_chart_summary, data.size, itemsSummary)
 

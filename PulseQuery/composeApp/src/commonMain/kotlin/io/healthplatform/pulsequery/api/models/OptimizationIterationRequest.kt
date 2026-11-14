@@ -25,9 +25,12 @@ import kotlinx.serialization.Serializable
 /**
  * Request payload for submitting a conversational prompt or constraint update in an active session.  Attributes:     prompt (str): Natural language instruction from the hospital decision maker.     quick_action_id (QuickActionType | None): Optional Quick Action triggered alongside the turn.     model_id (str): Selected LLM or LiteRT model ID (`'gemini-2.5-pro'`, `'medgemma-27b-text-it'`, `'vaultgemma-9b'`, etc.).     service_constraints (list[ServiceUnitConstraint] | None): Optional explicit Use Case 1 constraint overrides.     surgical_constraints (list[SurgicalScheduleConstraint] | None): Optional explicit Use Case 2 constraint overrides.     staffing_constraints (list[StaffingConstraint] | None): Optional explicit Use Case 3 constraint overrides.     reset_constraints (bool): If True, clears prior session constraints before applying the new turn.
  *
- * @property prompt * @param quickActionId
- * @property modelId * @param serviceConstraints
- * @property surgicalConstraints * @param staffingConstraints
+ * @property prompt `prompt` property value.
+ * @property quickActionId `quickActionId` property value.
+ * @property modelId `modelId` property value.
+ * @property serviceConstraints `serviceConstraints` property value.
+ * @property surgicalConstraints `surgicalConstraints` property value.
+ * @property staffingConstraints `staffingConstraints` property value.
  * @property resetConstraints */
 @Serializable
 data class OptimizationIterationRequest(

@@ -21,10 +21,8 @@
 package io.healthplatform.pulsequery.api.apis
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
-import io.healthplatform.pulsequery.api.infrastructure.HttpResponse
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
-import io.healthplatform.pulsequery.api.infrastructure.wrap
 import io.healthplatform.pulsequery.api.models.BedCapacityAlert
 import io.healthplatform.pulsequery.api.models.LlmOutputAnalyticsRow
 import io.ktor.client.HttpClient
@@ -67,11 +65,11 @@ open class AnalyticsApi : ApiClient {
      * Get Capacity Alerts
      * Evaluates real-time DuckDB hospital census against configured AlertRules.  Args:     current_user (User): Authenticated user requesting alerts.     db (AsyncSession): PostgreSQL async database session.  Returns:     list[BedCapacityAlert]: List of active capacity alerts exceeding configured thresholds.
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<BedCapacityAlert>
+     * @return Result<kotlin.collections.List<BedCapacityAlert>>
      */
     open suspend fun getCapacityAlertsApiV1AnalyticsAlertsGet(
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<BedCapacityAlert>> {
+    ): Result<kotlin.collections.List<BedCapacityAlert>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -89,11 +87,11 @@ open class AnalyticsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 
     /**
@@ -102,13 +100,13 @@ open class AnalyticsApi : ApiClient {
      * @param limit Maximum number of candidate output rows to return (optional, default to 500)
      * @param offset Pagination record offset (optional, default to 0)
      * @param token JWT token query parameter for direct browser downloads (optional)
-     * @return kotlin.collections.List<LlmOutputAnalyticsRow>
+     * @return Result<kotlin.collections.List<LlmOutputAnalyticsRow>>
      */
     open suspend fun listLlmOutputsApiV1AnalyticsLlmGet(
         limit: kotlin.Int? = 500,
         offset: kotlin.Int? = 0,
         token: kotlin.String? = null
-    ): HttpResponse<kotlin.collections.List<LlmOutputAnalyticsRow>> {
+    ): Result<kotlin.collections.List<LlmOutputAnalyticsRow>> {
         val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
 
         val localVariableBody =
@@ -128,10 +126,10 @@ open class AnalyticsApi : ApiClient {
             requiresAuthentication = true,
         )
 
-        return request(
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames
-        ).wrap()
+        )
     }
 }

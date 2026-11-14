@@ -152,7 +152,13 @@ async def test_generate_sql_success() -> None:
 async def test_generate_and_vote_experiment_candidate_persists_in_db(
   client: AsyncClient, db_session: AsyncSession
 ) -> None:
-  """End-to-end test verifying `/api/v1/ai/generate` and `/vote` persist and update `ExperimentLog` and `ModelCandidate`."""
+  """
+  End-to-end test verifying `/api/v1/ai/generate` and `/vote` persist and update `ExperimentLog` and `ModelCandidate`.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   user_a = User(
     email=f"arena_a_{uuid.uuid4()}@hospital.org",
     hashed_password=security.get_password_hash("StrongPass123!"),
@@ -269,7 +275,7 @@ async def test_execute_sql_success() -> None:
   payload = {"data": [{"x": 1}], "columns": ["x"], "error": None}
 
   with (
-    patch("app.api.routers.ai.duckdb_manager.get_readonly_connection", return_value=mock_conn),
+    patch("app.api.routers.ai.duckdb_manager.get_pooled_readonly_connection_result", return_value=mock_conn),
     patch("app.api.routers.ai.run_sql_widget", return_value=payload),
   ):
     async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as ac:
@@ -288,7 +294,7 @@ async def test_execute_sql_handles_exception() -> None:
   mock_user = AsyncMock()
   app.dependency_overrides[get_current_user] = lambda: mock_user
 
-  with patch("app.api.routers.ai.duckdb_manager.get_readonly_connection", side_effect=RuntimeError("boom")):
+  with patch("app.api.routers.ai.duckdb_manager.get_pooled_readonly_connection_result", side_effect=RuntimeError("boom")):
     async with AsyncClient(transport=ASGITransport(app=app), base_url=BASE_URL) as ac:
       response = await ac.post(AI_EXECUTE_ENDPOINT, json={"sql": "SELECT 1"})
 
@@ -362,7 +368,13 @@ async def test_generate_sql_generic_error() -> None:
 
 @pytest.mark.asyncio
 async def test_async_arena_generation_jobs_lifecycle_and_errors(client: AsyncClient, db_session: AsyncSession) -> None:
-  """Verifies `POST /api/v1/ai/generate/jobs` and `GET /api/v1/ai/generate/jobs/{job_id}` across pending, complete, failed, and error branches."""
+  """
+  Verifies `POST /api/v1/ai/generate/jobs` and `GET /api/v1/ai/generate/jobs/{job_id}` across pending, complete, failed, and error branches.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+  """
   from contextlib import asynccontextmanager
   from collections.abc import AsyncIterator
   from app.core.result import AppError, Err, ErrorCode, Ok
@@ -383,7 +395,12 @@ async def test_async_arena_generation_jobs_lifecycle_and_errors(client: AsyncCli
 
   @asynccontextmanager
   async def _test_session_factory() -> AsyncIterator[AsyncSession]:
-    """Yields the active test `db_session` without closing it."""
+    """
+    Yields the active test `db_session` without closing it.
+
+    Yields:
+        AsyncIterator[AsyncSession]: Independent async SQLAlchemy session bound to the test SQLite engine.
+    """
     yield db_session
 
   app.dependency_overrides[get_current_user] = lambda: job_user

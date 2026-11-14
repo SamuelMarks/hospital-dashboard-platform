@@ -25,8 +25,10 @@ import kotlinx.serialization.Serializable
 /**
  * API Response model for a Dashboard. Includes the nested list of Widgets and permission level.
  *
- * @property name * @param id
- * @property ownerId * @param permissionLevel
+ * @property name `name` property value.
+ * @property id `id` property value.
+ * @property ownerId `ownerId` property value.
+ * @property permissionLevel `permissionLevel` property value.
  * @property widgets */
 @Serializable
 data class DashboardResponse(

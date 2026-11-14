@@ -29,16 +29,6 @@ import { Param } from './param';
  */
 class TestableBaseService extends BaseService {
   /**
-   * Initializes the testable base service.
-   *
-   * @param basePath - Optional base URL or array of base URLs.
-   * @param configuration - Optional OpenAPI `Configuration`.
-   */
-  constructor(basePath?: string | string[] | null, configuration?: Configuration | null) {
-    super(basePath, configuration);
-  }
-
-  /**
    * Exposes `canConsumeForm` for testing.
    *
    * @param consumes - Accepted MIME types.
@@ -141,7 +131,7 @@ describe('OpenAPI Client Runtime', () => {
     });
 
     it('registers ApiModule.forRoot and validates constructor guards', () => {
-      const customConfig = new Configuration({ basePath: 'https://module.example.com' });
+      const customConfig = Configuration.fromParams({ basePath: 'https://module.example.com' });
       const modWithProviders = ApiModule.forRoot(() => customConfig);
       expect(modWithProviders.ngModule).toBe(ApiModule);
 
@@ -151,7 +141,8 @@ describe('OpenAPI Client Runtime', () => {
         providers: [provideHttpClient()],
       });
       expect(TestBed.inject(Configuration)).toBe(customConfig);
-      expect(TestBed.inject(ApiModule)).toBeInstanceOf(ApiModule);
+      const firstModule = TestBed.inject(ApiModule);
+      expect(firstModule).toBeInstanceOf(ApiModule);
 
       // Missing HttpClient guard
       TestBed.resetTestingModule();
@@ -163,8 +154,9 @@ describe('OpenAPI Client Runtime', () => {
       // Already loaded parent ApiModule guard
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
-        providers: [provideHttpClient(), { provide: ApiModule, useValue: {} as ApiModule }],
+        providers: [provideHttpClient(), ApiModule],
       });
+      TestBed.inject(ApiModule);
       const parentEnvInjector = TestBed.inject(EnvironmentInjector);
       const childInjector = createEnvironmentInjector([ApiModule], parentEnvInjector);
       expect(() => childInjector.get(ApiModule)).toThrow(/ApiModule is already loaded/);
@@ -174,14 +166,39 @@ describe('OpenAPI Client Runtime', () => {
 
   describe('Configuration', () => {
     it('initializes with default and explicit ConfigurationParameters', () => {
-      const defaultCfg = new Configuration();
+      const defaultCfg = Configuration.fromParams();
       expect(defaultCfg.credentials['OAuth2PasswordBearer']).toBeTypeOf('function');
       expect(defaultCfg.lookupCredential('OAuth2PasswordBearer')).toBeUndefined();
       expect(defaultCfg.lookupCredential('missing')).toBeUndefined();
+      expect(
+        defaultCfg.encodeParam({
+          name: 'id',
+          value: 7,
+          in: 'path',
+          style: 'simple',
+          explode: false,
+          dataType: 'number',
+          dataFormat: undefined,
+        }),
+      ).toBe('7');
+
+      const directInstance = new Configuration();
+      expect(
+        directInstance.encodeParam({
+          name: 'id',
+          value: 9,
+          in: 'path',
+          style: 'simple',
+          explode: false,
+          dataType: 'number',
+          dataFormat: undefined,
+        }),
+      ).toBe('9');
+      directInstance.configure();
 
       const customEncoder = new IdentityHttpParameterCodec();
       const customEncodeParam = (p: Param): string => `custom:${String(p.value)}`;
-      const fullCfg = new Configuration({
+      const fullCfg = Configuration.fromParams({
         apiKeys: { api_key: 'k123' },
         username: 'admin',
         password: 'secret',
@@ -210,12 +227,12 @@ describe('OpenAPI Client Runtime', () => {
         }),
       ).toBe('custom:42');
 
-      const fnTokenCfg = new Configuration({
+      const fnTokenCfg = Configuration.fromParams({
         accessToken: () => 'dynamic-token',
       });
       expect(fnTokenCfg.lookupCredential('OAuth2PasswordBearer')).toBe('dynamic-token');
 
-      const explicitCredsCfg = new Configuration({
+      const explicitCredsCfg = Configuration.fromParams({
         credentials: {
           OAuth2PasswordBearer: 'preset-bearer',
           CustomKey: () => 'custom-val',
@@ -226,7 +243,7 @@ describe('OpenAPI Client Runtime', () => {
     });
 
     it('negotiates Content-Type and Accept headers and checks JSON MIME types', () => {
-      const cfg = new Configuration();
+      const cfg = Configuration.fromParams();
       expect(cfg.selectHeaderContentType([])).toBeUndefined();
       expect(cfg.selectHeaderContentType(['text/plain', 'application/xml'])).toBe('text/plain');
       expect(cfg.selectHeaderContentType(['text/plain', 'application/json'])).toBe(
@@ -246,7 +263,7 @@ describe('OpenAPI Client Runtime', () => {
     });
 
     it('adds credentials to headers and query params and encodes path params', () => {
-      const cfg = new Configuration({
+      const cfg = Configuration.fromParams({
         credentials: {
           OAuth2PasswordBearer: 'my-jwt',
           ApiKeyQuery: 'q-secret',
@@ -308,20 +325,22 @@ describe('OpenAPI Client Runtime', () => {
 
   describe('OpenApiHttpParams & concatHttpParamsObject', () => {
     it('supports set, append, toString, toRecord, toHttpParams, and concatHttpParamsObject', () => {
-      const params = new OpenApiHttpParams();
+      const params = OpenApiHttpParams.withOptions();
       params.append('tag', 'alpha');
       params.append('tag', 'beta');
       params.append('tag', 'gamma', { explode: false, delimiter: '|' });
       expect(params.toRecord()['tag']).toBe('alpha|beta|gamma');
       expect(params.toString()).toContain('tag=alpha|beta|gamma');
+      expect(params.toHttpParams().get('tag')).toBe('alpha|beta|gamma');
 
-      const exploded = new OpenApiHttpParams(new IdentityHttpParameterCodec(), {
+      const exploded = OpenApiHttpParams.withOptions(new IdentityHttpParameterCodec(), {
         explode: true,
         delimiter: ',',
       });
       exploded.set('single', 'one');
       exploded.append('single', 'two');
       expect(exploded.toRecord()['single']).toEqual(['one', 'two']);
+      expect(exploded.toString()).toBe('single=one&single=two');
       const ngParams = exploded.toHttpParams();
       expect(ngParams.getAll('single')).toEqual(['one', 'two']);
 
@@ -341,42 +360,96 @@ describe('OpenAPI Client Runtime', () => {
   });
 
   describe('BaseService', () => {
-    it('resolves basePath and encoder across all constructor combinations', () => {
-      const sDefault = new TestableBaseService();
+    it('resolves basePath and encoder across all DI token combinations', () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideHttpClient()] });
+      expect(TestBed.runInInjectionContext(() => new BaseService()).configuration.basePath).toBe(
+        'http://localhost',
+      );
+      const sDefault = TestBed.runInInjectionContext(() => new TestableBaseService());
       expect(sDefault.configuration.basePath).toBe('http://localhost');
 
-      const sArray = new TestableBaseService(['https://primary.hospital.org', 'https://backup']);
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          { provide: BASE_PATH, useValue: 'https://single.hospital.org' },
+        ],
+      });
+      const sSingle = TestBed.runInInjectionContext(() => new TestableBaseService());
+      expect(sSingle.configuration.basePath).toBe('https://single.hospital.org');
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          { provide: BASE_PATH, useValue: ['https://primary.hospital.org', 'https://backup'] },
+        ],
+      });
+      const sArray = TestBed.runInInjectionContext(() => new TestableBaseService());
       expect(sArray.configuration.basePath).toBe('https://primary.hospital.org');
 
-      const sEmptyArray = new TestableBaseService([]);
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideHttpClient(), { provide: BASE_PATH, useValue: [] }],
+      });
+      const sEmptyArray = TestBed.runInInjectionContext(() => new TestableBaseService());
       expect(sEmptyArray.configuration.basePath).toBe('http://localhost');
 
       const customEncoder = new IdentityHttpParameterCodec();
-      const sPreconfigured = new TestableBaseService(
-        'https://ignored.org',
-        new Configuration({ basePath: 'https://configured.org', encoder: customEncoder }),
-      );
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          { provide: BASE_PATH, useValue: 'https://ignored.org' },
+          {
+            provide: Configuration,
+            useValue: Configuration.fromParams({
+              basePath: 'https://configured.org',
+              encoder: customEncoder,
+            }),
+          },
+        ],
+      });
+      const sPreconfigured = TestBed.runInInjectionContext(() => new TestableBaseService());
       expect(sPreconfigured.configuration.basePath).toBe('https://configured.org');
       expect(sPreconfigured.encoder).toBe(customEncoder);
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          { provide: BASE_PATH, useValue: 'https://fallback-from-token.org' },
+          { provide: Configuration, useValue: Configuration.fromParams() },
+        ],
+      });
+      const sPartialCfg = TestBed.runInInjectionContext(() => new TestableBaseService());
+      expect(sPartialCfg.configuration.basePath).toBe('https://fallback-from-token.org');
     });
 
     it('checks canConsumeForm and appends form parameters to HttpParams and FormData', () => {
-      const service = new TestableBaseService();
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideHttpClient()] });
+      const service = TestBed.runInInjectionContext(() => new TestableBaseService());
       expect(service.testCanConsumeForm(['application/json'])).toBe(false);
       expect(service.testCanConsumeForm(['application/json', 'multipart/form-data'])).toBe(true);
 
-      const httpParams = service.testAppendFormParam(new HttpParams(), 'count', 5) as HttpParams;
-      expect(httpParams.get('count')).toBe('5');
+      const httpParams = service.testAppendFormParam(new HttpParams(), 'count', 5);
+      expect(httpParams instanceof HttpParams && httpParams.get('count')).toBe('5');
 
       const formData = new FormData();
-      const updatedForm = service.testAppendFormParam(formData, 'active', true) as FormData;
-      expect(updatedForm.get('active')).toBe('true');
+      const updatedForm = service.testAppendFormParam(formData, 'active', true);
+      expect(updatedForm instanceof FormData && updatedForm.get('active')).toBe('true');
     });
 
     it('dispatches executeRequest across all observe and responseType combinations', () => {
-      const service = new TestableBaseService();
       const requestSpy = vi.fn().mockReturnValue(of('ok'));
-      const mockHttp = { request: requestSpy } as unknown as HttpClient;
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: HttpClient, useValue: { request: requestSpy } }],
+      });
+      const service = TestBed.runInInjectionContext(() => new TestableBaseService());
+      const mockHttp = TestBed.inject(HttpClient);
 
       const observes: ('body' | 'response' | 'events')[] = ['body', 'response', 'events'];
       const responseTypes: ('json' | 'text' | 'blob')[] = ['json', 'text', 'blob'];
@@ -397,21 +470,20 @@ describe('OpenAPI Client Runtime', () => {
         }
       }
 
-      // Also test default observe/responseType and omitted optional properties
       service.testExecuteRequest(mockHttp, 'get', 'http://localhost/minimal', {});
       expect(requestSpy).toHaveBeenCalledTimes(10);
     });
 
     it('serializes query parameters across all QueryParamStyle and value types', () => {
-      const service = new TestableBaseService();
-      let hp = new OpenApiHttpParams(service.encoder);
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideHttpClient()] });
+      const service = TestBed.runInInjectionContext(() => new TestableBaseService());
+      let hp = OpenApiHttpParams.withOptions(service.encoder);
 
-      // null and undefined are no-ops
       hp = service.testAddToHttpParams(hp, 'emptyNull', null, QueryParamStyle.Form, true);
       hp = service.testAddToHttpParams(hp, 'emptyUndef', undefined, QueryParamStyle.Form, true);
       expect(hp.toString()).toBe('');
 
-      // DeepObject error and valid object
       expect(() =>
         service.testAddToHttpParams(
           hp,
@@ -430,18 +502,15 @@ describe('OpenAPI Client Runtime', () => {
       );
       expect(hp.toRecord()['deep%5Bunit%5D']).toEqual(['NICU']);
 
-      // Json style
       hp = service.testAddToHttpParams(hp, 'jsonParam', { a: 1 }, QueryParamStyle.Json, false);
       expect(hp.toRecord()['jsonParam']).toEqual([encodeURIComponent('{"a":1}')]);
 
-      // Primitive and Date
       hp = service.testAddToHttpParams(hp, 'prim', 42, QueryParamStyle.Form, true);
       const dt = new Date('2026-01-01T00:00:00.000Z');
       hp = service.testAddToHttpParams(hp, 'dt', dt, QueryParamStyle.Form, true);
       expect(hp.toRecord()['prim']).toEqual(['42']);
       expect(hp.toRecord()['dt']).toEqual([encodeURIComponent(dt.toISOString())]);
 
-      // Arrays: Form, SpaceDelimited, PipeDelimited
       hp = service.testAddToHttpParams(hp, 'arrForm', ['a', 'b'], QueryParamStyle.Form, false);
       hp = service.testAddToHttpParams(
         hp,
@@ -461,7 +530,6 @@ describe('OpenAPI Client Runtime', () => {
       expect(hp.toRecord()['arrSpace']).toBe('a b');
       expect(hp.toRecord()['arrPipe']).toBe('a|b');
 
-      // Objects: Form (explode=true and explode=false), SpaceDelimited, PipeDelimited
       hp = service.testAddToHttpParams(
         hp,
         'objFormExplode',

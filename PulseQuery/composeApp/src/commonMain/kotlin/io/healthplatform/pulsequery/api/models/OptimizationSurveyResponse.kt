@@ -25,11 +25,16 @@ import kotlinx.serialization.Serializable
 /**
  * Persisted user survey record returned by the API.  Attributes:     id (str): Survey UUID string.     user_id (str): Respondent user UUID string.     session_id (str | None): Linked session UUID string if provided.     use_case (OptimizationUseCase): Evaluated use case.     role_category (str): Respondent role category.     score_vs_manual_process (int): 1-5 rating vs. manual graduate-student email loop.     score_vs_other_workflow_tech (int): 1-5 rating vs. other hospital workflow technology.     interpretability_score (int): 1-5 rating of clinical interpretability.     qualitative_feedback (str): Respondent's qualitative comments.     created_at (datetime): Survey submission timestamp.
  *
- * @property id * @param userId
- * @property useCase * @param roleCategory
- * @property scoreVsManualProcess * @param scoreVsOtherWorkflowTech
- * @property interpretabilityScore * @param qualitativeFeedback
- * @property createdAt * @param sessionId
+ * @property id `id` property value.
+ * @property userId `userId` property value.
+ * @property useCase `useCase` property value.
+ * @property roleCategory `roleCategory` property value.
+ * @property scoreVsManualProcess `scoreVsManualProcess` property value.
+ * @property scoreVsOtherWorkflowTech `scoreVsOtherWorkflowTech` property value.
+ * @property interpretabilityScore `interpretabilityScore` property value.
+ * @property qualitativeFeedback `qualitativeFeedback` property value.
+ * @property createdAt `createdAt` property value.
+ * @property sessionId `sessionId` property value.
  */
 @Serializable
 data class OptimizationSurveyResponse(

@@ -23,11 +23,14 @@ DATA_FILE = os.path.join(os.path.dirname(__file__), "../data/initial_templates.j
 def bottleneck_template() -> JsonObject:
   """
   Loads compliance with the Bottleneck Analysis template definition from JSON.
+
+  Returns:
+      JsonObject: Dictionary definition of the bottleneck-analysis SQL template.
   """
   if not os.path.exists(DATA_FILE):
     pytest.fail(f"Templates file not found at {DATA_FILE}")
 
-  with open(DATA_FILE, "r") as f:
+  with open(DATA_FILE) as f:
     data: list[JsonObject] = json.load(f)
 
   # Find the specific template by title
@@ -41,7 +44,12 @@ def bottleneck_template() -> JsonObject:
 def db_conn() -> Generator[duckdb.DuckDBPyConnection, None, None]:
   """
   Creates an in-memory DuckDB instance seeded with specific flow patterns
+
   to test bottleneck logic.
+
+  Yields:
+      Generator[duckdb.DuckDBPyConnection, None, None]:
+          In-memory DuckDB connection populated with synthetic clinical test rows.
   """
   conn = duckdb.connect(":memory:")
 
@@ -88,7 +96,12 @@ def db_conn() -> Generator[duckdb.DuckDBPyConnection, None, None]:
 def test_bottleneck_detection_logic(db_conn: duckdb.DuckDBPyConnection, bottleneck_template: JsonObject) -> None:
   """
   Validates that the SQL query correctly identifies Service A (High Net Influx)
+
   and excludes Service B (Net Outflow).
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+      bottleneck_template (JsonObject): Parsed bottleneck-analysis widget template specification.
   """
   raw_sql = str(bottleneck_template["sql_template"])
 
@@ -119,6 +132,10 @@ def test_bottleneck_detection_logic(db_conn: duckdb.DuckDBPyConnection, bottlene
 def test_bottleneck_threshold_filtering(db_conn: duckdb.DuckDBPyConnection, bottleneck_template: JsonObject) -> None:
   """
   Verify that increasing the threshold filters out minor/neutral flows.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+      bottleneck_template (JsonObject): Parsed bottleneck-analysis widget template specification.
   """
   raw_sql = str(bottleneck_template["sql_template"])
 
@@ -138,7 +155,12 @@ def test_bottleneck_threshold_filtering(db_conn: duckdb.DuckDBPyConnection, bott
 def test_bottleneck_full_join_safety(db_conn: duckdb.DuckDBPyConnection, bottleneck_template: JsonObject) -> None:
   """
   Verify FULL OUTER JOIN handles hours with NO admissions but existing discharges,
+
   and hours with NO discharges but existing admissions.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+      bottleneck_template (JsonObject): Parsed bottleneck-analysis widget template specification.
   """
   # Create specific edge case data
   conn = duckdb.connect(":memory:")

@@ -79,6 +79,7 @@ def hash_token_jti(jti: str) -> str:
 def create_access_token(subject: str | uuid.UUID, expires_delta: timedelta | None = None) -> str:
   """
   Creates a JWT access token.
+
   'sub' is a standard claim for the subject (usually user ID or email).
 
   Args:

@@ -25,11 +25,16 @@ import kotlinx.serialization.Serializable
 /**
  * Describes a partner hospital institution profile and its non-PHI operational baseline parameters.  Attributes:     institution_id (str): Canonical identifier (e.g., `'stanford_childrens'`).     name (str): Full hospital name.     short_name (str): Concise display name.     hospital_type (Literal[\"pediatric\", \"adult\"]): Pediatric or adult academic medical center.     total_licensed_beds (int): Total licensed inpatient beds across modeled units.     unit_capacities (dict[str, int]): Default bed capacity per clinical unit.     clinical_services (list[str]): Modeled clinical services.     home_unit_map (dict[str, list[str]]): Specialized home units for each clinical service.     surgical_programs (list[str]): Supported surgical scheduling algorithms (e.g., `['BEDS', 'POINTS']`).     federated_node_enabled (bool): Whether privacy-preserving federated parameter sharing is active.
  *
- * @property institutionId * @param name
- * @property shortName * @param hospitalType
- * @property totalLicensedBeds * @param unitCapacities
- * @property clinicalServices * @param homeUnitMap
- * @property surgicalPrograms * @param federatedNodeEnabled
+ * @property institutionId `institutionId` property value.
+ * @property name `name` property value.
+ * @property shortName `shortName` property value.
+ * @property hospitalType `hospitalType` property value.
+ * @property totalLicensedBeds `totalLicensedBeds` property value.
+ * @property unitCapacities `unitCapacities` property value.
+ * @property clinicalServices `clinicalServices` property value.
+ * @property homeUnitMap `homeUnitMap` property value.
+ * @property surgicalPrograms `surgicalPrograms` property value.
+ * @property federatedNodeEnabled `federatedNodeEnabled` property value.
  */
 @Serializable
 data class InstitutionProfileSchema(

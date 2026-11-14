@@ -25,17 +25,20 @@ import kotlin.test.assertTrue
  */
 class ChatStreamingRepositoryTest {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
     }
 
+    /** Verifies stream tokens success sequence. */
     @Test
     fun testStreamTokensSuccessSequence() = runTest {
         val dq = 34.toChar()
@@ -85,6 +88,7 @@ class ChatStreamingRepositoryTest {
         assertEquals("SELECT count(*) FROM admissions;", done.sqlSnippet)
     }
 
+    /** Verifies stream tokens error event. */
     @Test
     fun testStreamTokensErrorEvent() = runTest {
         val dq = 34.toChar()
@@ -108,6 +112,7 @@ class ChatStreamingRepositoryTest {
         assertEquals("Context window exceeded", (events[0] as ChatStreamEvent.StreamError).message)
     }
 
+    /** Verifies stream tokens network exception. */
     @Test
     fun testStreamTokensNetworkException() = runTest {
         val mockEngine = MockEngine {
@@ -120,6 +125,7 @@ class ChatStreamingRepositoryTest {
         assertTrue(events.isNotEmpty())
     }
 
+    /** Verifies stream tokens malformed json skipped. */
     @Test
     fun testStreamTokensMalformedJsonSkipped() = runTest {
         val dq = 34.toChar()
@@ -155,6 +161,7 @@ class ChatStreamingRepositoryTest {
         assertEquals(ChatStreamEvent.StreamError("Streaming failed"), events[4])
     }
 
+    /** Verifies stream tokens non success http and exceptions with and without message. */
     @Test
     fun testStreamTokensNonSuccessHttpAndExceptionsWithAndWithoutMessage() = runTest {
         // Non-2xx response with expectSuccess = false so processStreamResponse handles !response.status.isSuccess()
@@ -185,6 +192,7 @@ class ChatStreamingRepositoryTest {
         assertEquals(listOf(ChatStreamEvent.StreamError("Network error during token streaming")), nullMsgEvents)
     }
 
+    /** Verifies sse packet model. */
     @Test
     fun testSsePacketModel() {
         val packet = SsePacket(

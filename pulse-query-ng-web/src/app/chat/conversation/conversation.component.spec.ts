@@ -8,13 +8,13 @@ import { ChatStore } from '../chat.store';
 import { AskDataService } from '../../global/ask-data.service';
 import { ElementRef, signal, WritableSignal, NO_ERRORS_SCHEMA } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { MessageResponse } from '../../api-client';
+import { MessageResponse, ModelInfo } from '../../api-client';
 import { ArenaSqlService } from '../arena-sql.service';
 import { QueryCartService } from '../../global/query-cart.service';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, throwError } from 'rxjs';
-import { readTemplate } from '../../../test-utils/component-resources';
 import { createMockCandidate, createMockMessage } from '../../../test-utils/mock-factories';
+import { ConversationComposerComponent } from './conversation-composer.component';
 import { SqlSnippetComponent } from './sql-snippet.component';
 import { Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -29,7 +29,7 @@ describe('ConversationComponent', () => {
     isStreaming: WritableSignal<boolean>;
     streamingMessageContent: WritableSignal<string | null>;
     error: WritableSignal<string | null>;
-    availableModels: WritableSignal<unknown[]>;
+    availableModels: WritableSignal<ModelInfo[]>;
     selectedModelIds: WritableSignal<string[]>;
     toggleModelSelection: ReturnType<typeof vi.fn>;
     verifyModelConnections: ReturnType<typeof vi.fn>;
@@ -80,11 +80,7 @@ describe('ConversationComponent', () => {
         { provide: MatSnackBar, useValue: mockSnackBar },
         { provide: Router, useValue: mockRouter },
       ],
-    })
-      .overrideComponent(ConversationComponent, {
-        set: { template: readTemplate('./conversation.component.html') },
-      })
-      .compileComponents();
+    }).compileComponents();
 
     fixture = TestBed.createComponent(ConversationComponent);
     component = fixture.componentInstance;
@@ -107,11 +103,9 @@ describe('ConversationComponent', () => {
     snippet.triggerEventHandler('addToCart', 'SELECT 1');
 
     expect(mockCart.add).toHaveBeenCalledWith('SELECT 1');
-    expect(mockSnackBar.open).toHaveBeenCalledWith(
-      expect.stringContaining('Saved'),
-      'OK',
-      expect.anything(),
-    );
+    expect(mockSnackBar.open).toHaveBeenCalledWith('Saved to Query Cart 🛒', 'OK', {
+      duration: 2500,
+    });
   });
 
   it('should call saveToCart for Candidates too', () => {
@@ -614,9 +608,9 @@ SELECT 'gemma:2b' AS model;
       component.scrollToBottom();
       vi.advanceTimersByTime(50);
 
-      vi.spyOn(component, 'scrollContainer').mockReturnValue(
-        new ElementRef<HTMLElement>(undefined as unknown as HTMLElement),
-      );
+      const emptyRef = new ElementRef<HTMLElement>(document.createElement('div'));
+      Reflect.set(emptyRef, 'nativeElement', undefined);
+      vi.spyOn(component, 'scrollContainer').mockReturnValue(emptyRef);
       component.scrollToBottom();
       vi.advanceTimersByTime(50);
 
@@ -628,8 +622,67 @@ SELECT 'gemma:2b' AS model;
     });
   });
 
-  describe('streaming mode', () => {
-    it('renders streaming message bubble when isStreaming is true', () => {
+  describe('streaming mode and decomposed child outputs', () => {
+    it('renders streaming message bubble, spinner, global error, message SQL preview/error/loading, and child outputs', () => {
+      // Empty prompts selection via template output binding
+      fixture.detectChanges();
+      const emptyPrompts = fixture.debugElement.query(By.css('app-chat-empty-prompts'));
+      expect(emptyPrompts).toBeTruthy();
+      emptyPrompts.triggerEventHandler('promptSelect', 'Show ICU occupancy');
+      expect(mockStore.sendMessage).toHaveBeenCalledWith('Show ICU occupancy');
+
+      // Candidate Arena Grid template output bindings
+      const candItem = createMockCandidate({
+        id: 'ca-1',
+        model_name: 'gpt-4o',
+        content: 'SQL ans',
+        sql_snippet: 'SELECT 1;',
+      });
+      const arenaMsg = createMockMessage({
+        id: 'm-arena',
+        role: 'assistant',
+        candidates: [candItem],
+      });
+      mockStore.messages.set([arenaMsg]);
+      fixture.detectChanges();
+      const arenaGrid = fixture.debugElement.query(By.css('app-candidate-arena-grid'));
+      arenaGrid.triggerEventHandler('vote', { messageId: 'm-arena', candidateId: 'ca-1' });
+      arenaGrid.triggerEventHandler('runAll', arenaMsg);
+      arenaGrid.triggerEventHandler('runCandidate', candItem);
+      arenaGrid.triggerEventHandler('saveToCart', 'SELECT 1;');
+      arenaGrid.triggerEventHandler('simulateSql', 'SELECT 1;');
+      expect(mockStore.voteCandidate).toHaveBeenCalledWith('m-arena', 'ca-1');
+
+      // Composer outputs + two-way [(inputText)] model binding via By.directive(ConversationComposerComponent)
+      const composer = fixture.debugElement.query(By.directive(ConversationComposerComponent));
+      expect(composer).toBeTruthy();
+      composer.triggerEventHandler('inputTextChange', 'Draft sync');
+      expect(component.inputText()).toBe('Draft sync');
+      const composerInstance = composer.componentInstance as ConversationComposerComponent;
+      composerInstance.inputText.set('Model signal sync');
+      fixture.detectChanges();
+      expect(component.inputText()).toBe('Model signal sync');
+      composer.triggerEventHandler('toggleModel', 'gpt-4o');
+      composer.triggerEventHandler('verifyConnections', undefined);
+      composer.triggerEventHandler('sendMessage', 'From composer');
+      expect(mockStore.toggleModelSelection).toHaveBeenCalledWith('gpt-4o');
+      expect(mockStore.verifyModelConnections).toHaveBeenCalledWith(true);
+      expect(mockStore.sendMessage).toHaveBeenCalledWith('From composer');
+
+      // Generating spinner without streaming content + global error toast
+      mockStore.isGenerating.set(true);
+      mockStore.isStreaming.set(false);
+      mockStore.streamingMessageContent.set(null);
+      mockStore.error.set('Global error banner');
+      fixture.detectChanges();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('mat-progress-spinner'),
+      ).toBeTruthy();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('.global-error-toast'),
+      ).toBeTruthy();
+
+      // Streaming content bubble
       mockStore.isStreaming.set(true);
       mockStore.streamingMessageContent.set('Streaming token content');
       fixture.detectChanges();
@@ -638,6 +691,62 @@ SELECT 'gemma:2b' AS model;
       expect(el.querySelector('.streaming-content')).toBeTruthy();
       expect(el.querySelector('.streaming-content viz-markdown')).toBeTruthy();
       expect(el.querySelector('mat-progress-bar')).toBeTruthy();
+
+      // Assistant message with SQL error and null candidateResult (falsy branch of @if (candidateResult(msg.id); as msgData))
+      const errOnlyMsg = createMockMessage({
+        id: 'm-err-only',
+        role: 'assistant',
+        content: 'Failed query',
+        sql_snippet: 'SELECT bad;',
+      });
+      component.candidateErrors.set({ 'm-err-only': 'Syntax error' });
+      component.candidateLoading.set({ 'm-err-only': false });
+      component.candidateResults.set({});
+      mockStore.messages.set([errOnlyMsg]);
+      fixture.detectChanges();
+      expect(el.querySelector('[data-testid="message-sql-preview"]')).toBeNull();
+      expect(el.querySelector('.error-container')?.textContent).toContain('Syntax error');
+
+      // Standard assistant message with SQL error, loading bar, and table preview (truthy branch of @if (candidateResult(msg.id); as msgData))
+      const sqlMsg = createMockMessage({
+        id: 'm-sql',
+        role: 'assistant',
+        content: 'Result',
+        sql_snippet: 'SELECT 1;',
+      });
+      component.candidateErrors.set({ 'm-sql': 'DuckDB warning' });
+      component.candidateLoading.set({ 'm-sql': true });
+      component.candidateResults.set({ 'm-sql': { columns: ['c'], data: [{ c: 1 }] } });
+      mockStore.messages.set([sqlMsg]);
+      fixture.detectChanges();
+      const previewEl = el.querySelector('[data-testid="message-sql-preview"]');
+      expect(previewEl).toBeTruthy();
+      expect(previewEl?.querySelector('viz-table')).toBeTruthy();
+      const msgSnippet = fixture.debugElement.query(By.directive(SqlSnippetComponent));
+      msgSnippet.triggerEventHandler('run', 'SELECT 1;');
+      msgSnippet.triggerEventHandler('simulate', 'SELECT 1;');
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/optimization'], {
+        queryParams: { prompt: 'SELECT 1;' },
+      });
+
+      // Direct SQL message branch where !isDirectSqlMessage(msg) is false
+      const directSqlMsg = createMockMessage({
+        id: 'm-direct',
+        role: 'assistant',
+        content: 'Direct SQL output',
+        sql_snippet: 'SELECT 1;',
+        candidates: [
+          createMockCandidate({
+            id: 'cd-1',
+            model_name: 'SQL [no model]',
+            sql_snippet: 'SELECT 1;',
+            is_selected: true,
+          }),
+        ],
+      });
+      mockStore.messages.set([directSqlMsg]);
+      fixture.detectChanges();
+      expect(fixture.debugElement.query(By.directive(SqlSnippetComponent))).toBeNull();
     });
   });
 });

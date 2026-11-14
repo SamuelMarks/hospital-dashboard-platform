@@ -18,16 +18,26 @@
 
 package io.healthplatform.pulsequery.api.models
 
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectSerializer
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectWriter
+import io.healthplatform.pulsequery.api.infrastructure.optField
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
- * Request payload to create a new iterative Hospital Optimization session.  Attributes:     use_case (OptimizationUseCase): Clinical use case (`'service_unit'`, `'surgical_scheduling'`, or `'staffing_optimization'`).     institution_id (str): Partner hospital institution profile ID.     title (str | None): Optional custom session title.     initial_prompt (str | None): Optional initial natural-language instruction to execute immediately.     model_id (str): Default LLM or LiteRT model identifier for the session.
+ * Request payload to create a new iterative Hospital Optimization session.
  *
- * @property useCase * @param institutionId
- * @property title * @param initialPrompt
- * @property modelId */
-@Serializable
+ * @property useCase `useCase` property value.
+ * @property institutionId `institutionId` property value.
+ * @property title `title` property value.
+ * @property initialPrompt `initialPrompt` property value.
+ * @property modelId `modelId` property value.
+ */
+@Serializable(with = OptimizationSessionCreate.Codec::class)
 data class OptimizationSessionCreate(
     @SerialName(value = "use_case") val useCase: OptimizationSessionCreate.UseCase? = UseCase.service_unit,
     @SerialName(value = "institution_id") val institutionId: kotlin.String? = "stanford_childrens",
@@ -35,10 +45,7 @@ data class OptimizationSessionCreate(
     @SerialName(value = "initial_prompt") val initialPrompt: kotlin.String? = null,
     @SerialName(value = "model_id") val modelId: kotlin.String? = "gemini-2.5-pro"
 ) {
-
     /**
-     *
-     *
      * Values: service_unit,surgical_scheduling,staffing_optimization
      */
     @Serializable
@@ -49,5 +56,30 @@ data class OptimizationSessionCreate(
         @SerialName(value = "surgical_scheduling") surgical_scheduling("surgical_scheduling"),
         /** Enumerated wire option. */
         @SerialName(value = "staffing_optimization") staffing_optimization("staffing_optimization")
+    }
+
+    /** JSON object codec for [OptimizationSessionCreate]. */
+    object Codec : JsonObjectSerializer<OptimizationSessionCreate>(
+        "io.healthplatform.pulsequery.api.models.OptimizationSessionCreate"
+    ) {
+        private val useCaseSer = UseCase.serializer().nullable
+        private val strNullSer = String.serializer().nullable
+
+        override fun fromJsonObject(json: Json, obj: JsonObject): OptimizationSessionCreate =
+            OptimizationSessionCreate(
+                useCase = obj.optField(json, "use_case", useCaseSer, UseCase.service_unit),
+                institutionId = obj.optField(json, "institution_id", strNullSer, "stanford_childrens"),
+                title = obj.optField(json, "title", strNullSer, null),
+                initialPrompt = obj.optField(json, "initial_prompt", strNullSer, null),
+                modelId = obj.optField(json, "model_id", strNullSer, "gemini-2.5-pro")
+            )
+
+        override fun writeFields(writer: JsonObjectWriter, value: OptimizationSessionCreate) {
+            writer.put("use_case", useCaseSer, value.useCase, UseCase.service_unit)
+            writer.put("institution_id", strNullSer, value.institutionId, "stanford_childrens")
+            writer.put("title", strNullSer, value.title, null)
+            writer.put("initial_prompt", strNullSer, value.initialPrompt, null)
+            writer.put("model_id", strNullSer, value.modelId, "gemini-2.5-pro")
+        }
     }
 }

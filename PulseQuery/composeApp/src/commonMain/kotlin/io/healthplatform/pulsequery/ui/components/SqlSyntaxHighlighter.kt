@@ -17,14 +17,23 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import io.healthplatform.pulsequery.core.result.runCatchingPulse
 
+/** Default keyword hex property. */
 private const val DEFAULT_KEYWORD_HEX = 0xFFC678DD
+/** Default function hex property. */
 private const val DEFAULT_FUNCTION_HEX = 0xFF61AFEF
+/** Default string hex property. */
 private const val DEFAULT_STRING_HEX = 0xFF98C379
+/** Default number hex property. */
 private const val DEFAULT_NUMBER_HEX = 0xFFD19A66
+/** Default comment hex property. */
 private const val DEFAULT_COMMENT_HEX = 0xFF9DA5B4
+/** Group comment property. */
 private const val GROUP_COMMENT = 1
+/** Group string property. */
 private const val GROUP_STRING = 2
+/** Group number property. */
 private const val GROUP_NUMBER = 3
+/** Group keyword property. */
 private const val GROUP_KEYWORD = 4
 
 /**
@@ -34,7 +43,7 @@ private const val GROUP_KEYWORD = 4
  * @property function Color applied to SQL function names (`COUNT`, `AVG`, `COALESCE`, etc.).
  * @property stringLiteral Color applied to single-quoted SQL string literals (`'gemma:2b'`).
  * @property numberLiteral Color applied to numeric literals (`42`, `3.14`).
- * @property comment Color applied to single-line (`-- ...`) and block (`/* ... */`) comments.
+ * @property comment Color applied to single-line (`-- ...`) and C-style block comments.
  */
 data class SqlSyntaxPalette(
     val keyword: Color = Color(DEFAULT_KEYWORD_HEX),
@@ -44,6 +53,7 @@ data class SqlSyntaxPalette(
     val comment: Color = Color(DEFAULT_COMMENT_HEX)
 )
 
+/** Sql token regex property. */
 private val SQL_TOKEN_REGEX = Regex(
     pattern = "(--[^\\n]*|/\\*[\\s\\S]*?\\*/)|('(?:''|[^'])*')|\\b(\\d+(?:\\.\\d+)?)\\b|" +
         "\\b(SELECT|FROM|WHERE|GROUP|BY|ORDER|LIMIT|OFFSET|JOIN|LEFT|RIGHT|INNER|OUTER|FULL|CROSS|" +
@@ -115,6 +125,12 @@ fun buildSqlAnnotatedString(
 class SqlVisualTransformation(
     private val palette: SqlSyntaxPalette = SqlSyntaxPalette()
 ) : VisualTransformation {
+    /**
+     * Applies non-destructive SQL token styling to [text] while preserving identity cursor offsets.
+     *
+     * @param text Input [AnnotatedString] from the editable SQL text field.
+     * @return [TransformedText] containing syntax-highlighted SQL tokens and identity offset mapping.
+     */
     override fun filter(text: AnnotatedString): TransformedText {
         val highlighted = buildSqlAnnotatedString(text.text, palette)
         return TransformedText(highlighted, OffsetMapping.Identity)

@@ -6,7 +6,7 @@ package io.healthplatform.pulsequery.network
 import io.healthplatform.pulsequery.api.apis.SystemApi
 import io.healthplatform.pulsequery.api.models.SystemHealthResponse
 import io.healthplatform.pulsequery.core.error.PulseQueryError
-import io.healthplatform.pulsequery.core.result.asResult
+import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.di.AppContainer
@@ -28,22 +28,27 @@ class NetworkHealthRepository(
     private val systemApi: SystemApi = AppContainer.systemApi,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 ) {
+    /** Is online property. */
     private val _isOnline = MutableStateFlow(true)
     /** StateFlow indicating whether the backend server is reachable. */
     val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
 
+    /** Is database healthy property. */
     private val _isDatabaseHealthy = MutableStateFlow(true)
     /** StateFlow indicating whether relational (PostgreSQL) and OLAP (DuckDB) databases are healthy. */
     val isDatabaseHealthy: StateFlow<Boolean> = _isDatabaseHealthy.asStateFlow()
 
+    /** Health state property. */
     private val _healthState = MutableStateFlow<SystemHealthResponse?>(null)
     /** StateFlow exposing the latest retrieved system health response. */
     val healthState: StateFlow<SystemHealthResponse?> = _healthState.asStateFlow()
 
+    /** Is checking property. */
     private val _isChecking = MutableStateFlow(false)
     /** StateFlow indicating whether a health ping is currently in flight. */
     val isChecking: StateFlow<Boolean> = _isChecking.asStateFlow()
 
+    /** Last error property. */
     private val _lastError = MutableStateFlow<String?>(null)
     /** StateFlow holding the most recent error message, if any. */
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
@@ -56,7 +61,7 @@ class NetworkHealthRepository(
     suspend fun checkHealth(): Result<SystemHealthResponse> {
         _isChecking.value = true
         return runResultPulseAsync {
-            systemApi.getSystemHealthApiV1SystemHealthGet(strict = false).asResult()
+            systemApi.getSystemHealthApiV1SystemHealthGet(strict = false)
         }.onSuccess { health ->
             _healthState.value = health
             _isOnline.value = true
@@ -71,7 +76,7 @@ class NetworkHealthRepository(
         }.onFailure { e ->
             _isOnline.value = false
             _isDatabaseHealthy.value = false
-            _lastError.value = e.messageOrDefault("Backend unreachable")
+            _lastError.value = e.messageOrDefault(UiErrorKey.NETWORK_UNREACHABLE)
         }.also {
             _isChecking.value = false
         }

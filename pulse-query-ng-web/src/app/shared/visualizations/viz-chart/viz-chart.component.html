@@ -81,9 +81,7 @@
           }
         </div>
       } @empty {
-        <div i18n class="flex items-center justify-center h-full w-full opacity-50 text-xs">
-          No Data
-        </div>
+        <div i18n class="viz-empty-state">No Data</div>
       }
     </div>
   </div>
@@ -93,4 +91,26 @@
       <div class="x-label" [title]="item.label">{{ item.label }}</div>
     }
   </div>
+
+  @if (processedData().length > 0) {
+    <table class="sr-only-table" data-testid="viz-chart-a11y-table">
+      <caption i18n>
+        Chart data summary
+      </caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ axisKeys().x }}</th>
+          <th scope="col">{{ axisKeys().y }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of processedData(); track $index) {
+          <tr>
+            <th scope="row">{{ item.label }}</th>
+            <td>{{ item.value }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
 </div>

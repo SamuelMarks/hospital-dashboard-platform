@@ -12,6 +12,7 @@ import {
 describe('dashboard.models', () => {
   it('extractWidgetColumns returns string columns or empty array for missing/non-array payloads', () => {
     expect(extractWidgetColumns(undefined)).toEqual([]);
+    expect(extractWidgetColumns([1, 2])).toEqual([]);
     expect(extractWidgetColumns({ status: 'success', data: null })).toEqual([]);
     expect(extractWidgetColumns({ columns: 'not-an-array' })).toEqual([]);
     const mixedColumns: unknown[] = ['unit', 'census', 123];

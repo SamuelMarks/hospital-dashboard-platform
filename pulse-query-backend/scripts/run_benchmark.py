@@ -31,6 +31,7 @@ import traceback
 from typing import TypedDict
 import uuid
 
+from app.core.result import Err
 from app.database.duckdb import duckdb_manager
 from app.database.duckdb_init import create_hospital_macros
 from app.models.feedback import ExperimentLog, ModelCandidate
@@ -81,6 +82,7 @@ class BenchmarkEvaluationRowDict(TypedDict):
 class InMemoryExperimentSession(ExperimentSessionProtocol):
   """
   Lightweight strongly typed in-memory session implementing `ExperimentSessionProtocol`
+
   for offline benchmark runs without requiring `unittest.mock` or a live PostgreSQL server.
   """
 
@@ -109,6 +111,10 @@ class InMemoryExperimentSession(ExperimentSessionProtocol):
     """Commits pending entities by delegating to `flush()`."""
     await self.flush()
 
+  async def rollback(self) -> None:
+    """Clears uncommitted entities from `self.store` on transaction rollback."""
+    self.store.clear()
+
   async def refresh(self, instance: ExperimentLog) -> None:
     """
     Populates `id`, `created_at`, and `candidates` on `instance` from `self.store`.
@@ -124,9 +130,7 @@ class InMemoryExperimentSession(ExperimentSessionProtocol):
 
 
 class BenchmarkRunner:
-  """
-  Orchestrator for the offline evaluation process.
-  """
+  """Orchestrator for the offline evaluation process."""
 
   def __init__(self, dry_run: bool = False, output_file: str = "leaderboard.csv") -> None:
     """
@@ -152,7 +156,7 @@ class BenchmarkRunner:
       logger.error(f"❌ Gold dataset not found at {GOLD_FILE}")
       sys.exit(1)
 
-    with open(GOLD_FILE, "r", encoding="utf-8") as f:
+    with open(GOLD_FILE, encoding="utf-8") as f:
       data: list[JsonObject] = json.load(f)
 
     return [r for r in data if "_meta" not in r]
@@ -160,10 +164,15 @@ class BenchmarkRunner:
   def _init_duckdb(self) -> None:
     """
     Prepares the DuckDB connection with required Macros/UDFs.
+
     The Gold SQL relies on these macros (e.g. PROBABILITY), so they must be loaded.
     """
     try:
-      conn = duckdb_manager.get_connection()
+      conn_res = duckdb_manager.get_connection_result()
+      if isinstance(conn_res, Err):
+        logger.warning(f"⚠️ Failed to init DuckDB (Data might be missing): {conn_res.error.message}")
+        return
+      conn = conn_res.value
       create_hospital_macros(conn)
       conn.close()
       logger.info("✅ DuckDB Macros initialized.")
@@ -185,13 +194,17 @@ class BenchmarkRunner:
     if not sql or not sql.strip():
       return None, "Empty Query"
 
-    conn = duckdb_manager.get_readonly_connection()
+    conn_res = duckdb_manager.get_readonly_connection_result()
+    if isinstance(conn_res, Err):
+      return None, conn_res.error.message
+    conn = conn_res.value
     try:
       cursor = conn.execute(sql)
       rows = cursor.fetchall()
-      return rows, None
     except Exception as e:
       return None, str(e)
+    else:
+      return rows, None
     finally:
       conn.close()
 
@@ -329,8 +342,8 @@ class BenchmarkRunner:
         try:
           case_rows = await self._evaluate_strategy_case(case, strategy, gold_rows, session_db, bench_user)
           results_log.extend(case_rows)
-        except Exception as e:
-          logger.error(f"Error in benchmark loop: {e}")
+        except Exception:
+          logger.exception("Error in benchmark loop")
           traceback.print_exc()
 
     self._save_report(results_log)

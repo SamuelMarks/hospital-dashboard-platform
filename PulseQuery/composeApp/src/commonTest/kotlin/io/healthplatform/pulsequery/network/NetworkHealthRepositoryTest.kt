@@ -32,6 +32,7 @@ import kotlin.test.assertTrue
  */
 class NetworkHealthRepositoryTest {
 
+    /** Healthy system response json property. */
     private val healthySystemResponseJson = """
         {
           "overall_status": "healthy",
@@ -65,6 +66,7 @@ class NetworkHealthRepositoryTest {
         }
     """.trimIndent()
 
+    /** Degraded database response json property. */
     private val degradedDatabaseResponseJson = """
         {
           "overall_status": "critical",
@@ -97,6 +99,12 @@ class NetworkHealthRepositoryTest {
         }
     """.trimIndent()
 
+    /**
+     * Executes configure mock engine.
+     *
+     * @param statusCode Status code input.
+     * @param responseJson Response json input.
+     */
     private fun configureMockEngine(
         statusCode: HttpStatusCode = HttpStatusCode.OK,
         responseJson: String = healthySystemResponseJson
@@ -125,11 +133,13 @@ class NetworkHealthRepositoryTest {
         AppContainer.setHttpClientForTest(client)
     }
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Verifies check health success. */
     @Test
     fun testCheckHealthSuccess() = runTest {
         configureMockEngine(statusCode = HttpStatusCode.OK, responseJson = healthySystemResponseJson)
@@ -143,6 +153,7 @@ class NetworkHealthRepositoryTest {
         assertEquals("healthy", repository.healthState.value?.overallStatus)
     }
 
+    /** Verifies check health offline. */
     @Test
     fun testCheckHealthOffline() = runTest {
         configureMockEngine(statusCode = HttpStatusCode.ServiceUnavailable)
@@ -156,6 +167,7 @@ class NetworkHealthRepositoryTest {
         assertNotNull(repository.lastError.value)
     }
 
+    /** Verifies check health database degraded. */
     @Test
     fun testCheckHealthDatabaseDegraded() = runTest {
         configureMockEngine(statusCode = HttpStatusCode.OK, responseJson = degradedDatabaseResponseJson)
@@ -168,6 +180,7 @@ class NetworkHealthRepositoryTest {
         assertEquals("critical", repository.healthState.value?.overallStatus)
     }
 
+    /** Verifies check health postgres ready duckdb connected. */
     @Test
     fun testCheckHealthPostgresReadyDuckdbConnected() = runTest {
         val json = healthySystemResponseJson
@@ -181,6 +194,7 @@ class NetworkHealthRepositoryTest {
         assertTrue(repository.isDatabaseHealthy.value)
     }
 
+    /** Verifies check health duckdb degraded only. */
     @Test
     fun testCheckHealthDuckdbDegradedOnly() = runTest {
         val json = healthySystemResponseJson
@@ -193,6 +207,7 @@ class NetworkHealthRepositoryTest {
         assertFalse(repository.isDatabaseHealthy.value)
     }
 
+    /** Verifies check health exception null message. */
     @Test
     fun testCheckHealthExceptionNullMessage() = runTest {
         val mockEngine = MockEngine { _ ->
@@ -207,6 +222,7 @@ class NetworkHealthRepositoryTest {
         assertEquals("Backend unreachable", repository.lastError.value)
     }
 
+    /** Verifies refresh health triggers async check. */
     @Test
     fun testRefreshHealthTriggersAsyncCheck() = runTest {
         configureMockEngine(statusCode = HttpStatusCode.OK, responseJson = healthySystemResponseJson)

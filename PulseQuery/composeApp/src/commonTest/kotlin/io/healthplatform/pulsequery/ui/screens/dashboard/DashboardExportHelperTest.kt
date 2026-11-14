@@ -224,14 +224,16 @@ class DashboardExportHelperTest {
         AppContainer.keyValueStorage = storage
         val resWithStorage = DashboardExportHelper.saveExportedFile("test.json", "{\"a\":1}")
         assertTrue(resWithStorage.isSuccess)
-        assertEquals("{\"a\":1}", storage.get("export_test.json"))
+        assertEquals("{\"a\":1}", storage.getResult("export_test.json").getOrNull())
 
-        val throwingStorage = object : io.healthplatform.pulsequery.database.KeyValueStorage(null) {
-            override fun save(key: String, value: String) {
-                throw IllegalStateException("Quota exceeded")
+        val failingStorage = object : io.healthplatform.pulsequery.database.KeyValueStorage(null) {
+            override fun saveResult(key: String, value: String): Result<Unit> {
+                return Result.failure(
+                    io.healthplatform.pulsequery.core.error.PulseQueryError.Storage.WriteFailure(key, key)
+                )
             }
         }
-        AppContainer.keyValueStorage = throwingStorage
+        AppContainer.keyValueStorage = failingStorage
         val resThrowing = DashboardExportHelper.saveExportedFile("fail.json", "{}")
         assertTrue(resThrowing.isFailure)
     }

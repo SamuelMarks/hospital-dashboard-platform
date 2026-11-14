@@ -1,5 +1,6 @@
 """
 Tests for the Multi-LLM Arena Client.
+
 Verifies broadcasting logic, latency recording, and error containment using any-llm.
 """
 
@@ -31,7 +32,12 @@ def mock_swarm_settings() -> Generator[None, None, None]:
 
 
 def test_get_available_models(mock_swarm_settings: None) -> None:
-  """Verify get_available_models returns mapped DTO compatible list."""
+  """
+  Verify get_available_models returns mapped DTO compatible list.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
+  """
   _ = mock_swarm_settings
   with patch("app.services.llm_client.AnyLLM.create", return_value=MagicMock()):
     arena = LLMArenaClient()
@@ -42,7 +48,12 @@ def test_get_available_models(mock_swarm_settings: None) -> None:
 
 
 def test_reload_swarm(mock_swarm_settings: None) -> None:
-  """Verify reload_swarm reinitializes swarm with custom api keys."""
+  """
+  Verify reload_swarm reinitializes swarm with custom api keys.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
+  """
   _ = mock_swarm_settings
   with patch("app.services.llm_client.AnyLLM.create", return_value=MagicMock()):
     arena = LLMArenaClient()
@@ -54,7 +65,12 @@ def test_reload_swarm(mock_swarm_settings: None) -> None:
 
 @pytest.mark.asyncio
 async def test_arena_competition_target_filtering(mock_swarm_settings: None) -> None:
-  """Verify target model IDs param correctly cuts down the swarm size."""
+  """
+  Verify target model IDs param correctly cuts down the swarm size.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
+  """
   _ = mock_swarm_settings
   with patch("app.services.llm_client.AnyLLM.create", return_value=MagicMock()):
     arena = LLMArenaClient()
@@ -79,7 +95,12 @@ async def test_arena_competition_no_swarm() -> None:
 
 @pytest.mark.asyncio
 async def test_arena_broadcast_success(mock_swarm_settings: None) -> None:
-  """Test that `generate_arena_competition` calls all providers and aggregates results."""
+  """
+  Test that `generate_arena_competition` calls all providers and aggregates results.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
+  """
   _ = mock_swarm_settings
   with patch("app.services.llm_client.AnyLLM.create") as mock_create:
     client_a = MagicMock()
@@ -122,7 +143,11 @@ async def test_arena_broadcast_success(mock_swarm_settings: None) -> None:
 async def test_arena_partial_failure(mock_swarm_settings: None) -> None:
   """
   Test that if one model fails, the others still return results,
+
   and the failure is recorded in the error field.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
   """
   _ = mock_swarm_settings
   with patch("app.services.llm_client.AnyLLM.create") as mock_create:
@@ -147,7 +172,12 @@ async def test_arena_partial_failure(mock_swarm_settings: None) -> None:
 
 @pytest.mark.asyncio
 async def test_arena_broadcast_admin_settings(mock_swarm_settings: None) -> None:
-  """Test that `generate_arena_competition` passes api keys from admin settings."""
+  """
+  Test that `generate_arena_competition` passes api keys from admin settings.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
+  """
   _ = mock_swarm_settings
   with patch("app.services.llm_client.AnyLLM.create") as mock_create:
     client_a = MagicMock()
@@ -165,7 +195,12 @@ async def test_arena_broadcast_admin_settings(mock_swarm_settings: None) -> None
 
 
 def test_get_available_models_filtered(mock_swarm_settings: None) -> None:
-  """Verify `get_available_models` filters based on `admin_settings`."""
+  """
+  Verify `get_available_models` filters based on `admin_settings`.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
+  """
   _ = mock_swarm_settings
   with patch("app.services.llm_client.AnyLLM.create", return_value=MagicMock()):
     arena = LLMArenaClient()
@@ -218,7 +253,12 @@ async def test_arena_defaults_to_mock_when_no_providers() -> None:
 
 @pytest.mark.asyncio
 async def test_arena_handles_malformed_response(mock_swarm_settings: None) -> None:
-  """Malformed provider responses should be normalized to errors."""
+  """
+  Malformed provider responses should be normalized to errors.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
+  """
   _ = mock_swarm_settings
   with patch("app.services.llm_client.AnyLLM.create") as mock_create:
     mock_create.side_effect = [MagicMock(), MagicMock()]
@@ -260,7 +300,12 @@ async def test_arena_handles_malformed_response(mock_swarm_settings: None) -> No
 
 @pytest.mark.asyncio
 async def test_arena_wraps_unhandled_coroutine_errors(mock_swarm_settings: None) -> None:
-  """Exceptions from `_generate_single` should be wrapped into `ArenaResponse` errors."""
+  """
+  Exceptions from `_generate_single` should be wrapped into `ArenaResponse` errors.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
+  """
   _ = mock_swarm_settings
   with patch("app.services.llm_client.AnyLLM.create") as mock_create:
     mock_create.side_effect = [MagicMock(), MagicMock()]
@@ -277,7 +322,12 @@ async def test_arena_wraps_unhandled_coroutine_errors(mock_swarm_settings: None)
 
 
 def test_llm_client_helpers_and_configured_models(mock_swarm_settings: None) -> None:
-  """Verifies helper functions and `configured_models` initialization/deduplication in `LLMArenaClient`."""
+  """
+  Verifies helper functions and `configured_models` initialization/deduplication in `LLMArenaClient`.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
+  """
   _ = mock_swarm_settings
   from app.services.llm_client import (
     _infer_processor_type,
@@ -337,7 +387,12 @@ def test_llm_client_helpers_and_configured_models(mock_swarm_settings: None) -> 
 
 @pytest.mark.asyncio
 async def test_discover_ollama_models_and_processors_async(mock_swarm_settings: None) -> None:
-  """Verifies `discover_ollama_models_result` and `get_available_processors_async` across all branches."""
+  """
+  Verifies `discover_ollama_models_result` and `get_available_processors_async` across all branches.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
+  """
   _ = mock_swarm_settings
   from app.core.result import Err, Ok
 
@@ -419,7 +474,12 @@ async def test_discover_ollama_models_and_processors_async(mock_swarm_settings: 
 
 @pytest.mark.asyncio
 async def test_dynamic_combatant_creation_in_arena(mock_swarm_settings: None) -> None:
-  """Verifies `_build_dynamic_combatant` and on-demand model execution in `generate_arena_competition`."""
+  """
+  Verifies `_build_dynamic_combatant` and on-demand model execution in `generate_arena_competition`.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
+  """
   _ = mock_swarm_settings
   with patch("app.services.llm_client.AnyLLM.create") as mock_create:
     mock_client = MagicMock()
@@ -459,28 +519,48 @@ def test_stream_chunk_protocol_and_extract_chunk_delta() -> None:
     """Stub streaming delta with `content`."""
 
     def __init__(self, content: str | None) -> None:
-      """Initializes delta content."""
+      """
+      Initializes delta content.
+
+      Args:
+          content (str | None): Text or completion content payload.
+      """
       self.content = content
 
   class _StreamChoice:
     """Stub choice with `delta`."""
 
     def __init__(self, delta: _Delta | None) -> None:
-      """Initializes choice delta."""
+      """
+      Initializes choice delta.
+
+      Args:
+          delta (_Delta | None): Incremental streaming delta payload.
+      """
       self.delta = delta
 
   class _TextChoice:
     """Stub legacy choice with `text`."""
 
     def __init__(self, text: str | None) -> None:
-      """Initializes choice text."""
+      """
+      Initializes choice text.
+
+      Args:
+          text (str | None): Raw completion text value.
+      """
       self.text = text
 
   class _Chunk:
     """Stub completion chunk implementing `StreamChunkProtocol`."""
 
     def __init__(self, choices: list[_StreamChoice | _TextChoice]) -> None:
-      """Initializes chunk choices."""
+      """
+      Initializes chunk choices.
+
+      Args:
+          choices (list[_StreamChoice | _TextChoice]): Completion choice objects attached to the simulated response.
+      """
       self.choices = choices
 
   chunk_stream = _Chunk([_StreamChoice(_Delta("SELECT "))])
@@ -497,7 +577,12 @@ def test_stream_chunk_protocol_and_extract_chunk_delta() -> None:
 
 @pytest.mark.asyncio
 async def test_execute_provider_completion_lightweight_ollama_fallback(mock_swarm_settings: None) -> None:
-  """Verifies `_execute_provider_completion` retries once with the primary discovered lightweight Ollama model when local Ollama fails."""
+  """
+  Verifies `_execute_provider_completion` retries once with the primary discovered lightweight Ollama model when local Ollama fails.
+
+  Args:
+      mock_swarm_settings (None): Autouse fixture configuring deterministic test LLM swarm combatants.
+  """
   _ = mock_swarm_settings
   from app.core.result import Err, Ok
   from app.schemas.ai import ModelInfo

@@ -111,6 +111,7 @@ async def execute_optimization_quick_action(
 ) -> QuickActionExecutionResponse:
   """
   Executes a deterministic Quick Action (`patient_days_by_unit`, `patient_days_by_service`,
+
   `combined_analysis`, `summary_statistics`, `optimize_service_units`, `smooth_surgical_schedule`,
   or `optimize_nurse_staffing`).
 
@@ -134,6 +135,7 @@ async def solve_optimization_stateless(
 ) -> OptimizationSolutionPayload:
   """
   Solves Use Case 1, Use Case 2, or Use Case 3 statelessly in JAX/MPAX and evaluates
+
   against the JAX Discrete Event Simulation (DES) expert baseline.
 
   Args:
@@ -239,6 +241,7 @@ async def iterate_optimization_session(
 ) -> OptimizationIterationResponse:
   """
   Submits a natural-language prompt or constraint update to an active optimization session,
+
   solves the updated JAX/MPAX model, and returns the clinical explanation + DES comparison.
 
   Args:
@@ -267,6 +270,7 @@ async def submit_optimization_survey(
 ) -> OptimizationSurveyResponse:
   """
   Submits a qualitative and quantitative UX evaluation survey comparing the self-service
+
   LLM-MPAX workflow against (A) the manual graduate-student email loop and (B) other hospital tech.
 
   Args:
@@ -288,6 +292,7 @@ async def get_optimization_evaluation_summary(
 ) -> OptimizationEvaluationSummaryResponse:
   """
   Returns aggregated quantitative (DES Expert Baseline gap) and qualitative (User Survey)
+
   evaluation metrics across all hospital optimization sessions.
 
   Args:

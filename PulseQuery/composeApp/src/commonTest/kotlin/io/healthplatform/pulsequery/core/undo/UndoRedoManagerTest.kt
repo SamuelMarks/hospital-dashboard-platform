@@ -16,25 +16,44 @@ import kotlin.test.assertTrue
  */
 class UndoRedoManagerTest {
 
+    /**
+     * Represents test command.
+     *
+     * @property description Description value.
+     * @property onExecute On execute value.
+     */
     private class TestCommand(
         override val description: String,
         private val onExecute: () -> Boolean = { true },
         private val onUndo: () -> Boolean = { true }
     ) : DashboardCommand {
+        /** Execute count property. */
         var executeCount = 0
+        /** Undo count property. */
         var undoCount = 0
 
+        /**
+         * Executes execute.
+         *
+         * @return Resulting execute value.
+         */
         override suspend fun execute(): Result<Unit> {
             executeCount++
             return if (onExecute()) Result.success(Unit) else Result.failure(PulseQueryError.Command.ExecutionFailed("Execute failed"))
         }
 
+        /**
+         * Executes undo.
+         *
+         * @return Resulting undo value.
+         */
         override suspend fun undo(): Result<Unit> {
             undoCount++
             return if (onUndo()) Result.success(Unit) else Result.failure(PulseQueryError.Command.ExecutionFailed("Undo failed"))
         }
     }
 
+    /** Verifies execute and undo redo cycle. */
     @Test
     fun testExecuteAndUndoRedoCycle() = runTest {
         val manager = UndoRedoManager(maxHistory = 5)
@@ -67,6 +86,7 @@ class UndoRedoManagerTest {
         assertEquals("Redone: Add Widget 1", manager.lastActionDescription.value)
     }
 
+    /** Verifies max history limit. */
     @Test
     fun testMaxHistoryLimit() = runTest {
         val manager = UndoRedoManager(maxHistory = 2)
@@ -83,6 +103,7 @@ class UndoRedoManagerTest {
         assertFalse(manager.canUndo.value)
     }
 
+    /** Verifies new command clears redo stack. */
     @Test
     fun testNewCommandClearsRedoStack() = runTest {
         val manager = UndoRedoManager(maxHistory = 10)
@@ -96,22 +117,25 @@ class UndoRedoManagerTest {
         assertFalse(manager.canRedo.value)
     }
 
+    /** Verifies undo empty fails. */
     @Test
     fun testUndoEmptyFails() = runTest {
         val manager = UndoRedoManager()
         val res = manager.undo()
         assertTrue(res.isFailure)
-        assertIs<PulseQueryError.Command.NoUndoAvailable>(res.exceptionOrNull())
+        assertIs<PulseQueryError.Command.NoUndoAvailable>(res.exceptionOrNull()).let {}
     }
 
+    /** Verifies redo empty fails. */
     @Test
     fun testRedoEmptyFails() = runTest {
         val manager = UndoRedoManager()
         val res = manager.redo()
         assertTrue(res.isFailure)
-        assertIs<PulseQueryError.Command.NoRedoAvailable>(res.exceptionOrNull())
+        assertIs<PulseQueryError.Command.NoRedoAvailable>(res.exceptionOrNull()).let {}
     }
 
+    /** Verifies clear. */
     @Test
     fun testClear() = runTest {
         val manager = UndoRedoManager()
@@ -121,6 +145,7 @@ class UndoRedoManagerTest {
         assertFalse(manager.canRedo.value)
     }
 
+    /** Verifies command execution failure. */
     @Test
     fun testCommandExecutionFailure() = runTest {
         val manager = UndoRedoManager()
@@ -130,6 +155,7 @@ class UndoRedoManagerTest {
         assertFalse(manager.canUndo.value)
     }
 
+    /** Verifies command undo failure. */
     @Test
     fun testCommandUndoFailure() = runTest {
         val manager = UndoRedoManager()
@@ -143,6 +169,7 @@ class UndoRedoManagerTest {
         assertFalse(manager.canRedo.value)
     }
 
+    /** Verifies command redo failure. */
     @Test
     fun testCommandRedoFailure() = runTest {
         var shouldExecuteSucceed = true

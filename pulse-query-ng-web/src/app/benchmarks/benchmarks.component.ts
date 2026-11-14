@@ -41,9 +41,173 @@ import { SqlSnippetComponent } from '../chat/conversation/sql-snippet.component'
       .header {
         margin-bottom: 24px;
       }
+      .page-title {
+        font-size: 1.5rem;
+        font-weight: 300;
+        margin: 0 0 4px;
+      }
+      .page-subtitle {
+        color: var(--sys-text-secondary);
+        margin: 0;
+      }
+      .error-box {
+        padding: 16px;
+        margin-bottom: 24px;
+        border-left: 4px solid var(--sys-error);
+        border-radius: 6px;
+        background-color: var(--sys-error-container);
+        color: var(--sys-on-error-container);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
       .progress-card {
+        padding: 16px;
         margin-bottom: 20px;
         border-left: 4px solid var(--sys-primary);
+        background-color: var(--sys-primary-container);
+        color: var(--sys-on-primary-container);
+      }
+      .progress-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+      }
+      .progress-title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .progress-icon {
+        color: var(--sys-primary);
+      }
+      .progress-model {
+        font-size: 0.875rem;
+        font-weight: 600;
+      }
+      .progress-counter {
+        font-size: 0.75rem;
+        font-family: monospace;
+        color: var(--sys-text-secondary);
+      }
+      .progress-bar {
+        margin-bottom: 8px;
+      }
+      .progress-meta {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.75rem;
+        color: var(--sys-text-secondary);
+      }
+      .loading-box {
+        display: flex;
+        justify-content: center;
+        padding: 48px 0;
+      }
+      .tab-content {
+        padding-top: 16px;
+      }
+      .sql-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+      .opt-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+        gap: 24px;
+      }
+      .benchmark-card {
+        padding: 16px;
+        border: 1px solid var(--sys-surface-border);
+        background-color: var(--sys-surface);
+      }
+      .scenario-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        transition: border-color 0.15s ease;
+      }
+      .scenario-card:hover {
+        border-color: var(--sys-primary);
+      }
+      .card-header-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .sql-card-title {
+        font-size: 1.125rem;
+        font-weight: 700;
+        color: var(--sys-primary);
+        margin: 0;
+      }
+      .scenario-title {
+        font-size: 0.875rem;
+        font-weight: 700;
+        margin: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .scenario-launch-btn {
+        background: transparent;
+        border: none;
+        padding: 0;
+        text-align: left;
+        font: inherit;
+        color: var(--sys-primary);
+        cursor: pointer;
+      }
+      .scenario-launch-btn::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+      }
+      .scenario-launch-btn:focus-visible {
+        outline: 2px solid var(--sys-primary);
+        outline-offset: 2px;
+      }
+      .complexity-pill {
+        padding: 4px 8px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        border-radius: 999px;
+        flex-shrink: 0;
+        background-color: var(--sys-surface-variant);
+        color: var(--sys-on-surface-variant);
+      }
+      .card-body-text {
+        margin: 0 0 16px;
+        color: var(--sys-text-primary);
+      }
+      .scenario-prompt {
+        font-size: 0.875rem;
+        margin: 0 0 16px;
+        flex-grow: 1;
+        color: var(--sys-text-primary);
+      }
+      .gold-sql-heading {
+        margin-bottom: 8px;
+      }
+      .gold-sql-label {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--sys-text-secondary);
+      }
+      .scenario-meta-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        font-size: 0.75rem;
+        margin-top: auto;
+        padding: 8px;
+        border-radius: 6px;
+        background-color: var(--sys-surface-variant);
+        color: var(--sys-on-surface-variant);
       }
     `,
   ],

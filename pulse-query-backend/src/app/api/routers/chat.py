@@ -42,6 +42,7 @@ logger = logging.getLogger(__name__)
 def _extract_and_validate_sql(text: str | None) -> str | None:
   """
   Scans text for Markdown SQL blocks, extracts the first valid one,
+
   and performs a syntax check using sqlglot.
 
   Args:
@@ -61,6 +62,7 @@ async def _generate_assistant_reply(
 ) -> Message:
   """
   Orchestrates the AI interaction loop with Arena Voting.
+
   Generates candidates from all configured LLMs for the user to vote on.
 
   Args:
@@ -204,6 +206,7 @@ async def get_message(
 ) -> MessageResponse:
   """
   Polls a single message by ID within a conversation until its `status` transitions
+
   from `'pending'` to `'complete'` (or `'failed'`), returning the full `MessageResponse` record.
 
   Args:

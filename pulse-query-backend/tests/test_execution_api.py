@@ -1,192 +1,198 @@
 """
-Tests for the Execution API Router.
+End-to-End Integration Tests for the Execution API Router (`/api/v1/dashboards/{id}/refresh`).
 
-Verifies the 'refresh_dashboard' endpoint logic:
-- Ensures HTTP widgets are gathered.
-- Ensures SQL widgets utilize a shared DuckDB connection.
-- Verifies result merging.
-- Verifies ownership security.
+Exercises real SQLAlchemy ORM persistence (`User`, `Dashboard`, `Widget`), real DuckDB OLAP
+query execution (`run_sql_widget`), real outbound `httpx` HTTP transport (`respx` wire-level
+stubbing via `run_http_widget` with Bearer token forwarding), and ownership/RBAC enforcement
+without mocking internal application services or database sessions.
 """
 
+from __future__ import annotations
+
+from pathlib import Path
 import uuid
-from unittest.mock import AsyncMock, MagicMock, patch
 
+import duckdb
+from httpx import AsyncClient, Response
 import pytest
-from httpx import ASGITransport, AsyncClient
+import respx
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
-from app.database.postgres import get_db
-from app.main import app
-
-# Constants for Mocking
-MOCK_DASHBOARD_ID = uuid.uuid4()
-MOCK_USER_ID = uuid.uuid4()
-MOCK_SQL_WIDGET_ID = uuid.uuid4()
-MOCK_HTTP_WIDGET_ID = uuid.uuid4()
-
-
-@pytest.fixture
-def mock_dashboard_data() -> MagicMock:
-  """
-  Creates a mock Dashboard object with one SQL widget and one HTTP widget.
-  """
-  # Mock Widget Objects
-  sql_widget = MagicMock()
-  sql_widget.id = MOCK_SQL_WIDGET_ID
-  sql_widget.type = "SQL"
-  sql_widget.config = {"query": "SELECT 1"}
-
-  http_widget = MagicMock()
-  http_widget.id = MOCK_HTTP_WIDGET_ID
-  http_widget.type = "HTTP"
-  http_widget.config = {"url": "http://api.com"}
-
-  # Mock Dashboard
-  dashboard = MagicMock()
-  dashboard.id = MOCK_DASHBOARD_ID
-  dashboard.owner_id = MOCK_USER_ID
-  dashboard.widgets = [sql_widget, http_widget]
-
-  return dashboard
+from app.core import security
+from app.database.duckdb import duckdb_manager
+from app.models.dashboard import Dashboard, Widget
+from app.models.user import User
+from app.services.cache_service import cache_service
+from app.services.runners.http import close_shared_http_client
 
 
 @pytest.mark.asyncio
-async def test_refresh_dashboard_success(mock_dashboard_data: MagicMock) -> None:
+async def test_refresh_dashboard_end_to_end_integration(
+  client: AsyncClient,
+  db_session: AsyncSession,
+  tmp_path: Path,
+  monkeypatch: pytest.MonkeyPatch,
+) -> None:
   """
-  Test the happy path execution of a dashboard with mixed widgets.
+  Verifies `POST /api/v1/dashboards/{dashboard_id}/refresh` against real SQLite/PostgreSQL
+
+  entities, a real DuckDB analytics table, and wire-level `respx` HTTP widget execution.
+
+  Args:
+      client (AsyncClient): ASGI HTTP client wired to the test database session.
+      db_session (AsyncSession): Active async SQLAlchemy session.
+      tmp_path (Path): Temporary directory for the isolated DuckDB file.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture.
   """
-  # 1. Mock Authentication
-  # We patch `get_current_user` to return a user that owns the dashboard
-  mock_user = MagicMock()
-  mock_user.id = MOCK_USER_ID
-  app.dependency_overrides[get_current_user] = lambda: mock_user
+  cache_service.clear()
 
-  # 2. Mock Database Session to return our dashboard
-  # We mock the async session result.scalars().first() chain
-  with patch("app.api.routers.execution.get_db"):
-    mock_db_session = AsyncMock()
-    mock_result = MagicMock()
-    mock_result.scalars.return_value.first.return_value = mock_dashboard_data
-    mock_db_session.execute.return_value = mock_result
+  # 1. Seed real DuckDB analytics table on disk
+  duck_file = tmp_path / "exec_integration.duckdb"
+  raw_conn = duckdb.connect(str(duck_file))
+  raw_conn.execute("CREATE TABLE clinical_census (unit VARCHAR, occupied_beds INTEGER)")
+  raw_conn.execute("INSERT INTO clinical_census VALUES ('PICU', 24), ('CVICU', 18)")
+  raw_conn.close()
+  monkeypatch.setattr(duckdb_manager, "db_path", str(duck_file))
 
-    # Override the get_db dependency using the function reference from app.database.postgres
-    app.dependency_overrides[get_db] = lambda: mock_db_session
+  # 2. Persist real User, Dashboard, and mixed SQL / HTTP / TEXT / Unknown Widgets
+  owner = User(
+    id=uuid.uuid4(),
+    email=f"exec_owner_{uuid.uuid4()}@stanford.edu",
+    hashed_password=security.get_password_hash("StrongPass!123"),
+    is_active=True,
+  )
+  db_session.add(owner)
+  await db_session.flush()
 
-    # 3. Mock Runners and DuckDB
-    # We want to verify these are called correctly
-    with (
-      patch("app.api.routers.execution.run_http_widget", new_callable=AsyncMock) as mock_run_http,
-      patch("app.api.routers.execution.run_sql_widget") as mock_run_sql,
-      patch("app.api.routers.execution.duckdb_manager") as mock_duck_mgr,
-    ):
-      # Setup Runner Returns
-      mock_run_http.return_value = {"status": 200, "data": "http_data"}
-      mock_run_sql.return_value = {"error": None, "data": ["sql_row"]}
+  dashboard = Dashboard(
+    id=uuid.uuid4(),
+    name="ICU Live Telemetry",
+    owner_id=owner.id,
+  )
+  db_session.add(dashboard)
+  await db_session.flush()
 
-      # Setup DuckDB Mock (Manager returns connection, connection returns cursor)
-      mock_conn = MagicMock()
-      mock_cursor = MagicMock()
-      mock_conn.cursor.return_value = mock_cursor
-      mock_duck_mgr.get_readonly_connection.return_value = mock_conn
+  sql_widget = Widget(
+    id=uuid.uuid4(),
+    dashboard_id=dashboard.id,
+    title="Unit Bed Occupancy",
+    type="SQL",
+    visualization="bar",
+    config={"query": "SELECT unit, occupied_beds FROM clinical_census ORDER BY occupied_beds DESC"},
+  )
+  http_widget = Widget(
+    id=uuid.uuid4(),
+    dashboard_id=dashboard.id,
+    title="External Staffing Feed",
+    type="HTTP",
+    visualization="metric",
+    config={
+      "url": "https://api.example.com/v1/staffing",
+      "method": "GET",
+      "forward_auth": True,
+    },
+  )
+  text_widget = Widget(
+    id=uuid.uuid4(),
+    dashboard_id=dashboard.id,
+    title="Shift Handoff Notes",
+    type="TEXT",
+    visualization="markdown",
+    config={"content": "## Morning Handoff"},
+  )
+  unknown_widget = Widget(
+    id=uuid.uuid4(),
+    dashboard_id=dashboard.id,
+    title="Unsupported Legacy Widget",
+    type="ALIEN_TECH",
+    visualization="table",
+    config={},
+  )
+  db_session.add_all([sql_widget, http_widget, text_widget, unknown_widget])
+  await db_session.commit()
 
-      # 4. Execute Request
-      async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        response = await ac.post(
-          f"/api/v1/dashboards/{MOCK_DASHBOARD_ID}/refresh", headers={"Authorization": "Bearer sample_token"}
-        )
+  access_token = security.create_access_token(subject=owner.id)
+  await close_shared_http_client()
 
-      # 5. Assertions
-      assert response.status_code == 200
-      data = response.json()
+  # 3. Intercept outbound HTTP widget call at the transport layer via respx
+  with respx.mock(assert_all_called=True) as respx_router:
+    staffing_route = respx_router.get("https://api.example.com/v1/staffing").mock(
+      return_value=Response(200, json={"on_duty_rns": 42})
+    )
 
-      # Verify Results Merged Correctly
-      # Keys in JSON are strings (UUIDs converted)
-      assert str(MOCK_HTTP_WIDGET_ID) in data
-      assert data[str(MOCK_HTTP_WIDGET_ID)]["data"] == "http_data"
+    response = await client.post(
+      f"/api/v1/dashboards/{dashboard.id}/refresh",
+      headers={"Authorization": f"Bearer {access_token}"},
+      json={},
+    )
 
-      assert str(MOCK_SQL_WIDGET_ID) in data
-      assert data[str(MOCK_SQL_WIDGET_ID)]["data"] == ["sql_row"]
+  await close_shared_http_client()
 
-      # Verify Logic
-      # HTTP runner called with token (stripped of 'Bearer ')
-      mock_run_http.assert_called_once()
-      call_kwargs = mock_run_http.call_args[1]
-      assert call_kwargs["forward_auth_token"] == "sample_token"
+  assert response.status_code == 200
+  payload = response.json()
 
-      # SQL runner called with cursor
-      mock_run_sql.assert_called_once_with(mock_cursor, mock_dashboard_data.widgets[0].config)
+  # Verify real DuckDB SQL execution rows and columns
+  sql_res = payload[str(sql_widget.id)]
+  assert sql_res["error"] is None
+  assert sql_res["columns"] == ["unit", "occupied_beds"]
+  assert sql_res["data"] == [
+    {"unit": "PICU", "occupied_beds": 24},
+    {"unit": "CVICU", "occupied_beds": 18},
+  ]
 
-      # Connection closed
-      mock_conn.close.assert_called_once()
+  # Verify real HTTP execution + forwarded Authorization Bearer token
+  assert staffing_route.called
+  forwarded_auth = staffing_route.calls.last.request.headers.get("Authorization")
+  assert forwarded_auth == f"Bearer {access_token}"
+  http_res = payload[str(http_widget.id)]
+  assert http_res["error"] is None
+  assert http_res["data"] == {"on_duty_rns": 42}
 
-  # Cleanup overrides
-  app.dependency_overrides = {}
+  # Verify TEXT widget and graceful error reporting on unknown widget type
+  text_res = payload[str(text_widget.id)]
+  assert text_res["error"] is None
+  assert text_res["status"] == "success"
+
+  unknown_res = payload[str(unknown_widget.id)]
+  assert "Unknown widget type" in unknown_res["error"]
 
 
 @pytest.mark.asyncio
-async def test_refresh_dashboard_not_found() -> None:
+async def test_refresh_dashboard_not_found_and_unauthorized_owner(
+  client: AsyncClient,
+  db_session: AsyncSession,
+) -> None:
   """
-  Test 404 behavior when dashboard does not exist or user is not owner.
+  Verifies 404 behavior when refreshing a non-existent dashboard or another user's private dashboard.
+
+  Args:
+      client (AsyncClient): ASGI HTTP client wired to the test database session.
+      db_session (AsyncSession): Active async SQLAlchemy session.
   """
-  mock_user = MagicMock()
-  mock_user.id = uuid.uuid4()
-  app.dependency_overrides[get_current_user] = lambda: mock_user
+  owner = User(
+    id=uuid.uuid4(),
+    email=f"priv_owner_{uuid.uuid4()}@stanford.edu",
+    hashed_password="pw",
+    is_active=True,
+  )
+  outsider = User(
+    id=uuid.uuid4(),
+    email=f"outsider_{uuid.uuid4()}@stanford.edu",
+    hashed_password="pw",
+    is_active=True,
+  )
+  db_session.add_all([owner, outsider])
+  await db_session.flush()
 
-  with patch("app.api.routers.execution.get_db"):
-    mock_db_session = AsyncMock()
-    # Simulate None return from DB
-    mock_result = MagicMock()
-    mock_result.scalars.return_value.first.return_value = None
-    mock_db_session.execute.return_value = mock_result
+  private_dash = Dashboard(id=uuid.uuid4(), name="Private Board", owner_id=owner.id)
+  db_session.add(private_dash)
+  await db_session.commit()
 
-    app.dependency_overrides[get_db] = lambda: mock_db_session
+  outsider_token = security.create_access_token(subject=outsider.id)
+  headers = {"Authorization": f"Bearer {outsider_token}"}
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-      response = await ac.post(f"/api/v1/dashboards/{uuid.uuid4()}/refresh")
+  missing_res = await client.post(f"/api/v1/dashboards/{uuid.uuid4()}/refresh", headers=headers)
+  assert missing_res.status_code == 404
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Dashboard not found"
-
-  app.dependency_overrides = {}
-
-
-@pytest.mark.asyncio
-async def test_refresh_dashboard_unknown_widget_type(mock_dashboard_data: MagicMock) -> None:
-  """
-  Test that unknown widget types are handled gracefully without crashing.
-  """
-  # Add a weird widget
-  weird_widget = MagicMock()
-  weird_widget.id = uuid.uuid4()
-  weird_widget.type = "ALIEN_TECH"
-  mock_dashboard_data.widgets.append(weird_widget)
-
-  mock_user = MagicMock()
-  mock_user.id = MOCK_USER_ID
-  app.dependency_overrides[get_current_user] = lambda: mock_user
-
-  with (
-    patch("app.api.routers.execution.get_db"),
-    patch("app.api.routers.execution.duckdb_manager"),
-    patch("app.api.routers.execution.run_http_widget", new_callable=AsyncMock),
-    patch("app.api.routers.execution.run_sql_widget"),
-  ):
-    # Setup DB return
-    mock_session = AsyncMock()
-    mock_result = MagicMock()
-    mock_result.scalars.return_value.first.return_value = mock_dashboard_data
-    mock_session.execute.return_value = mock_result
-    app.dependency_overrides[get_db] = lambda: mock_session
-
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-      response = await ac.post(f"/api/v1/dashboards/{MOCK_DASHBOARD_ID}/refresh")
-
-    assert response.status_code == 200
-    data = response.json()
-
-    # Check weird widget result
-    weird_res = data[str(weird_widget.id)]
-    assert "error" in weird_res
-    assert "Unknown widget type" in weird_res["error"]
-
-  app.dependency_overrides = {}
+  forbidden_res = await client.post(f"/api/v1/dashboards/{private_dash.id}/refresh", headers=headers)
+  assert forbidden_res.status_code == 404

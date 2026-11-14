@@ -43,6 +43,10 @@ async def seed_user(db_session: AsyncSession) -> User:
 async def test_create_experiment_flow(db_session: AsyncSession, seed_user: User) -> None:
   """
   Verify that an experiment log can be created and linked to a user.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      seed_user (User): Persisted user entity used to verify template and dashboard seeding.
   """
   # 1. Create Experiment Log
   experiment = ExperimentLog(
@@ -70,6 +74,10 @@ async def test_create_experiment_flow(db_session: AsyncSession, seed_user: User)
 async def test_add_candidates_to_experiment(db_session: AsyncSession, seed_user: User) -> None:
   """
   Verify that multiple model candidates can be attached to an experiment.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      seed_user (User): Persisted user entity used to verify template and dashboard seeding.
   """
   # 1. Create Parent Experiment
   experiment = ExperimentLog(user_id=seed_user.id, prompt_text="Compare ICU vs PCU", prompt_strategy="zero-shot")
@@ -108,6 +116,10 @@ async def test_add_candidates_to_experiment(db_session: AsyncSession, seed_user:
 async def test_feedback_selection_update(db_session: AsyncSession, seed_user: User) -> None:
   """
   Verify that a candidate can be updated to reflect user selection ("Win").
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      seed_user (User): Persisted user entity used to verify template and dashboard seeding.
   """
   # 1. Setup
   experiment = ExperimentLog(user_id=seed_user.id, prompt_text="Test", prompt_strategy="test")
@@ -149,7 +161,12 @@ async def test_feedback_selection_update(db_session: AsyncSession, seed_user: Us
 async def test_cascade_delete(db_session: AsyncSession, seed_user: User) -> None:
   """
   Verify that deleting an experiment log also deletes its candidates
+
   (Cleanup integrity).
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      seed_user (User): Persisted user entity used to verify template and dashboard seeding.
   """
   # 1. Setup
   exp = ExperimentLog(user_id=seed_user.id, prompt_text="Temp", prompt_strategy="temp")

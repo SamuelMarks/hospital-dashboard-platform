@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -84,6 +85,7 @@ internal fun resolvePasswordVisualTransformation(passwordVisible: Boolean): Visu
  * @param viewModel Optional [AuthViewModel] instance for state orchestration.
  */
 @Composable
+@NonRestartableComposable
 fun RegisterScreen(
     onRegisterSuccess: () -> Unit,
     onNavigateToLogin: () -> Unit,
@@ -254,6 +256,7 @@ private fun RegisterSubmitButtonContent(isLoading: Boolean) {
  * @param onToggle Callback invoked when the toggle icon is clicked.
  */
 @Composable
+@NonRestartableComposable
 private fun PasswordVisibilityToggleButton(
     passwordVisible: Boolean,
     onToggle: () -> Unit

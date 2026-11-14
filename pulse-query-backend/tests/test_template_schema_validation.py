@@ -51,9 +51,7 @@ def test_template_required_fields_validation() -> None:
 
 
 def test_handlebars_extraction_logic() -> None:
-  """
-  Test the internal validator matching SQL vars to Schema.
-  """
+  """Test the internal validator matching SQL vars to Schema."""
   sql = "SELECT {{ var1 }} FROM {{ var2 }}"
   params = {
     "type": "object",

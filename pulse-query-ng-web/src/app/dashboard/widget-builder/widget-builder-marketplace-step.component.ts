@@ -1,11 +1,13 @@
 /**
- * @fileoverview Marketplace template selection step subcomponent for `WidgetBuilderComponent`.
+ * @fileoverview Marketplace template selection step subcomponent for `WidgetBuilderComponent`
+ * and `TemplateWizardComponent`.
  *
- * Renders the search box, category filter chips, loading spinner, and accessible
- * marketplace template card grid.
+ * Renders a Signal Forms search box, two-way `model()` category filter chips, loading spinner,
+ * and accessible marketplace template card grid using semantic Material 3 styles.
  */
 
-import { Component, input, output } from '@angular/core';
+import { Component, input, model, output } from '@angular/core';
+import { FormField, form } from '@angular/forms/signals';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -15,11 +17,12 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { TemplateResponse } from '../../api-client';
 
 /**
- * Marketplace template browser step inside `WidgetBuilderComponent`.
+ * Marketplace template browser step inside `WidgetBuilderComponent` and `TemplateWizardComponent`.
  */
 @Component({
   selector: 'app-widget-builder-marketplace-step',
   imports: [
+    FormField,
     MatFormFieldModule,
     MatInputModule,
     MatIconModule,
@@ -27,29 +30,29 @@ import { TemplateResponse } from '../../api-client';
     MatProgressSpinnerModule,
   ],
   template: `
-    <div class="p-6 h-full overflow-y-auto">
-      <div class="flex gap-4 mb-4 items-center flex-wrap">
+    <div class="marketplace-step-container">
+      <div class="marketplace-toolbar">
         <mat-form-field
           appearance="outline"
           density="compact"
           subscriptSizing="dynamic"
-          class="w-64"
+          class="search-field"
         >
           <mat-icon aria-hidden="true" matPrefix>search</mat-icon>
           <input
             matInput
+            [formField]="searchField"
             i18n-aria-label
             aria-label="Search templates"
             i18n-placeholder
             placeholder="Search templates..."
-            (input)="searchInput.emit($event)"
           />
         </mat-form-field>
         <mat-chip-listbox i18n-aria-label aria-label="Template categories">
           @for (cat of categories(); track cat) {
             <mat-chip-option
               [selected]="selectedCategory() === cat"
-              (selectionChange)="categoryToggle.emit(cat)"
+              (click)="toggleCategory(cat)"
               >{{ cat }}</mat-chip-option
             >
           }
@@ -57,7 +60,7 @@ import { TemplateResponse } from '../../api-client';
       </div>
 
       @if (loadingTemplates()) {
-        <div class="flex justify-center p-12">
+        <div class="loading-spinner-box">
           <mat-spinner
             diameter="40"
             i18n-aria-label
@@ -66,11 +69,11 @@ import { TemplateResponse } from '../../api-client';
         </div>
       }
 
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4" role="list">
+      <div class="marketplace-grid" role="list">
         @for (t of templates(); track t.id) {
           <div role="listitem">
             <div
-              class="template-card h-full"
+              class="template-card"
               [class.selected]="selectedTemplateId() === t.id"
               (click)="templateSelect.emit(t)"
               (keydown.enter)="templateSelect.emit(t)"
@@ -79,18 +82,9 @@ import { TemplateResponse } from '../../api-client';
               role="button"
               [attr.aria-pressed]="selectedTemplateId() === t.id"
             >
-              <div class="font-medium text-primary mb-1" style="color: var(--sys-primary)">
-                {{ t.title }}
-              </div>
-              <div
-                class="text-xs uppercase tracking-wider mb-2"
-                style="color: var(--sys-text-secondary)"
-              >
-                {{ t.category }}
-              </div>
-              <div class="text-sm line-clamp-3" style="color: var(--sys-on-surface-variant)">
-                {{ t.description }}
-              </div>
+              <div class="template-title">{{ t.title }}</div>
+              <div class="template-category">{{ t.category }}</div>
+              <div class="template-description">{{ t.description }}</div>
             </div>
           </div>
         }
@@ -103,7 +97,35 @@ import { TemplateResponse } from '../../api-client';
         display: block;
         height: 100%;
       }
+      .marketplace-step-container {
+        padding: 24px;
+        height: 100%;
+        overflow-y: auto;
+        box-sizing: border-box;
+      }
+      .marketplace-toolbar {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 16px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .search-field {
+        width: 256px;
+      }
+      .loading-spinner-box {
+        display: flex;
+        justify-content: center;
+        padding: 48px;
+      }
+      .marketplace-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 16px;
+      }
       .template-card {
+        height: 100%;
+        box-sizing: border-box;
         border: 1px solid var(--sys-surface-border);
         background-color: var(--sys-surface);
         border-radius: 8px;
@@ -127,14 +149,38 @@ import { TemplateResponse } from '../../api-client';
         border-color: var(--sys-primary);
         box-shadow: 0 0 0 1px var(--sys-primary);
       }
+      .template-title {
+        font-weight: 500;
+        color: var(--sys-primary);
+        margin-bottom: 4px;
+      }
+      .template-category {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-bottom: 8px;
+        color: var(--sys-text-secondary);
+      }
+      .template-description {
+        font-size: 0.875rem;
+        color: var(--sys-on-surface-variant);
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
     `,
   ],
 })
 export class WidgetBuilderMarketplaceStepComponent {
   /** Available category filter labels. */
   readonly categories = input<string[]>([]);
-  /** Currently active category filter, or `null` when unfiltered. */
-  readonly selectedCategory = input<string | null>(null);
+  /** Two-way bound active category filter, or `null` when unfiltered (`[(selectedCategory)]`). */
+  readonly selectedCategory = model<string | null>(null);
+  /** Two-way bound search query string (`[(searchQuery)]`). */
+  readonly searchQuery = model<string>('');
+  /** Signal Form field bound to `searchQuery`. */
+  readonly searchField = form(this.searchQuery);
   /** Whether templates are currently loading. */
   readonly loadingTemplates = input<boolean>(false);
   /** Loaded marketplace template records. */
@@ -142,20 +188,25 @@ export class WidgetBuilderMarketplaceStepComponent {
   /** Currently selected template ID. */
   readonly selectedTemplateId = input<string | undefined>(undefined);
 
-  /** Emits the DOM input event when the search field changes. */
-  readonly searchInput = output<Event>();
-  /** Emits the category name when a category chip is toggled. */
-  readonly categoryToggle = output<string>();
-  /** Emits the chosen template when a template card is activated. */
+  /** Emits the chosen `TemplateResponse` when a template card is clicked or activated via keyboard. */
   readonly templateSelect = output<TemplateResponse>();
 
   /**
-   * Returns a localized accessible label for a template card.
+   * Toggles the active category filter in `selectedCategory`.
+   *
+   * @param cat - Category label clicked by the user.
+   */
+  toggleCategory(cat: string): void {
+    this.selectedCategory.set(this.selectedCategory() === cat ? null : cat);
+  }
+
+  /**
+   * Builds a localized accessible ARIA label for a marketplace template card.
    *
    * @param t - The template response object.
    * @returns Localized ARIA label string.
    */
   getTemplateAriaLabel(t: TemplateResponse): string {
-    return $localize`Select template: ${t.title} - ${t.category || ''} - ${t.description || ''}`;
+    return $localize`Select template: ${t.title} ${t.category || ''} ${t.description || ''}`.trim();
   }
 }

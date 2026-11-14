@@ -9,10 +9,9 @@ import io.healthplatform.pulsequery.core.result.runCatchingPulse
 
 /**
  * Represents the Android execution platform metadata.
- *
- * @property name Android SDK version string.
  */
 class AndroidPlatform : Platform {
+    /** Name property. */
     override val name: String = "Android ${Build.VERSION.SDK_INT}"
 }
 

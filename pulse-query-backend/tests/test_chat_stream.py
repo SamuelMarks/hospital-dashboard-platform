@@ -26,6 +26,12 @@ from app.services.llm_client import ArenaResponse, LLMArenaClient
 async def mock_user_auth(db_session: AsyncSession) -> AsyncGenerator[User, None]:
   """
   Creates a persisted user and overrides the current_user dependency.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+
+  Yields:
+      AsyncGenerator[User, None]: Persisted `User` instance authenticated for SSE chat streaming requests.
   """
   user_id = uuid.uuid4()
   user = User(id=user_id, email=f"stream_user_{user_id}@test.com", hashed_password="pw", is_active=True)
@@ -44,9 +50,7 @@ async def mock_user_auth(db_session: AsyncSession) -> AsyncGenerator[User, None]
 
 @pytest.mark.asyncio
 async def test_llm_client_stream_tokens_mock() -> None:
-  """
-  Verifies that stream_tokens generates tokens incrementally using mock logic.
-  """
+  """Verifies that stream_tokens generates tokens incrementally using mock logic."""
   client_instance = LLMArenaClient()
   client_instance.swarm = [
     {
@@ -59,9 +63,7 @@ async def test_llm_client_stream_tokens_mock() -> None:
     }
   ]
   messages = [{"role": "user", "content": "How many patients in ICU?"}]
-  tokens = []
-  async for token in client_instance.stream_tokens(messages=messages, model_id="mock/fallback"):
-    tokens.append(token)
+  tokens = [token async for token in client_instance.stream_tokens(messages=messages, model_id="mock/fallback")]
 
   assert len(tokens) > 0
   full_output = "".join(tokens)
@@ -71,14 +73,10 @@ async def test_llm_client_stream_tokens_mock() -> None:
 
 @pytest.mark.asyncio
 async def test_llm_client_stream_tokens_empty_swarm() -> None:
-  """
-  Verifies safe fallback when swarm is completely empty.
-  """
+  """Verifies safe fallback when swarm is completely empty."""
   empty_client = LLMArenaClient()
   empty_client.swarm = []
-  tokens = []
-  async for token in empty_client.stream_tokens(messages=[]):
-    tokens.append(token)
+  tokens = [token async for token in empty_client.stream_tokens(messages=[])]
 
   assert len(tokens) == 1
   assert "No LLM providers" in tokens[0]
@@ -86,9 +84,7 @@ async def test_llm_client_stream_tokens_empty_swarm() -> None:
 
 @pytest.mark.asyncio
 async def test_llm_client_stream_tokens_client_stream_and_fallback() -> None:
-  """
-  Verifies real client stream iteration and error fallback branches.
-  """
+  """Verifies real client stream iteration and error fallback branches."""
   mock_client = MagicMock()
 
   # 1. Test chunk streaming with delta
@@ -160,7 +156,12 @@ async def test_llm_client_stream_tokens_client_stream_and_fallback() -> None:
 
   # 2b. Test async iterable stream (__aiter__)
   async def async_chunk_generator() -> AsyncGenerator[MagicMock, None]:
-    """Yield mock stream chunks asynchronously."""
+    """
+    Yield mock stream chunks asynchronously.
+
+    Yields:
+        AsyncGenerator[MagicMock, None]: Simulated asynchronous completion stream chunks.
+    """
     yield chunk1
     yield chunk_empty
     yield chunk2
@@ -171,7 +172,15 @@ async def test_llm_client_stream_tokens_client_stream_and_fallback() -> None:
 
   # 2c. Test generator raising exception during stream pump
   def faulty_generator() -> Generator[MagicMock, None, None]:
-    """Yield one chunk then raise RuntimeError."""
+    """
+    Yield one chunk then raise RuntimeError.
+
+    Yields:
+        Generator[MagicMock, None, None]: Initial completion chunk before raising a simulated stream crash.
+
+    Raises:
+        RuntimeError: Simulated `RuntimeError` raised intentionally to verify error handling.
+    """
     yield chunk1
     raise RuntimeError("Pump generator crashed")
 
@@ -199,9 +208,7 @@ async def test_llm_client_stream_tokens_client_stream_and_fallback() -> None:
       provider_name="Mock", model_identifier="test/mock", content="", latency_ms=10, error="Critical fail"
     )
 
-    error_tokens = []
-    async for token in client_instance.stream_tokens(messages=[]):
-      error_tokens.append(token)
+    error_tokens = [token async for token in client_instance.stream_tokens(messages=[])]
     assert len(error_tokens) >= 2
     assert "System Fallback" in "".join(error_tokens)
 
@@ -211,9 +218,7 @@ async def test_llm_client_stream_tokens_client_stream_and_fallback() -> None:
       provider_name="Mock", model_identifier="test/mock", content="SELECT fallback_success;", latency_ms=10, error=None
     )
 
-    success_tokens = []
-    async for token in client_instance.stream_tokens(messages=[]):
-      success_tokens.append(token)
+    success_tokens = [token async for token in client_instance.stream_tokens(messages=[])]
     assert "fallback_success" in "".join(success_tokens)
 
 
@@ -223,6 +228,11 @@ async def test_chat_sse_stream_endpoint_success(
 ) -> None:
   """
   Verifies full Server-Sent Events stream lifecycle for a conversation.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      mock_user_auth (User): Authenticated user dependency override fixture.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   conv = Conversation(id=uuid.uuid4(), user_id=mock_user_auth.id, title="Test Streaming Chat")
   db_session.add(conv)
@@ -249,10 +259,10 @@ async def test_chat_sse_stream_endpoint_success(
 
   # Read SSE events
   events = []
-  for line in response.text.splitlines():
-    line = line.strip()
-    if line.startswith("data:"):
-      data_json = line[len("data:") :].strip()
+  for raw_line in response.text.splitlines():
+    stripped_line = raw_line.strip()
+    if stripped_line.startswith("data:"):
+      data_json = stripped_line[len("data:") :].strip()
       events.append(json.loads(data_json))
 
   assert len(events) >= 3
@@ -286,6 +296,11 @@ async def test_chat_sse_stream_endpoint_conversations_alias(
 ) -> None:
   """
   Verifies that the `/api/v1/conversations/stream/{id}` alias operates equivalently.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      mock_user_auth (User): Authenticated user dependency override fixture.
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
   """
   conv = Conversation(id=uuid.uuid4(), user_id=mock_user_auth.id, title="Alias Streaming Chat")
   db_session.add(conv)
@@ -300,6 +315,10 @@ async def test_chat_sse_stream_endpoint_conversations_alias(
 async def test_chat_sse_stream_not_found(client: AsyncClient, mock_user_auth: User) -> None:
   """
   Verifies 404 response when streaming for a non-existent conversation.
+
+  Args:
+      client (AsyncClient): HTTPX async test client bound to the FastAPI application.
+      mock_user_auth (User): Authenticated user dependency override fixture.
   """
   random_id = uuid.uuid4()
   response = await client.get(f"/api/v1/chat/stream/{random_id}")
@@ -314,7 +333,12 @@ async def test_stream_conversation_events_emits_error_frame_on_exception(
 ) -> None:
   """
   Verifies that `chat_service.stream_conversation_events` emits a structured `error` SSE frame
+
   and does not persist a corrupted assistant message if `arena_client.stream_tokens` raises.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      mock_user_auth (User): Authenticated user dependency override fixture.
   """
   from app.core.result import Ok
   from app.schemas.chat import ConversationCreate
@@ -343,7 +367,22 @@ async def test_stream_conversation_events_emits_error_frame_on_exception(
       max_tokens: int = 1000,
       admin_settings: AdminSettingsResponse | None = None,
     ) -> AsyncGenerator[str, None]:
-      """Yield one token then raise RuntimeError."""
+      """
+      Yield one token then raise RuntimeError.
+
+      Args:
+          messages (list[dict[str, str]]): OpenAI-formatted conversation message dictionaries.
+          model_id (str | None): Optional target LLM combatant identifier.
+          temperature (float): Sampling temperature parameter forwarded to the model adapter.
+          max_tokens (int): Maximum completion token budget.
+          admin_settings (AdminSettingsResponse | None): Optional administrative LLM provider configuration snapshot.
+
+      Yields:
+          AsyncGenerator[str, None]: Incremental SSE token fragments for streaming chat verification.
+
+      Raises:
+          RuntimeError: Simulated `RuntimeError` raised intentionally to verify error handling.
+      """
       _ = (messages, model_id, temperature, max_tokens, admin_settings)
       yield "partial "
       raise RuntimeError("stream interrupted")
@@ -371,7 +410,19 @@ async def test_stream_conversation_events_emits_error_frame_on_exception(
       max_tokens: int = 1000,
       admin_settings: AdminSettingsResponse | None = None,
     ) -> AsyncGenerator[str, None]:
-      """Yield prose without SQL fence."""
+      """
+      Yield prose without SQL fence.
+
+      Args:
+          messages (list[dict[str, str]]): OpenAI-formatted conversation message dictionaries.
+          model_id (str | None): Optional target LLM combatant identifier.
+          temperature (float): Sampling temperature parameter forwarded to the model adapter.
+          max_tokens (int): Maximum completion token budget.
+          admin_settings (AdminSettingsResponse | None): Optional administrative LLM provider configuration snapshot.
+
+      Yields:
+          AsyncGenerator[str, None]: Incremental SSE token fragments for streaming chat verification.
+      """
       _ = (messages, model_id, temperature, max_tokens, admin_settings)
       yield "Summary without SQL fence"
 

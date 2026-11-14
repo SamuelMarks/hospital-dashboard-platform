@@ -4,7 +4,7 @@
 package io.healthplatform.pulsequery
 
 import io.healthplatform.pulsequery.database.IosDatabaseDriverFactory
-import io.healthplatform.pulsequery.database.createDatabase
+import io.healthplatform.pulsequery.database.createDatabaseResult
 import io.healthplatform.pulsequery.di.AppContainer
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSDocumentDirectory
@@ -163,7 +163,7 @@ class IosPlatformAndControllerTest {
         AppContainer.setHttpClientForTest(createMockClient())
         try {
             val factory = IosDatabaseDriverFactory()
-            val db = createDatabase(factory)
+            val db = createDatabaseResult(factory).getOrNull()
             assertNotNull(db)
 
             initializeIosApplication(factory)

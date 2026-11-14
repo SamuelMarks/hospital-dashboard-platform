@@ -54,11 +54,16 @@ EXPECTED_TITLES = {
 
 @pytest.fixture
 def content_pack() -> list[JsonObject]:
-  """Load the JSON file from disk."""
+  """
+  Load the JSON file from disk.
+
+  Returns:
+      list[JsonObject]: List of parsed JSON template objects from `initial_templates.json`.
+  """
   if not os.path.exists(DATA_FILE):
     pytest.fail(f"Content Pack JSON missing at: {DATA_FILE}")
 
-  with open(DATA_FILE, "r", encoding="utf-8") as f:
+  with open(DATA_FILE, encoding="utf-8") as f:
     data: list[JsonObject] = json.load(f)
     return data
 
@@ -66,6 +71,9 @@ def content_pack() -> list[JsonObject]:
 def test_full_catalog_presence(content_pack: list[JsonObject]) -> None:
   """
   Verify that ALL 30 templates are present in the JSON file.
+
+  Args:
+      content_pack (list[JsonObject]): Deserialized initial widget template content pack entries.
   """
   present_titles = {str(t["title"]) for t in content_pack}
   missing = EXPECTED_TITLES - present_titles
@@ -81,10 +89,14 @@ def test_full_catalog_presence(content_pack: list[JsonObject]) -> None:
 def test_batch_b_sql_complexity(content_pack: list[JsonObject]) -> None:
   """
   Targeted validation for complex SQL patterns introduced in Batch B.
+
   Verifies that placeholders are correctly structured for:
   - Subqueries (Midnight vs Noon)
   - Dynamic Self-Joins (Paired Bottlenecks)
   - Probability Logic (Overflow Predictor)
+
+  Args:
+      content_pack (list[JsonObject]): Deserialized initial widget template content pack entries.
   """
   # Case 1: Midnight vs Noon (Subqueries)
   q20 = next(t for t in content_pack if t["title"] == "Midnight vs. Noon")
@@ -107,7 +119,11 @@ def test_batch_b_sql_complexity(content_pack: list[JsonObject]) -> None:
 def test_schema_completeness(content_pack: list[JsonObject]) -> None:
   """
   Verify parameters_schema exists and is valid for all entries.
+
   Specific check for Overflow Predictor which has 3 params.
+
+  Args:
+      content_pack (list[JsonObject]): Deserialized initial widget template content pack entries.
   """
   for t in content_pack:
     assert "parameters_schema" in t, f"{t['title']} missing schema"

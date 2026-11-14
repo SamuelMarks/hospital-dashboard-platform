@@ -3,6 +3,7 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { DOCUMENT } from '@angular/common';
 import { MatDialogRef } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { PLATFORM_ID } from '@angular/core';
@@ -12,20 +13,6 @@ import { KeyboardShortcutsService } from '../../../core/keyboard/keyboard-shortc
 import { ThemeService } from '../../../core/theme/theme.service';
 import { MatDialog } from '@angular/material/dialog';
 import { signal } from '@angular/core';
-
-vi.mock('@material/material-color-utilities', () => ({
-  argbFromHex: () => 0xffffffff,
-  hexFromArgb: () => '#ffffff',
-  themeFromSourceColor: () => ({
-    schemes: {
-      light: new Proxy({}, { get: () => 0xffffffff }),
-      dark: new Proxy({}, { get: () => 0xffffffff }),
-    },
-  }),
-  Scheme: class {},
-  Theme: class {},
-  __esModule: true,
-}));
 
 describe('KeyboardShortcutsDialogComponent', () => {
   let component: KeyboardShortcutsDialogComponent;
@@ -135,13 +122,31 @@ describe('KeyboardShortcutsDialogComponent', () => {
     }
   });
 
-  it('should fall back to raw category name if not mapped', () => {
+  it('should fall back to raw category name if not mapped and render empty shortcuts list', () => {
     const keyboardService = TestBed.inject(KeyboardShortcutsService);
     vi.spyOn(keyboardService, 'getShortcutsByCategory').mockReturnValue(
       new Map([['custom_cat', []]]),
     );
     const newFixture = TestBed.createComponent(KeyboardShortcutsDialogComponent);
+    newFixture.detectChanges();
     const cats = newFixture.componentInstance.categories();
     expect(cats[0]?.label).toBe('custom_cat');
+    const renderedEl = newFixture.nativeElement as HTMLElement;
+    expect(renderedEl.querySelectorAll('.shortcut-row').length).toBe(0);
+  });
+
+  it('should format keys with Ctrl/Alt when document.defaultView is null (SSR)', () => {
+    const ssrDoc = document.implementation.createHTMLDocument('ssr');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [KeyboardShortcutsDialogComponent],
+      providers: [
+        provideRouter([]),
+        { provide: MatDialogRef, useValue: { close: vi.fn() } },
+        { provide: DOCUMENT, useValue: ssrDoc },
+      ],
+    });
+    const ssrInstance = TestBed.runInInjectionContext(() => new KeyboardShortcutsDialogComponent());
+    expect(ssrInstance.formatKeys('mod+k')).toBe('Ctrl + K');
   });
 });

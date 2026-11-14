@@ -21,6 +21,7 @@ from app.core import security
 from app.core.config import settings
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
+from app.database.unit_of_work import UnitOfWork
 from app.models.token import RefreshToken
 from app.models.user import User
 from app.schemas.token import (
@@ -38,9 +39,7 @@ logger = logging.getLogger(__name__)
 
 
 class AuthService:
-  """
-  Domain service handling user authentication, registration, and session lifecycle.
-  """
+  """Domain service handling user authentication, registration, and session lifecycle."""
 
   async def register_user_result(
     self,
@@ -75,17 +74,17 @@ class AuthService:
         )
       )
 
-    user = User(
-      email=user_in.email,
-      hashed_password=security.get_password_hash(user_in.password),
-      is_active=True,
-      language_preference=user_in.language_preference,
-    )
-    db.add(user)
-    await db.flush()
+    async with UnitOfWork(db) as uow:
+      user = User(
+        email=user_in.email,
+        hashed_password=security.get_password_hash(user_in.password),
+        is_active=True,
+        language_preference=user_in.language_preference,
+      )
+      db.add(user)
+      await uow.flush()
 
-    await provisioning_service.provision_new_user(db, user)
-    await db.commit()
+      await provisioning_service.provision_new_user(db, user)
     return Ok(user)
 
   async def login_access_token_result(
@@ -138,13 +137,13 @@ class AuthService:
     refresh_payload = jwt.decode(refresh_token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
     jti = str(refresh_payload.get("jti", ""))
 
-    token_record = RefreshToken(
-      user_id=user.id,
-      token_hash=security.hash_token_jti(jti),
-      expires_at=datetime.now(UTC) + timedelta(days=7),
-    )
-    db.add(token_record)
-    await db.commit()
+    async with UnitOfWork(db):
+      token_record = RefreshToken(
+        user_id=user.id,
+        token_hash=security.hash_token_jti(jti),
+        expires_at=datetime.now(UTC) + timedelta(days=7),
+      )
+      db.add(token_record)
 
     return Ok(
       Token(
@@ -170,6 +169,14 @@ class AuthService:
     Returns:
         AppResult[Token]: `Ok(Token)` on valid rotation, or `Err(AppError)` with 401 status.
     """
+    if not payload.refresh_token:
+      return Err(
+        AppError(
+          code=ErrorCode.AUTH_INVALID_TOKEN,
+          message="Could not validate refresh token",
+          status_code=401,
+        )
+      )
     try:
       decoded = jwt.decode(payload.refresh_token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
     except (JWTError, ValueError, TypeError, KeyError):
@@ -231,8 +238,6 @@ class AuthService:
         )
       )
 
-    token_record.is_revoked = True
-
     access_token = security.create_access_token(
       subject=user_id, expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     )
@@ -240,13 +245,14 @@ class AuthService:
     new_payload = jwt.decode(new_refresh_token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
     new_jti = str(new_payload.get("jti", ""))
 
-    new_record = RefreshToken(
-      user_id=user_id,
-      token_hash=security.hash_token_jti(new_jti),
-      expires_at=datetime.now(UTC) + timedelta(days=7),
-    )
-    db.add(new_record)
-    await db.commit()
+    async with UnitOfWork(db):
+      token_record.is_revoked = True
+      new_record = RefreshToken(
+        user_id=user_id,
+        token_hash=security.hash_token_jti(new_jti),
+        expires_at=datetime.now(UTC) + timedelta(days=7),
+      )
+      db.add(new_record)
 
     return Ok(
       Token(
@@ -272,6 +278,8 @@ class AuthService:
     Returns:
         AppResult[bool]: `Ok(True)` if revoked, `Ok(False)` if token record not found, or `Err(AppError)` if malformed.
     """
+    if not payload.refresh_token:
+      return Ok(False)
     try:
       decoded = jwt.decode(payload.refresh_token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
       user_id_str = decoded.get("sub")
@@ -299,8 +307,8 @@ class AuthService:
     )
     token_record = result.scalars().first()
     if token_record:
-      token_record.is_revoked = True
-      await db.commit()
+      async with UnitOfWork(db):
+        token_record.is_revoked = True
       return Ok(True)
     return Ok(False)
 
@@ -325,7 +333,7 @@ class AuthService:
       await email_service.send_password_reset_email(recipient=recipient, reset_token=reset_token)
       return Ok(True)
     except (OSError, RuntimeError, ValueError, TypeError, SQLAlchemyError) as e:
-      logger.error(f"Failed to dispatch password reset email: {e}")
+      logger.exception("Failed to dispatch password reset email")
       return Err(
         AppError(
           code=ErrorCode.EMAIL_DELIVERY_FAILED,
@@ -404,15 +412,15 @@ class AuthService:
         )
       )
 
-    user.hashed_password = security.get_password_hash(payload.new_password)
+    async with UnitOfWork(db):
+      user.hashed_password = security.get_password_hash(payload.new_password)
 
-    token_res = await db.execute(
-      select(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.is_revoked.is_(False))
-    )
-    for token_rec in token_res.scalars().all():
-      token_rec.is_revoked = True
+      token_res = await db.execute(
+        select(RefreshToken).where(RefreshToken.user_id == user.id, RefreshToken.is_revoked.is_(False))
+      )
+      for token_rec in token_res.scalars().all():
+        token_rec.is_revoked = True
 
-    await db.commit()
     return Ok(PasswordResetResponse(message="Password reset successful."))
 
 

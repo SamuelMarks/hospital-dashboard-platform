@@ -1,6 +1,4 @@
-"""
-Error-path coverage for templates router.
-"""
+"""Error-path coverage for templates router."""
 
 import uuid
 

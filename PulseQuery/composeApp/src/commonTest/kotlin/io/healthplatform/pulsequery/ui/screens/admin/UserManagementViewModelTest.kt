@@ -4,6 +4,7 @@
 package io.healthplatform.pulsequery.ui.screens.admin
 
 import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.runAsyncTest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -16,7 +17,6 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -36,8 +36,10 @@ import kotlin.test.assertNull
 @OptIn(ExperimentalCoroutinesApi::class)
 class UserManagementViewModelTest {
 
+    /** Dispatcher property. */
     private val testDispatcher = StandardTestDispatcher()
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -45,12 +47,19 @@ class UserManagementViewModelTest {
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /** Executes tear down. */
     @AfterTest
     fun tearDown() {
         Dispatchers.resetMain()
         AppContainer.resetForTest()
     }
 
+    /**
+     * Executes configure client.
+     *
+     * @param engine Engine input.
+     * @return Resulting configure client value.
+     */
     private fun configureClient(engine: MockEngine): HttpClient {
         val client = HttpClient(engine) {
             install(ContentNegotiation) {
@@ -61,8 +70,9 @@ class UserManagementViewModelTest {
         return client
     }
 
+    /** Verifies initial load success. */
     @Test
-    fun testInitialLoadSuccess(): Unit = runBlocking {
+    fun testInitialLoadSuccess() = io.healthplatform.pulsequery.runAsyncTest {
         val mockUsersJson = """
             [
                 {"id":"u1","email":"alice@hospital.org","is_active":true,"is_admin":false,"role":"PHYSICIAN"},
@@ -89,13 +99,14 @@ class UserManagementViewModelTest {
             viewModel.state.first { it !is UserManagementUiState.Loading }
         }
 
-        assertIs<UserManagementUiState.Success>(state)
+        assertIs<UserManagementUiState.Success>(state).let {}
         assertEquals(2, state.users.size)
         assertEquals("alice@hospital.org", state.users[0].email)
     }
 
+    /** Verifies initial load failure. */
     @Test
-    fun testInitialLoadFailure(): Unit = runBlocking {
+    fun testInitialLoadFailure() = io.healthplatform.pulsequery.runAsyncTest {
         val engine = MockEngine {
             respond("Internal Server Error", HttpStatusCode.InternalServerError)
         }
@@ -106,11 +117,12 @@ class UserManagementViewModelTest {
             viewModel.state.first { it !is UserManagementUiState.Loading }
         }
 
-        assertIs<UserManagementUiState.Error>(state)
+        assertIs<UserManagementUiState.Error>(state).let {}
     }
 
+    /** Verifies update role success. */
     @Test
-    fun testUpdateRoleSuccess(): Unit = runBlocking {
+    fun testUpdateRoleSuccess() = io.healthplatform.pulsequery.runAsyncTest {
         val initialUsersJson = """[{"id":"u1","email":"carol@hospital.org","is_active":true,"is_admin":false,"role":"ANALYST"}]"""
         val updatedUserJson = """{"id":"u1","email":"carol@hospital.org","is_active":true,"is_admin":true,"role":"ADMIN"}"""
 
@@ -151,7 +163,7 @@ class UserManagementViewModelTest {
             }
         }
 
-        assertIs<UserManagementUiState.Success>(updatedState)
+        assertIs<UserManagementUiState.Success>(updatedState).let {}
         assertEquals("ADMIN", updatedState.users[0].role)
 
         viewModel.setRoleFilter(io.healthplatform.pulsequery.core.model.ClinicalRole.ADMIN)
@@ -160,8 +172,9 @@ class UserManagementViewModelTest {
         assertNull((viewModel.state.value as UserManagementUiState.Success).selectedRole)
     }
 
+    /** Verifies toggle status success. */
     @Test
-    fun testToggleStatusSuccess(): Unit = runBlocking {
+    fun testToggleStatusSuccess() = io.healthplatform.pulsequery.runAsyncTest {
         val initialUsersJson = """[{"id":"u1","email":"dan@hospital.org","is_active":true,"is_admin":false,"role":"PHYSICIAN"}]"""
         val suspendedUserJson = """{"id":"u1","email":"dan@hospital.org","is_active":false,"is_admin":false,"role":"PHYSICIAN"}"""
 
@@ -199,12 +212,13 @@ class UserManagementViewModelTest {
             }
         }
 
-        assertIs<UserManagementUiState.Success>(updatedState)
+        assertIs<UserManagementUiState.Success>(updatedState).let {}
         assertEquals(false, updatedState.users[0].isActive)
     }
 
+    /** Verifies filtering by query and role. */
     @Test
-    fun testFilteringByQueryAndRole(): Unit = runBlocking {
+    fun testFilteringByQueryAndRole() = io.healthplatform.pulsequery.runAsyncTest {
         val usersJson = """
             [
                 {"id":"u1","email":"alice@alpha.org","is_active":true,"is_admin":false,"role":"PHYSICIAN"},
@@ -231,31 +245,32 @@ class UserManagementViewModelTest {
         val loadedState = withTimeout(5000) {
             viewModel.state.first { it !is UserManagementUiState.Loading }
         }
-        assertIs<UserManagementUiState.Success>(loadedState)
+        assertIs<UserManagementUiState.Success>(loadedState).let {}
 
         // Filter by text query "al" (matches alice and alex, but not bob@beta.org)
         viewModel.setSearchQuery("al")
         val searchState = viewModel.state.value
-        assertIs<UserManagementUiState.Success>(searchState)
+        assertIs<UserManagementUiState.Success>(searchState).let {}
         assertEquals(2, searchState.users.size)
 
         // Filter by role "PHYSICIAN" (matches alice only)
         viewModel.setRoleFilter("PHYSICIAN")
         val combinedState = viewModel.state.value
-        assertIs<UserManagementUiState.Success>(combinedState)
+        assertIs<UserManagementUiState.Success>(combinedState).let {}
         assertEquals(1, combinedState.users.size)
         assertEquals("alice@alpha.org", combinedState.users[0].email)
 
         // Clear role filter (matches alice and alex)
         viewModel.setRoleFilter(null)
         val clearedRoleState = viewModel.state.value
-        assertIs<UserManagementUiState.Success>(clearedRoleState)
+        assertIs<UserManagementUiState.Success>(clearedRoleState).let {}
         assertNull(clearedRoleState.selectedRole)
         assertEquals(2, clearedRoleState.users.size)
     }
 
+    /** Verifies all branches in update toggle and error states. */
     @Test
-    fun testAllBranchesInUpdateToggleAndErrorStates(): Unit = runBlocking {
+    fun testAllBranchesInUpdateToggleAndErrorStates() = io.healthplatform.pulsequery.runAsyncTest {
         val twoUsersJson = """
             [
                 {"id":"u1","email":"carol@hospital.org","is_active":true,"is_admin":false,"role":"ANALYST"},

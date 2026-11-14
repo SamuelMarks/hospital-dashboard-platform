@@ -3,9 +3,10 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatDatepickerInput, MatDatepickerInputEvent } from '@angular/material/datepicker';
+import { MatSelect, MatSelectChange } from '@angular/material/select';
 import { DynamicFormComponent, isJsonSchema } from './dynamic-form.component';
 import { By } from '@angular/platform-browser';
-import { MatDatepickerInputEvent } from '@angular/material/datepicker';
 
 describe('DynamicFormComponent', () => {
   let component: DynamicFormComponent;
@@ -143,7 +144,12 @@ describe('DynamicFormComponent', () => {
     const dateSchema: Record<string, unknown> = {
       type: 'object',
       properties: {
-        start_date: { type: 'string', format: 'date', description: 'Pick a date' },
+        start_date: {
+          type: 'string',
+          title: 'Start Date',
+          format: 'date',
+          description: 'Pick a date',
+        },
       },
       required: ['start_date'],
     };
@@ -153,10 +159,90 @@ describe('DynamicFormComponent', () => {
     expect(fixture.debugElement.query(By.css('mat-datepicker'))).toBeTruthy();
     const hint = fixture.debugElement.query(By.css('mat-hint'));
     expect((hint.nativeElement as HTMLElement).textContent).toContain('Pick a date');
+    expect(component.hasError('start_date', 'required')).toBe(true);
 
+    const dateInput = fixture.debugElement.query(By.css('input[matInput]'));
+    const nativeDateInput = dateInput.nativeElement as HTMLInputElement;
+    const datepickerInput = dateInput.injector.get<MatDatepickerInput<Date>>(MatDatepickerInput);
     const testDate = new Date('2026-05-01T00:00:00Z');
-    component.onDateChange('start_date', { value: testDate } as MatDatepickerInputEvent<Date>);
+    datepickerInput.value = testDate;
+    datepickerInput.dateChange.emit(new MatDatepickerInputEvent(datepickerInput, nativeDateInput));
+    fixture.detectChanges();
+
     expect(component.getValue('start_date')).toBe(testDate);
+    expect(component.hasError('start_date', 'required')).toBe(false);
+  });
+
+  it('should trigger template control events and render all hint and validation branches', () => {
+    const richSchema: Record<string, unknown> = {
+      type: 'object',
+      properties: {
+        plainFlag: { type: 'boolean', title: 'Plain Flag' },
+        department: {
+          type: 'string',
+          title: 'Department',
+          enum: ['ICU', 'ED'],
+          description: 'Target hospital unit',
+        },
+        unitCode: {
+          type: 'string',
+          description: 'Short unit code',
+        },
+        bedCount: {
+          type: 'integer',
+          description: 'Available beds',
+          minimum: 5,
+          maximum: 20,
+        },
+      },
+      required: ['department'],
+    };
+    fixture.componentRef.setInput('jsonSchema', richSchema);
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('.help-icon-btn'))).toBeNull();
+
+    const checkbox = fixture.debugElement.query(By.css('mat-checkbox'));
+    checkbox.triggerEventHandler('change', { checked: true });
+    fixture.detectChanges();
+    expect(component.getValue('plainFlag')).toBe(true);
+
+    const hints = fixture.debugElement.queryAll(By.css('mat-hint'));
+    expect(hints.map((h) => (h.nativeElement as HTMLElement).textContent?.trim())).toEqual([
+      'Target hospital unit',
+      'Short unit code',
+      'Available beds',
+    ]);
+    expect(component.hasError('department', 'required')).toBe(true);
+
+    const select = fixture.debugElement.query(By.css('mat-select'));
+    const matSelect = select.injector.get(MatSelect);
+    matSelect.selectionChange.emit(new MatSelectChange(matSelect, 'ICU'));
+    fixture.detectChanges();
+    expect(component.getValue('department')).toBe('ICU');
+    expect(component.hasError('department', 'required')).toBe(false);
+
+    const textInput = fixture.debugElement.query(By.css('input[type="text"]'));
+    const nativeTextInput = textInput.nativeElement as HTMLInputElement;
+    nativeTextInput.value = 'ICU-A';
+    nativeTextInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(component.getValue('unitCode')).toBe('ICU-A');
+
+    const numberInput = fixture.debugElement.query(By.css('input[type="number"]'));
+    const nativeNumberInput = numberInput.nativeElement as HTMLInputElement;
+
+    nativeNumberInput.value = '2';
+    nativeNumberInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(component.getValue('bedCount')).toBe(2);
+    expect(component.hasError('bedCount', 'min')).toBe(true);
+
+    nativeNumberInput.value = '25';
+    nativeNumberInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(component.getValue('bedCount')).toBe(25);
+    expect(component.hasError('bedCount', 'max')).toBe(true);
   });
 
   it('should format labels and detect errors', () => {

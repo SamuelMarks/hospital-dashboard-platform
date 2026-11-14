@@ -36,7 +36,12 @@ def db_conn() -> Generator[duckdb.DuckDBPyConnection, None, None]:
 
 
 def test_optimize_service_unit_beds_udf_execution(db_conn: duckdb.DuckDBPyConnection) -> None:
-  """Test calling the `OPTIMIZE_SERVICE_UNIT_BEDS` UDF via SQL."""
+  """
+  Test calling the `OPTIMIZE_SERVICE_UNIT_BEDS` UDF via SQL.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+  """
   constraints = json.dumps(
     [{"constraint_type": "unit_capacity_delta", "unit": "PCU 360", "value": 10.0, "rationale": "Open 10 beds"}]
   )
@@ -54,7 +59,12 @@ def test_optimize_service_unit_beds_udf_execution(db_conn: duckdb.DuckDBPyConnec
 
 
 def test_census_quick_action_sql_macros(db_conn: duckdb.DuckDBPyConnection) -> None:
-  """Verify the four Bed-Use census SQL table macros execute cleanly."""
+  """
+  Verify the four Bed-Use census SQL table macros execute cleanly.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+  """
   by_unit = db_conn.execute("SELECT * FROM CENSUS_PATIENT_DAYS_BY_UNIT()").fetchall()
   assert len(by_unit) == 2
 
@@ -69,7 +79,12 @@ def test_census_quick_action_sql_macros(db_conn: duckdb.DuckDBPyConnection) -> N
 
 
 def test_udf_error_handling(db_conn: duckdb.DuckDBPyConnection) -> None:
-  """Test that invalid JSON or unknown institution inputs return a structured error JSON object."""
+  """
+  Test that invalid JSON or unknown institution inputs return a structured error JSON object.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+  """
   bad_json_row = db_conn.execute("SELECT OPTIMIZE_SERVICE_UNIT_BEDS('stanford_childrens', '{bad')").fetchone()
   assert bad_json_row is not None
   assert "error" in json.loads(bad_json_row[0])

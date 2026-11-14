@@ -21,6 +21,7 @@ import kotlin.test.assertTrue
  */
 class FilterRibbonTest : BaseComposeTest() {
 
+    /** Verifies filter ribbon pure helpers. */
     @Test
     fun testFilterRibbonPureHelpers() {
         assertTrue(CLINICAL_DEPARTMENTS.contains("Cardiology"))
@@ -46,6 +47,7 @@ class FilterRibbonTest : BaseComposeTest() {
         assertEquals("Last 24 Hours", normalizeTimeRangeSelection("Last 24 Hours"))
     }
 
+    /** Verifies filter ribbon interactions and reset. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testFilterRibbonInteractionsAndReset() = runComposeUiTest {

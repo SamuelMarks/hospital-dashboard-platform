@@ -19,6 +19,7 @@ import kotlin.test.assertTrue
  */
 class DomainTypesTest {
 
+    /** Verifies value classes and serialization. */
     @Test
     fun testValueClassesAndSerialization() {
         val dashId = DashboardId("d-1")
@@ -49,6 +50,7 @@ class DomainTypesTest {
         assertEquals(colName, Json.decodeFromString<ColumnName>(Json.encodeToString(colName)))
     }
 
+    /** Verifies clinical enums and from wire. */
     @Test
     fun testClinicalEnumsAndFromWire() {
         assertEquals(ClinicalRole.ADMIN, ClinicalRole.fromWire("admin"))
@@ -153,6 +155,7 @@ class DomainTypesTest {
         assertEquals(ConstraintRuleType.FORCE_FLOW, ConstraintRuleType.fromWire("other"))
     }
 
+    /** Verifies sql cell value and chart data point. */
     @Test
     fun testSqlCellValueAndChartDataPoint() {
         val cells: List<SqlCellValue> = listOf(

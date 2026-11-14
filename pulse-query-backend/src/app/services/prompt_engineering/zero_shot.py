@@ -17,6 +17,7 @@ from app.services.prompt_engineering.interfaces import PromptStrategy
 class ZeroShotStrategy(PromptStrategy):
   """
   Implementation of the Zero-Shot prompting technique.
+
   Relying purely on the model's internal knowledge of SQL and the provided schema context.
   """
 

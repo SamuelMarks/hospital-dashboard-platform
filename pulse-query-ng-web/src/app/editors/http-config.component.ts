@@ -2,7 +2,7 @@
  * @fileoverview HTTP widget configuration editor component supporting custom methods,
  * URLs, query parameters, headers, JSON body validation, and live test execution.
  */
-import { Component, input, output, inject, signal, linkedSignal } from '@angular/core';
+import { Component, input, model, inject, signal, linkedSignal } from '@angular/core';
 import { JsonPipe } from '@angular/common';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import {
@@ -18,6 +18,10 @@ import {
 import { finalize } from 'rxjs/operators';
 
 import { DashboardsService, ExecutionService, WidgetUpdate } from '../api-client';
+import {
+  extractWidgetExecutionPayload,
+  type WidgetExecutionPayload,
+} from '../dashboard/dashboard.models';
 import { LOCAL_DRAFT_WIDGET_ID } from '../dashboard/widget-builder/widget-builder.store';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -52,6 +56,31 @@ interface HttpConfigForm {
   /** Array of HTTP headers. */
   headers: KeyValuePair[];
 }
+
+/** Strongly typed persisted HTTP widget configuration payload. */
+export interface HttpWidgetConfigPayload {
+  /** HTTP request method (`'GET'`, `'POST'`, `'PUT'`, `'DELETE'`). */
+  method?: string;
+  /** Target HTTP endpoint URL. */
+  url?: string;
+  /** Query string parameter map. */
+  params?: Record<string, string>;
+  /** Custom HTTP request headers map. */
+  headers?: Record<string, string>;
+  /** Parsed JSON request body payload. */
+  body?: unknown;
+  /** Whether to forward the active session's Bearer JWT token. */
+  meta_forward_auth?: boolean;
+  /** Additional widget configuration metadata keys. */
+  [key: string]: unknown;
+}
+
+/** Alias for strongly typed HTTP widget configuration model. */
+export type HttpWidgetConfig = HttpWidgetConfigPayload;
+
+/** Result payload produced when testing or saving an HTTP widget configuration. */
+export type HttpTestResultPayload =
+  WidgetExecutionPayload | Record<string, unknown> | unknown[] | string | number | boolean | null;
 
 /** Form schema for validating a key-value pair. */
 const pairSchema = schema<KeyValuePair>((f) => {
@@ -144,6 +173,36 @@ const pairSchema = schema<KeyValuePair>((f) => {
         font-weight: 500;
         color: var(--sys-text-primary);
       }
+      .btn-spinner {
+        margin-right: 8px;
+      }
+      .endpoint-row {
+        display: flex;
+        gap: 16px;
+      }
+      .method-field {
+        width: 128px;
+      }
+      .url-field {
+        flex-grow: 1;
+      }
+      .auth-toggle-group {
+        margin-bottom: 16px;
+      }
+      .auth-toggle-hint {
+        font-size: 0.75rem;
+        margin: 4px 0 0 40px;
+        color: var(--sys-text-secondary);
+      }
+      .kv-field {
+        flex: 1;
+      }
+      .body-field {
+        width: 100%;
+      }
+      .json-textarea {
+        font-family: monospace;
+      }
     `,
   ],
   templateUrl: './http-config.component.html',
@@ -160,18 +219,16 @@ export class HttpConfigComponent {
   readonly dashboardId = input<string>('');
   /** ID of the widget. */
   readonly widgetId = input<string>('');
-  /** Initial configuration. */
-  readonly initialConfig = input<Record<string, unknown>>({});
-  /** Emits configuration changes. */
-  readonly configChange = output<Record<string, unknown>>();
+  /** Two-way bound HTTP widget configuration (`[(config)]`). */
+  readonly config = model<HttpWidgetConfig>({});
 
   /** Whether the test is running. */
   readonly isRunning = signal(false);
   /** The result of the test run. */
-  readonly result = signal<unknown | null>(null);
+  readonly result = signal<HttpTestResultPayload>(null);
 
   /** The form model for HTTP configuration. */
-  readonly formModel = linkedSignal<HttpConfigForm>(() => this.parseConfig(this.initialConfig()));
+  readonly formModel = linkedSignal<HttpConfigForm>(() => this.parseConfig(this.config()));
 
   /** The form control for HTTP configuration. */
   readonly form = form(this.formModel, (f) => {
@@ -295,16 +352,16 @@ export class HttpConfigComponent {
     };
 
     if (this.widgetId() === LOCAL_DRAFT_WIDGET_ID) {
-      this.configChange.emit(newConfig);
+      this.config.set(newConfig);
       this.httpClient
-        .request(f.method, f.url, {
+        .request<HttpTestResultPayload>(f.method, f.url, {
           params: new HttpParams({ fromObject: newConfig.params }),
           headers: new HttpHeaders(newConfig.headers),
           body: bodyObj,
         })
         .pipe(finalize(() => this.isRunning.set(false)))
         .subscribe({
-          next: (res: unknown) => this.result.set(res),
+          next: (res: HttpTestResultPayload) => this.result.set(res),
           error: (err: unknown) => this.result.set({ error: 'Run failed', detail: err }),
         });
       return;
@@ -316,7 +373,7 @@ export class HttpConfigComponent {
       .subscribe({
         next: () => {
           this.executeTestRun();
-          this.configChange.emit(newConfig);
+          this.config.set(newConfig);
         },
         error: (err: unknown) => {
           this.isRunning.set(false);
@@ -332,7 +389,11 @@ export class HttpConfigComponent {
       .pipe(finalize(() => this.isRunning.set(false)))
       .subscribe({
         next: (map: Record<string, unknown>) =>
-          this.result.set(map[this.widgetId()] || { info: 'No Data returned for this widget ID' }),
+          this.result.set(
+            extractWidgetExecutionPayload(map, this.widgetId()) || {
+              info: 'No Data returned for this widget ID',
+            },
+          ),
         error: (err: unknown) => this.result.set({ error: 'Run failed', detail: err }),
       });
   }

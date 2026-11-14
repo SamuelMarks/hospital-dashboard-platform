@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -49,6 +50,7 @@ import pulsequery.composeapp.generated.resources.retry_query
  * @param modifier Optional modifier applied to the root surface.
  */
 @Composable
+@NonRestartableComposable
 fun BackendOfflineBanner(
     onRetry: () -> Unit,
     isRetrying: Boolean = false,
@@ -130,6 +132,7 @@ fun BackendOfflineBanner(
  * @param modifier Optional modifier applied to the card.
  */
 @Composable
+@NonRestartableComposable
 fun DatabaseErrorCard(
     title: String = "Database Misconfiguration",
     message: String = "The database service is unreachable or uninitialized. Verify PostgreSQL and DuckDB configuration in the backend.",

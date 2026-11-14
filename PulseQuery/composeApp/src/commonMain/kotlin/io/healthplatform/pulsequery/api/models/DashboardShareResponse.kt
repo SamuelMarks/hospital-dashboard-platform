@@ -25,8 +25,10 @@ import kotlinx.serialization.Serializable
 /**
  * API Response model for an active dashboard share.
  *
- * @property id * @param dashboardId
- * @property userId * @param userEmail
+ * @property id `id` property value.
+ * @property dashboardId `dashboardId` property value.
+ * @property userId `userId` property value.
+ * @property userEmail `userEmail` property value.
  * @property permissionLevel */
 @Serializable
 data class DashboardShareResponse(

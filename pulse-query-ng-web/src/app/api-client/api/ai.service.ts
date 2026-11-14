@@ -2,8 +2,8 @@
  * @fileoverview Generated OpenAPI Angular service for Hospital Analytics Platform.
  */
 
-import { Service, inject } from '@angular/core';
-import { HttpClient, HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
+import { Service } from '@angular/core';
+import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
 import { ExperimentResponse } from '../model/experiment-response';
@@ -12,8 +12,6 @@ import { SQLExecutionRequest } from '../model/sql-execution-request';
 import { SQLExecutionResponse } from '../model/sql-execution-response';
 import { SQLGenerationRequest } from '../model/sql-generation-request';
 
-import { BASE_PATH } from '../variables';
-import { Configuration } from '../configuration';
 import { BaseService } from '../api.base.service';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
@@ -22,14 +20,6 @@ import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
  */
 @Service()
 export class AiService extends BaseService {
-  /** Angular HttpClient used to dispatch REST requests. */
-  protected readonly httpClient = inject(HttpClient);
-
-  /** Initializes the service with optional base path and OpenAPI configuration. */
-  constructor() {
-    super(inject(BASE_PATH, { optional: true }), inject(Configuration, { optional: true }));
-  }
-
   /**
    * Execute Sql Preview
    * Executes SQL (read-only) and returns a small preview result. Intended for Arena candidate comparison in the UI.
@@ -52,6 +42,17 @@ export class AiService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<SQLExecutionResponse>;
+  /**
+   * Execute Sql Preview
+   * Executes SQL (read-only) and returns a small preview result. Intended for Arena candidate comparison in the UI.
+   * @endpoint post /api/v1/ai/execute
+   * @param sQLExecutionRequest Parameter `sQLExecutionRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public executeSqlPreviewApiV1AiExecutePost(
     sQLExecutionRequest: SQLExecutionRequest,
     token?: string,
@@ -63,6 +64,17 @@ export class AiService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<SQLExecutionResponse>>;
+  /**
+   * Execute Sql Preview
+   * Executes SQL (read-only) and returns a small preview result. Intended for Arena candidate comparison in the UI.
+   * @endpoint post /api/v1/ai/execute
+   * @param sQLExecutionRequest Parameter `sQLExecutionRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public executeSqlPreviewApiV1AiExecutePost(
     sQLExecutionRequest: SQLExecutionRequest,
     token?: string,
@@ -74,6 +86,20 @@ export class AiService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<SQLExecutionResponse>>;
+  /**
+   * Execute Sql Preview
+   * Executes SQL (read-only) and returns a small preview result. Intended for Arena candidate comparison in the UI.
+   * @endpoint post /api/v1/ai/execute
+   * @param sQLExecutionRequest Parameter `sQLExecutionRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public executeSqlPreviewApiV1AiExecutePost(
     sQLExecutionRequest: SQLExecutionRequest,
     token?: string,
@@ -91,7 +117,7 @@ export class AiService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -182,6 +208,17 @@ export class AiService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<ExperimentResponse>;
+  /**
+   * Generate Sql Comparison
+   * Generates SQL usage the Multi-LLM Arena.  This endpoint: 1. Broadcasts the prompt to all configured LLMs. 2. Persists the results as an Experiment. 3. Returns a list of candidates so the frontend can display a comparison view.  Args:     request (SQLGenerationRequest): The prompt payload.     current_user (User): Authenticated user.     db (AsyncSession): Database session for logging.  Returns:     ExperimentResponse: Object containing experiment ID and list of candidate SQLs.
+   * @endpoint post /api/v1/ai/generate
+   * @param sQLGenerationRequest Parameter `sQLGenerationRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public generateSqlComparisonApiV1AiGeneratePost(
     sQLGenerationRequest: SQLGenerationRequest,
     token?: string,
@@ -193,6 +230,17 @@ export class AiService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<ExperimentResponse>>;
+  /**
+   * Generate Sql Comparison
+   * Generates SQL usage the Multi-LLM Arena.  This endpoint: 1. Broadcasts the prompt to all configured LLMs. 2. Persists the results as an Experiment. 3. Returns a list of candidates so the frontend can display a comparison view.  Args:     request (SQLGenerationRequest): The prompt payload.     current_user (User): Authenticated user.     db (AsyncSession): Database session for logging.  Returns:     ExperimentResponse: Object containing experiment ID and list of candidate SQLs.
+   * @endpoint post /api/v1/ai/generate
+   * @param sQLGenerationRequest Parameter `sQLGenerationRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public generateSqlComparisonApiV1AiGeneratePost(
     sQLGenerationRequest: SQLGenerationRequest,
     token?: string,
@@ -204,6 +252,20 @@ export class AiService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<ExperimentResponse>>;
+  /**
+   * Generate Sql Comparison
+   * Generates SQL usage the Multi-LLM Arena.  This endpoint: 1. Broadcasts the prompt to all configured LLMs. 2. Persists the results as an Experiment. 3. Returns a list of candidates so the frontend can display a comparison view.  Args:     request (SQLGenerationRequest): The prompt payload.     current_user (User): Authenticated user.     db (AsyncSession): Database session for logging.  Returns:     ExperimentResponse: Object containing experiment ID and list of candidate SQLs.
+   * @endpoint post /api/v1/ai/generate
+   * @param sQLGenerationRequest Parameter `sQLGenerationRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public generateSqlComparisonApiV1AiGeneratePost(
     sQLGenerationRequest: SQLGenerationRequest,
     token?: string,
@@ -221,7 +283,7 @@ export class AiService extends BaseService {
       );
     }
 
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -314,6 +376,17 @@ export class AiService extends BaseService {
       discoverOllama?: boolean;
     },
   ): Observable<ModelInfo[]>;
+  /**
+   * List Available Models
+   * Returns the list of currently configured LLMs available for the Arena.
+   * @endpoint get /api/v1/ai/models
+   * @param showAll Parameter `showAll`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listAvailableModelsApiV1AiModelsGet(
     showAll?: boolean,
     token?: string,
@@ -327,6 +400,17 @@ export class AiService extends BaseService {
       discoverOllama?: boolean;
     },
   ): Observable<HttpResponse<ModelInfo[]>>;
+  /**
+   * List Available Models
+   * Returns the list of currently configured LLMs available for the Arena.
+   * @endpoint get /api/v1/ai/models
+   * @param showAll Parameter `showAll`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public listAvailableModelsApiV1AiModelsGet(
     showAll?: boolean,
     token?: string,
@@ -340,6 +424,22 @@ export class AiService extends BaseService {
       discoverOllama?: boolean;
     },
   ): Observable<HttpEvent<ModelInfo[]>>;
+  /**
+   * List Available Models
+   * Returns the list of currently configured LLMs available for the Arena.
+   * @endpoint get /api/v1/ai/models
+   * @param showAll Parameter `showAll`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @param options.includeSql Optional includeSql request override.
+   * @param options.discoverOllama Optional discoverOllama request override.
+   * @returns Observable emitting the API response.
+   */
   public listAvailableModelsApiV1AiModelsGet(
     showAll?: boolean,
     token?: string,
@@ -353,7 +453,7 @@ export class AiService extends BaseService {
       discoverOllama?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
@@ -454,6 +554,17 @@ export class AiService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<LlmHealthSummaryResponse>;
+  /**
+   * Get Llm Health
+   * Probes connection validity across all configured LLM models and read-only DuckDB.
+   * @endpoint get /api/v1/ai/health
+   * @param runSmokeTest Parameter `runSmokeTest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getLlmHealthApiV1AiHealthGet(
     runSmokeTest?: boolean,
     token?: string,
@@ -465,6 +576,17 @@ export class AiService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpResponse<LlmHealthSummaryResponse>>;
+  /**
+   * Get Llm Health
+   * Probes connection validity across all configured LLM models and read-only DuckDB.
+   * @endpoint get /api/v1/ai/health
+   * @param runSmokeTest Parameter `runSmokeTest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
   public getLlmHealthApiV1AiHealthGet(
     runSmokeTest?: boolean,
     token?: string,
@@ -476,6 +598,20 @@ export class AiService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<HttpEvent<LlmHealthSummaryResponse>>;
+  /**
+   * Get Llm Health
+   * Probes connection validity across all configured LLM models and read-only DuckDB.
+   * @endpoint get /api/v1/ai/health
+   * @param runSmokeTest Parameter `runSmokeTest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
   public getLlmHealthApiV1AiHealthGet(
     runSmokeTest?: boolean,
     token?: string,
@@ -487,7 +623,7 @@ export class AiService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarQueryParameters = new OpenApiHttpParams(this.encoder);
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
       'run_smoke_test',

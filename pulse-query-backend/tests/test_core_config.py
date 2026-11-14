@@ -1,6 +1,4 @@
-"""
-Tests for application configuration helpers.
-"""
+"""Tests for application configuration helpers."""
 
 import os
 from unittest.mock import patch
@@ -92,6 +90,7 @@ def test_llm_swarm_defaults_to_empty() -> None:
 def test_llm_swarm_exhaustive_parsing() -> None:
   """
   Provides exhaustive coverage to hit all branches of internal `_resolve_model_display_name`
+
   and `_parse_model_entries` within the Settings class.
   """
   settings = Settings(
@@ -200,7 +199,12 @@ def test_cors_origins_parsing() -> None:
 
 
 def test_resolve_jaeb_duckdb_path(tmp_path: os.PathLike[str]) -> None:
-  """Verify `Settings.resolve_jaeb_duckdb_path` across existing, empty, and non-existent paths."""
+  """
+  Verify `Settings.resolve_jaeb_duckdb_path` across existing, empty, and non-existent paths.
+
+  Args:
+      tmp_path (os.PathLike[str]): Temporary filesystem directory unique to the current test invocation.
+  """
   from pathlib import Path
 
   base = Path(tmp_path)
@@ -243,3 +247,26 @@ def test_resolve_jaeb_duckdb_path(tmp_path: os.PathLike[str]) -> None:
     T1D_DB_SEARCH_DIR=f" ; {direct_db} : {base / 'other_dir'}",
   )
   assert s_found_search.resolve_jaeb_duckdb_path() == str(direct_db)
+
+
+def test_production_secret_key_validator_and_explicit_postgres_url() -> None:
+  """Verify fail-fast production `SECRET_KEY` validation and explicit `POSTGRES_URL` precedence."""
+  import pytest
+  from pydantic import ValidationError
+
+  with pytest.raises(ValidationError, match="SECRET_KEY"):
+    Settings(ENVIRONMENT="production", SECRET_KEY="CHANGEME_IN_PROD_SUPER_SECRET_KEY")
+
+  with pytest.raises(ValidationError, match="SECRET_KEY"):
+    Settings(ENVIRONMENT="staging", SECRET_KEY="too_short_key")
+
+  strong_prod = Settings(
+    ENVIRONMENT="production",
+    SECRET_KEY="a" * 40,
+    POSTGRES_PASSWORD="custom_prod_password",
+    POSTGRES_URL="postgresql://prod_user:custom_prod_password@prod-db.internal:5432/prod_db",
+  )
+  assert (
+    strong_prod.SQLALCHEMY_DATABASE_URI
+    == "postgresql+asyncpg://prod_user:custom_prod_password@prod-db.internal:5432/prod_db"
+  )

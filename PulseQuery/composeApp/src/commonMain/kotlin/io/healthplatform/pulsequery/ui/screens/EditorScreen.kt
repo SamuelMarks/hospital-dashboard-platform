@@ -40,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.SqlScalar
 import io.healthplatform.pulsequery.ui.components.SqlVisualTransformation
+import io.healthplatform.pulsequery.ui.components.asComposeString
 import io.healthplatform.pulsequery.ui.screens.editor.EditorUiState
 import io.healthplatform.pulsequery.ui.screens.editor.EditorViewModel
 import io.healthplatform.pulsequery.ui.screens.editor.SaveQueryDialog
@@ -67,7 +69,6 @@ import pulsequery.composeapp.generated.resources.Res
 import pulsequery.composeapp.generated.resources.add_to_cart
 import pulsequery.composeapp.generated.resources.enter_sql_query_here
 import pulsequery.composeapp.generated.resources.execute
-import pulsequery.composeapp.generated.resources.execution_failed_msg
 import pulsequery.composeapp.generated.resources.query
 import pulsequery.composeapp.generated.resources.results_rows
 import pulsequery.composeapp.generated.resources.save_query
@@ -107,8 +108,6 @@ fun EditorScreen(
     var showSaveDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val errExecFailed = stringResource(Res.string.execution_failed_msg, "")
-
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -121,7 +120,7 @@ fun EditorScreen(
         floatingActionButton = {
             EditorExecuteFab(
                 isLoading = uiState.isLoading,
-                onExecute = { vm.executeSql(errorPrefix = errExecFailed) }
+                onExecute = { vm.executeSql() }
             )
         }
     ) { paddingValues ->
@@ -156,6 +155,7 @@ fun EditorScreen(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@NonRestartableComposable
 private fun EditorTopBar(
     isSaveEnabled: Boolean,
     onSaveClick: () -> Unit,
@@ -196,6 +196,7 @@ private fun EditorTopBar(
  * @param onExecute Callback invoked when the FAB is clicked.
  */
 @Composable
+@NonRestartableComposable
 private fun EditorExecuteFab(
     isLoading: Boolean,
     onExecute: () -> Unit
@@ -261,7 +262,7 @@ private fun EditorContentBody(
                     .semantics { liveRegion = LiveRegionMode.Assertive }
             ) {
                 Text(
-                    text = err,
+                    text = err.asComposeString(),
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.padding(16.dp)
                 )

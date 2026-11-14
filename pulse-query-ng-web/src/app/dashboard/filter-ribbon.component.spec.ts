@@ -7,6 +7,9 @@ import { FilterRibbonComponent } from './filter-ribbon.component';
 import { DashboardStore } from './dashboard.store';
 import { ActivatedRoute, Router } from '@angular/router';
 import { signal, WritableSignal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
 import { BehaviorSubject } from 'rxjs';
 import { vi } from 'vitest';
 
@@ -150,5 +153,66 @@ describe('FilterRibbonComponent', () => {
       get: (key: string) => (key === 'dept' ? 'Emergency' : null),
     });
     expect(component.ribbonForm.dept().value()).toBeNull();
+  });
+
+  it('should trigger onDeptChange from mat-select selectionChange in DOM', async () => {
+    const loader = TestbedHarnessEnvironment.loader(fixture);
+    const select = await loader.getHarness(MatSelectHarness);
+    await select.open();
+    await select.clickOptions({ text: 'Cardiology' });
+    fixture.detectChanges();
+
+    expect(mockRouter.navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: { dept: 'Cardiology' },
+        queryParamsHandling: 'merge',
+      }),
+    );
+  });
+
+  it('should trigger onStartDateChange and onEndDateChange from date inputs in DOM', () => {
+    const startDe = fixture.debugElement.query(By.css('input[matStartDate]'));
+    const endDe = fixture.debugElement.query(By.css('input[matEndDate]'));
+    expect(startDe).toBeTruthy();
+    expect(endDe).toBeTruthy();
+
+    startDe.triggerEventHandler('dateChange', { value: new Date('2023-03-01') });
+    endDe.triggerEventHandler('dateChange', { value: new Date('2023-03-31') });
+    fixture.detectChanges();
+
+    expect(mockRouter.navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: {
+          start_date: '2023-03-01',
+          end_date: '2023-03-31',
+        },
+      }),
+    );
+  });
+
+  it('should render clear button when globalParams has dept or start_date and clear filters on click', () => {
+    expect(fixture.debugElement.query(By.css('button[aria-label="Clear all filters"]'))).toBeNull();
+
+    globalParamsSig.set({ dept: 'Neurology' });
+    fixture.detectChanges();
+
+    const clearBtnDe = fixture.debugElement.query(By.css('button[aria-label="Clear all filters"]'));
+    expect(clearBtnDe).toBeTruthy();
+    clearBtnDe.triggerEventHandler('click', new MouseEvent('click'));
+
+    expect(mockRouter.navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({
+        queryParams: { start_date: null, end_date: null, dept: null },
+      }),
+    );
+
+    globalParamsSig.set({ start_date: '2023-03-01' });
+    fixture.detectChanges();
+    expect(
+      fixture.debugElement.query(By.css('button[aria-label="Clear all filters"]')),
+    ).toBeTruthy();
   });
 });

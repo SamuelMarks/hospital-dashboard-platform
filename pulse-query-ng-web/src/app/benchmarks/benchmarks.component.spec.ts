@@ -3,26 +3,16 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi, describe, beforeEach, it, expect, afterEach } from 'vitest';
-import { Component, input, signal } from '@angular/core';
+import { signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { MatTabGroup } from '@angular/material/tabs';
 import { Router } from '@angular/router';
 
 import { BenchmarksComponent } from './benchmarks.component';
-import { BenchmarksService } from './benchmarks.service';
+import { BenchmarksService, OptimizationBenchmark, SqlBenchmark } from './benchmarks.service';
 import { BenchmarkProgressService, BenchmarkProgress } from './benchmark-progress.service';
-import { SqlSnippetComponent } from '../chat/conversation/sql-snippet.component';
-import { readTemplate } from '../../test-utils/component-resources';
-
-/** Mock SQL snippet component for unit testing. */
-@Component({
-  selector: 'app-sql-snippet',
-  template: '',
-})
-class MockSqlSnippetComponent {
-  /** SQL input binding. */
-  readonly sql = input<string | null | undefined>('');
-}
 
 describe('BenchmarksComponent', () => {
   let component: BenchmarksComponent;
@@ -76,15 +66,7 @@ describe('BenchmarksComponent', () => {
         { provide: BenchmarkProgressService, useValue: mockProgressService },
         { provide: Router, useValue: mockRouter },
       ],
-    })
-      .overrideComponent(BenchmarksComponent, {
-        remove: { imports: [SqlSnippetComponent] },
-        add: { imports: [MockSqlSnippetComponent] },
-      })
-      .overrideComponent(BenchmarksComponent, {
-        set: { template: readTemplate('./benchmarks.component.html'), templateUrl: undefined },
-      })
-      .compileComponents();
+    }).compileComponents();
 
     fixture = TestBed.createComponent(BenchmarksComponent);
     component = fixture.componentInstance;
@@ -181,5 +163,125 @@ describe('BenchmarksComponent', () => {
     fixture.detectChanges();
 
     expect(component.loading()).toBe(false);
+  });
+
+  it('should render loading spinner while benchmarks are in flight', () => {
+    const sql$ = new Subject<SqlBenchmark[]>();
+    mockService.getSqlBenchmarks.mockReturnValue(sql$);
+    fixture.detectChanges();
+
+    const rootEl = fixture.nativeElement as HTMLElement;
+    expect(component.loading()).toBe(true);
+    expect(rootEl.querySelector('.loading-box')).toBeTruthy();
+
+    sql$.next([{ theme: 'T1', question: 'Q1', complexity: 'Low', gold_sql: 'S1' }]);
+    sql$.complete();
+    fixture.detectChanges();
+
+    expect(component.loading()).toBe(false);
+    expect(rootEl.querySelector('.loading-box')).toBeNull();
+  });
+
+  it('should render active progress card with zero and positive ETA seconds', () => {
+    fixture.detectChanges();
+    const rootEl = fixture.nativeElement as HTMLElement;
+
+    mockProgressService.progress.set({
+      active: false,
+      completed: 0,
+      total: 10,
+      current_model: 'idle-model',
+      status: 'idle',
+      eta_seconds: 0,
+    });
+    fixture.detectChanges();
+    expect(rootEl.querySelector('.progress-card')).toBeNull();
+
+    mockProgressService.progress.set({
+      active: true,
+      completed: 3,
+      total: 10,
+      current_model: 'gemini-2.5-pro',
+      status: 'running',
+      eta_seconds: 0,
+    });
+    fixture.detectChanges();
+    const cardZeroEta = rootEl.querySelector('.progress-card');
+    expect(cardZeroEta).toBeTruthy();
+    expect(cardZeroEta?.textContent).toContain('Active Benchmark Run: gemini-2.5-pro');
+    expect(cardZeroEta?.textContent).not.toContain('Est. Time Remaining:');
+
+    mockProgressService.progress.set({
+      active: true,
+      completed: 6,
+      total: 10,
+      current_model: 'gemini-2.5-pro',
+      status: 'running',
+      eta_seconds: 45,
+    });
+    fixture.detectChanges();
+    const cardPositiveEta = rootEl.querySelector('.progress-card');
+    expect(cardPositiveEta?.textContent).toContain('Est. Time Remaining: 45s');
+  });
+
+  it('should render optimization tab fallbacks and launch scenario when clicking DOM button', async () => {
+    const scenarios: OptimizationBenchmark[] = [
+      {
+        id: 'opt-explicit',
+        use_case: 'surgical_scheduling',
+        institution_id: 'stanford_main',
+        theme: 'Explicit Scenario',
+        complexity: 'High',
+        prompt: 'Smooth OR schedule',
+      },
+      {
+        id: 'opt-fallback',
+        theme: 'Fallback Scenario',
+        complexity: 'Medium',
+        prompt: 'Default bed allocation',
+      },
+    ];
+    mockService.getOptimizationBenchmarks.mockReturnValue(of(scenarios));
+
+    const optFixture = TestBed.createComponent(BenchmarksComponent);
+    optFixture.detectChanges();
+
+    const tabs = optFixture.debugElement.queryAll(By.css('.mat-mdc-tab'));
+    const secondTabNode: unknown = tabs[1]?.nativeElement;
+    if (secondTabNode instanceof HTMLElement) {
+      secondTabNode.click();
+    }
+    const tabGroupDe = optFixture.debugElement.query(By.directive(MatTabGroup));
+    const tabGroup = tabGroupDe.injector.get(MatTabGroup);
+    tabGroup.selectedIndex = 1;
+    optFixture.detectChanges();
+    await optFixture.whenStable();
+    optFixture.detectChanges();
+
+    const rootNode: unknown = optFixture.nativeElement;
+    if (!(rootNode instanceof HTMLElement)) {
+      throw new Error('Expected host HTMLElement');
+    }
+    const metaGrids = rootNode.querySelectorAll('.scenario-meta-grid');
+    expect(metaGrids.length).toBe(2);
+    expect(metaGrids[1]?.textContent).toContain('service_unit');
+    expect(metaGrids[1]?.textContent).toContain('stanford_childrens');
+
+    const launchButtons = rootNode.querySelectorAll<HTMLButtonElement>(
+      '[data-testid="btn-launch-scenario"]',
+    );
+    expect(launchButtons.length).toBe(2);
+
+    launchButtons[0]?.click();
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/optimization'], {
+      queryParams: { prompt: 'Smooth OR schedule', useCase: 'surgical_scheduling' },
+    });
+
+    launchButtons[1]?.click();
+    expect(mockRouter.navigate).toHaveBeenCalledWith(['/optimization'], {
+      queryParams: { prompt: 'Default bed allocation', useCase: 'service_unit' },
+    });
+
+    optFixture.destroy();
   });
 });

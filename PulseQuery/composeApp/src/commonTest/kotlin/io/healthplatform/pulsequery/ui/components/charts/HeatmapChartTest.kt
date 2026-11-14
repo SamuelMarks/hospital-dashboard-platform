@@ -15,6 +15,7 @@ import kotlin.test.Test
  */
 class HeatmapChartTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
+    /** Verifies heatmap chart rendering. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testHeatmapChartRendering() = runComposeUiTest {
@@ -41,6 +42,7 @@ class HeatmapChartTest : io.healthplatform.pulsequery.testing.BaseComposeTest() 
         onNodeWithText("20.5").assertExists()
     }
 
+    /** Verifies heatmap chart insufficient dimensions. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testHeatmapChartInsufficientDimensions() = runComposeUiTest {
@@ -56,6 +58,7 @@ class HeatmapChartTest : io.healthplatform.pulsequery.testing.BaseComposeTest() 
         onNodeWithText("Insufficient matrix dimensions for heatmap (requires at least 3 columns).").assertExists()
     }
 
+    /** Verifies heatmap chart empty rows. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testHeatmapChartEmptyRows() = runComposeUiTest {
@@ -70,6 +73,7 @@ class HeatmapChartTest : io.healthplatform.pulsequery.testing.BaseComposeTest() 
         onNodeWithText("Insufficient matrix dimensions for heatmap (requires at least 3 columns).").assertExists()
     }
 
+    /** Verifies heatmap chart multi column bottleneck selection. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testHeatmapChartMultiColumnBottleneckSelection() = runComposeUiTest {
@@ -84,6 +88,7 @@ class HeatmapChartTest : io.healthplatform.pulsequery.testing.BaseComposeTest() 
         onNodeWithText("80").assertExists()
     }
 
+    /** Verifies heatmap chart multi column last index fallback. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testHeatmapChartMultiColumnLastIndexFallback() = runComposeUiTest {
@@ -99,7 +104,7 @@ class HeatmapChartTest : io.healthplatform.pulsequery.testing.BaseComposeTest() 
             }
         }
         onNodeWithText("55").assertExists()
-        onNodeWithContentDescription("Cardiology, 12: 0.0").assertExists()
-        onNodeWithContentDescription("Neurology, 12: 0.0").assertExists()
+        onNodeWithContentDescription("Cardiology, 12: ${0f}").assertExists()
+        onNodeWithContentDescription("Neurology, 12: ${0f}").assertExists()
     }
 }

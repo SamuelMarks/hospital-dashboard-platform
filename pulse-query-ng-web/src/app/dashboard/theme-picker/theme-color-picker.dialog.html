@@ -1,5 +1,5 @@
-<div class="flex items-center justify-between pr-2">
-  <h2 mat-dialog-title class="flex items-center gap-2">
+<div class="dialog-header-row">
+  <h2 mat-dialog-title class="dialog-title-inline">
     <mat-icon aria-hidden="true" style="color: var(--sys-primary)">palette</mat-icon>
     <span i18n>Dashboard Theme Palette</span>
   </h2>
@@ -15,21 +15,19 @@
   </button>
 </div>
 
-<mat-dialog-content class="theme-dialog-content py-3">
-  <p i18n class="text-sm text-secondary mb-4">
+<mat-dialog-content class="theme-dialog-content">
+  <p i18n class="dialog-intro">
     Select a clinical color seed to customize dynamic Material 3 tonal palettes across widgets,
     charts, and navigation.
   </p>
 
   <!-- Curated Palettes -->
-  <div class="mb-4">
-    <span i18n class="text-xs font-semibold uppercase tracking-wider text-secondary mb-2 block">
-      Curated Clinical Palettes
-    </span>
-    <div class="grid grid-cols-1 gap-2">
+  <div class="section-block">
+    <span i18n class="section-eyebrow">Curated Clinical Palettes</span>
+    <div class="palettes-stack">
       @for (pal of palettes; track pal.hex) {
         <div
-          class="palette-card flex items-center gap-3 p-2 rounded-lg bg-surface-variant/40"
+          class="palette-card"
           [class.selected]="selectedColor() === pal.hex"
           (click)="selectPalette(pal)"
           role="button"
@@ -38,34 +36,30 @@
           (keydown.enter)="selectPalette(pal)"
           (keydown.space)="selectPalette(pal); $event.preventDefault()"
         >
-          <div class="color-swatch shadow-sm" [style.background-color]="pal.hex"></div>
-          <div class="flex-1 min-w-0">
-            <div class="font-medium text-sm text-on-surface">{{ pal.name }}</div>
-            <div class="text-xs text-secondary truncate">{{ pal.description }}</div>
+          <div class="color-swatch" [style.background-color]="pal.hex"></div>
+          <div class="palette-meta">
+            <div class="palette-name">{{ pal.name }}</div>
+            <div class="palette-desc">{{ pal.description }}</div>
           </div>
-          <span class="text-xs font-mono text-secondary px-2 py-0.5 rounded bg-surface/80">
-            {{ pal.hex }}
-          </span>
+          <span class="palette-hex-badge">{{ pal.hex }}</span>
         </div>
       }
     </div>
   </div>
 
   <!-- Custom Hex Input -->
-  <form [formRoot]="hexForm" class="mb-4">
-    <span i18n class="text-xs font-semibold uppercase tracking-wider text-secondary mb-2 block">
-      Custom Color Seed
-    </span>
-    <div class="flex items-center gap-3">
+  <form [formRoot]="hexForm" class="section-block">
+    <span i18n class="section-eyebrow">Custom Color Seed</span>
+    <div class="custom-seed-row">
       <input
         type="color"
         [value]="selectedColor()"
         (input)="onColorPickerInput($event)"
-        class="w-10 h-10 rounded border border-gray-300 cursor-pointer p-0"
+        class="color-picker-swatch"
         aria-label="Color Picker Palette"
         i18n-aria-label
       />
-      <mat-form-field appearance="outline" class="flex-1" subscriptSizing="dynamic">
+      <mat-form-field appearance="outline" class="hex-form-field" subscriptSizing="dynamic">
         <mat-label i18n>Hex Color Code</mat-label>
         <input
           matInput
@@ -81,16 +75,16 @@
 
   <!-- Live Palette Preview -->
   <div
-    class="preview-box border border-outline/30 flex items-center justify-between"
+    class="preview-box"
     [style.background-color]="selectedColor()"
     [style.color]="previewTextColor()"
   >
-    <span i18n class="font-medium text-sm shadow-sm">Theme Preview Card</span>
-    <span class="font-mono text-xs opacity-90">{{ selectedColor() }}</span>
+    <span i18n class="preview-label">Theme Preview Card</span>
+    <span class="preview-hex">{{ selectedColor() }}</span>
   </div>
 </mat-dialog-content>
 
-<mat-dialog-actions align="end" class="gap-2">
+<mat-dialog-actions align="end" class="dialog-actions-row">
   <button i18n type="button" mat-button (click)="close()" [disabled]="isSaving()">Cancel</button>
   <button
     i18n

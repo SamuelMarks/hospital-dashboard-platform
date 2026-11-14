@@ -54,10 +54,9 @@ export function initializeAuth(authService: Pick<AuthService, 'initialize'>): ()
  * @returns {Configuration} A standardized Configuration instance for the API Client.
  */
 export function apiConfigFactory(): Configuration {
-  return new Configuration({
+  return Configuration.fromParams({
     basePath: environment.apiUrl,
-    // Credentials (e.g. cookies) can be enabled here if switching away from Bearer tokens
-    withCredentials: false,
+    withCredentials: true,
   });
 }
 

@@ -7,36 +7,16 @@ import app.cash.sqldelight.db.SqlDriver
 import io.healthplatform.pulsequery.core.result.runCatchingPulse
 
 /**
- * Interface that provides a platform-specific SQLDelight driver.
- * On Android, this will be implemented using AndroidSqliteDriver(Context).
- * On iOS, this will use NativeSqliteDriver.
- * On JVM, this will use JdbcSqliteDriver.
+ * Interface that provides a platform-specific SQLDelight driver wrapped in [Result]
+ * so SQLite initialization failures never throw uncaught platform exceptions.
  */
 interface DatabaseDriverFactory {
     /**
-     * Creates and configures the SQLDelight driver for this platform.
+     * Safely creates and configures the SQLDelight driver for this platform wrapped in a [Result].
      *
-     * @return Initialized [SqlDriver] instance.
+     * @return [Result] containing the initialized [SqlDriver] or a [io.healthplatform.pulsequery.core.error.PulseQueryError].
      */
-    fun createDriver(): SqlDriver
-}
-
-/**
- * Safely creates and configures the SQLDelight driver wrapped in a [Result].
- *
- * @return [Result] containing the initialized [SqlDriver] or a [io.healthplatform.pulsequery.core.error.PulseQueryError].
- */
-fun DatabaseDriverFactory.createDriverResult(): Result<SqlDriver> = runCatchingPulse { createDriver() }
-
-/**
- * Creates the database instance given a platform-specific driver.
- *
- * @param driverFactory Factory producing the platform-specific SQL driver.
- * @return Initialized [PulseQueryDatabase] instance.
- */
-fun createDatabase(driverFactory: DatabaseDriverFactory): PulseQueryDatabase {
-    val driver = driverFactory.createDriver()
-    return PulseQueryDatabase(driver)
+    fun createDriverResult(): Result<SqlDriver>
 }
 
 /**
@@ -46,4 +26,7 @@ fun createDatabase(driverFactory: DatabaseDriverFactory): PulseQueryDatabase {
  * @return [Result] containing the initialized [PulseQueryDatabase] or a [io.healthplatform.pulsequery.core.error.PulseQueryError].
  */
 fun createDatabaseResult(driverFactory: DatabaseDriverFactory): Result<PulseQueryDatabase> =
-    runCatchingPulse { createDatabase(driverFactory) }
+    driverFactory.createDriverResult().fold(
+        onSuccess = { driver -> runCatchingPulse { PulseQueryDatabase(driver) } },
+        onFailure = { error -> Result.failure(error) }
+    )

@@ -25,11 +25,16 @@ import kotlinx.serialization.Serializable
 /**
  * Response representing a completed conversational optimization iteration.  Attributes:     id (str): Iteration UUID string.     session_id (str): Parent session UUID string.     turn_index (int): 1-based sequential turn index.     user_prompt (str): Submitted user prompt.     quick_action_id (str | None): Optional Quick Action identifier.     model_id (str): Model identifier that translated constraints and explained the solution.     assistant_explanation (str): Transparent, clinician-friendly explanation of the MPAX optimization result.     follow_up_suggestions (list[str]): Suggested next-step prompts for iterative refinement.     solution (OptimizationSolutionPayload): Deterministic JAX/MPAX solution and DES baseline evaluation.     latency_ms (int): End-to-end turn execution time in milliseconds.     created_at (datetime): Turn completion timestamp.
  *
- * @property id * @param sessionId
- * @property turnIndex * @param userPrompt
- * @property modelId * @param assistantExplanation
- * @property solution * @param latencyMs
- * @property createdAt * @param quickActionId
+ * @property id `id` property value.
+ * @property sessionId `sessionId` property value.
+ * @property turnIndex `turnIndex` property value.
+ * @property userPrompt `userPrompt` property value.
+ * @property modelId `modelId` property value.
+ * @property assistantExplanation `assistantExplanation` property value.
+ * @property solution `solution` property value.
+ * @property latencyMs `latencyMs` property value.
+ * @property createdAt `createdAt` property value.
+ * @property quickActionId `quickActionId` property value.
  * @property followUpSuggestions */
 @Serializable
 data class OptimizationIterationResponse(

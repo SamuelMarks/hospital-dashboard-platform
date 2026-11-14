@@ -50,7 +50,7 @@ describe('HttpConfigComponent', () => {
 
     fixture.componentRef.setInput('dashboardId', 'd1');
     fixture.componentRef.setInput('widgetId', 'w1');
-    fixture.componentRef.setInput('initialConfig', {
+    fixture.componentRef.setInput('config', {
       method: 'POST',
       url: 'https://api.test.com',
       params: { q: 'search' },
@@ -151,7 +151,8 @@ describe('HttpConfigComponent', () => {
         }),
       );
 
-      vi.spyOn(component.configChange, 'emit');
+      const emittedConfigs: unknown[] = [];
+      component.config.subscribe((c) => emittedConfigs.push(c));
 
       const validBody = '{ "test": true }';
       component.formModel.update((m) => ({ ...m, body: validBody }));
@@ -179,7 +180,7 @@ describe('HttpConfigComponent', () => {
       ).toHaveBeenCalledWith('d1');
 
       expect(component.result()).toEqual({ status: 200, data: { success: true } });
-      expect(component.configChange.emit).toHaveBeenCalled();
+      expect(emittedConfigs).toEqual([expectedConfig]);
     });
 
     it('should block execution if form is invalid', () => {
@@ -261,7 +262,7 @@ describe('HttpConfigComponent', () => {
   });
 
   it('should handle hydrate when config body is non-serializable', () => {
-    fixture.componentRef.setInput('initialConfig', {
+    fixture.componentRef.setInput('config', {
       body: {
         toJSON: () => {
           throw new Error('fail');
@@ -277,7 +278,7 @@ describe('HttpConfigComponent', () => {
   });
 
   it('should leave body empty when config has no body', () => {
-    fixture.componentRef.setInput('initialConfig', {
+    fixture.componentRef.setInput('config', {
       method: 'GET',
       url: 'https://example.com',
       params: {},

@@ -18,14 +18,36 @@
 
 package io.healthplatform.pulsequery.api.models
 
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectSerializer
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectWriter
+import io.healthplatform.pulsequery.api.infrastructure.optField
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
+ * HTTP 422 validation error envelope returned by FastAPI.
  *
- *
- * @property detail */
-@Serializable
+ * @property detail Optional list of field validation errors.
+ */
+@Serializable(with = HTTPValidationError.Codec::class)
 data class HTTPValidationError(
     @SerialName(value = "detail") val detail: kotlin.collections.List<ValidationError>? = null
-)
+) {
+    /** JSON object codec for [HTTPValidationError]. */
+    object Codec : JsonObjectSerializer<HTTPValidationError>(
+        "io.healthplatform.pulsequery.api.models.HTTPValidationError"
+    ) {
+        private val detailSer = ListSerializer(ValidationError.serializer()).nullable
+
+        override fun fromJsonObject(json: Json, obj: JsonObject): HTTPValidationError =
+            HTTPValidationError(detail = obj.optField(json, "detail", detailSer, null))
+
+        override fun writeFields(writer: JsonObjectWriter, value: HTTPValidationError) {
+            writer.put("detail", detailSer, value.detail, null)
+        }
+    }
+}

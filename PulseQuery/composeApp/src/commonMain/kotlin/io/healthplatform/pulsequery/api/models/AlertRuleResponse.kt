@@ -27,7 +27,8 @@ import kotlinx.serialization.Serializable
  *
  * @property unitCategory Unit or department category
  * @property thresholdPercentage Trigger occupancy percentage
- * @property id * @param createdAt
+ * @property id `id` property value.
+ * @property createdAt `createdAt` property value.
  * @property severity Alert severity level
  * @property isActive Active status flag
  */

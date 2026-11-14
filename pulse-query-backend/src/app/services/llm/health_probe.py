@@ -14,7 +14,7 @@ import time
 import httpx
 
 from app.core.config import settings
-from app.core.result import AppResult, ErrorCode, Ok
+from app.core.result import AppResult, Err, ErrorCode, Ok
 from app.database.duckdb import duckdb_manager
 from app.schemas.admin import AdminSettingsResponse
 from app.schemas.ai import (
@@ -60,10 +60,13 @@ def check_duckdb_readonly_ready() -> bool:
   Verifies that a read-only DuckDB connection can be opened and queried.
 
   Returns:
-      bool: True if `SELECT 1` succeeds on `duckdb_manager.get_readonly_connection()`, False otherwise.
+      bool: True if `SELECT 1` succeeds on `duckdb_manager.get_readonly_connection_result()`, False otherwise.
   """
   try:
-    conn = duckdb_manager.get_readonly_connection()
+    conn_res = duckdb_manager.get_readonly_connection_result()
+    if isinstance(conn_res, Err):
+      return False
+    conn = conn_res.value
     try:
       row = conn.execute("SELECT 1").fetchone()
       return row is not None and row[0] == 1
@@ -572,6 +575,7 @@ async def probe_all_configured_models_result(
 ) -> AppResult[LlmHealthSummaryResponse]:
   """
   Evaluates connection health across all configured models in `arena_client` and `admin_settings`,
+
   plus read-only DuckDB readiness.
 
   Args:

@@ -1,28 +1,81 @@
 /**
- * In-memory storage implementation for fallback environments.
- *
  * @fileoverview Safe browser storage abstraction with automatic in-memory fallback
  * for server-side rendering and restricted storage environments.
- * @returns An in-memory Storage compliant instance.
+ */
+
+/**
+ * Class-backed in-memory `Storage` implementation satisfying the DOM `Storage` interface
+ * without unsafe type assertions.
+ */
+class MemoryStorage implements Storage {
+  /** Dynamic string-keyed index signature required by DOM `Storage`. */
+  readonly [name: string]: unknown;
+  /** Backing key-value store. */
+  private store: Record<string, string> = {};
+
+  /**
+   * Number of key-value pairs currently stored.
+   *
+   * @returns Count of stored entries.
+   */
+  get length(): number {
+    return Object.keys(this.store).length;
+  }
+
+  /**
+   * Clears all stored keys.
+   */
+  clear(): void {
+    this.store = {};
+  }
+
+  /**
+   * Retrieves the value stored at `key`, or `null` when absent.
+   *
+   * @param key - Storage key string.
+   * @returns Stored string value or `null`.
+   */
+  getItem(key: string): string | null {
+    return this.store[key] || null;
+  }
+
+  /**
+   * Returns the key name at `idx`, or `null` when out of bounds.
+   *
+   * @param idx - Zero-based key index.
+   * @returns Key string or `null`.
+   */
+  key(idx: number): string | null {
+    return Object.keys(this.store)[idx] || null;
+  }
+
+  /**
+   * Removes `key` from the in-memory store.
+   *
+   * @param key - Storage key string to delete.
+   */
+  removeItem(key: string): void {
+    delete this.store[key];
+  }
+
+  /**
+   * Writes `value` at `key` in the in-memory store.
+   *
+   * @param key - Storage key string.
+   * @param value - Value serialized via `.toString()`.
+   */
+  setItem(key: string, value: string): void {
+    this.store[key] = value.toString();
+  }
+}
+
+/**
+ * Creates an in-memory `Storage` instance for SSR and restricted browser environments.
+ *
+ * @returns An in-memory `Storage` compliant instance.
  */
 export function createMemoryStorage(): Storage {
-  let store: Record<string, string> = {};
-  return {
-    getItem: (key: string) => store[key] || null,
-    setItem: (key: string, value: string) => {
-      store[key] = value.toString();
-    },
-    removeItem: (key: string) => {
-      delete store[key];
-    },
-    clear: () => {
-      store = {};
-    },
-    get length() {
-      return Object.keys(store).length;
-    },
-    key: (idx: number) => Object.keys(store)[idx] || null,
-  } as Storage;
+  return new MemoryStorage();
 }
 
 /**

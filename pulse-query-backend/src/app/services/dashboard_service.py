@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
+from app.database.unit_of_work import UnitOfWork
 from app.models.dashboard import Dashboard, DashboardShare, Widget
 from app.models.user import User
 from app.schemas.dashboard import DashboardCreate
@@ -44,6 +45,7 @@ from app.services.provisioning import provisioning_service
 class DashboardService:
   """
   Domain service handling `Dashboard` entity lifecycle (`list`, `create`, `clone`,
+
   `restore_default`, `update`, `delete`) and composing specialized collaborator
   services (`access_policy`, `widget_service`, `share_service`, `export_service`).
   """
@@ -117,8 +119,8 @@ class DashboardService:
     Returns:
         AppResult[Dashboard]: `Ok(Dashboard)` with `permission_level` populated.
     """
-    dashboard.name = dashboard_update.name
-    await db.commit()
+    async with UnitOfWork(db):
+      dashboard.name = dashboard_update.name
     dashboard.permission_level = permission_level
     return Ok(dashboard)
 
@@ -137,8 +139,8 @@ class DashboardService:
     Returns:
         AppResult[bool]: `Ok(True)` once deleted.
     """
-    await db.delete(dashboard)
-    await db.commit()
+    async with UnitOfWork(db):
+      await db.delete(dashboard)
     return Ok(True)
 
   async def list_user_dashboards(self, current_user: User, db: AsyncSession) -> list[Dashboard]:
@@ -215,9 +217,9 @@ class DashboardService:
     Returns:
         AppResult[Dashboard]: `Ok(Dashboard)` or `Err(AppError)` if reload fails.
     """
-    new_dashboard = Dashboard(name=dashboard_in.name, owner_id=current_user.id)
-    db.add(new_dashboard)
-    await db.commit()
+    async with UnitOfWork(db):
+      new_dashboard = Dashboard(name=dashboard_in.name, owner_id=current_user.id)
+      db.add(new_dashboard)
     return await self._reload_dashboard_with_widgets_result(new_dashboard.id, db, "Dashboard not found")
 
   async def clone_dashboard_result(
@@ -237,21 +239,21 @@ class DashboardService:
     Returns:
         AppResult[Dashboard]: `Ok(Dashboard)` or `Err(AppError)` if reload fails.
     """
-    new_dashboard = Dashboard(name=f"Copy of {source_dashboard.name}", owner_id=current_user.id)
-    db.add(new_dashboard)
-    await db.flush()
+    async with UnitOfWork(db) as uow:
+      new_dashboard = Dashboard(name=f"Copy of {source_dashboard.name}", owner_id=current_user.id)
+      db.add(new_dashboard)
+      await uow.flush()
 
-    for widget in source_dashboard.widgets:
-      new_widget = Widget(
-        dashboard_id=new_dashboard.id,
-        title=widget.title,
-        type=widget.type,
-        visualization=widget.visualization,
-        config=copy.deepcopy(widget.config) if widget.config else {},
-      )
-      db.add(new_widget)
+      for widget in source_dashboard.widgets:
+        new_widget = Widget(
+          dashboard_id=new_dashboard.id,
+          title=widget.title,
+          type=widget.type,
+          visualization=widget.visualization,
+          config=copy.deepcopy(widget.config) if widget.config else {},
+        )
+        db.add(new_widget)
 
-    await db.commit()
     return await self._reload_dashboard_with_widgets_result(new_dashboard.id, db, "Cloned dashboard could not be loaded")
 
   async def restore_default_dashboard_result(
@@ -269,8 +271,8 @@ class DashboardService:
     Returns:
         AppResult[Dashboard]: `Ok(Dashboard)` or `Err(AppError)` if reload fails.
     """
-    dashboard = await provisioning_service.restore_defaults(db, current_user)
-    await db.commit()
+    async with UnitOfWork(db):
+      dashboard = await provisioning_service.restore_defaults(db, current_user)
     return await self._reload_dashboard_with_widgets_result(dashboard.id, db, "Default dashboard could not be restored")
 
 

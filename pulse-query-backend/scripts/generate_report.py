@@ -161,12 +161,9 @@ def load_results(csv_path: str) -> list[BenchmarkResult]:
   if not os.path.exists(csv_path):
     raise FileNotFoundError(f"Input file not found: {csv_path}")
 
-  results: list[BenchmarkResult] = []
-  with open(csv_path, "r", encoding="utf-8") as f:
+  with open(csv_path, encoding="utf-8") as f:
     reader = csv.DictReader(f)
-    for row in reader:
-      results.append(BenchmarkResult(row))
-  return results
+    return [BenchmarkResult(row) for row in reader]
 
 
 def aggregate_stats(results: list[BenchmarkResult]) -> dict[str, StrategyStats]:
@@ -192,6 +189,7 @@ def aggregate_stats(results: list[BenchmarkResult]) -> dict[str, StrategyStats]:
 def analyze_improvements(results: Sequence[BenchmarkResult]) -> list[CotImprovementItemDict]:
   """
   Identifies specific Themes where Chain-of-Thought (CoT) succeeded
+
   while the Baseline (Zero-Shot) failed.
 
   Args:
@@ -254,8 +252,7 @@ def generate_markdown(stats: dict[str, StrategyStats], improvements: Sequence[Co
   if not improvements:
     lines.append("*No distinct improvements detected (Baseline performed adequately or both failed).*")
   else:
-    for item in improvements:
-      lines.append(f"- **{item['theme']}**: Fixed by `{item['cot_model']}` using CoT.")
+    lines.extend(f"- **{item['theme']}**: Fixed by `{item['cot_model']}` using CoT." for item in improvements)
 
   return nl.join(lines)
 
@@ -290,9 +287,7 @@ def generate_report_result(input_path: str, output_path: str) -> AppResult[str]:
 
 
 def main() -> None:
-  """
-  Main execution loop reading input CSV, processing data, and writing the Markdown report.
-  """
+  """Main execution loop reading input CSV, processing data, and writing the Markdown report."""
   parser = argparse.ArgumentParser(description="Generate Benchmark Report")
   parser.add_argument("--input", default="leaderboard.csv", help="Path to raw CSV results")
   parser.add_argument("--output", default="BENCHMARK_RESULTS.md", help="Path to output Markdown")

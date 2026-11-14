@@ -51,7 +51,13 @@ def load_repo_env() -> dict[str, str]:
 
 
 def make_executable(script_path: Path, content: str) -> None:
-  """Write an executable shell script to disk."""
+  """
+  Write an executable shell script to disk.
+
+  Args:
+      script_path (Path): Filesystem path to the target shell or Python script.
+      content (str): Text or completion content payload.
+  """
   script_path.write_text(content, encoding="utf-8")
   script_path.chmod(script_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
@@ -61,7 +67,17 @@ def run_test_sh(
   env_overrides: dict[str, str] | None = None,
   cwd: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
-  """Execute test.sh with isolated environment overrides."""
+  """
+  Execute test.sh with isolated environment overrides.
+
+  Args:
+      args (list[str]): Positional command-line argument tokens.
+      env_overrides (dict[str, str] | None): Optional environment variable overrides for subprocess execution.
+      cwd (Path | None): Optional working directory path for subprocess execution.
+
+  Returns:
+      subprocess.CompletedProcess[str]: Completed subprocess result containing stdout, stderr, and returncode.
+  """
   env = os.environ.copy()
   if env_overrides:
     env.update(env_overrides)
@@ -93,7 +109,12 @@ def test_test_sh_help_and_unknown_flag() -> None:
 
 
 def test_test_sh_mock_cloud_modes(tmp_path: Path) -> None:
-  """Test test.sh mock cloud modes with and without remote test execution."""
+  """
+  Test test.sh mock cloud modes with and without remote test execution.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   bin_dir = tmp_path / "bin"
   bin_dir.mkdir()
   fake_pytest = bin_dir / "pytest"
@@ -129,7 +150,12 @@ exit 0
 
 
 def test_test_sh_local_tests(tmp_path: Path) -> None:
-  """Test test.sh --local flag and automatic fallback when Libscript CLI is missing."""
+  """
+  Test test.sh --local flag and automatic fallback when Libscript CLI is missing.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   bin_dir = tmp_path / "bin"
   bin_dir.mkdir()
   fake_pytest = bin_dir / "pytest"
@@ -175,7 +201,12 @@ exit 0
 
 
 def test_test_sh_cloud_credentials_verification(tmp_path: Path) -> None:
-  """Test check_cloud_credentials for the configured default provider, gcp, aws, and unknown providers."""
+  """
+  Test check_cloud_credentials for the configured default provider, gcp, aws, and unknown providers.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   env_cfg = load_repo_env()
   default_provider = env_cfg["DEFAULT_CLOUD_PROVIDER"]
   cli_bin = env_cfg["CLOUD_CLI_BIN"]
@@ -193,7 +224,13 @@ exit 1
   )
 
   def create_tool(name: str, exit_code: int) -> None:
-    """Create a mock tool executable with a fixed exit code."""
+    """
+    Create a mock tool executable with a fixed exit code.
+
+    Args:
+        name (str): Target UDF, strategy, or entity identifier string.
+        exit_code (int): Simulated process exit status code.
+    """
     p = bin_dir / name
     make_executable(
       p,
@@ -301,7 +338,12 @@ exit {exit_code}
 
 
 def test_test_sh_remote_execution_branches(tmp_path: Path) -> None:
-  """Test remote execution verification steps, failures, and diagnostic log collection."""
+  """
+  Test remote execution verification steps, failures, and diagnostic log collection.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   cli_script = tmp_path / "libscript.sh"
 
   # 1. Connectivity test fails
@@ -423,7 +465,12 @@ exit 0
 
 
 def test_test_sh_deprovision_failure_handling(tmp_path: Path) -> None:
-  """Test that cleanup handles deprovision command failures gracefully."""
+  """
+  Test that cleanup handles deprovision command failures gracefully.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   cli_script = tmp_path / "libscript.sh"
   cli_code = """#!/bin/sh
 cmd="$1"
@@ -1259,6 +1306,7 @@ def _validate_manifest_section(root_label: str, root_obj: JsonObject) -> None:
 def test_libscript_json_commands_shell_syntax_and_escape_free() -> None:
   """
   Verifies that every `seed_command`, `build_command`, `services[].command`, and `hooks.*[].command`
+
   in both top-level and `infrastructure.*` sections of `libscript.json` is single-line,
   contains no nested quote escapes in `cmd_windows`, and passes `/bin/sh -n -c <cmd>` syntax validation.
   """

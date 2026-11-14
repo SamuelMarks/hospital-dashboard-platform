@@ -23,11 +23,14 @@ DATA_FILE = os.path.join(os.path.dirname(__file__), "../data/initial_templates.j
 def predictive_template() -> JsonObject:
   """
   Loads compliance with the new template definition from JSON.
+
+  Returns:
+      JsonObject: Dictionary definition of the predictive bed-availability SQL template.
   """
   if not os.path.exists(DATA_FILE):
     pytest.fail(f"Templates file not found at {DATA_FILE}")
 
-  with open(DATA_FILE, "r") as f:
+  with open(DATA_FILE) as f:
     data: list[JsonObject] = json.load(f)
 
   # Find the specific template by title
@@ -41,7 +44,12 @@ def predictive_template() -> JsonObject:
 def db_conn() -> Generator[duckdb.DuckDBPyConnection, None, None]:
   """
   Creates an in-memory DuckDB instance seeded with a pattern specifically
+
   designed to test the conditional probability logic.
+
+  Yields:
+      Generator[duckdb.DuckDBPyConnection, None, None]:
+          In-memory DuckDB connection populated with synthetic clinical test rows.
   """
   conn = duckdb.connect(":memory:")
 
@@ -96,6 +104,10 @@ def db_conn() -> Generator[duckdb.DuckDBPyConnection, None, None]:
 def test_predictive_availability_logic(db_conn: duckdb.DuckDBPyConnection, predictive_template: JsonObject) -> None:
   """
   Injects parameters into the SQL template and verifies the statistical output.
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+      predictive_template (JsonObject): Parsed predictive bed-availability widget template.
   """
   raw_sql = str(predictive_template["sql_template"])
 
@@ -125,6 +137,10 @@ def test_predictive_availability_logic(db_conn: duckdb.DuckDBPyConnection, predi
 def test_predictive_no_data_safety(db_conn: duckdb.DuckDBPyConnection, predictive_template: JsonObject) -> None:
   """
   Ensure the query handles cases where NO days meet the condition (divide by zero protection).
+
+  Args:
+      db_conn (duckdb.DuckDBPyConnection): Isolated DuckDB connection preloaded with synthetic clinical fixtures.
+      predictive_template (JsonObject): Parsed predictive bed-availability widget template.
   """
   raw_sql = str(predictive_template["sql_template"])
 

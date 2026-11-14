@@ -35,7 +35,7 @@ enum class UiErrorKey(
     LOAD_WIDGET_DATA("failed_to_load_data", "Failed to load data"),
 
     /** Failed to execute interactive natural-text widget query. */
-    EXECUTE_NATURAL_TEXT("failed_to_load_data", "Failed to execute natural text query"),
+    EXECUTE_NATURAL_TEXT("execute_natural_text_failed", "Failed to execute natural text query"),
 
     /** Failed to load templates in widget builder wizard. */
     LOAD_TEMPLATES("error_load_templates", "Failed to load templates"),
@@ -122,13 +122,37 @@ enum class UiErrorKey(
     UPDATE_WIDGET_FAILED("edit_widget_update_failed", "Failed to update widget"),
 
     /** Fallback when loading dashboard collaborators fails. */
-    LOAD_COLLABORATORS("failed_to_load_data", "Failed to load collaborators"),
+    LOAD_COLLABORATORS("load_collaborators_failed", "Failed to load collaborators"),
 
     /** Fallback when inviting a dashboard collaborator fails. */
-    INVITE_COLLABORATOR("failed_to_load_data", "Failed to invite user"),
+    INVITE_COLLABORATOR("invite_collaborator_failed", "Failed to invite user"),
 
     /** Fallback when revoking a dashboard share fails. */
-    REVOKE_COLLABORATOR("failed_to_load_data", "Failed to revoke share"),
+    REVOKE_COLLABORATOR("revoke_collaborator_failed", "Failed to revoke share"),
+
+    /** Failed to refresh available LLM model connections in chat. */
+    CHAT_REFRESH_MODELS_FAILED("chat_refresh_models_failed", "Failed to refresh model connections"),
+
+    /** Prefix when loading chat conversations fails. */
+    CHAT_LOAD_CONVERSATIONS_PREFIX("chat_load_conversations_prefix", "Failed to load conversations: "),
+
+    /** Prefix when loading chat messages fails. */
+    CHAT_LOAD_MESSAGES_PREFIX("chat_load_messages_prefix", "Failed to load messages: "),
+
+    /** Prefix when deleting a chat conversation fails. */
+    CHAT_DELETE_CONVERSATION_PREFIX("chat_delete_conversation_prefix", "Failed to delete conversation: "),
+
+    /** Prefix when sending a chat message fails. */
+    CHAT_SEND_MESSAGE_PREFIX("chat_send_message_prefix", "Failed to send message: "),
+
+    /** Default prefix when loading admin settings fails. */
+    ADMIN_LOAD_SETTINGS_PREFIX("admin_load_settings_prefix", "Failed to load admin settings: "),
+
+    /** Default confirmation message when saving admin settings succeeds. */
+    ADMIN_SAVE_SETTINGS_SUCCESS("admin_save_settings_success", "Settings saved successfully"),
+
+    /** Default prefix when saving admin settings fails. */
+    ADMIN_SAVE_SETTINGS_PREFIX("admin_save_settings_prefix", "Failed to save admin settings: "),
 
     /** All registration fields are required. */
     AUTH_ALL_FIELDS_REQUIRED("auth_all_fields_required", "All fields are required."),
@@ -161,7 +185,25 @@ enum class UiErrorKey(
     ALERT_RULE_THRESHOLD_RANGE("alert_rule_threshold_range", "Threshold must be between 1 and 100"),
 
     /** Widget title is required in the wizard. */
-    WIZARD_TITLE_REQUIRED("wizard_title_required", "Title is required");
+    WIZARD_TITLE_REQUIRED("wizard_title_required", "Title is required"),
+
+    /** Requested on-device LiteRT model was not found in the local catalog. */
+    LITERT_MODEL_NOT_FOUND("litert_model_not_found", "On-device LiteRT model not found in catalog."),
+
+    /** On-device LiteRT descriptor has a malformed SHA-256 checksum string. */
+    LITERT_CHECKSUM_INVALID("litert_checksum_invalid", "Invalid SHA-256 checksum format for LiteRT artifact."),
+
+    /** Computed SHA-256 digest of LiteRT model bytes did not match manifest checksum. */
+    LITERT_CHECKSUM_MISMATCH("litert_checksum_mismatch", "LiteRT model SHA-256 integrity verification failed."),
+
+    /** Custom LiteRT model descriptor is missing required fields. */
+    LITERT_DESCRIPTOR_INVALID("litert_descriptor_invalid", "Custom LiteRT descriptor requires a valid model ID."),
+
+    /** Failed to load LLM output analytics records. */
+    LOAD_ANALYTICS("error_load_analytics", "Failed to load analytics"),
+
+    /** Prefix when executing interactive SQL preview fails in the editor. */
+    EDITOR_EXECUTE_SQL_PREFIX("error_execute_sql_prefix", "Execution failed: ");
 
     /**
      * Companion utilities for mapping [PulseQueryError] subtypes to [UiErrorKey].
@@ -183,6 +225,10 @@ enum class UiErrorKey(
                 is PulseQueryError.Network.Timeout -> NETWORK_TIMEOUT
                 is PulseQueryError.Http.Unauthorized,
                 is PulseQueryError.Auth -> AUTH_UNAUTHORIZED
+                is PulseQueryError.Ml.ModelNotFound -> LITERT_MODEL_NOT_FOUND
+                is PulseQueryError.Ml.InvalidChecksumFormat -> LITERT_CHECKSUM_INVALID
+                is PulseQueryError.Ml.ChecksumMismatch -> LITERT_CHECKSUM_MISMATCH
+                is PulseQueryError.Ml.InvalidDescriptor -> LITERT_DESCRIPTOR_INVALID
                 else -> defaultKey
             }
     }

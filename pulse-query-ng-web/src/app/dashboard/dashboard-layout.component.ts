@@ -240,8 +240,8 @@ export class DashboardLayoutComponent implements OnInit, OnDestroy {
       }
 
       // CASE: Template Item
-      // Type assertion handles the TemplateResponse default path
-      const template = data as TemplateResponse;
+      if (!this.isTemplateResponse(data)) return;
+      const template = data;
       const dropIndex = event.currentIndex;
       const tempId = `optimistic-drop-${this.dateNow().getTime()}`;
       const optimisticWidget: WidgetResponse = {
@@ -288,6 +288,25 @@ export class DashboardLayoutComponent implements OnInit, OnDestroy {
   isQueryCartItem(value: unknown): value is QueryCartItem {
     return (
       !!value && typeof value === 'object' && 'kind' in value && value.kind === QUERY_CART_ITEM_KIND
+    );
+  }
+
+  /**
+   * Type guard verifying whether drag-drop data conforms to `TemplateResponse`.
+   *
+   * @param value - Candidate drag item payload.
+   * @returns True if `value` is a `TemplateResponse`.
+   */
+  isTemplateResponse(value: unknown): value is TemplateResponse {
+    return (
+      !!value &&
+      typeof value === 'object' &&
+      'id' in value &&
+      typeof value.id === 'string' &&
+      'title' in value &&
+      typeof value.title === 'string' &&
+      'sql_template' in value &&
+      typeof value.sql_template === 'string'
     );
   }
 
@@ -343,7 +362,8 @@ export class DashboardLayoutComponent implements OnInit, OnDestroy {
 
     const startX = event.clientX;
     const currentSpan = this.getColSpan(widget);
-    const container = (event.target as HTMLElement).closest('.dashboard-grid') as HTMLElement;
+    const container =
+      event.target instanceof Element ? event.target.closest<HTMLElement>('.dashboard-grid') : null;
     if (!container) return;
 
     const gridSize = container.clientWidth;

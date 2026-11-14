@@ -1,6 +1,4 @@
-"""
-Additional tests for SQL generator edge cases against real database persistence.
-"""
+"""Additional tests for SQL generator edge cases against real database persistence."""
 
 import uuid
 from unittest.mock import AsyncMock, patch

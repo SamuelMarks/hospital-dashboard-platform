@@ -360,7 +360,7 @@ export class WidgetBuilderStore {
   initializeDraft(dashboardId: string, stepper?: Pick<MatStepper, 'next'>): void {
     let title = $localize`New Widget`;
     let type: 'SQL' | 'HTTP' | 'TEXT' = this.selectedCustomType() || 'SQL';
-    let config: Record<string, unknown> = {};
+    let config: Record<string, unknown>;
     let visualization = 'table';
 
     const selectedTemplate = this.selectedTemplate();

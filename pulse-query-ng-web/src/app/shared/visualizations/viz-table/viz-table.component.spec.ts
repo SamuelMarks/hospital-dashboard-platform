@@ -33,6 +33,8 @@ describe('VizTableComponent', () => {
       imports: [VizTableComponent],
     }).compileComponents();
 
+    TestBed.runInInjectionContext(() => new VizTableComponent());
+    TestBed.flushEffects();
     fixture = TestBed.createComponent(VizTableComponent);
     component = fixture.componentInstance;
     fixture.componentRef.setInput('dataSet', undefined);

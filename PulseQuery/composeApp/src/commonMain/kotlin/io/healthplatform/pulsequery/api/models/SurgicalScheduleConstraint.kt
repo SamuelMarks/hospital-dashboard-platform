@@ -25,9 +25,12 @@ import kotlinx.serialization.Serializable
 /**
  * Mathematical constraint for Use Case 2 (Surgical Scheduling — BEDS & POINTS).  Attributes:     constraint_type (Literal[\"max_daily_postop_admits\", \"lock_procedure_day\", \"prohibit_procedure_day\", \"reserve_emergency_beds\", \"surgeon_block_cap\"]): Type of surgical rule.     program (Literal[\"BEDS\", \"POINTS\", \"ALL\"]): Target surgical scheduling program.     procedure_group (str | None): Surgical procedure cohort (e.g., `'Spine Fusion'`, `'VSD Repair'`).     recovery_unit (str | None): Target post-operative recovery unit (e.g., `'PICU'`, `'CVICU'`, `'PCU 380'`).     day_of_week (Literal[\"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\"] | None): Target operating day.     value (float): Numeric cap or reservation count.     rationale (str): Clinical rationale for the scheduling constraint.
  *
- * @property constraintType * @param program
- * @property procedureGroup * @param recoveryUnit
- * @property dayOfWeek * @param `value`
+ * @property constraintType `constraintType` property value.
+ * @property program `program` property value.
+ * @property procedureGroup `procedureGroup` property value.
+ * @property recoveryUnit `recoveryUnit` property value.
+ * @property dayOfWeek `dayOfWeek` property value.
+ * @property `value` ``value`` property value.
  * @property rationale */
 @Serializable
 data class SurgicalScheduleConstraint(

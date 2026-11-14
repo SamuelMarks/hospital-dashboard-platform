@@ -25,9 +25,12 @@ import kotlinx.serialization.Serializable
 /**
  * Response returned when a user clicks one of the Quick Action buttons in the workspace.  Attributes:     action_id (QuickActionType): Executed Quick Action identifier.     title (str): Human-readable report title.     summary_markdown (str): Concise clinical narrative explaining the table/optimization output.     columns (list[str]): Ordered column headers for tabular display.     rows (list[dict[str, SqlScalar]]): Tabular rows computed from DuckDB census data or MPAX.     optimization_solution (OptimizationSolutionPayload | None): Populated when the Quick Action runs an MPAX solve.
  *
- * @property actionId * @param title
- * @property summaryMarkdown * @param columns
- * @property rows * @param optimizationSolution
+ * @property actionId `actionId` property value.
+ * @property title `title` property value.
+ * @property summaryMarkdown `summaryMarkdown` property value.
+ * @property columns `columns` property value.
+ * @property rows `rows` property value.
+ * @property optimizationSolution `optimizationSolution` property value.
  */
 @Serializable
 data class QuickActionExecutionResponse(

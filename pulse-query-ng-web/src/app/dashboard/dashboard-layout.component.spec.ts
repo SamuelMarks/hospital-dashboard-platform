@@ -2,10 +2,16 @@
  * @fileoverview Unit tests for `DashboardLayoutComponent`.
  */
 
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
-import { signal, WritableSignal } from '@angular/core';
+import { DebugElement, signal, ViewContainerRef, WritableSignal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { CdkDragPlaceholder } from '@angular/cdk/drag-drop';
 import { DashboardLayoutComponent } from './dashboard-layout.component';
+import { FilterRibbonComponent } from './filter-ribbon.component';
+import { WidgetGalleryComponent } from './widget-gallery/widget-gallery.component';
+import { EmptyStateComponent } from './empty-state/empty-state.component';
+import { WidgetComponent } from '../widget/widget.component';
 import { DashboardStore } from './dashboard.store';
 import { DashboardsService, TemplateResponse, WidgetResponse } from '../api-client';
 import { ProvisioningService } from './provisioning.service';
@@ -19,6 +25,71 @@ import { ConfirmDialogComponent } from '../shared/components/dialogs/confirm-dia
 import { DashboardCollaborationService } from '../core/collaboration/dashboard-collaboration.service';
 import { vi } from 'vitest';
 
+/**
+ * Minimal dashboard summary shape stored in the mocked `DashboardStore`.
+ */
+interface MockDashboardSummary {
+  /** Unique identifier of the mocked dashboard. */
+  id: string;
+  /** Optional human-readable dashboard name. */
+  name?: string;
+}
+
+/**
+ * Strongly typed mock contract for `DashboardStore` used across unit and template specs.
+ */
+interface MockDashboardStore {
+  /** Active dashboard signal or null when unloaded. */
+  dashboard: WritableSignal<MockDashboardSummary | null>;
+  /** Whether dashboard edit mode is active. */
+  isEditMode: WritableSignal<boolean>;
+  /** Whether dashboard data is currently loading. */
+  isLoading: WritableSignal<boolean>;
+  /** Latest store error message, if any. */
+  error: WritableSignal<string | null>;
+  /** Currently focused widget for zen/modal view, or null. */
+  focusedWidget: WritableSignal<WidgetResponse | null>;
+  /** Identifier of the currently focused widget, or null. */
+  focusedWidgetId: WritableSignal<string | null>;
+  /** Timestamp of the last widget refresh, or null. */
+  lastUpdated: WritableSignal<Date | null>;
+  /** Selector signal returning whether a given widget ID is currently loading. */
+  isWidgetLoading: WritableSignal<(widgetId: string) => boolean>;
+  /** Map of widget execution result payloads keyed by widget ID. */
+  dataMap: WritableSignal<Record<string, unknown>>;
+  /** Unsorted widgets belonging to the active dashboard. */
+  widgets: WritableSignal<WidgetResponse[]>;
+  /** Widgets sorted in display order for the grid. */
+  sortedWidgets: WritableSignal<WidgetResponse[]>;
+  /** Resets store state prior to loading a new dashboard. */
+  reset: ReturnType<typeof vi.fn>;
+  /** Loads a dashboard by ID. */
+  loadDashboard: ReturnType<typeof vi.fn>;
+  /** Refreshes a single widget's execution data. */
+  refreshWidget: ReturnType<typeof vi.fn>;
+  /** Updates global filter query parameters. */
+  setGlobalParams: ReturnType<typeof vi.fn>;
+  /** Reorders a widget from previous index to current index. */
+  updateWidgetOrder: ReturnType<typeof vi.fn>;
+  /** Sets the loading state flag. */
+  setLoading: ReturnType<typeof vi.fn>;
+  /** Sets or clears the focused widget modal target. */
+  setFocusedWidget: ReturnType<typeof vi.fn>;
+  /** Duplicates an existing widget onto the dashboard. */
+  duplicateWidget: ReturnType<typeof vi.fn>;
+  /** Toggles dashboard edit mode on and off. */
+  toggleEditMode: ReturnType<typeof vi.fn>;
+  /** Optimistically removes a widget by ID. */
+  optimisticRemoveWidget: ReturnType<typeof vi.fn>;
+  /** Optimistically inserts or restores a widget. */
+  optimisticRestoreWidget: ReturnType<typeof vi.fn>;
+}
+
+/**
+ * Builds a sample `QueryCartItem` fixture for drag-and-drop provisioning tests.
+ *
+ * @returns Sample query cart item.
+ */
 const makeCartItem = (): QueryCartItem => ({
   id: 'q1',
   title: 'Cart Query',
@@ -27,6 +98,11 @@ const makeCartItem = (): QueryCartItem => ({
   kind: QUERY_CART_ITEM_KIND,
 });
 
+/**
+ * Builds a sample `TemplateResponse` fixture for template provisioning tests.
+ *
+ * @returns Sample widget template response.
+ */
 const makeTemplate = (): TemplateResponse => ({
   id: 't1',
   title: 'Template A',
@@ -36,6 +112,12 @@ const makeTemplate = (): TemplateResponse => ({
   parameters_schema: {},
 });
 
+/**
+ * Builds a sample `WidgetResponse` fixture with optional property overrides.
+ *
+ * @param overrides - Partial widget properties to override defaults.
+ * @returns Complete widget response fixture.
+ */
 const makeWidget = (overrides: Partial<WidgetResponse> = {}): WidgetResponse => ({
   id: 'w1',
   dashboard_id: 'd1',
@@ -46,21 +128,23 @@ const makeWidget = (overrides: Partial<WidgetResponse> = {}): WidgetResponse => 
   ...overrides,
 });
 
+/**
+ * Queries a descendant `HTMLElement` matching a CSS selector using a runtime `instanceof` guard.
+ *
+ * @param root - Root `DebugElement` to search within.
+ * @param selector - CSS selector to match.
+ * @returns Matched `HTMLElement`.
+ */
+const queryHtmlElement = (root: DebugElement, selector: string): HTMLElement => {
+  const debugEl: DebugElement | null = root.query(By.css(selector));
+  if (!debugEl || !(debugEl.nativeElement instanceof HTMLElement)) {
+    throw new Error(`Expected HTMLElement for selector: ${selector}`);
+  }
+  return debugEl.nativeElement;
+};
+
 describe('DashboardLayoutComponent', () => {
-  let mockStore: {
-    dashboard: WritableSignal<{ id: string } | null>;
-    isEditMode: WritableSignal<boolean>;
-    sortedWidgets: WritableSignal<WidgetResponse[]>;
-    reset: ReturnType<typeof vi.fn>;
-    loadDashboard: ReturnType<typeof vi.fn>;
-    refreshWidget: ReturnType<typeof vi.fn>;
-    setGlobalParams: ReturnType<typeof vi.fn>;
-    updateWidgetOrder: ReturnType<typeof vi.fn>;
-    setLoading: ReturnType<typeof vi.fn>;
-    setFocusedWidget: ReturnType<typeof vi.fn>;
-    optimisticRemoveWidget: ReturnType<typeof vi.fn>;
-    optimisticRestoreWidget: ReturnType<typeof vi.fn>;
-  };
+  let mockStore: MockDashboardStore;
   let mockDashApi: {
     updateWidgetApiV1DashboardsWidgetsWidgetIdPut: ReturnType<typeof vi.fn>;
     deleteWidgetApiV1DashboardsWidgetsWidgetIdDelete: ReturnType<typeof vi.fn>;
@@ -79,18 +163,46 @@ describe('DashboardLayoutComponent', () => {
   let paramMap$: Subject<{ get: (key: string) => string | null }>;
   let queryParamMap$: Subject<{ keys: string[]; get: (key: string) => string | null }>;
 
+  /**
+   * Instantiates `DashboardLayoutComponent` inside the configured `TestBed` injection context.
+   *
+   * @returns Direct `DashboardLayoutComponent` instance.
+   */
   const setup = (): DashboardLayoutComponent =>
     TestBed.runInInjectionContext(() => new DashboardLayoutComponent());
+
+  /**
+   * Compiles `DashboardLayoutComponent` with lightweight child stubs and runs initial change detection.
+   *
+   * @returns Initialized `ComponentFixture<DashboardLayoutComponent>`.
+   */
+  const createRenderedFixture = async (): Promise<ComponentFixture<DashboardLayoutComponent>> => {
+    TestBed.overrideComponent(FilterRibbonComponent, { set: { template: '', imports: [] } });
+    TestBed.overrideComponent(WidgetGalleryComponent, { set: { template: '', imports: [] } });
+    await TestBed.compileComponents();
+    const fixture = TestBed.createComponent(DashboardLayoutComponent);
+    fixture.detectChanges();
+    return fixture;
+  };
 
   beforeEach(() => {
     paramMap$ = new Subject<{ get: (key: string) => string | null }>();
     queryParamMap$ = new Subject<{ keys: string[]; get: (key: string) => string | null }>();
     remoteWidgetUpdates$ = new Subject<string>();
 
+    const initialWidgets = [makeWidget({ id: 'w1' }), makeWidget({ id: 'w2' })];
     mockStore = {
-      dashboard: signal({ id: 'd1' }),
+      dashboard: signal<MockDashboardSummary | null>({ id: 'd1' }),
       isEditMode: signal(true),
-      sortedWidgets: signal([makeWidget({ id: 'w1' }), makeWidget({ id: 'w2' })]),
+      isLoading: signal(false),
+      error: signal<string | null>(null),
+      focusedWidget: signal<WidgetResponse | null>(null),
+      focusedWidgetId: signal<string | null>(null),
+      lastUpdated: signal<Date | null>(new Date('2026-11-13T00:00:00Z')),
+      isWidgetLoading: signal<(widgetId: string) => boolean>(() => false),
+      dataMap: signal<Record<string, unknown>>({}),
+      widgets: signal<WidgetResponse[]>(initialWidgets),
+      sortedWidgets: signal<WidgetResponse[]>(initialWidgets),
       reset: vi.fn(),
       loadDashboard: vi.fn(),
       refreshWidget: vi.fn(),
@@ -98,6 +210,8 @@ describe('DashboardLayoutComponent', () => {
       updateWidgetOrder: vi.fn(),
       setLoading: vi.fn(),
       setFocusedWidget: vi.fn(),
+      duplicateWidget: vi.fn(),
+      toggleEditMode: vi.fn(),
       optimisticRemoveWidget: vi.fn(),
       optimisticRestoreWidget: vi.fn(),
     };
@@ -117,6 +231,7 @@ describe('DashboardLayoutComponent', () => {
     };
 
     TestBed.configureTestingModule({
+      imports: [DashboardLayoutComponent],
       providers: [
         { provide: DashboardStore, useValue: mockStore },
         { provide: DashboardsService, useValue: mockDashApi },
@@ -134,7 +249,9 @@ describe('DashboardLayoutComponent', () => {
           },
         },
       ],
-    });
+    })
+      .overrideProvider(MatDialog, { useValue: mockDialog })
+      .overrideProvider(MatSnackBar, { useValue: mockSnackBar });
   });
 
   it('should load dashboard and params on init', () => {
@@ -243,11 +360,9 @@ describe('DashboardLayoutComponent', () => {
 
     expect(mockStore.setLoading).toHaveBeenCalledWith(true);
     expect(mockCartProvisioning.addToDashboard).toHaveBeenCalledWith(item, 'd1');
-    expect(mockSnackBar.open).toHaveBeenCalledWith(
-      `Added query: ${item.title}`,
-      'OK',
-      expect.anything(),
-    );
+    expect(mockSnackBar.open).toHaveBeenCalledWith(`Added query: ${item.title}`, 'OK', {
+      duration: 3000,
+    });
     expect(mockStore.loadDashboard).toHaveBeenCalledWith('d1');
   });
 
@@ -286,12 +401,21 @@ describe('DashboardLayoutComponent', () => {
     });
 
     expect(mockProvisioning.provisionWidget).toHaveBeenCalledWith(template, 'd1');
-    expect(mockSnackBar.open).toHaveBeenCalledWith(
-      `Added widget: ${template.title}`,
-      'OK',
-      expect.anything(),
-    );
+    expect(mockSnackBar.open).toHaveBeenCalledWith(`Added widget: ${template.title}`, 'OK', {
+      duration: 3000,
+    });
     expect(mockStore.loadDashboard).toHaveBeenCalledWith('d1');
+
+    // Invalid drop payload is ignored cleanly by isTemplateResponse guard
+    mockProvisioning.provisionWidget.mockClear();
+    component.onDrop({
+      previousContainer: {},
+      container: {},
+      item: { data: { invalid: true } },
+      previousIndex: 0,
+      currentIndex: 0,
+    });
+    expect(mockProvisioning.provisionWidget).not.toHaveBeenCalled();
   });
 
   it('should handle template provisioning errors', () => {
@@ -339,7 +463,7 @@ describe('DashboardLayoutComponent', () => {
   it('should identify Hospital Command Center, open wizard, toggle gallery edit mode, and map skeleton variants', () => {
     const component = setup();
     expect(component.isHospitalCommandCenter()).toBe(false);
-    mockStore.dashboard.set({ id: 'd1', name: 'Hospital Command Center' } as { id: string });
+    mockStore.dashboard.set({ id: 'd1', name: 'Hospital Command Center' });
     expect(component.isHospitalCommandCenter()).toBe(true);
     mockStore.dashboard.set(null);
     expect(component.isHospitalCommandCenter()).toBe(false);
@@ -366,20 +490,18 @@ describe('DashboardLayoutComponent', () => {
     expect(mockStore.loadDashboard).not.toHaveBeenCalled();
 
     // enableEditModeAndFocusGallery branches
-    const toggleSpy = vi.fn();
-    Object.assign(mockStore, { toggleEditMode: toggleSpy });
     mockTheme.isTvMode.set(true);
     component.enableEditModeAndFocusGallery();
-    expect(toggleSpy).not.toHaveBeenCalled();
+    expect(mockStore.toggleEditMode).not.toHaveBeenCalled();
 
     mockTheme.isTvMode.set(false);
     mockStore.isEditMode.set(true);
     component.enableEditModeAndFocusGallery();
-    expect(toggleSpy).not.toHaveBeenCalled();
+    expect(mockStore.toggleEditMode).not.toHaveBeenCalled();
 
     mockStore.isEditMode.set(false);
     component.enableEditModeAndFocusGallery();
-    expect(toggleSpy).toHaveBeenCalledTimes(1);
+    expect(mockStore.toggleEditMode).toHaveBeenCalledTimes(1);
 
     // getWidgetSkeletonVariant branches
     expect(component.getWidgetSkeletonVariant(makeWidget({ visualization: 'bar_chart' }))).toBe(
@@ -433,6 +555,10 @@ describe('DashboardLayoutComponent', () => {
     Object.defineProperty(event, 'target', { value: detached });
     component.startResizing(event, makeWidget());
 
+    const nullTargetEvent = new MouseEvent('mousedown', { clientX: 0 });
+    Object.defineProperty(nullTargetEvent, 'target', { value: null });
+    component.startResizing(nullTargetEvent, makeWidget());
+
     expect(spy).not.toHaveBeenCalled();
   });
 
@@ -449,12 +575,13 @@ describe('DashboardLayoutComponent', () => {
 
     const event = new MouseEvent('mousedown', { clientX: 100 });
     Object.defineProperty(event, 'target', { value: handle });
-    component.startResizing(event, makeWidget({ config: { w: 6 } }));
+    const targetWidget = makeWidget({ config: { w: 6 } });
+    component.startResizing(event, targetWidget);
 
     document.dispatchEvent(new MouseEvent('mousemove', { clientX: 200 }));
     document.dispatchEvent(new MouseEvent('mouseup', { clientX: 300 }));
 
-    expect(spy).toHaveBeenCalledWith(expect.any(Object), 8);
+    expect(spy).toHaveBeenCalledWith(targetWidget, 8);
   });
 
   it('should skip update when resizing does not change columns', () => {
@@ -543,10 +670,18 @@ describe('DashboardLayoutComponent', () => {
   it('should open confirm dialog on delete', () => {
     const component = setup();
     mockDialog.open.mockReturnValue({ afterClosed: () => of(true) });
+    const targetWidget = makeWidget();
 
-    component.confirmDeleteWidget(makeWidget());
+    component.confirmDeleteWidget(targetWidget);
 
-    expect(mockDialog.open).toHaveBeenCalledWith(ConfirmDialogComponent, expect.anything());
+    expect(mockDialog.open).toHaveBeenCalledWith(ConfirmDialogComponent, {
+      data: {
+        title: 'Delete Widget',
+        message: `Remove "${targetWidget.title}" from this dashboard?`,
+        isDestructive: true,
+        confirmJson: 'Delete',
+      },
+    });
     expect(mockStore.optimisticRemoveWidget).toHaveBeenCalled();
   });
 
@@ -565,20 +700,22 @@ describe('DashboardLayoutComponent', () => {
     mockDashApi.deleteWidgetApiV1DashboardsWidgetsWidgetIdDelete.mockReturnValue(
       throwError(() => new Error('fail')),
     );
+    const targetWidget = makeWidget();
 
-    component.confirmDeleteWidget(makeWidget());
+    component.confirmDeleteWidget(targetWidget);
 
     expect(mockStore.optimisticRemoveWidget).toHaveBeenCalledWith('w1');
-    expect(mockStore.optimisticRestoreWidget).toHaveBeenCalledWith(expect.any(Object));
+    expect(mockStore.optimisticRestoreWidget).toHaveBeenCalledWith(targetWidget);
   });
 
   it('should update widget width when resizing via keyboard arrow keys', () => {
     const component = setup();
     const spy = vi.spyOn(component, 'updateWidgetWidth');
     const event = new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true });
+    const resizableWidget = makeWidget({ config: { w: 6 } });
 
-    component.resizeByKeyboard(event, makeWidget({ config: { w: 6 } }), 1);
-    expect(spy).toHaveBeenCalledWith(expect.any(Object), 7);
+    component.resizeByKeyboard(event, resizableWidget, 1);
+    expect(spy).toHaveBeenCalledWith(resizableWidget, 7);
 
     // Clamping at max=12 should not call updateWidgetWidth when already 12
     spy.mockClear();
@@ -617,11 +754,255 @@ describe('DashboardLayoutComponent', () => {
     Object.defineProperty(childClick, 'currentTarget', { value: overlayEl });
     component.onFocusOverlayClick(childClick);
     expect(mockStore.setFocusedWidget).not.toHaveBeenCalled();
-
     const backdropClick = new MouseEvent('click');
     Object.defineProperty(backdropClick, 'target', { value: overlayEl });
     Object.defineProperty(backdropClick, 'currentTarget', { value: overlayEl });
     component.onFocusOverlayClick(backdropClick);
     expect(mockStore.setFocusedWidget).toHaveBeenCalledWith(null);
+  });
+
+  it('renders TV mode header, progress bar, skeleton grid, and null dashboard states', async () => {
+    mockTheme.isTvMode.set(true);
+    mockStore.isEditMode.set(true);
+    mockStore.dashboard.set({ id: 'd1', name: 'TV Kiosk Board' });
+    mockStore.lastUpdated.set(new Date('2026-11-13T00:00:00Z'));
+    mockStore.isLoading.set(true);
+
+    const fixture = await createRenderedFixture();
+
+    expect(queryHtmlElement(fixture.debugElement, '.tv-dashboard-title').textContent).toContain(
+      'TV Kiosk Board',
+    );
+    expect(fixture.debugElement.query(By.css('.tv-last-updated'))).toBeTruthy();
+    expect(fixture.debugElement.query(By.css('mat-progress-bar'))).toBeTruthy();
+    expect(fixture.debugElement.query(By.css('[data-testid="drag-handle"]'))).toBeNull();
+
+    // TV mode with lastUpdated null and isLoading false
+    mockStore.lastUpdated.set(null);
+    mockStore.isLoading.set(false);
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('.tv-last-updated'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('mat-progress-bar'))).toBeNull();
+
+    // Skeleton grid when loading with null dashboard in TV mode and standard mode
+    mockStore.dashboard.set(null);
+    mockStore.isLoading.set(true);
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('[data-testid="skeleton-grid"]'))).toBeTruthy();
+
+    mockTheme.isTvMode.set(false);
+    fixture.detectChanges();
+    expect(queryHtmlElement(fixture.debugElement, 'h1.sr-only').textContent).toBe(
+      'Hospital Dashboard',
+    );
+    expect(fixture.debugElement.query(By.css('[data-testid="skeleton-grid"]'))).toBeTruthy();
+  });
+
+  it('renders Hospital Command Center banner, CTA card actions, and empty state branches', async () => {
+    const singleWidget = makeWidget({ id: 'w1', title: 'Capacity Metric' });
+    mockTheme.isTvMode.set(false);
+    mockStore.isEditMode.set(false);
+    mockStore.dashboard.set({ id: 'd1', name: 'Hospital Command Center' });
+    mockStore.widgets.set([singleWidget]);
+    mockStore.sortedWidgets.set([singleWidget]);
+    mockDialog.open.mockReturnValue({ afterClosed: () => of(true) });
+
+    const fixture = await createRenderedFixture();
+    const wizardSpy = vi.spyOn(fixture.componentInstance, 'openWizard');
+    const askAiSpy = vi.spyOn(fixture.componentInstance.askDataService, 'open');
+
+    expect(
+      fixture.debugElement.query(By.css('[data-testid="command-center-banner"]')),
+    ).toBeTruthy();
+    expect(fixture.debugElement.query(By.css('[data-testid="add-widget-cta-card"]'))).toBeTruthy();
+    expect(fixture.debugElement.query(By.directive(EmptyStateComponent))).toBeNull();
+
+    queryHtmlElement(fixture.debugElement, '[data-testid="cta-btn-open-wizard"]').click();
+    expect(wizardSpy).toHaveBeenCalledTimes(1);
+    expect(mockDialog.open).toHaveBeenCalledTimes(1);
+    expect(mockStore.loadDashboard).toHaveBeenCalledWith('d1');
+
+    queryHtmlElement(fixture.debugElement, '[data-testid="cta-btn-browse-gallery"]').click();
+    expect(mockStore.toggleEditMode).toHaveBeenCalledTimes(1);
+
+    queryHtmlElement(fixture.debugElement, '[data-testid="cta-btn-ask-ai"]').click();
+    expect(askAiSpy).toHaveBeenCalledTimes(1);
+
+    // Non-command-center dashboard with 0 widgets and edit mode false -> empty state only
+    mockStore.dashboard.set({ id: 'd1' });
+    mockStore.widgets.set([]);
+    mockStore.sortedWidgets.set([]);
+    mockStore.isEditMode.set(false);
+    fixture.detectChanges();
+
+    expect(fixture.debugElement.query(By.css('[data-testid="command-center-banner"]'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('[data-testid="add-widget-cta-card"]'))).toBeNull();
+    const emptyStateDe = fixture.debugElement.query(By.directive(EmptyStateComponent));
+    expect(emptyStateDe).toBeTruthy();
+    expect(emptyStateDe.injector.get(EmptyStateComponent)).toBeInstanceOf(EmptyStateComponent);
+
+    // 0 widgets in edit mode -> both CTA card and empty state render
+    mockStore.widgets.set([]);
+    mockStore.sortedWidgets.set([]);
+    mockStore.isEditMode.set(true);
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('[data-testid="add-widget-cta-card"]'))).toBeTruthy();
+    expect(fixture.debugElement.query(By.directive(EmptyStateComponent))).toBeTruthy();
+  });
+
+  it('renders *cdkDragPlaceholder, drag/resize handles, and grid widget outputs', async () => {
+    const w1 = makeWidget({ id: 'w1', title: 'Widget One', config: { w: 6, h: 3 } });
+    const w2 = makeWidget({ id: 'w2', title: 'Widget Two', config: { w: 6, h: 3 } });
+    mockTheme.isTvMode.set(false);
+    mockStore.isEditMode.set(true);
+    mockStore.widgets.set([w1, w2]);
+    mockStore.sortedWidgets.set([w1, w2]);
+    mockDialog.open.mockReturnValue({ afterClosed: () => of(true) });
+
+    const fixture = await createRenderedFixture();
+    expect(fixture.debugElement.query(By.css('[data-testid="add-widget-cta-card"]'))).toBeNull();
+
+    // Render *cdkDragPlaceholder embedded views via CdkDragPlaceholder + ViewContainerRef
+    const placeholderNodes = fixture.debugElement.queryAllNodes(By.directive(CdkDragPlaceholder));
+    expect(placeholderNodes.length).toBe(2);
+    const placeholderViews = placeholderNodes.map((node) => {
+      const placeholder = node.injector.get<CdkDragPlaceholder<unknown>>(CdkDragPlaceholder);
+      const vcr = node.injector.get(ViewContainerRef);
+      const view = vcr.createEmbeddedView(placeholder.templateRef);
+      view.detectChanges();
+      return view;
+    });
+    fixture.detectChanges();
+    expect(
+      queryHtmlElement(fixture.debugElement, '[data-testid="widget-drop-silhouette"]'),
+    ).toBeTruthy();
+    for (const view of placeholderViews) {
+      view.destroy();
+    }
+
+    // cdkDropListDropped template listener
+    const gridDe = fixture.debugElement.query(By.css('[data-testid="dashboard-grid"]'));
+    const sameContainer = {};
+    gridDe.triggerEventHandler('cdkDropListDropped', {
+      previousContainer: sameContainer,
+      container: sameContainer,
+      previousIndex: 0,
+      currentIndex: 1,
+    });
+    expect(mockStore.updateWidgetOrder).toHaveBeenCalledWith(0, 1);
+
+    // Drag-handle 4 arrow keys
+    const reorderSpy = vi.spyOn(fixture.componentInstance, 'reorderByKeyboard');
+    const firstDragHandle = queryHtmlElement(
+      fixture.debugElement,
+      '[data-testid="widget-wrapper-w1"] [data-testid="drag-handle"]',
+    );
+    const secondDragHandle = queryHtmlElement(
+      fixture.debugElement,
+      '[data-testid="widget-wrapper-w2"] [data-testid="drag-handle"]',
+    );
+    firstDragHandle.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+    );
+    firstDragHandle.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }),
+    );
+    secondDragHandle.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
+    );
+    secondDragHandle.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+    );
+    expect(reorderSpy).toHaveBeenCalledTimes(4);
+
+    // .resize-handle mousedown + 4 arrow keys
+    const startResizeSpy = vi.spyOn(fixture.componentInstance, 'startResizing');
+    const resizeKeySpy = vi.spyOn(fixture.componentInstance, 'resizeByKeyboard');
+    const gridEl = queryHtmlElement(fixture.debugElement, '[data-testid="dashboard-grid"]');
+    Object.defineProperty(gridEl, 'clientWidth', { value: 1200, configurable: true });
+    const resizeHandle = queryHtmlElement(
+      fixture.debugElement,
+      '[data-testid="widget-wrapper-w1"] .resize-handle',
+    );
+    resizeHandle.dispatchEvent(
+      new MouseEvent('mousedown', { clientX: 100, bubbles: true, cancelable: true }),
+    );
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 300 }));
+    expect(startResizeSpy).toHaveBeenCalledTimes(1);
+
+    for (const key of ['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp']) {
+      resizeHandle.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      );
+    }
+    expect(resizeKeySpy).toHaveBeenCalledTimes(4);
+
+    // Grid <app-widget> edit, delete, and duplicate outputs
+    const editSpy = vi.spyOn(fixture.componentInstance, 'editWidget');
+    const deleteSpy = vi.spyOn(fixture.componentInstance, 'confirmDeleteWidget');
+    const gridWidgetDe = fixture.debugElement.query(
+      By.css('[data-testid="widget-wrapper-w1"] app-widget'),
+    );
+    const gridWidget = gridWidgetDe.injector.get(WidgetComponent);
+    gridWidget.edit.emit();
+    expect(editSpy).toHaveBeenCalledWith(w1);
+
+    gridWidget.delete.emit();
+    expect(deleteSpy).toHaveBeenCalledWith(w1);
+
+    gridWidget.duplicate.emit();
+    expect(mockStore.duplicateWidget).toHaveBeenCalledWith(w1);
+  });
+
+  it('renders focusedWidget modal overlay and handles escape, backdrop click, close button, and widget outputs', async () => {
+    const focused = makeWidget({ id: 'w-focus', title: 'Focused Metric' });
+    mockStore.focusedWidget.set(focused);
+    mockDialog.open.mockReturnValue({ afterClosed: () => of(true) });
+
+    const fixture = await createRenderedFixture();
+    const overlayClickSpy = vi.spyOn(fixture.componentInstance, 'onFocusOverlayClick');
+    const editSpy = vi.spyOn(fixture.componentInstance, 'editWidget');
+    const deleteSpy = vi.spyOn(fixture.componentInstance, 'confirmDeleteWidget');
+
+    const overlayDe = fixture.debugElement.query(By.css('[data-testid="focused-widget-modal"]'));
+    const overlayEl = queryHtmlElement(
+      fixture.debugElement,
+      '[data-testid="focused-widget-modal"]',
+    );
+    expect(overlayEl.getAttribute('aria-label')).toBe('Focused Metric');
+
+    // (escape) output from appFocusTrap
+    overlayDe.triggerEventHandler('escape', undefined);
+    expect(mockStore.setFocusedWidget).toHaveBeenCalledWith(null);
+
+    // (keydown.escape) directly on overlay
+    mockStore.setFocusedWidget.mockClear();
+    overlayEl.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(overlayClickSpy).toHaveBeenCalledTimes(1);
+    expect(mockStore.setFocusedWidget).toHaveBeenCalledWith(null);
+
+    // (click) directly on overlay backdrop
+    mockStore.setFocusedWidget.mockClear();
+    overlayEl.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(overlayClickSpy).toHaveBeenCalledTimes(2);
+    expect(mockStore.setFocusedWidget).toHaveBeenCalledWith(null);
+
+    // Close button click
+    mockStore.setFocusedWidget.mockClear();
+    queryHtmlElement(fixture.debugElement, '[data-testid="close-focus-modal"]').click();
+    expect(mockStore.setFocusedWidget).toHaveBeenCalledWith(null);
+
+    // Inner <app-widget> edit and delete outputs
+    const focusWidgetDe = fixture.debugElement.query(
+      By.css('[data-testid="focused-widget-modal"] app-widget'),
+    );
+    const focusWidget = focusWidgetDe.injector.get(WidgetComponent);
+    focusWidget.edit.emit();
+    expect(editSpy).toHaveBeenCalledWith(focused);
+
+    focusWidget.delete.emit();
+    expect(deleteSpy).toHaveBeenCalledWith(focused);
   });
 });

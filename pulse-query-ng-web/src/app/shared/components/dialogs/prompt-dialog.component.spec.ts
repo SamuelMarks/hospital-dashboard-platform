@@ -5,7 +5,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PromptDialogComponent } from './prompt-dialog.component';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { createMockInputEvent } from '../../../../test-utils/mock-factories';
 import { vi } from 'vitest';
 
 describe('PromptDialogComponent', () => {
@@ -28,15 +27,35 @@ describe('PromptDialogComponent', () => {
     fixture.detectChanges();
   });
 
-  it('should initialize with value', () => {
+  it('should initialize with value and bind Signal Form input', () => {
     expect(component.value()).toBe('Init');
-    expect(component.getEventValue(createMockInputEvent('typed'))).toBe('typed');
+    const inputEl = (fixture.nativeElement as HTMLElement).querySelector(
+      'input',
+    ) as HTMLInputElement;
+    inputEl.value = 'typed';
+    inputEl.dispatchEvent(new Event('input'));
+    expect(component.value()).toBe('typed');
   });
 
-  it('should close with value on save', () => {
+  it('should close with value on form submit, Enter keydown, and Save button click', () => {
     component.setValue('New Value');
-    component.save();
+    fixture.detectChanges();
+
+    const formEl = (fixture.nativeElement as HTMLElement).querySelector('form') as HTMLFormElement;
+    formEl.dispatchEvent(new Event('submit'));
     expect(mockRef.close).toHaveBeenCalledWith('New Value');
+
+    const inputEl = (fixture.nativeElement as HTMLElement).querySelector(
+      'input',
+    ) as HTMLInputElement;
+    inputEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    expect(mockRef.close).toHaveBeenCalledTimes(2);
+
+    const saveBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      'mat-dialog-actions button[mat-flat-button]',
+    ) as HTMLButtonElement;
+    saveBtn.click();
+    expect(mockRef.close).toHaveBeenCalledTimes(3);
   });
 
   it('should not close on invalid empty save', () => {

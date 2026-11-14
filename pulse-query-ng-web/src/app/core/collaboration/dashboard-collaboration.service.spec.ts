@@ -9,6 +9,8 @@ import {
   BROWSER_LOCATION,
   BrowserLocationLike,
   DashboardCollaborationService,
+  resolveBrowserLocation,
+  SSR_FALLBACK_LOCATION,
 } from './dashboard-collaboration.service';
 import { AuthService } from '../auth/auth.service';
 
@@ -84,6 +86,8 @@ describe('DashboardCollaborationService', () => {
   it('should initialize without active connections', () => {
     expect(service.isConnected()).toBe(false);
     expect(service.activeCollaborators().length).toBe(0);
+    const ssrDoc = document.implementation.createHTMLDocument('ssr');
+    expect(resolveBrowserLocation(ssrDoc)).toEqual(SSR_FALLBACK_LOCATION);
   });
 
   it('should connect and update isConnected on socket open', () => {

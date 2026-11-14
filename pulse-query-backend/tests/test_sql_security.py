@@ -1,6 +1,4 @@
-"""
-Tests for SQL Generator parameter sanitization and SQL injection prevention.
-"""
+"""Tests for SQL Generator parameter sanitization and SQL injection prevention."""
 
 from app.services.sql_utils import (
   process_global_filters,

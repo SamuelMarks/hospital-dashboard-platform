@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import _is_filesystem_path
 from app.core.result import AppResult, Err, Ok, unwrap_or_raise_http
+from app.database.unit_of_work import UnitOfWork
 from app.models.admin_setting import AdminSetting
 from app.schemas.admin import AdminSettingsResponse, AdminSettingsUpdateRequest
 from app.schemas.json_types import JsonValue
@@ -43,6 +44,7 @@ _ADMIN_SETTING_KEYS: tuple[str, ...] = (
 def _sanitize_persisted_model_entries(raw_items: list[str], is_configured_list: bool = False) -> list[str]:
   """
   Sanitizes persisted `visible_models` or `configured_models` entries by stripping filesystem paths,
+
   resolving legacy Ollama choice-model aliases (`gemma4:latest` -> `gemma:2b`), and deduplicating.
 
   Args:
@@ -92,9 +94,7 @@ def _sanitize_persisted_model_entries(raw_items: list[str], is_configured_list: 
 
 
 class AdminService:
-  """
-  Domain service managing system-wide administrative settings and LLM swarm reloads.
-  """
+  """Domain service managing system-wide administrative settings and LLM swarm reloads."""
 
   async def get_admin_settings_result(
     self,
@@ -191,25 +191,25 @@ class AdminService:
     Returns:
         AppResult[AdminSettingsResponse]: `Ok(AdminSettingsResponse)` containing updated state.
     """
-    api_keys_val: JsonValue = {str(k): str(v) for k, v in request.api_keys.items()}
-    visible_val: JsonValue = [str(item) for item in request.visible_models]
-    await self._upsert_setting(db, "api_keys", api_keys_val)
-    await self._upsert_setting(db, "visible_models", visible_val)
-    if request.configured_models is not None:
-      configured_val: JsonValue = [str(item) for item in request.configured_models]
-      await self._upsert_setting(db, "configured_models", configured_val)
-    if request.ollama_api_base is not None:
-      await self._upsert_setting(db, "ollama_api_base", request.ollama_api_base)
-    if request.gemma4_sql_enabled is not None:
-      await self._upsert_setting(db, "gemma4_sql_enabled", request.gemma4_sql_enabled)
-    if request.gemma4_sql_backend is not None:
-      await self._upsert_setting(db, "gemma4_sql_backend", request.gemma4_sql_backend)
-    if request.gemma4_sql_model_name is not None:
-      await self._upsert_setting(db, "gemma4_sql_model_name", request.gemma4_sql_model_name)
-    if request.gemma4_sql_api_base is not None:
-      await self._upsert_setting(db, "gemma4_sql_api_base", request.gemma4_sql_api_base)
+    async with UnitOfWork(db):
+      api_keys_val: JsonValue = {str(k): str(v) for k, v in request.api_keys.items()}
+      visible_val: JsonValue = [str(item) for item in request.visible_models]
+      await self._upsert_setting(db, "api_keys", api_keys_val)
+      await self._upsert_setting(db, "visible_models", visible_val)
+      if request.configured_models is not None:
+        configured_val: JsonValue = [str(item) for item in request.configured_models]
+        await self._upsert_setting(db, "configured_models", configured_val)
+      if request.ollama_api_base is not None:
+        await self._upsert_setting(db, "ollama_api_base", request.ollama_api_base)
+      if request.gemma4_sql_enabled is not None:
+        await self._upsert_setting(db, "gemma4_sql_enabled", request.gemma4_sql_enabled)
+      if request.gemma4_sql_backend is not None:
+        await self._upsert_setting(db, "gemma4_sql_backend", request.gemma4_sql_backend)
+      if request.gemma4_sql_model_name is not None:
+        await self._upsert_setting(db, "gemma4_sql_model_name", request.gemma4_sql_model_name)
+      if request.gemma4_sql_api_base is not None:
+        await self._upsert_setting(db, "gemma4_sql_api_base", request.gemma4_sql_api_base)
 
-    await db.commit()
     new_settings_res = await self.get_admin_settings_result(db)
     if isinstance(new_settings_res, Err):
       return new_settings_res

@@ -1,6 +1,4 @@
-"""
-Tests for the FastAPI root endpoint handler, static file serving, and CORS middleware behavior.
-"""
+"""Tests for the FastAPI root endpoint handler, static file serving, and CORS middleware behavior."""
 
 from pathlib import Path
 from unittest.mock import patch
@@ -47,7 +45,12 @@ async def test_root_get_returns_health_message() -> None:
 
 @pytest.mark.asyncio
 async def test_debug_static_files_serving(tmp_path: Path) -> None:
-  """Static files should be mounted and served over HTTP when DEBUG is set and dist path exists."""
+  """
+  Static files should be mounted and served over HTTP when DEBUG is set and dist path exists.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   dummy_app = FastAPI()
   dist_dir = tmp_path / "browser"
   dist_dir.mkdir(parents=True, exist_ok=True)
@@ -65,7 +68,12 @@ async def test_debug_static_files_serving(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_debug_static_files_missing_dist(tmp_path: Path) -> None:
-  """Fallback to root JSON health handler when DEBUG is set but dist path does not exist."""
+  """
+  Fallback to root JSON health handler when DEBUG is set but dist path does not exist.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
   dummy_app = FastAPI()
   missing_dir = tmp_path / "nonexistent_dist"
 

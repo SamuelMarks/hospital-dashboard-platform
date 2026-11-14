@@ -3,7 +3,9 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
+import { MatSlideToggle, MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -56,6 +58,8 @@ describe('AlertRulesComponent', () => {
       ],
     }).compileComponents();
 
+    TestBed.runInInjectionContext(() => new AlertRulesComponent());
+    TestBed.flushEffects();
     fixture = TestBed.createComponent(AlertRulesComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -223,5 +227,126 @@ describe('AlertRulesComponent', () => {
     expect(component.getSeverityClass('WARNING')).toBe('severity-warning');
     expect(component.getSeverityClass('INFO')).toBe('severity-info');
     expect(component.getSeverityClass(undefined)).toBe('severity-info');
+  });
+
+  it('should render template branches, validation errors, and trigger all DOM actions', () => {
+    const hostEl = fixture.nativeElement as HTMLElement;
+
+    // Render loading bar and error banner
+    component.isLoading.set(true);
+    component.errorMessage.set('Rule sync error');
+    fixture.detectChanges();
+    expect(hostEl.querySelector('[data-testid="loading-bar"]')).toBeTruthy();
+    expect(hostEl.querySelector('[data-testid="error-message"]')?.textContent).toContain(
+      'Rule sync error',
+    );
+
+    component.isLoading.set(false);
+    component.errorMessage.set(null);
+    fixture.detectChanges();
+
+    // Render invalid untouched threshold_percentage first, then mark touched + blur to render @for mat-error
+    component.ruleFormModel.set({
+      unit_category: '',
+      threshold_percentage: 0,
+      severity: AlertSeverity.Warning,
+      is_active: true,
+    });
+    fixture.detectChanges();
+    expect(component.ruleForm.unit_category().touched()).toBe(false);
+    expect(component.ruleForm.threshold_percentage().touched()).toBe(false);
+
+    const unitInput = hostEl.querySelector<HTMLInputElement>('[data-testid="unit-category-input"]');
+    const thresholdInput = hostEl.querySelector<HTMLInputElement>(
+      '[data-testid="threshold-input"]',
+    );
+    expect(unitInput).toBeTruthy();
+    expect(thresholdInput).toBeTruthy();
+    component.ruleForm.unit_category().markAsTouched();
+    component.ruleForm.threshold_percentage().markAsTouched();
+    unitInput?.dispatchEvent(new Event('blur'));
+    thresholdInput?.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+
+    expect(component.ruleForm.unit_category().invalid()).toBe(true);
+    expect(component.ruleForm.unit_category().touched()).toBe(true);
+    expect(component.ruleForm.unit_category().errors().length).toBeGreaterThan(0);
+    expect(component.ruleForm.threshold_percentage().invalid()).toBe(true);
+    expect(component.ruleForm.threshold_percentage().touched()).toBe(true);
+    expect(component.ruleForm.threshold_percentage().errors().length).toBeGreaterThan(0);
+
+    // Update threshold_percentage error kind (min -> max) while touched to exercise track err.kind
+    component.ruleFormModel.update((m) => ({ ...m, threshold_percentage: 150 }));
+    fixture.detectChanges();
+    expect(component.ruleForm.threshold_percentage().errors()[0]?.kind).toBe('max');
+
+    // Valid ruleForm with isLoading() false vs true to cover RHS of ruleForm().invalid() || isLoading()
+    component.ruleFormModel.set({
+      unit_category: 'Neurology',
+      threshold_percentage: 85,
+      severity: AlertSeverity.Critical,
+      is_active: true,
+    });
+    component.isLoading.set(false);
+    fixture.detectChanges();
+    const submitBtn = hostEl.querySelector<HTMLButtonElement>('[data-testid="submit-rule-btn"]');
+    expect(submitBtn?.disabled).toBe(false);
+
+    component.isLoading.set(true);
+    fixture.detectChanges();
+    expect(submitBtn?.disabled).toBe(true);
+
+    component.isLoading.set(false);
+    fixture.detectChanges();
+
+    // Trigger <form> (submit)
+    alertRulesServiceMock.createAlertRuleApiV1AnalyticsAlertRulesPost.mockClear();
+    const formEl = hostEl.querySelector<HTMLFormElement>('form.rule-form');
+    expect(formEl).toBeTruthy();
+    formEl?.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    expect(alertRulesServiceMock.createAlertRuleApiV1AnalyticsAlertRulesPost).toHaveBeenCalledWith({
+      unit_category: 'Neurology',
+      threshold_percentage: 85,
+      severity: AlertSeverity.Critical,
+      is_active: true,
+    });
+
+    // Click [data-testid="edit-rule-btn"] to enter edit mode and render editingRuleId() branches
+    const editBtn = hostEl.querySelector<HTMLButtonElement>('[data-testid="edit-rule-btn"]');
+    expect(editBtn).toBeTruthy();
+    editBtn?.click();
+    fixture.detectChanges();
+    expect(component.editingRuleId()).toBe('rule-1');
+    expect(hostEl.textContent).toContain('Edit Alert Rule');
+    expect(hostEl.textContent).toContain('Save Changes');
+
+    // Click [data-testid="cancel-edit-btn"] to exit edit mode
+    const cancelBtn = hostEl.querySelector<HTMLButtonElement>('[data-testid="cancel-edit-btn"]');
+    expect(cancelBtn).toBeTruthy();
+    cancelBtn?.click();
+    fixture.detectChanges();
+    expect(component.editingRuleId()).toBeNull();
+    expect(hostEl.querySelector('[data-testid="cancel-edit-btn"]')).toBeNull();
+
+    // Trigger [data-testid="row-toggle"] (change)
+    const rowToggle = fixture.debugElement
+      .query(By.css('[data-testid="row-toggle"]'))
+      .injector.get(MatSlideToggle);
+    rowToggle.change.emit(new MatSlideToggleChange(rowToggle, false));
+    fixture.detectChanges();
+    expect(
+      alertRulesServiceMock.updateAlertRuleApiV1AnalyticsAlertRulesRuleIdPut,
+    ).toHaveBeenCalledWith('rule-1', { is_active: false });
+
+    // Click [data-testid="delete-rule-btn"]
+    alertRulesServiceMock.deleteAlertRuleApiV1AnalyticsAlertRulesRuleIdDelete.mockClear();
+    const deleteBtn = hostEl.querySelector<HTMLButtonElement>('[data-testid="delete-rule-btn"]');
+    expect(deleteBtn).toBeTruthy();
+    deleteBtn?.click();
+    fixture.detectChanges();
+    expect(
+      alertRulesServiceMock.deleteAlertRuleApiV1AnalyticsAlertRulesRuleIdDelete,
+    ).toHaveBeenCalledWith('rule-1');
   });
 });

@@ -13,25 +13,27 @@ import kotlin.test.assertTrue
  */
 class FallbackStorageTest {
 
+    /** Verifies key value storage in memory crud. */
     @Test
     fun testKeyValueStorageInMemoryCRUD() {
         val storage = KeyValueStorage()
 
-        assertNull(storage.get("missing_key"))
+        assertNull(storage.getResult("missing_key").getOrNull())
 
-        storage.save("theme", "dark")
-        assertEquals("dark", storage.get("theme"))
+        assertTrue(storage.saveResult("theme", "dark").isSuccess)
+        assertEquals("dark", storage.getResult("theme").getOrNull())
 
-        storage.save("theme", "light")
-        assertEquals("light", storage.get("theme"))
+        assertTrue(storage.saveResult("theme", "light").isSuccess)
+        assertEquals("light", storage.getResult("theme").getOrNull())
 
-        storage.remove("theme")
-        assertNull(storage.get("theme"))
+        assertTrue(storage.removeResult("theme").isSuccess)
+        assertNull(storage.getResult("theme").getOrNull())
 
-        // Removing non-existent key should not throw
-        storage.remove("missing_key")
+        // Removing non-existent key succeeds cleanly
+        assertTrue(storage.removeResult("missing_key").isSuccess)
     }
 
+    /** Verifies widget cache storage in memory operations. */
     @Test
     fun testWidgetCacheStorageInMemoryOperations() {
         val cache = WidgetCacheStorage()

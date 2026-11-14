@@ -1,5 +1,6 @@
 """
 End-to-end integration tests for all 30 'Hospital Command Center' SQL templates
+
 and all 30 Gold Benchmark SQL queries against the real DuckDB CSV datasets.
 """
 
@@ -26,6 +27,7 @@ from app.services.template_seeder import TemplateSeeder
 def populated_duckdb_conn() -> duckdb.DuckDBPyConnection:
   """
   Creates an in-memory DuckDB connection populated with the real CSV datasets
+
   (`Synthetic_hospital_data.csv`, `Synthetic_hospital_data_transfers.csv`, `hospital_data.csv`),
   convenience views (`patient_admissions`, `incoming_patients`), and all hospital macros.
 
@@ -59,7 +61,12 @@ def test_all_30_initial_templates_execute_against_real_duckdb(
 ) -> None:
   """
   Verifies that every SQL template in `data/initial_templates.json` interpolates cleanly
+
   and returns at least 1 non-NULL row when executed against the actual DuckDB database.
+
+  Args:
+      populated_duckdb_conn (duckdb.DuckDBPyConnection):
+          In-memory DuckDB connection populated with hospital census records.
   """
   templates_path = BACKEND_ROOT / "data" / "initial_templates.json"
   with open(templates_path, encoding="utf-8") as f:
@@ -80,7 +87,12 @@ def test_all_30_gold_benchmark_queries_execute_against_real_duckdb(
 ) -> None:
   """
   Verifies that all 30 `gold_sql` queries in `data/benchmark_gold.json` execute cleanly
+
   and return at least 1 non-NULL row against the actual DuckDB database.
+
+  Args:
+      populated_duckdb_conn (duckdb.DuckDBPyConnection):
+          In-memory DuckDB connection populated with hospital census records.
   """
   gold_path = BACKEND_ROOT / "data" / "benchmark_gold.json"
   with open(gold_path, encoding="utf-8") as f:
@@ -101,7 +113,12 @@ def test_compatibility_views_for_editor_and_simulation_queries(
 ) -> None:
   """
   Verifies that default SQL queries in Editor (`patient_admissions`) and Simulation (`incoming_patients`)
+
   execute cleanly against DuckDB.
+
+  Args:
+      populated_duckdb_conn (duckdb.DuckDBPyConnection):
+          In-memory DuckDB connection populated with hospital census records.
   """
   editor_rows = populated_duckdb_conn.execute("SELECT * FROM patient_admissions LIMIT 10;").fetchall()
   assert len(editor_rows) == 10
@@ -111,9 +128,7 @@ def test_compatibility_views_for_editor_and_simulation_queries(
 
 
 def test_process_global_filters_supports_department_and_ignores_all_sentinel() -> None:
-  """
-  Verifies `process_global_filters` accepts both `dept` and `department` keys and ignores `'All'`.
-  """
+  """Verifies `process_global_filters` accepts both `dept` and `department` keys and ignores `'All'`."""
   template = "SELECT * FROM synthetic_hospital_data WHERE 1=1 {{global_service}}"
   res_dept = process_global_filters(template, {"department": "Cardiology"})
   assert "AND Clinical_Service = 'Cardiology'" in res_dept
@@ -129,8 +144,14 @@ async def test_hospital_command_center_end_to_end_provisioning_and_sync(
 ) -> None:
   """
   Seeds all 30 templates into PostgreSQL/SQLite, provisions a user's default 'Hospital Command Center'
+
   dashboard, verifies TemplateSeeder synchronizes stale widget SQL on re-seed, and executes all
   widgets via `execution_service.refresh_dashboard_result`.
+
+  Args:
+      db_session (AsyncSession): Isolated async SQLAlchemy database session for the test.
+      populated_duckdb_conn (duckdb.DuckDBPyConnection):
+          In-memory DuckDB connection populated with hospital census records.
   """
   user = User(
     id=uuid.uuid4(),

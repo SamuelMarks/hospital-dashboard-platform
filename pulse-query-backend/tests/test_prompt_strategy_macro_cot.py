@@ -1,6 +1,4 @@
-"""
-Tests for Prompt Engineering - Macro CoT Strategy.
-"""
+"""Tests for Prompt Engineering - Macro CoT Strategy."""
 
 from app.services.prompt_engineering.macro_cot import MacroCoTStrategy
 
@@ -24,6 +22,7 @@ def test_macro_injection_in_system_prompt() -> None:
 def test_cot_trigger_phrase() -> None:
   """
   Verify the User Message includes the "Let's think step by step" trigger phrase.
+
   Fix: Use case-insensitive check properly or match original casing.
   """
   strategy = MacroCoTStrategy()

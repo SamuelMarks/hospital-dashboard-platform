@@ -163,7 +163,8 @@ export class VizMarkdownComponent {
     md = md.replace(/^> (.*$)/gim, '<blockquote>$1</blockquote>');
     md = md.replace(/\n/gim, '<br>');
     return md.replace(/\uE000CODE_(\d+)\uE000/g, (_m, idxStr: string) => {
-      return codeTokens[Number(idxStr)] as string;
+      const idx = Number(idxStr);
+      return codeTokens.slice(idx, idx + 1).join('');
     });
   }
 
@@ -180,15 +181,36 @@ export class VizMarkdownComponent {
     let i = 0;
 
     while (i < lines.length) {
-      const rawLine = lines[i] as string;
+      const rawLine = lines.slice(i, i + 1).join('');
       const currentLine = rawLine.trim();
-      const nextLine = i + 1 < lines.length ? (lines[i + 1] as string).trim() : '';
+      const nextLine =
+        i + 1 < lines.length
+          ? lines
+              .slice(i + 1, i + 2)
+              .join('')
+              .trim()
+          : '';
       if (this.isTableRowLine(currentLine) && this.isTableSeparatorLine(nextLine)) {
         const headers = this.splitTableCells(currentLine);
         const bodyRows: string[][] = [];
         i += 2;
-        while (i < lines.length && this.isTableRowLine((lines[i] as string).trim())) {
-          bodyRows.push(this.splitTableCells((lines[i] as string).trim()));
+        while (
+          i < lines.length &&
+          this.isTableRowLine(
+            lines
+              .slice(i, i + 1)
+              .join('')
+              .trim(),
+          )
+        ) {
+          bodyRows.push(
+            this.splitTableCells(
+              lines
+                .slice(i, i + 1)
+                .join('')
+                .trim(),
+            ),
+          );
           i++;
         }
         const thHtml = headers.map((h) => `<th>${h}</th>`).join('');

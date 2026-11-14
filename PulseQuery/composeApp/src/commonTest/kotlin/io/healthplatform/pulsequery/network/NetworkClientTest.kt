@@ -34,6 +34,7 @@ import kotlin.test.assertTrue
  */
 class NetworkClientTest {
 
+    /** Verifies create http client with token. */
     @Test
     fun testCreateHttpClientWithToken() = runTest {
         var capturedAuthHeader: String? = null
@@ -50,6 +51,7 @@ class NetworkClientTest {
         client.close()
     }
 
+    /** Verifies create http client without token. */
     @Test
     fun testCreateHttpClientWithoutToken() = runTest {
         var capturedAuthHeader: String? = null
@@ -66,6 +68,7 @@ class NetworkClientTest {
         client.close()
     }
 
+    /** Verifies create http client default engine. */
     @Test
     fun testCreateHttpClientDefaultEngine() {
         val client = createHttpClient("https://api.pulsequery.com") { "token" }
@@ -76,6 +79,7 @@ class NetworkClientTest {
         defaultClient.close()
     }
 
+    /** Verifies auth header injection with token. */
     @Test
     fun testAuthHeaderInjectionWithToken() = runTest {
         var capturedAuthHeader: String? = null
@@ -94,6 +98,7 @@ class NetworkClientTest {
         client.close()
     }
 
+    /** Verifies auth header omission without token. */
     @Test
     fun testAuthHeaderOmissionWithoutToken() = runTest {
         var capturedAuthHeader: String? = null
@@ -111,6 +116,7 @@ class NetworkClientTest {
         client.close()
     }
 
+    /** Verifies client logging and error handling. */
     @Test
     fun testClientLoggingAndErrorHandling() = runTest {
         val logMessages = mutableListOf<String>()
@@ -134,6 +140,7 @@ class NetworkClientTest {
         client.close()
     }
 
+    /** Verifies create http client with refresh callbacks. */
     @Test
     fun testCreateHttpClientWithRefreshCallbacks() = runTest {
         var refreshedAccess: String? = null
@@ -179,6 +186,7 @@ class NetworkClientTest {
         clientNoCallback.close()
     }
 
+    /** Verifies app container refresh session success. */
     @Test
     fun testAppContainerRefreshSessionSuccess() = runTest {
         val mockEngine = MockEngine { request ->
@@ -208,6 +216,7 @@ class NetworkClientTest {
         io.healthplatform.pulsequery.di.AppContainer.resetForTest()
     }
 
+    /** Verifies app container refresh session failure logs out. */
     @Test
     fun testAppContainerRefreshSessionFailureLogsOut() = runTest {
         val mockEngine = MockEngine {

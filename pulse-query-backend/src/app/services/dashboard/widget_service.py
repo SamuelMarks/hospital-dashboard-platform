@@ -1,6 +1,4 @@
-"""
-Dashboard widget lifecycle and SQL validation service.
-"""
+"""Dashboard widget lifecycle and SQL validation service."""
 
 from __future__ import annotations
 
@@ -15,19 +13,23 @@ import sqlglot
 
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
-from app.database.duckdb import DuckDBReadableConnectionProtocol, duckdb_manager, run_in_duckdb_thread
+from app.database.duckdb import (
+  DuckDBReadableConnectionProtocol,
+  duckdb_manager,
+  resolve_duckdb_connection_result,
+  run_in_duckdb_thread,
+)
+from app.database.unit_of_work import UnitOfWork
 from app.models.dashboard import Dashboard, Widget
 from app.models.user import User
 from app.schemas.dashboard import WidgetReorderRequest
 from app.schemas.widget import WidgetCreate, WidgetUpdate, is_valid_processor_identifier, parse_sql_config_lenient
 
-ConnFactoryCallable = Callable[[], DuckDBReadableConnectionProtocol]
+ConnFactoryCallable = Callable[[], AppResult[DuckDBReadableConnectionProtocol] | DuckDBReadableConnectionProtocol]
 
 
 class DashboardWidgetService:
-  """
-  Manages widget creation, update, deletion, reordering, and SQL syntax validation.
-  """
+  """Manages widget creation, update, deletion, reordering, and SQL syntax validation."""
 
   def validate_sql_query_result(
     self,
@@ -64,12 +66,16 @@ class DashboardWidgetService:
     except sqlglot.errors.ParseError:
       pass
 
-    factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection
-    with duckdb_manager._write_lock, contextlib.closing(factory()) as conn:
+    factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection_result
+    with duckdb_manager._write_lock:
       try:
-        conn.execute(f"PREPARE v AS {clean_query}")
-        conn.execute("DEALLOCATE v")
-        return Ok(True)
+        conn_res = resolve_duckdb_connection_result(factory())
+        if isinstance(conn_res, Err):
+          return Err(conn_res.error)
+        with contextlib.closing(conn_res.value) as conn:
+          conn.execute(f"PREPARE v AS {clean_query}")
+          conn.execute("DEALLOCATE v")
+          return Ok(True)
       except (duckdb.Error, RuntimeError, ValueError, TypeError, OSError) as e:
         error_msg = str(e).split(chr(10))[0]
         msg = get_translated_message(accept_language, "error.invalid_sql", "Invalid SQL Query")
@@ -136,15 +142,15 @@ class DashboardWidgetService:
     if widget_in.subtitle is not None and widget_in.subtitle.strip():
       config_dump["subtitle"] = widget_in.subtitle.strip()
 
-    widget = Widget(
-      dashboard_id=dashboard_id,
-      title=widget_in.title,
-      type=widget_in.type,
-      visualization=widget_in.visualization,
-      config=config_dump,
-    )
-    db.add(widget)
-    await db.commit()
+    async with UnitOfWork(db):
+      widget = Widget(
+        dashboard_id=dashboard_id,
+        title=widget_in.title,
+        type=widget_in.type,
+        visualization=widget_in.visualization,
+        config=config_dump,
+      )
+      db.add(widget)
     return Ok(widget)
 
   async def get_widget_by_id_result(
@@ -217,22 +223,22 @@ class DashboardWidgetService:
         if isinstance(val_res, Err):
           return val_res
 
-    widget.title = widget_in.title if widget_in.title is not None else widget.title
-    widget.visualization = widget_in.visualization if widget_in.visualization is not None else widget.visualization
-    if widget_in.config is not None:
-      merged_config = dict(widget_in.config)
-      if (
-        "subtitle" not in merged_config
-        and widget_in.subtitle is None
-        and isinstance(widget.config, dict)
-        and "subtitle" in widget.config
-      ):
-        merged_config["subtitle"] = widget.config["subtitle"]
-      widget.config = merged_config
-    if widget_in.subtitle is not None:
-      widget.subtitle = widget_in.subtitle
+    async with UnitOfWork(db):
+      widget.title = widget_in.title if widget_in.title is not None else widget.title
+      widget.visualization = widget_in.visualization if widget_in.visualization is not None else widget.visualization
+      if widget_in.config is not None:
+        merged_config = dict(widget_in.config)
+        if (
+          "subtitle" not in merged_config
+          and widget_in.subtitle is None
+          and isinstance(widget.config, dict)
+          and "subtitle" in widget.config
+        ):
+          merged_config["subtitle"] = widget.config["subtitle"]
+        widget.config = merged_config
+      if widget_in.subtitle is not None:
+        widget.subtitle = widget_in.subtitle
 
-    await db.commit()
     return Ok(widget)
 
   async def delete_widget_result(
@@ -250,8 +256,8 @@ class DashboardWidgetService:
     Returns:
         AppResult[bool]: `Ok(True)` once deleted.
     """
-    await db.delete(widget)
-    await db.commit()
+    async with UnitOfWork(db):
+      await db.delete(widget)
     return Ok(True)
 
   def get_dashboard_widget_result(
@@ -295,17 +301,17 @@ class DashboardWidgetService:
     widgets_db = {w.id: w for w in result.scalars().all()}
 
     updated_count = 0
-    for item in request.items:
-      if item.id in widgets_db:
-        widget = widgets_db[item.id]
-        new_config = widget.config.copy()
-        new_config["order"] = item.order
-        if item.group is not None:
-          new_config["group"] = item.group
-        widget.config = new_config
-        updated_count += 1
+    async with UnitOfWork(db):
+      for item in request.items:
+        if item.id in widgets_db:
+          widget = widgets_db[item.id]
+          new_config = widget.config.copy()
+          new_config["order"] = item.order
+          if item.group is not None:
+            new_config["group"] = item.group
+          widget.config = new_config
+          updated_count += 1
 
-    await db.commit()
     return Ok({"updated": updated_count})
 
 

@@ -1,21 +1,10 @@
 <!-- Header -->
-<div class="flex items-center justify-between border-b pb-2">
-  <div class="flex flex-col">
-    <h2 i18n mat-dialog-title class="text-lg font-medium m-0">Edit Widget</h2>
-    <span
-      class="text-xs font-mono flex items-center gap-2 px-6"
-      style="color: var(--sys-text-secondary)"
-    >
+<div class="editor-dialog-header">
+  <div class="editor-header-titles">
+    <h2 i18n mat-dialog-title class="editor-heading">Edit Widget</h2>
+    <span class="editor-meta-subtitle">
       {{ widget.title }}
-      <span
-        class="px-1 rounded border"
-        style="
-          background-color: var(--sys-primary-container);
-          color: var(--sys-on-primary-container);
-          border-color: var(--sys-surface-border);
-        "
-        >{{ widget.type }}</span
-      >
+      <span class="editor-type-badge">{{ widget.type }}</span>
     </span>
   </div>
   <button
@@ -30,54 +19,38 @@
 </div>
 
 <!-- Title & Subtitle Metadata Bar -->
-<div
-  class="px-6 py-3 border-b flex flex-wrap items-center gap-4"
-  style="background-color: var(--sys-surface); border-color: var(--sys-surface-border)"
-  data-testid="editor-metadata-bar"
->
-  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="min-w-[220px]">
+<div class="metadata-bar" data-testid="editor-metadata-bar">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="field-min-sm">
     <mat-label i18n>Widget Title</mat-label>
-    <input
-      matInput
-      data-testid="editor-input-title"
-      [value]="title()"
-      (input)="title.set(getEventValue($event))"
-    />
+    <input matInput data-testid="editor-input-title" [formField]="titleField" />
   </mat-form-field>
 
-  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="flex-grow min-w-[280px]">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic" class="field-grow-md">
     <mat-label i18n>Subtitle / Caption (describes what this widget shows)</mat-label>
     <input
       matInput
       data-testid="editor-input-subtitle"
       i18n-placeholder
       placeholder="e.g. Daily inpatient admission trends across acute care units"
-      [value]="subtitle()"
-      (input)="subtitle.set(getEventValue($event))"
+      [formField]="subtitleField"
     />
   </mat-form-field>
 
   @if (widget.type !== 'TEXT') {
-    <label class="flex items-center gap-2 text-xs" style="color: var(--sys-text-secondary)">
-      <span i18n class="font-medium">Visualization:</span>
-      <select
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="viz-select-field">
+      <mat-label i18n>Visualization</mat-label>
+      <mat-select
         data-testid="editor-viz-type-select"
         i18n-aria-label
         aria-label="Select widget visualization type"
-        class="border rounded px-2 py-2 text-xs"
-        style="
-          background-color: var(--sys-surface);
-          color: var(--sys-text-primary);
-          border-color: var(--sys-surface-border);
-        "
         [value]="effectiveVisualization()"
-        (change)="updateVisualization(getEventValue($event))"
+        (selectionChange)="updateVisualization($event.value)"
       >
         @for (vizOpt of availableVisualizations; track vizOpt.id) {
-          <option [value]="vizOpt.id">{{ vizOpt.label }}</option>
+          <mat-option [value]="vizOpt.id">{{ vizOpt.label }}</mat-option>
         }
-      </select>
-    </label>
+      </mat-select>
+    </mat-form-field>
   }
 
   <button
@@ -94,8 +67,7 @@
 
 @if (!vizCompatibility().compatible) {
   <div
-    class="px-6 py-2 text-xs font-medium flex items-center justify-between gap-2"
-    style="background-color: var(--sys-error-container); color: var(--sys-on-error-container)"
+    class="alert-strip"
     role="alert"
     aria-live="polite"
     data-testid="editor-viz-validation-error"
@@ -105,13 +77,7 @@
 }
 
 @if (errorMessage()) {
-  <div
-    class="px-6 py-2 text-xs font-medium"
-    style="background-color: var(--sys-error-container); color: var(--sys-on-error-container)"
-    role="alert"
-    aria-live="assertive"
-    data-testid="widget-editor-error"
-  >
+  <div class="alert-strip" role="alert" aria-live="assertive" data-testid="widget-editor-error">
     {{ errorMessage() }}
   </div>
 }
@@ -123,18 +89,18 @@
       <app-sql-builder
         [dashboardId]="data.dashboardId"
         [widgetId]="widget.id"
-        [initialSql]="initialSql()"
+        [sql]="initialSql()"
         (sqlChange)="handleEditorSave()"
-        class="h-full block"
+        class="editor-body-fill"
       ></app-sql-builder>
     }
     @case ('HTTP') {
       <app-http-config
         [dashboardId]="data.dashboardId"
         [widgetId]="widget.id"
-        [initialConfig]="widget.config"
+        [config]="widget.config"
         (configChange)="handleEditorSave()"
-        class="h-full block"
+        class="editor-body-fill"
       ></app-http-config>
     }
   }
@@ -143,10 +109,8 @@
 <!-- Natural Text & Processor Settings for SQL Widgets -->
 @if (widget.type === 'SQL') {
   <div class="viz-settings-panel" data-testid="natural-text-settings-panel">
-    <div i18n class="text-xs font-bold uppercase mb-2" style="color: var(--sys-text-secondary)">
-      Natural Text & Query Processor
-    </div>
-    <div class="flex flex-wrap items-center gap-4">
+    <div i18n class="panel-eyebrow">Natural Text & Query Processor</div>
+    <div class="processor-row">
       <mat-slide-toggle
         data-testid="editor-toggle-natural-text"
         [checked]="allowNaturalText()"
@@ -156,7 +120,7 @@
         Allow user natural text input
       </mat-slide-toggle>
 
-      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="min-w-[220px]">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic" class="field-min-sm">
         <mat-label i18n>Processor (Model or SQL)</mat-label>
         <mat-select
           data-testid="editor-select-processor"
@@ -188,13 +152,12 @@
       </mat-form-field>
 
       @if (allowNaturalText()) {
-        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="flex-grow">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="field-grow">
           <mat-label i18n>Default Natural Text Prompt</mat-label>
           <input
             matInput
             data-testid="editor-input-natural-prompt"
-            [value]="naturalTextPrompt()"
-            (input)="naturalTextPrompt.set(getEventValue($event))"
+            [formField]="naturalTextPromptField"
           />
         </mat-form-field>
       }
@@ -215,12 +178,9 @@
 }
 
 <!-- Visualization Mapping Settings -->
-<!-- Only show if viz type supports mapping -->
 @if (supportsMapping()) {
   <div class="viz-settings-panel">
-    <div i18n class="text-xs font-bold uppercase mb-2" style="color: var(--sys-text-secondary)">
-      Visualization Settings ({{ widget.visualization }})
-    </div>
+    <div i18n class="panel-eyebrow">Visualization Settings ({{ widget.visualization }})</div>
 
     <div class="settings-grid">
       <!-- X-Axis / Label Selector -->
@@ -233,6 +193,7 @@
           }
         </mat-label>
         <mat-select
+          data-testid="editor-select-xkey"
           [value]="xKey()"
           (selectionChange)="xKey.set($event.value)"
           [disabled]="columns().length === 0"
@@ -254,6 +215,7 @@
           }
         </mat-label>
         <mat-select
+          data-testid="editor-select-ykey"
           [value]="yKey()"
           (selectionChange)="yKey.set($event.value)"
           [disabled]="columns().length === 0"
@@ -269,7 +231,7 @@
     </div>
 
     @if (columns().length === 0) {
-      <div i18n class="text-xs text-amber-700 mt-2" style="color: var(--sys-text-secondary)">
+      <div i18n class="columns-empty-hint" data-testid="editor-columns-empty-hint">
         Run the query in the editor above to populate available columns.
       </div>
     }

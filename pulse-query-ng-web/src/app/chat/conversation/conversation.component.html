@@ -1,115 +1,34 @@
 <div class="message-list" role="log" aria-live="polite" #scrollContainer>
-  <!-- Empty State -->
   @if (store.messages().length === 0 && !store.isGenerating()) {
-    <div class="empty-state-wrapper">
-      <mat-icon aria-hidden="true" class="icon-hero">assistant</mat-icon>
-      <h2 i18n>Data Assistant</h2>
-      <p i18n>Ask questions about hospital census, throughput, or capacity.</p>
-    </div>
+    <app-chat-empty-prompts
+      [prompts]="starterPrompts"
+      (promptSelect)="onStarterPromptSelected($event)"
+    ></app-chat-empty-prompts>
   }
 
   @for (msg of store.messages(); track msg.id) {
     <div class="message-row" [class]="msg.role">
       <mat-card class="message-bubble" [class.user-bubble]="msg.role === 'user'">
         <mat-card-content>
-          <!-- A: Voting Mode -->
           @if (hasPendingCandidates(msg)) {
-            <div class="arena-header">
-              <span i18n class="mat-label-small">
-                {msg.candidates?.length || 0, plural,
-                  =1 {Compare 1 Model}
-                  other {Compare {{ msg.candidates?.length }} Models}
-                }
-              </span>
-              @if (hasSqlCandidates(msg)) {
-                <button i18n type="button" mat-button (click)="runAllCandidates(msg)">
-                  <mat-icon aria-hidden="true">play_arrow</mat-icon> Run All
-                </button>
-              }
-            </div>
-
-            <div class="candidates-grid">
-              @for (cand of msg.candidates; track cand.id) {
-                <div
-                  class="candidate-item mat-elevation-z2"
-                  role="button"
-                  tabindex="0"
-                  [attr.aria-pressed]="cand.is_selected || false"
-                  (keydown.enter)="vote(msg.id, cand.id)"
-                  (keydown.space)="vote(msg.id, cand.id); $event.preventDefault()"
-                >
-                  <div class="candidate-meta">
-                    <span class="model-tag">{{ cand.model_name }}</span>
-                    @if (sqlGroupCount(msg, cand) > 1) {
-                      @let otherCount = sqlGroupCount(msg, cand) - 1;
-                      <span i18n class="group-badge">
-                        {otherCount, plural,
-                          =1 {Matches 1 other}
-                          other {Matches {{ otherCount }} others}
-                        }
-                      </span>
-                    }
-                  </div>
-
-                  <div class="candidate-body">
-                    @if (candidateError(cand.id)) {
-                      <div class="error-container" role="alert">
-                        <mat-icon aria-hidden="true" class="icon-small">warning</mat-icon>
-                        <span>{{ candidateError(cand.id) }}</span>
-                      </div>
-                    }
-
-                    <viz-markdown [content]="cleanContentSimple(cand.content)"></viz-markdown>
-
-                    @if (cand.sql_snippet && !isDirectSqlCandidate(cand)) {
-                      <app-sql-snippet
-                        class="mt-2"
-                        [sql]="cand.sql_snippet"
-                        (run)="runCandidateQuery(cand)"
-                        (addToCart)="saveToCart(cand.sql_snippet)"
-                        (simulate)="simulateQuery(cand.sql_snippet)"
-                      ></app-sql-snippet>
-                    }
-
-                    @if (isCandidateLoading(cand.id)) {
-                      <mat-progress-bar
-                        mode="indeterminate"
-                        i18n-aria-label
-                        aria-label="Running candidate SQL query"
-                      ></mat-progress-bar>
-                    }
-
-                    <!-- RE-ADDED: VizTable Preview (Fixes NG8113) -->
-                    @if (candidateResult(cand.id)) {
-                      <div class="table-preview mat-elevation-z1">
-                        <viz-table [dataSet]="candidateResult(cand.id)"></viz-table>
-                      </div>
-                    }
-                  </div>
-
-                  <div class="candidate-actions">
-                    <button
-                      i18n
-                      type="button"
-                      mat-flat-button
-                      class="w-full"
-                      (click)="vote(msg.id, cand.id)"
-                    >
-                      Select Model
-                    </button>
-                  </div>
-                </div>
-              }
-            </div>
-          }
-          <!-- B: Standard Message -->
-          @else {
+            <app-candidate-arena-grid
+              [message]="msg"
+              [resultsMap]="candidateResults()"
+              [errorsMap]="candidateErrors()"
+              [loadingMap]="candidateLoading()"
+              (vote)="vote($event.messageId, $event.candidateId)"
+              (runAll)="runAllCandidates($event)"
+              (runCandidate)="runCandidateQuery($event)"
+              (saveToCart)="saveToCart($event)"
+              (simulateSql)="simulateQuery($event)"
+            ></app-candidate-arena-grid>
+          } @else {
             <viz-markdown [content]="cleanContent(msg)"></viz-markdown>
             @if (msg.sql_snippet && !isDirectSqlMessage(msg)) {
-              @if (candidateError(msg.id)) {
+              @if (candidateError(msg.id); as msgErr) {
                 <div class="error-container mt-2" role="alert">
                   <mat-icon aria-hidden="true" class="icon-small">warning</mat-icon>
-                  <span>{{ candidateError(msg.id) }}</span>
+                  <span>{{ msgErr }}</span>
                 </div>
               }
 
@@ -128,9 +47,9 @@
                 ></mat-progress-bar>
               }
 
-              @if (candidateResult(msg.id)) {
+              @if (candidateResult(msg.id); as msgData) {
                 <div class="table-preview mat-elevation-z1" data-testid="message-sql-preview">
-                  <viz-table [dataSet]="candidateResult(msg.id)"></viz-table>
+                  <viz-table [dataSet]="msgData"></viz-table>
                 </div>
               }
             }
@@ -146,9 +65,9 @@
   @if (store.isGenerating() || store.isStreaming()) {
     <div class="message-row assistant">
       <mat-card class="message-bubble loading-bubble">
-        @if (store.streamingMessageContent()) {
+        @if (store.streamingMessageContent(); as streamText) {
           <div class="streaming-content">
-            <viz-markdown [content]="store.streamingMessageContent()!"></viz-markdown>
+            <viz-markdown [content]="streamText"></viz-markdown>
           </div>
           <mat-progress-bar
             mode="indeterminate"
@@ -176,62 +95,12 @@
   }
 </div>
 
-<div class="composer-container mat-elevation-z4">
-  <!-- Model Selection Chips & Live Connection Health -->
-  @if (store.availableModels().length > 0) {
-    <div class="model-selector">
-      <mat-chip-listbox multiple i18n-aria-label aria-label="Select Models to Query">
-        @for (model of store.availableModels(); track model.id) {
-          <mat-chip-option
-            [selected]="store.selectedModelIds().includes(model.id)"
-            [matTooltip]="modelStatusTooltip(model)"
-            (click)="store.toggleModelSelection(model.id)"
-          >
-            <span class="status-dot" [class]="modelStatusClass(model)" aria-hidden="true"></span>
-            {{ model.name }}
-          </mat-chip-option>
-        }
-      </mat-chip-listbox>
-
-      <button
-        type="button"
-        mat-stroked-button
-        data-testid="btn-verify-models"
-        (click)="store.verifyModelConnections(true)"
-        i18n-aria-label
-        aria-label="Verify LLM and DuckDB connections"
-      >
-        <mat-icon aria-hidden="true">sync</mat-icon>
-        <span i18n>Verify Connections</span>
-      </button>
-    </div>
-  }
-
-  <form [formRoot]="composerForm" (submit)="send()">
-    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="w-full">
-      <textarea
-        matInput
-        [formField]="composerForm"
-        i18n-aria-label
-        aria-label="Ask about hospital data"
-        i18n-placeholder
-        placeholder="Ask about hospital data..."
-        (keydown.enter)="handleEnter($event)"
-        cdkTextareaAutosize
-        cdkAutosizeMinRows="1"
-        cdkAutosizeMaxRows="5"
-      ></textarea>
-      <button
-        type="button"
-        mat-icon-button
-        matSuffix
-        (click)="send()"
-        [disabled]="!inputText().trim() || store.isGenerating()"
-        i18n-aria-label
-        aria-label="Send Message"
-      >
-        <mat-icon aria-hidden="true">send</mat-icon>
-      </button>
-    </mat-form-field>
-  </form>
-</div>
+<app-conversation-composer
+  [(inputText)]="inputText"
+  [availableModels]="store.availableModels()"
+  [selectedModelIds]="store.selectedModelIds()"
+  [isGenerating]="store.isGenerating()"
+  (toggleModel)="store.toggleModelSelection($event)"
+  (verifyConnections)="store.verifyModelConnections(true)"
+  (sendMessage)="onComposerSend($event)"
+></app-conversation-composer>

@@ -37,12 +37,18 @@ import kotlin.test.assertTrue
  */
 class LoginScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
+    /** Executes set up. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
+    /**
+     * Executes setup mock api.
+     *
+     * @param shouldFail Should fail input.
+     */
     private fun setupMockApi(shouldFail: Boolean = false) {
         val mockEngine = createUnconfinedMockEngine { request ->
             if (shouldFail) {
@@ -73,6 +79,7 @@ class LoginScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
         AppContainer.setHttpClientForTest(client)
     }
 
+    /** Verifies handle register navigation or toggle helper. */
     @Test
     fun testHandleRegisterNavigationOrToggleHelper() {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
@@ -90,6 +97,7 @@ class LoginScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
         assertTrue(externalNavCalled)
     }
 
+    /** Verifies login screen empty state and settings dialog. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testLoginScreenEmptyStateAndSettingsDialog() = runComposeUiTest {
@@ -122,6 +130,7 @@ class LoginScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
         assertTrue(navigatedToRegister)
     }
 
+    /** Verifies login screen error state empty fields. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testLoginScreenErrorStateEmptyFields() = runComposeUiTest {
@@ -135,6 +144,7 @@ class LoginScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
         onNodeWithText("Email and Password cannot be empty.").assertIsDisplayed()
     }
 
+    /** Verifies login screen error state api fail. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testLoginScreenErrorStateApiFail() = runComposeUiTest {
@@ -156,6 +166,7 @@ class LoginScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
         onNodeWithText("Invalid username or password.", substring = true).assertIsDisplayed()
     }
 
+    /** Verifies login screen toggle register mode. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testLoginScreenToggleRegisterMode() = runComposeUiTest {
@@ -171,6 +182,7 @@ class LoginScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
         onNodeWithText("Login / Register").assertIsDisplayed()
     }
 
+    /** Verifies login screen success state. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testLoginScreenSuccessState() = runComposeUiTest {
