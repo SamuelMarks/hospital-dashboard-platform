@@ -20,6 +20,8 @@ export interface ModelCompendiumEntrySchema {
   family: ModelCompendiumEntrySchema.FamilyEnum;
   /** Property `deployment_target`. */
   deployment_target: ModelCompendiumEntrySchema.DeploymentTargetEnum;
+  /** Property `is_fine_tuned`. */
+  is_fine_tuned?: boolean;
   /** Property `supports_differential_privacy`. */
   supports_differential_privacy?: boolean;
   /** Property `supports_hot_loading`. */

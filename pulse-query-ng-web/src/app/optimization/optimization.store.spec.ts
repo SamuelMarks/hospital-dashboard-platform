@@ -7,7 +7,10 @@ import { of, throwError } from 'rxjs';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
 
 import {
+  CustomCensusCalibrationResponse,
+  FederatedAggregationResponse,
   InstitutionProfileSchema,
+  ModelComparisonReportResponse,
   ModelCompendiumEntrySchema,
   OptimizationEvaluationSummaryResponse,
   OptimizationIterationResponse,
@@ -17,22 +20,27 @@ import {
   QuickActionDefinitionSchema,
   QuickActionExecutionResponse,
 } from '../api-client';
-import { isOptimizationUseCase, OptimizationStore } from './optimization.store';
+import {
+  isOptimizationUseCase,
+  LITERT_MAGIC_BYTES,
+  OptimizationStore,
+  verifyLitertHeaderBytes,
+} from './optimization.store';
 
-const MOCK_INSTITUTIONS: InstitutionProfileSchema[] = [
-  {
-    institution_id: 'stanford_childrens',
-    name: "Stanford Medicine Children's Health",
-    short_name: "Stanford Children's",
-    hospital_type: 'pediatric',
-    total_licensed_beds: 156,
-    unit_capacities: { 'PCU 350': 28 },
-    clinical_services: ['General Pediatrics'],
-    home_unit_map: { 'General Pediatrics': ['PCU 350'] },
-    surgical_programs: ['BEDS', 'POINTS'],
-    federated_node_enabled: true,
-  },
-];
+const MOCK_PRIMARY_INSTITUTION: InstitutionProfileSchema = {
+  institution_id: 'stanford_childrens',
+  name: "Stanford Medicine Children's Health",
+  short_name: "Stanford Children's",
+  hospital_type: 'pediatric',
+  total_licensed_beds: 156,
+  unit_capacities: { 'PCU 350': 28 },
+  clinical_services: ['General Pediatrics'],
+  home_unit_map: { 'General Pediatrics': ['PCU 350'] },
+  surgical_programs: ['BEDS', 'POINTS'],
+  federated_node_enabled: true,
+};
+
+const MOCK_INSTITUTIONS: InstitutionProfileSchema[] = [MOCK_PRIMARY_INSTITUTION];
 
 const MOCK_MODELS: ModelCompendiumEntrySchema[] = [
   {
@@ -132,6 +140,12 @@ describe('OptimizationStore', () => {
       typeof vi.fn
     >;
     submitOptimizationSurveyApiV1OptimizationSurveysPost: ReturnType<typeof vi.fn>;
+    getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet: ReturnType<
+      typeof vi.fn
+    >;
+    getFederatedLearningStatusApiV1OptimizationFederatedStatusGet: ReturnType<typeof vi.fn>;
+    runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost: ReturnType<typeof vi.fn>;
+    uploadAndSolveCustomCensusApiV1OptimizationCustomCensusPost: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -155,6 +169,10 @@ describe('OptimizationStore', () => {
       createOptimizationSessionApiV1OptimizationSessionsPost: vi.fn(),
       iterateOptimizationSessionApiV1OptimizationSessionsSessionIdIteratePost: vi.fn(),
       submitOptimizationSurveyApiV1OptimizationSurveysPost: vi.fn(),
+      getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet: vi.fn(),
+      getFederatedLearningStatusApiV1OptimizationFederatedStatusGet: vi.fn(),
+      runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost: vi.fn(),
+      uploadAndSolveCustomCensusApiV1OptimizationCustomCensusPost: vi.fn(),
     };
 
     TestBed.configureTestingModule({
@@ -401,5 +419,107 @@ describe('OptimizationStore', () => {
       interpretability_score: 4,
     });
     expect(store.error()).toBe('Survey error');
+  });
+
+  it('should load compendium comparison & federated status, run federated DP rounds, upload custom CSV, reset constraints, and verify Chrome LiteRT', () => {
+    expect(store.clarifyingQuestions()).toEqual([]);
+    store.latestSolution.set({ ...MOCK_SOLUTION, clarifying_questions: ['Which unit?'] });
+    expect(store.clarifyingQuestions()).toEqual(['Which unit?']);
+    store.latestSolution.set({ ...MOCK_SOLUTION, clarifying_questions: undefined });
+    expect(store.clarifyingQuestions()).toEqual([]);
+
+    const mockComp: ModelComparisonReportResponse = {
+      scenario_count: 15,
+      models: [],
+      fine_tuned_mean_composite_pct: 96.2,
+      out_of_box_mean_composite_pct: 79.4,
+      fine_tuned_gain_pct: 16.8,
+      maxtext_tpu_summary: 'MaxText TPU v5e',
+      reference_hospital_footprint: {
+        licensed_beds: 700,
+        annual_discrete_data_points: 2555000,
+        under_three_million_points_target: true,
+        estimated_tfrc_spot_hours_per_year: 18.5,
+        estimated_annual_gcp_storage_compute_usd: 57.5,
+      },
+      kaggle_export_ready: true,
+    };
+    const mockFed: FederatedAggregationResponse = {
+      participating_institutions: ['stanford_childrens', 'chop'],
+      total_hospital_beds_covered: 702,
+      dp_epsilon: 2.0,
+      dp_delta: 0.00001,
+      noise_sigma: 0.12,
+      aggregated_los_priors_days: [3.4, 2.2],
+      aggregated_seasonal_multipliers: [1.12, 1.0, 0.89],
+      zero_phi_verified: true,
+      node_contributions: [],
+    };
+    mockApi.getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet.mockReturnValue(
+      of(mockComp),
+    );
+    mockApi.getFederatedLearningStatusApiV1OptimizationFederatedStatusGet.mockReturnValue(
+      of(mockFed),
+    );
+    store.loadCompendiumAndFederation();
+    expect(store.modelComparison()).toEqual(mockComp);
+    expect(store.federatedStatus()).toEqual(mockFed);
+
+    mockApi.getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet.mockReturnValue(
+      throwError(() => new Error('Comp failed')),
+    );
+    store.loadCompendiumAndFederation();
+    expect(store.error()).toBe('Comp failed');
+
+    mockApi.runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost.mockReturnValue(
+      of(mockFed),
+    );
+    store.runFederatedRound(1.5);
+    expect(store.federatedStatus()).toEqual(mockFed);
+
+    mockApi.runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost.mockReturnValue(
+      throwError(() => new Error('Fed error')),
+    );
+    store.runFederatedRound();
+    expect(store.error()).toBe('Fed error');
+
+    const mockCustom: CustomCensusCalibrationResponse = {
+      hospital_name: 'Pilot Clinic',
+      zero_phi_screen_passed: true,
+      derived_profile: MOCK_PRIMARY_INSTITUTION,
+      lora_adapter_norm: 0.72,
+      footprint_estimate: mockComp.reference_hospital_footprint,
+      solution: MOCK_SOLUTION,
+    };
+    mockApi.uploadAndSolveCustomCensusApiV1OptimizationCustomCensusPost.mockReturnValue(
+      of(mockCustom),
+    );
+    store.uploadCustomCensusCsv(
+      'Pilot Clinic',
+      'unit,service,patient_days,licensed_beds\nU,S,10,5',
+    );
+    expect(store.customCensusCalibration()).toEqual(mockCustom);
+
+    mockApi.uploadAndSolveCustomCensusApiV1OptimizationCustomCensusPost.mockReturnValue(
+      throwError(() => new Error('PHI error')),
+    );
+    store.uploadCustomCensusCsv('Pilot', 'mrn');
+    expect(store.error()).toBe('PHI error');
+
+    store.resetActiveConstraints();
+    expect(store.activeSession()).toBeNull();
+
+    // Chrome LiteRT binary header verification: too short, bad magic, default valid, explicit valid
+    expect(verifyLitertHeaderBytes(new Uint8Array([1, 2])).valid).toBe(false);
+    expect(verifyLitertHeaderBytes(new Uint8Array(20)).valid).toBe(false);
+    store.verifyChromeLitertBundle(new Uint8Array([0, 1, 2]));
+    expect(store.error()).toContain('Invalid LiteRT');
+
+    store.verifyChromeLitertBundle();
+    expect(store.selectedModelId()).toBe('litert-medgemma-4b-int4');
+    expect(store.chromeLitertStatus()).toContain('litert-medgemma-4b-int4');
+
+    const explicitValid = new Uint8Array([...LITERT_MAGIC_BYTES, 1, 2, 3, 4, 5, 6]);
+    expect(verifyLitertHeaderBytes(explicitValid).valid).toBe(true);
   });
 });

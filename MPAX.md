@@ -76,12 +76,18 @@ Pulse Query replaces that manual bottleneck with a **Self-Service, Interpretable
 - **UCSD Health** (`ucsd_health`)
 - **Massachusetts General Hospital (MGH)** (`mgh`)
 
-Includes privacy-preserving federated parameter aggregation (`aggregate_federated_institution_priors`) across partner hospitals without sharing row-level patient records.
+Includes privacy-preserving JAX Federated Averaging (`FedAvg`) with $(\epsilon, \delta)$-Differential Privacy L2 clipping and Gaussian noise (`federated_learning_service.py`, `GET /api/v1/optimization/federated/status`, `POST /api/v1/optimization/federated/aggregate`) across partner hospitals without sharing row-level patient records.
 
-### Model Compendium & LiteRT On-Device Hot-Loading
+### Neural Forecasting, Propensity-Score Matching & Custom Non-PHI Calibration
 
-- **Cloud & Open-Weights Models:** **Gemini 2.5 Pro** (`gemini-2.5-pro`), **MedGemma** (`medgemma-27b-text-it`, `medgemma-4b-it`), **VaultGemma** (`vaultgemma-9b`, differentially private), **Gemma** (`gemma4:26b`, `gemma2:27b`), **DeepSeek** (`deepseek-r1`), and **Llama** (`llama-3.3-70b`).
-- **On-Device ML (ODML) LiteRT Hot-Loading (`LiteRtModelManager.kt`):** Supports SHA-256 verification and live hot-loading of quantized `.litertlm` / `.tflite` models (`litert-medgemma-4b-int4`, `litert-vaultgemma-2b-int4`) on **Android** and **Chrome/WebAssembly** in Kotlin Multiplatform.
+- **JAX 1D U-Net + Self-Attention Forecaster (`jax_healthcare_forecaster.py`):** Predicts long-tailed post-operative recovery carryover kernels (Use Case 2: BEDS & POINTS) and monthly/weekday seasonal demand multipliers (Use Case 3), alongside TFRC TPU annual operational data-point & spot-cost estimation (`700 beds * 365 * 10 = 2,555,000 < 3,000,000` discrete points/year).
+- **Vectorized JAX Propensity-Score Matching (`compute_propensity_matched_los`):** Logistic propensity estimation and Gaussian kernel matching over clinical acuity and spillover covariates quantifying counterfactual inpatient bed-days saved in Use Case 1.
+- **Non-Technical Staff Custom Census Setup (`custom_census_service.py`, `POST /api/v1/optimization/custom-census`):** Screens uploaded unit-by-service CSV/JSON data for zero PHI (`mrn`, `ssn`, `patient_name`, `dob`, emails, SSNs), calibrates local JAX LoRA priors, and solves Use Case 1 in MPAX.
+
+### Model Compendium, Reproducible Benchmarks & LiteRT On-Device Hot-Loading
+
+- **Cloud & Open-Weights Models (`GET /api/v1/optimization/benchmarks/comparison`):** Compares out-of-the-box LLMs (**Gemini 2.5 Pro**, **DeepSeek R1**, **Llama 3.3 70B**) against JAX/MaxText/TPU fine-tuned healthcare models (**MedGemma 27B**, **VaultGemma 9B**, **Gemma 4 26B**, **LiteRT MedGemma 4B INT4**) with reproducible chart series and Kaggle-ready JSON export.
+- **On-Device ML (ODML) LiteRT Hot-Loading (`LiteRtModelManager.kt`, `verifyLitertHeaderBytes`, `score_litert_int4_prompt`):** Supports SHA-256 / `LITERTLM\x00\x01` binary verification, dequantized INT4 AWQ LoRA forward scoring in JAX, and live hot-loading on **Android**, **Chrome WebGPU/Wasm**, and **Kotlin Multiplatform**.
 
 ---
 

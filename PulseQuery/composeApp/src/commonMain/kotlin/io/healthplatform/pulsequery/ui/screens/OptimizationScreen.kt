@@ -59,7 +59,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.ExpertBaselineMetricItem
+import io.healthplatform.pulsequery.api.models.OptimizationSolutionPayload
 import io.healthplatform.pulsequery.api.models.SystemHealthResponse
+import io.healthplatform.pulsequery.core.model.InstitutionId
 import io.healthplatform.pulsequery.core.model.OptimizationUseCaseType
 import io.healthplatform.pulsequery.core.model.QuickActionId
 import io.healthplatform.pulsequery.di.AppContainer
@@ -73,18 +75,24 @@ import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
 import pulsequery.composeapp.generated.resources.database_default_error
 import pulsequery.composeapp.generated.resources.database_misconfiguration
+import pulsequery.composeapp.generated.resources.optimization_compendium_gain_summary
 import pulsequery.composeapp.generated.resources.optimization_copilot_title
 import pulsequery.composeapp.generated.resources.optimization_des_baseline_title
 import pulsequery.composeapp.generated.resources.optimization_des_header_with_gap
 import pulsequery.composeapp.generated.resources.optimization_disclaimer
+import pulsequery.composeapp.generated.resources.optimization_federated_summary
 import pulsequery.composeapp.generated.resources.optimization_litert_active
 import pulsequery.composeapp.generated.resources.optimization_litert_hot_load
+import pulsequery.composeapp.generated.resources.optimization_load_compendium_button
 import pulsequery.composeapp.generated.resources.optimization_metric_comparison_summary
 import pulsequery.composeapp.generated.resources.optimization_prompt_label
 import pulsequery.composeapp.generated.resources.optimization_quick_actions
+import pulsequery.composeapp.generated.resources.optimization_run_federated_button
+import pulsequery.composeapp.generated.resources.optimization_schedule_preview_title
 import pulsequery.composeapp.generated.resources.optimization_solve_button
 import pulsequery.composeapp.generated.resources.optimization_solving_loading
 import pulsequery.composeapp.generated.resources.optimization_survey_button
+import pulsequery.composeapp.generated.resources.optimization_survey_feedback_label
 import pulsequery.composeapp.generated.resources.optimization_survey_recorded
 import pulsequery.composeapp.generated.resources.optimization_use_case_service_unit
 import pulsequery.composeapp.generated.resources.optimization_use_case_staffing
@@ -186,6 +194,39 @@ internal fun extractDesMetrics(state: OptimizationUiState): List<ExpertBaselineM
 }
 
 /**
+ * Extracts clarifying questions from an optional [OptimizationSolutionPayload].
+ *
+ * @param solution Optional solved MPAX payload.
+ * @return Clarifying prompt strings, or an empty list when absent.
+ */
+internal fun extractClarifyingQuestions(solution: OptimizationSolutionPayload?): List<String> =
+    solution?.clarifyingQuestions ?: emptyList()
+
+/**
+ * Formats concise clinician-readable schedule summary lines for the active [OptimizationSolutionPayload].
+ *
+ * @param solution Optional solved MPAX payload.
+ * @return Up to 5 formatted schedule summary strings across Use Case 1, 2, or 3.
+ */
+internal fun extractScheduleSummaryLines(solution: OptimizationSolutionPayload?): List<String> {
+    if (solution == null) return emptyList()
+    return when (solution.useCase) {
+        OptimizationSolutionPayload.UseCase.service_unit ->
+            (solution.serviceUnitAssignments ?: emptyList()).take(5).map { r ->
+                "${r.service} → ${r.unit}: ${r.allocatedBeds} beds (${r.optimizedPatientDays} days)"
+            }
+        OptimizationSolutionPayload.UseCase.surgical_scheduling ->
+            (solution.surgicalScheduleAssignments ?: emptyList()).take(5).map { r ->
+                "${r.program} ${r.procedureGroup} (${r.dayOfWeek}): ${r.optimizedCases} cases → ${r.recoveryUnit}"
+            }
+        OptimizationSolutionPayload.UseCase.staffing_optimization ->
+            (solution.staffingAssignments ?: emptyList()).take(5).map { r ->
+                "${r.unit} (${r.seasonWindow}): Core RN ${r.scheduledCoreRns}, Float ${r.scheduledFloatRns}, OT ${r.unexpectedOvertimeShifts}"
+            }
+    }
+}
+
+/**
  * Refreshes network/database health and re-initializes the optimization workspace.
  *
  * @param vm Target [OptimizationViewModel] instance.
@@ -248,27 +289,22 @@ fun OptimizationScreen(
             )
         }
 
-        // On-Device ML (LiteRT) Hot-Loading Controls
+        // On-Device ML (LiteRT) Hot-Loading & Compendium / Federated DP Controls
         item {
-            OptimizationLiteRtControlsRow(
-                state = state,
-                onHotLoad = { vm.hotLoadLiteRtModel("litert-medgemma-4b-int4") }
-            )
+            OptimizationLiteRtControlsRow(state = state, vm = vm)
         }
 
         // Alpha Bed-Use Tool Card: "What I Can Do" & "Quick Actions"
         item {
-            OptimizationCopilotCard(
-                state = state,
-                onQuickAction = { vm.executeQuickAction(QuickActionId(it)) },
-                onPromptChange = { vm.updatePrompt(it) },
-                onSubmitPrompt = { vm.submitPrompt() },
-                onSubmitSurvey = { vm.submitSurvey() }
-            )
+            OptimizationCopilotCard(state = state, vm = vm)
         }
 
         item {
             OptimizationStatusAndSolutionHeaderSection(state = state)
+        }
+
+        item {
+            OptimizationCompendiumAndScheduleSection(state = state)
         }
 
         items(desMetrics) { metric ->
@@ -367,30 +403,54 @@ private fun OptimizationUseCaseSelectorRow(
 }
 
 /**
- * Renders the On-Device ML (LiteRT) hot-loading button and active model badge.
+ * Renders On-Device ML (LiteRT) hot-loading, Model Compendium & Federated DP buttons,
+ * and Partner Hospital / Model selector chips.
  *
  * @param state Current [OptimizationUiState].
- * @param onHotLoad Callback invoked to hot-load the default LiteRT model.
+ * @param vm Active [OptimizationViewModel] handling user actions.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OptimizationLiteRtControlsRow(
     state: OptimizationUiState,
-    onHotLoad: () -> Unit
+    vm: OptimizationViewModel
 ) {
     val hotLoadLabel = stringResource(Res.string.optimization_litert_hot_load)
     val litertActiveLabel = stringResource(Res.string.optimization_litert_active)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        OutlinedButton(
-            onClick = onHotLoad,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("btn-litert-hot-load")
+    val loadCompLabel = stringResource(Res.string.optimization_load_compendium_button)
+    val runFedLabel = stringResource(Res.string.optimization_run_federated_button)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(hotLoadLabel)
+            OutlinedButton(
+                onClick = { vm.hotLoadLiteRtModel("litert-medgemma-4b-int4") },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("btn-litert-hot-load")
+            ) {
+                Text(hotLoadLabel)
+            }
+            OutlinedButton(
+                onClick = { vm.loadCompendiumAndFederation() },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("btn-load-compendium-kmp")
+            ) {
+                Text(loadCompLabel)
+            }
+            OutlinedButton(
+                onClick = { vm.runFederatedRound() },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("btn-run-federated-kmp")
+            ) {
+                Text(runFedLabel)
+            }
         }
+
         state.activeLiteRtModel?.let { activeOdml ->
             Text(
                 text = "$litertActiveLabel: ${activeOdml.displayName}",
@@ -401,6 +461,42 @@ private fun OptimizationLiteRtControlsRow(
                     .testTag("badge-litert-active")
             )
         }
+
+        if (state.institutions.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                state.institutions.forEach { inst ->
+                    FilterChip(
+                        selected = state.selectedInstitutionId.value == inst.institutionId,
+                        onClick = { vm.selectInstitution(InstitutionId(inst.institutionId)) },
+                        label = { Text(inst.shortName) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("chip-inst-${inst.institutionId}")
+                    )
+                }
+            }
+        }
+
+        if (state.models.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                state.models.forEach { mod ->
+                    FilterChip(
+                        selected = state.selectedModelId == mod.modelId,
+                        onClick = { vm.selectModel(mod.modelId) },
+                        label = { Text(mod.modelId) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("chip-model-${mod.modelId}")
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -408,30 +504,18 @@ private fun OptimizationLiteRtControlsRow(
  * Renders the main Optimization Copilot card with quick actions, prompt input, and solve/survey buttons.
  *
  * @param state Current [OptimizationUiState].
- * @param onQuickAction Callback invoked when a quick action chip is clicked.
- * @param onPromptChange Callback invoked when the prompt text changes.
- * @param onSubmitPrompt Callback invoked when the Solve button is clicked.
- * @param onSubmitSurvey Callback invoked when the Survey button is clicked.
+ * @param vm Active [OptimizationViewModel] handling prompt, quick action, and survey interactions.
  */
 @Composable
 private fun OptimizationCopilotCard(
     state: OptimizationUiState,
-    onQuickAction: (String) -> Unit,
-    onPromptChange: (String) -> Unit,
-    onSubmitPrompt: () -> Unit,
-    onSubmitSurvey: () -> Unit
+    vm: OptimizationViewModel
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        OptimizationCopilotCardContent(
-            state = state,
-            onQuickAction = onQuickAction,
-            onPromptChange = onPromptChange,
-            onSubmitPrompt = onSubmitPrompt,
-            onSubmitSurvey = onSubmitSurvey
-        )
+        OptimizationCopilotCardContent(state = state, vm = vm)
     }
 }
 
@@ -439,24 +523,19 @@ private fun OptimizationCopilotCard(
  * Renders the interior content of [OptimizationCopilotCard].
  *
  * @param state Current [OptimizationUiState].
- * @param onQuickAction Callback invoked when a quick action chip is clicked.
- * @param onPromptChange Callback invoked when the prompt text changes.
- * @param onSubmitPrompt Callback invoked when the Solve button is clicked.
- * @param onSubmitSurvey Callback invoked when the Survey button is clicked.
+ * @param vm Active [OptimizationViewModel] handling prompt, quick action, and survey interactions.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OptimizationCopilotCardContent(
     state: OptimizationUiState,
-    onQuickAction: (String) -> Unit,
-    onPromptChange: (String) -> Unit,
-    onSubmitPrompt: () -> Unit,
-    onSubmitSurvey: () -> Unit
+    vm: OptimizationViewModel
 ) {
     val whatICanDoTitle = stringResource(Res.string.optimization_what_i_can_do)
     val whatICanDoDesc = stringResource(Res.string.optimization_what_i_can_do_desc)
     val quickActionsTitle = stringResource(Res.string.optimization_quick_actions)
     val promptLabel = stringResource(Res.string.optimization_prompt_label)
+    val feedbackLabel = stringResource(Res.string.optimization_survey_feedback_label)
     val solveButtonLabel = stringResource(Res.string.optimization_solve_button)
     val surveyButtonLabel = stringResource(Res.string.optimization_survey_button)
     val disclaimerText = stringResource(Res.string.optimization_disclaimer)
@@ -488,7 +567,7 @@ private fun OptimizationCopilotCardContent(
             DEFAULT_QUICK_ACTION_CHIPS.forEach { chip ->
                 val localizedLabel = stringResource(chip.labelRes)
                 AssistChip(
-                    onClick = { onQuickAction(chip.actionId) },
+                    onClick = { vm.executeQuickAction(QuickActionId(chip.actionId)) },
                     leadingIcon = { Icon(imageVector = chip.icon, contentDescription = null) },
                     label = { Text(localizedLabel) },
                     modifier = Modifier
@@ -499,14 +578,42 @@ private fun OptimizationCopilotCardContent(
             }
         }
 
+        val clarifying = extractClarifyingQuestions(state.latestSolution)
+        if (clarifying.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                clarifying.forEachIndexed { idx, q ->
+                    AssistChip(
+                        onClick = { vm.updatePrompt(q) },
+                        label = { Text(q) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("chip-clarify-$idx")
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedTextField(
             value = state.prompt,
-            onValueChange = onPromptChange,
+            onValueChange = { vm.updatePrompt(it) },
             label = { Text(promptLabel) },
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("input-optimization-prompt")
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedTextField(
+            value = state.surveyFeedback,
+            onValueChange = { vm.updateSurveyFeedback(it) },
+            label = { Text(feedbackLabel) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("input-survey-feedback")
         )
         Spacer(modifier = Modifier.height(8.dp))
         Row(
@@ -515,7 +622,7 @@ private fun OptimizationCopilotCardContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Button(
-                onClick = onSubmitPrompt,
+                onClick = { vm.submitPrompt() },
                 enabled = !state.isLoading && state.prompt.isNotBlank(),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
@@ -524,7 +631,7 @@ private fun OptimizationCopilotCardContent(
                 Text(solveButtonLabel)
             }
             OutlinedButton(
-                onClick = onSubmitSurvey,
+                onClick = { vm.submitSurvey() },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("btn-submit-survey")
@@ -542,13 +649,12 @@ private fun OptimizationCopilotCardContent(
 }
 
 /**
- * Renders loading progress, error cards, survey confirmation, quick action report, and DES baseline header.
+ * Renders loading progress, error cards, survey confirmation, and quick action report.
  *
  * @param state Current [OptimizationUiState].
  */
 @Composable
 private fun OptimizationStatusAndSolutionHeaderSection(state: OptimizationUiState) {
-    val desBaselineTitle = stringResource(Res.string.optimization_des_baseline_title)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (state.isLoading) {
             Row(
@@ -607,6 +713,85 @@ private fun OptimizationStatusAndSolutionHeaderSection(state: OptimizationUiStat
                         text = report.summaryMarkdown,
                         style = MaterialTheme.typography.bodySmall
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Renders Model Compendium benchmark bars, Federated DP summary, solved MPAX schedule preview,
+ * and the DES Expert Baseline section header.
+ *
+ * @param state Current [OptimizationUiState].
+ */
+@Composable
+private fun OptimizationCompendiumAndScheduleSection(state: OptimizationUiState) {
+    val desBaselineTitle = stringResource(Res.string.optimization_des_baseline_title)
+    val scheduleTitle = stringResource(Res.string.optimization_schedule_preview_title)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        state.modelComparison?.let { comp ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("kmp-model-comparison-card")
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = stringResource(
+                            Res.string.optimization_compendium_gain_summary,
+                            comp.fineTunedMeanCompositePct.toString(),
+                            comp.outOfBoxMeanCompositePct.toString(),
+                            comp.fineTunedGainPct.toString()
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    comp.models.forEach { m ->
+                        Text(
+                            text = "${m.displayName}: ${m.meanCompositeScore}%",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        }
+
+        state.federatedStatus?.let { fed ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("kmp-federated-status-card")
+            ) {
+                Text(
+                    text = stringResource(
+                        Res.string.optimization_federated_summary,
+                        fed.participatingInstitutions.size.toString(),
+                        fed.totalHospitalBedsCovered.toString(),
+                        fed.dpEpsilon.toString()
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        val scheduleLines = extractScheduleSummaryLines(state.latestSolution)
+        if (scheduleLines.isNotEmpty()) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("kmp-schedule-preview-card")
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = scheduleTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    scheduleLines.forEach { line ->
+                        Text(text = line, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }

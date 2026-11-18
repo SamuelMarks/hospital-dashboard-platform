@@ -72,9 +72,29 @@ import { QuickActionType } from './optimization.store';
           data-testid="input-optimization-prompt"
         ></textarea>
         <div class="alpha-composer-actions">
-          <span i18n class="composer-context-badge">
-            Active Model: <strong>{{ selectedModelId() }}</strong>
-          </span>
+          <div class="composer-left-tools">
+            <label
+              class="alpha-attach-btn"
+              for="custom-census-csv-input"
+              i18n-aria-label
+              aria-label="Attach non-PHI hospital census CSV"
+              data-testid="btn-attach-census-csv"
+            >
+              <mat-icon aria-hidden="true">attach_file</mat-icon>
+              <span i18n class="attach-label">Attach Non-PHI CSV</span>
+            </label>
+            <input
+              id="custom-census-csv-input"
+              type="file"
+              [attr.accept]="'.csv,text/csv'"
+              class="sr-only"
+              (change)="onCsvFileSelected($event)"
+              data-testid="input-census-csv-file"
+            />
+            <span i18n class="composer-context-badge">
+              Active Model: <strong>{{ selectedModelId() }}</strong>
+            </span>
+          </div>
           <button
             type="submit"
             class="alpha-send-btn"
@@ -88,6 +108,28 @@ import { QuickActionType } from './optimization.store';
         </div>
       </form>
       <p i18n class="alpha-disclaimer">LLMs can make mistakes. Check important info.</p>
+
+      @if (clarifyingQuestions().length > 0) {
+        <div
+          class="clarifying-bar"
+          role="region"
+          i18n-aria-label
+          aria-label="Clarifying questions from Copilot"
+          data-testid="clarifying-questions-bar"
+        >
+          <span i18n class="suggestions-label">Clarify operational target:</span>
+          @for (q of clarifyingQuestions(); track q) {
+            <button
+              type="button"
+              class="suggestion-pill"
+              (click)="applySuggestion.emit(q)"
+              data-testid="btn-clarifying-question"
+            >
+              {{ q }}
+            </button>
+          }
+        </div>
+      }
 
       @if (followUpSuggestions().length > 0) {
         <div
@@ -143,11 +185,26 @@ import { QuickActionType } from './optimization.store';
         font-size: 14px;
       }
       .quick-actions-grid,
-      .suggestions-bar {
+      .suggestions-bar,
+      .clarifying-bar,
+      .composer-left-tools {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         gap: 10px;
+      }
+      .alpha-attach-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--sys-surface-border);
+        background: var(--sys-surface-variant);
+        color: var(--sys-on-surface-variant);
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
       }
       .quick-action-chip {
         display: inline-flex;
@@ -235,6 +292,8 @@ export class OptimizationQuickActionsBarComponent {
   readonly isLoading = input<boolean>(false);
   /** Suggested follow-up natural-language iterations. */
   readonly followUpSuggestions = input<readonly string[]>([]);
+  /** Clarifying questions surfaced when the clinician's prompt is underspecified. */
+  readonly clarifyingQuestions = input<readonly string[]>([]);
 
   /** Emits the selected Quick Action identifier when clicked. */
   readonly executeQuickAction = output<QuickActionType>();
@@ -242,6 +301,8 @@ export class OptimizationQuickActionsBarComponent {
   readonly submitPrompt = output<void>();
   /** Emits a follow-up suggestion string when clicked. */
   readonly applySuggestion = output<string>();
+  /** Emits non-PHI hospital census CSV text uploaded by clinic/hospital staff. */
+  readonly uploadCensusCsv = output<{ hospitalName: string; csvText: string }>();
 
   /** Signal Form validating that `prompt` is non-empty. */
   readonly promptForm = form(this.prompt, (f) => {
@@ -254,5 +315,34 @@ export class OptimizationQuickActionsBarComponent {
   handleSubmit(): void {
     if (this.promptForm().invalid() || !this.prompt().trim()) return;
     this.submitPrompt.emit();
+  }
+
+  /**
+   * Emits normalized `{ hospitalName, csvText }` when non-empty CSV text is provided.
+   *
+   * @param rawFileName - Source CSV filename.
+   * @param csvText - Raw CSV text content.
+   */
+  emitCsvPayload(rawFileName: string, csvText: string): void {
+    if (!csvText.trim()) return;
+    const hospitalName = rawFileName.replace(/\.csv$/i, '').trim() || 'Custom Partner Hospital';
+    this.uploadCensusCsv.emit({ hospitalName, csvText });
+  }
+
+  /**
+   * Reads a selected `.csv` file from the hidden file input and delegates to `emitCsvPayload`.
+   *
+   * @param event - DOM file input `change` event.
+   */
+  onCsvFileSelected(event: Event): void {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    const file = target.files?.item(0);
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      this.emitCsvPayload(file.name, String(reader.result));
+    };
+    reader.readAsText(file);
   }
 }

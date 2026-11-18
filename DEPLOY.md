@@ -46,18 +46,12 @@ All host, OS, service account (`SERVICE_USER`), filesystem path (`DATA_MOUNT_DIR
 **Windows (`.cmd`):**
 
 ```cmd
-%USERPROFILE%
-epos\libscript\libscript.cmd install-deps libscript.json
-%USERPROFILE%
-epos\libscript\libscript.cmd start libscript.json
-%USERPROFILE%
-epos\libscript\libscript.cmd status libscript.json
-%USERPROFILE%
-epos\libscript\libscript.cmd health libscript.json
-%USERPROFILE%
-epos\libscript\libscript.cmd logs libscript.json
-%USERPROFILE%
-epos\libscript\libscript.cmd stop libscript.json
+%USERPROFILE%\repos\libscript\libscript.cmd install-deps libscript.json
+%USERPROFILE%\repos\libscript\libscript.cmd start libscript.json
+%USERPROFILE%\repos\libscript\libscript.cmd status libscript.json
+%USERPROFILE%\repos\libscript\libscript.cmd health libscript.json
+%USERPROFILE%\repos\libscript\libscript.cmd logs libscript.json
+%USERPROFILE%\repos\libscript\libscript.cmd stop libscript.json
 ```
 
 ### Frontend & Kotlin Multiplatform (KMP) Builds (`provision_frontend` & `android-sdk`)

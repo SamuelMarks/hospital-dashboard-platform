@@ -137,6 +137,7 @@ class ModelCompendiumEntrySchema(BaseModel):
       display_name (str): Human-readable model name.
       family (Literal["gemini", "gemma", "medgemma", "vaultgemma", "deepseek", "llama", "litert_odml"]): Model family.
       deployment_target (Literal["gcp_cloud", "tpu_fine_tuned", "local_ollama", "litert_on_device"]): Execution runtime.
+      is_fine_tuned (bool): True when fine-tuned or calibrated in JAX/MaxText on hospital optimization corpora.
       supports_differential_privacy (bool): True for privacy-hardened models such as VaultGemma.
       supports_hot_loading (bool): True if hot-loadable via LiteRT on Android/Chrome.
   """
@@ -147,6 +148,7 @@ class ModelCompendiumEntrySchema(BaseModel):
   display_name: str
   family: Literal["gemini", "gemma", "medgemma", "vaultgemma", "deepseek", "llama", "litert_odml"]
   deployment_target: Literal["gcp_cloud", "tpu_fine_tuned", "local_ollama", "litert_on_device"]
+  is_fine_tuned: bool = False
   supports_differential_privacy: bool = False
   supports_hot_loading: bool = False
 
@@ -439,6 +441,7 @@ class OptimizationSolutionPayload(BaseModel):
       applied_service_constraints (list[ServiceUnitConstraint]): Active Use Case 1 constraints.
       applied_surgical_constraints (list[SurgicalScheduleConstraint]): Active Use Case 2 constraints.
       applied_staffing_constraints (list[StaffingConstraint]): Active Use Case 3 constraints.
+      clarifying_questions (list[str]): Clarifying prompts surfaced when a user's request is underspecified.
   """
 
   model_config = ConfigDict(extra="forbid")
@@ -455,6 +458,7 @@ class OptimizationSolutionPayload(BaseModel):
   applied_service_constraints: list[ServiceUnitConstraint] = Field(default_factory=list)
   applied_surgical_constraints: list[SurgicalScheduleConstraint] = Field(default_factory=list)
   applied_staffing_constraints: list[StaffingConstraint] = Field(default_factory=list)
+  clarifying_questions: list[str] = Field(default_factory=list)
 
 
 class QuickActionExecutionRequest(BaseModel):
@@ -464,12 +468,16 @@ class QuickActionExecutionRequest(BaseModel):
   Attributes:
       institution_id (str): Target hospital institution profile ID.
       use_case (OptimizationUseCase): Active optimization use case.
+      unit_filter (str | None): Optional specific hospital unit filter for targeted census queries.
+      service_filter (str | None): Optional specific clinical service filter for targeted census queries.
   """
 
   model_config = ConfigDict(extra="forbid")
 
   institution_id: str = "stanford_childrens"
   use_case: OptimizationUseCase = "service_unit"
+  unit_filter: str | None = None
+  service_filter: str | None = None
 
 
 class QuickActionExecutionResponse(BaseModel):
@@ -579,6 +587,7 @@ class OptimizationIterationResponse(BaseModel):
       model_id (str): Model identifier that translated constraints and explained the solution.
       assistant_explanation (str): Transparent, clinician-friendly explanation of the MPAX optimization result.
       follow_up_suggestions (list[str]): Suggested next-step prompts for iterative refinement.
+      clarifying_questions (list[str]): Clarifying questions when user specifications are ambiguous.
       solution (OptimizationSolutionPayload): Deterministic JAX/MPAX solution and DES baseline evaluation.
       latency_ms (int): End-to-end turn execution time in milliseconds.
       created_at (datetime): Turn completion timestamp.
@@ -594,6 +603,7 @@ class OptimizationIterationResponse(BaseModel):
   model_id: str
   assistant_explanation: str
   follow_up_suggestions: list[str] = Field(default_factory=list)
+  clarifying_questions: list[str] = Field(default_factory=list)
   solution: OptimizationSolutionPayload
   latency_ms: int
   created_at: datetime
@@ -740,12 +750,237 @@ class OptimizationBenchmarkScenarioSchema(BaseModel):
   expert_baseline_metrics: dict[str, float]
 
 
+class FederatedNodeContributionSchema(BaseModel):
+  """
+  Non-PHI parameter contribution summary from a single partner hospital federated node.
+
+  Attributes:
+      institution_id (str): Partner hospital identifier.
+      short_name (str): Concise hospital display name.
+      licensed_beds (int): Total licensed inpatient beds weighting the federated average.
+      sample_weight (float): Normalized aggregation weight in `(0, 1]`.
+      clipped_l2_norm (float): L2 norm of local LOS/seasonal prior vector after DP clipping.
+  """
+
+  model_config = ConfigDict(extra="forbid")
+
+  institution_id: str
+  short_name: str
+  licensed_beds: int
+  sample_weight: float
+  clipped_l2_norm: float
+
+
+class FederatedAggregationRequest(BaseModel):
+  """
+  Request payload for running a privacy-preserving Federated Learning + Differential Privacy round.
+
+  Attributes:
+      institution_ids (list[str]): Participating partner hospital IDs (defaults to all enabled nodes when empty).
+      dp_epsilon (float): Differential privacy budget epsilon (> 0).
+      dp_delta (float): Differential privacy failure probability delta in `(0, 1)`.
+      clip_norm (float): Maximum L2 sensitivity norm applied to each institution's local prior vector.
+  """
+
+  model_config = ConfigDict(extra="forbid")
+
+  institution_ids: list[str] = Field(default_factory=list)
+  dp_epsilon: float = Field(default=2.0, gt=0.0, le=50.0)
+  dp_delta: float = Field(default=1e-5, gt=0.0, lt=1.0)
+  clip_norm: float = Field(default=8.0, gt=0.0, le=100.0)
+
+
+class FederatedAggregationResponse(BaseModel):
+  """
+  Result of privacy-preserving multi-institutional Federated Averaging (`FedAvg` + Gaussian DP).
+
+  Attributes:
+      participating_institutions (list[str]): Partner hospital IDs included in the aggregation round.
+      total_hospital_beds_covered (int): Sum of licensed inpatient beds across participating institutions.
+      dp_epsilon (float): Applied Differential Privacy epsilon budget.
+      dp_delta (float): Applied Differential Privacy delta bound.
+      noise_sigma (float): Calibrated Gaussian mechanism standard deviation applied to aggregated priors.
+      aggregated_los_priors_days (list[float]): Privacy-preserving consensus post-op/inpatient LOS priors (days).
+      aggregated_seasonal_multipliers (list[float]): Consensus Winter/Spring-Fall/Summer seasonal multipliers.
+      zero_phi_verified (bool): Guaranteed True because only aggregate operational priors are exchanged.
+      node_contributions (list[FederatedNodeContributionSchema]): Per-institution weight and norm diagnostics.
+  """
+
+  model_config = ConfigDict(extra="forbid")
+
+  participating_institutions: list[str]
+  total_hospital_beds_covered: int
+  dp_epsilon: float
+  dp_delta: float
+  noise_sigma: float
+  aggregated_los_priors_days: list[float]
+  aggregated_seasonal_multipliers: list[float]
+  zero_phi_verified: bool = True
+  node_contributions: list[FederatedNodeContributionSchema]
+
+
+class CustomCensusRowInput(BaseModel):
+  """
+  Single non-PHI unit-by-service patient-day record uploaded by hospital/clinic staff.
+
+  Attributes:
+      unit (str): Hospital unit label (e.g., `'PCU 350'`).
+      service (str): Clinical service name (e.g., `'General Pediatrics'`).
+      patient_days (float): Total patient days over the reporting window (>= 0).
+      licensed_beds (int): Physical bed capacity of `unit` (>= 1).
+      is_home_unit (bool): Whether `unit` is a designated home unit for `service`.
+  """
+
+  model_config = ConfigDict(extra="forbid")
+
+  unit: str
+  service: str
+  patient_days: float = Field(ge=0.0)
+  licensed_beds: int = Field(ge=1)
+  is_home_unit: bool = True
+
+
+class CustomCensusUploadRequest(BaseModel):
+  """
+  Request payload allowing non-technical hospital/clinic staff to upload non-PHI census CSV or JSON rows,
+
+  calibrate operational parameters, and immediately solve a Use Case 1 MPAX bed reassignment.
+
+  Attributes:
+      hospital_name (str): Display name for the custom hospital/clinic dataset.
+      csv_text (str | None): Optional CSV text with headers `unit,service,patient_days,licensed_beds,is_home_unit`.
+      rows (list[CustomCensusRowInput]): Optional structured census rows (used when `csv_text` is omitted).
+      prompt (str | None): Optional natural-language constraint prompt applied to the custom census solve.
+  """
+
+  model_config = ConfigDict(extra="forbid")
+
+  hospital_name: str = "Custom Partner Hospital"
+  csv_text: str | None = None
+  rows: list[CustomCensusRowInput] = Field(default_factory=list)
+  prompt: str | None = None
+
+
+class TpuOperationalCostEstimate(BaseModel):
+  """
+  Annual operational data footprint and Google Cloud TFRC TPU spot-cost estimate
+
+  implementing the Cost formula in `MPAX_PROJECT_PLAN_ADDENDUM.md`.
+
+  Attributes:
+      licensed_beds (int): Total licensed inpatient beds.
+      annual_discrete_data_points (int): `licensed_beds * 365 * 10` discrete operational data points per year.
+      under_three_million_points_target (bool): True when `< 3,000,000` discrete points/yr (e.g., ~700-bed SHC = 2.555M).
+      estimated_tfrc_spot_hours_per_year (float): Estimated annual TPU spot compute hours for MPAX + LoRA refreshes.
+      estimated_annual_gcp_storage_compute_usd (float): Estimated annual cloud compute/storage cost in USD.
+  """
+
+  model_config = ConfigDict(extra="forbid")
+
+  licensed_beds: int
+  annual_discrete_data_points: int
+  under_three_million_points_target: bool
+  estimated_tfrc_spot_hours_per_year: float
+  estimated_annual_gcp_storage_compute_usd: float
+
+
+class CustomCensusCalibrationResponse(BaseModel):
+  """
+  Response returned after screening, calibrating, and solving a custom non-PHI hospital census upload.
+
+  Attributes:
+      hospital_name (str): Calibrated hospital name.
+      zero_phi_screen_passed (bool): Guaranteed True when PHI column/pattern screening succeeds.
+      derived_profile (InstitutionProfileSchema): Derived non-PHI hospital institution profile.
+      lora_adapter_norm (float): Frobenius norm of the JAX LoRA calibration update computed on local priors.
+      footprint_estimate (TpuOperationalCostEstimate): Annual discrete data-point and TPU spot-cost summary.
+      solution (OptimizationSolutionPayload): Solved JAX/MPAX service-unit bed allocation on the custom dataset.
+  """
+
+  model_config = ConfigDict(extra="forbid")
+
+  hospital_name: str
+  zero_phi_screen_passed: bool = True
+  derived_profile: InstitutionProfileSchema
+  lora_adapter_norm: float
+  footprint_estimate: TpuOperationalCostEstimate
+  solution: OptimizationSolutionPayload
+
+
+class ModelBenchmarkSummaryItem(BaseModel):
+  """
+  Aggregated reproducible benchmark score for a single LLM or LiteRT model across all 3 hospital use cases.
+
+  Attributes:
+      model_id (str): Canonical model identifier.
+      display_name (str): Human-readable model name.
+      family (str): Model family (`gemini`, `gemma`, `medgemma`, `vaultgemma`, `deepseek`, `llama`, `litert_odml`).
+      is_fine_tuned (bool): True if JAX/MaxText/TPU fine-tuned on hospital optimization tasks; False if out-of-the-box.
+      supports_differential_privacy (bool): True if trained/inferred with Differential Privacy guarantees.
+      supports_hot_loading (bool): True if hot-loadable via LiteRT on Android and Chrome.
+      mean_constraint_f1_score (float): Mean constraint translation F1 accuracy (%) across benchmark scenarios.
+      mean_expert_attainment_pct (float): Mean attainment (%) of the JAX DES Expert Baseline improvement.
+      mean_explanation_faithfulness_score (float): Mean clinical metric citation faithfulness (%).
+      mean_composite_score (float): Weighted composite benchmark score (%).
+      mean_latency_ms (float): Representative inference + MPAX solve latency in milliseconds.
+  """
+
+  model_config = ConfigDict(extra="forbid")
+
+  model_id: str
+  display_name: str
+  family: str
+  is_fine_tuned: bool
+  supports_differential_privacy: bool
+  supports_hot_loading: bool
+  mean_constraint_f1_score: float
+  mean_expert_attainment_pct: float
+  mean_explanation_faithfulness_score: float
+  mean_composite_score: float
+  mean_latency_ms: float
+
+
+class ModelComparisonReportResponse(BaseModel):
+  """
+  Reproducible comparative model evaluation report and chart dataset (`MPAX_PROJECT_PLAN_ADDENDUM.md`).
+
+  Attributes:
+      scenario_count (int): Number of benchmark scenarios evaluated across Use Cases 1, 2, and 3.
+      models (list[ModelBenchmarkSummaryItem]): Ranked model comparison entries for reproducible graphing.
+      fine_tuned_mean_composite_pct (float): Mean composite score across JAX/TPU fine-tuned healthcare models.
+      out_of_box_mean_composite_pct (float): Mean composite score across out-of-the-box comparator models.
+      fine_tuned_gain_pct (float): Absolute percentage-point gain of fine-tuned models over out-of-the-box baselines.
+      maxtext_tpu_summary (str): Summary of the JAX MaxText TPU v5e/v5p training & Keras compendium configuration.
+      reference_hospital_footprint (TpuOperationalCostEstimate): Reference ~700-bed Stanford Health Care footprint.
+      kaggle_export_ready (bool): True indicating non-PHI benchmark & adapter artifacts are ready for open release.
+  """
+
+  model_config = ConfigDict(extra="forbid")
+
+  scenario_count: int
+  models: list[ModelBenchmarkSummaryItem]
+  fine_tuned_mean_composite_pct: float
+  out_of_box_mean_composite_pct: float
+  fine_tuned_gain_pct: float
+  maxtext_tpu_summary: str
+  reference_hospital_footprint: TpuOperationalCostEstimate
+  kaggle_export_ready: bool = True
+
+
 __all__ = [
   "VALID_QUICK_ACTIONS",
   "VALID_USE_CASES",
+  "CustomCensusCalibrationResponse",
+  "CustomCensusRowInput",
+  "CustomCensusUploadRequest",
   "DesEvaluationSummary",
   "ExpertBaselineMetricItem",
+  "FederatedAggregationRequest",
+  "FederatedAggregationResponse",
+  "FederatedNodeContributionSchema",
   "InstitutionProfileSchema",
+  "ModelBenchmarkSummaryItem",
+  "ModelComparisonReportResponse",
   "ModelCompendiumEntrySchema",
   "OptimizationBenchmarkScenarioSchema",
   "OptimizationEvaluationSummaryResponse",
@@ -769,6 +1004,7 @@ __all__ = [
   "StaffingShiftAssignmentRow",
   "SurgicalBlockAssignmentRow",
   "SurgicalScheduleConstraint",
+  "TpuOperationalCostEstimate",
   "validate_quick_action_result",
   "validate_use_case_result",
 ]

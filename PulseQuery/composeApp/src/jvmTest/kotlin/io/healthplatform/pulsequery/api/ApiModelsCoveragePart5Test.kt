@@ -53,7 +53,7 @@ class ApiModelsCoveragePart5Test {
         assertEquals(fullModelCandidateResponse.latencyMs, decModelCandidateResponse.latencyMs)
         assertTrue(runCatching { ApiClient.JSON_DEFAULT.decodeFromString(ModelCandidateResponse.serializer(), "{}") }.isFailure)
         val minModelCompendiumEntrySchema = ModelCompendiumEntrySchema(modelId = "v1", displayName = "v1", family = ModelCompendiumEntrySchema.Family.litert_odml, deploymentTarget = ModelCompendiumEntrySchema.DeploymentTarget.litert_on_device)
-        val fullModelCompendiumEntrySchema = ModelCompendiumEntrySchema(modelId = "v1", displayName = "v1", family = ModelCompendiumEntrySchema.Family.litert_odml, deploymentTarget = ModelCompendiumEntrySchema.DeploymentTarget.litert_on_device, supportsDifferentialPrivacy = true, supportsHotLoading = true)
+        val fullModelCompendiumEntrySchema = ModelCompendiumEntrySchema(modelId = "v1", displayName = "v1", family = ModelCompendiumEntrySchema.Family.litert_odml, deploymentTarget = ModelCompendiumEntrySchema.DeploymentTarget.litert_on_device, isFineTuned = true, supportsDifferentialPrivacy = true, supportsHotLoading = true)
         val encMinModelCompendiumEntrySchema = ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.serializer(), minModelCompendiumEntrySchema)
         val encDefModelCompendiumEntrySchema = jsonEncodeDefaults.encodeToString(ModelCompendiumEntrySchema.serializer(), minModelCompendiumEntrySchema)
         val encFullModelCompendiumEntrySchema = ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.serializer(), fullModelCompendiumEntrySchema)
@@ -64,6 +64,7 @@ class ApiModelsCoveragePart5Test {
         assertEquals(fullModelCompendiumEntrySchema.displayName, decModelCompendiumEntrySchema.displayName)
         assertEquals(fullModelCompendiumEntrySchema.family, decModelCompendiumEntrySchema.family)
         assertEquals(fullModelCompendiumEntrySchema.deploymentTarget, decModelCompendiumEntrySchema.deploymentTarget)
+        assertEquals(fullModelCompendiumEntrySchema.isFineTuned, decModelCompendiumEntrySchema.isFineTuned)
         assertEquals(fullModelCompendiumEntrySchema.supportsDifferentialPrivacy, decModelCompendiumEntrySchema.supportsDifferentialPrivacy)
         assertEquals(fullModelCompendiumEntrySchema.supportsHotLoading, decModelCompendiumEntrySchema.supportsHotLoading)
         assertTrue(runCatching { ApiClient.JSON_DEFAULT.decodeFromString(ModelCompendiumEntrySchema.serializer(), "{}") }.isFailure)
@@ -132,7 +133,7 @@ class ApiModelsCoveragePart5Test {
         assertEquals(fullOptimizationIterationRequest.resetConstraints, decOptimizationIterationRequest.resetConstraints)
         assertTrue(runCatching { ApiClient.JSON_DEFAULT.decodeFromString(OptimizationIterationRequest.serializer(), "{}") }.isFailure)
         val minOptimizationIterationResponse = OptimizationIterationResponse(id = "v1", sessionId = "v1", turnIndex = 42, userPrompt = "v1", modelId = "v1", assistantExplanation = "v1", solution = OptimizationSolutionPayload(useCase = OptimizationSolutionPayload.UseCase.staffing_optimization, objectiveValue = 42.5, solveTimeMs = 42.5, desEvaluation = DesEvaluationSummary(useCase = DesEvaluationSummary.UseCase.staffing_optimization, overallExpertGapPct = 42.5, metrics = listOf(ExpertBaselineMetricItem(metricKey = "v1", label = "v1", unitLabel = "v1", manualHistoricalValue = 42.5, expertBaselineValue = 42.5, llmMpaxValue = 42.5, improvementVsManualPct = 42.5, expertAttainmentPct = 42.5)))), latencyMs = 42, createdAt = Instant.parse("2026-11-14T12:00:00Z"))
-        val fullOptimizationIterationResponse = OptimizationIterationResponse(id = "v1", sessionId = "v1", turnIndex = 42, userPrompt = "v1", modelId = "v1", assistantExplanation = "v1", solution = OptimizationSolutionPayload(useCase = OptimizationSolutionPayload.UseCase.staffing_optimization, objectiveValue = 42.5, solveTimeMs = 42.5, desEvaluation = DesEvaluationSummary(useCase = DesEvaluationSummary.UseCase.staffing_optimization, overallExpertGapPct = 42.5, metrics = listOf(ExpertBaselineMetricItem(metricKey = "v1", label = "v1", unitLabel = "v1", manualHistoricalValue = 42.5, expertBaselineValue = 42.5, llmMpaxValue = 42.5, improvementVsManualPct = 42.5, expertAttainmentPct = 42.5)))), latencyMs = 42, createdAt = Instant.parse("2026-11-14T12:00:00Z"), quickActionId = "v1", followUpSuggestions = listOf("v1"))
+        val fullOptimizationIterationResponse = OptimizationIterationResponse(id = "v1", sessionId = "v1", turnIndex = 42, userPrompt = "v1", modelId = "v1", assistantExplanation = "v1", solution = OptimizationSolutionPayload(useCase = OptimizationSolutionPayload.UseCase.staffing_optimization, objectiveValue = 42.5, solveTimeMs = 42.5, desEvaluation = DesEvaluationSummary(useCase = DesEvaluationSummary.UseCase.staffing_optimization, overallExpertGapPct = 42.5, metrics = listOf(ExpertBaselineMetricItem(metricKey = "v1", label = "v1", unitLabel = "v1", manualHistoricalValue = 42.5, expertBaselineValue = 42.5, llmMpaxValue = 42.5, improvementVsManualPct = 42.5, expertAttainmentPct = 42.5)))), latencyMs = 42, createdAt = Instant.parse("2026-11-14T12:00:00Z"), quickActionId = "v1", followUpSuggestions = listOf("v1"), clarifyingQuestions = listOf("q1"))
         val encMinOptimizationIterationResponse = ApiClient.JSON_DEFAULT.encodeToString(OptimizationIterationResponse.serializer(), minOptimizationIterationResponse)
         val encDefOptimizationIterationResponse = jsonEncodeDefaults.encodeToString(OptimizationIterationResponse.serializer(), minOptimizationIterationResponse)
         val encFullOptimizationIterationResponse = ApiClient.JSON_DEFAULT.encodeToString(OptimizationIterationResponse.serializer(), fullOptimizationIterationResponse)
@@ -150,6 +151,7 @@ class ApiModelsCoveragePart5Test {
         assertEquals(fullOptimizationIterationResponse.createdAt, decOptimizationIterationResponse.createdAt)
         assertEquals(fullOptimizationIterationResponse.quickActionId, decOptimizationIterationResponse.quickActionId)
         assertEquals(fullOptimizationIterationResponse.followUpSuggestions, decOptimizationIterationResponse.followUpSuggestions)
+        assertEquals(fullOptimizationIterationResponse.clarifyingQuestions, decOptimizationIterationResponse.clarifyingQuestions)
         assertTrue(runCatching { ApiClient.JSON_DEFAULT.decodeFromString(OptimizationIterationResponse.serializer(), "{}") }.isFailure)
     }
 

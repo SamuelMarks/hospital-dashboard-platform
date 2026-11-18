@@ -41,11 +41,11 @@ Located in `pulse-query-backend/tests`. Focuses on API logic, SQL Security AST v
   uv run pytest
   ```
 - **Coverage:**
-  - Line coverage is enforced at 100% via pytest-cov (runs with `uv run pytest`).
-  - Doc coverage: `uv run interrogate src/app`
+  - Line and branch coverage are enforced at 100% via `pytest-cov` (`--cov-branch --cov-fail-under=100`, configured automatically in `uv run pytest`).
+  - Doc coverage: `uv run interrogate -vv --fail-under=100 src/app scripts tests ../scripts` and AST docstring checks (`tests/test_docstring_coverage.py`).
 - **Critical Suites:**
-  - `test_runner_sql_security.py`: Ensures `sqlglot` effectively blocks destructive queries (DROP, DELETE).
-  - `test_mpax_bridge.py`: Verifies the JAX optimization solver logic.
+  - `test_duckdb_security.py`: Ensures `sqlglot` AST validation effectively blocks destructive queries (`DROP`, `DELETE`, `ATTACH`, etc.).
+  - `test_optimization_platform.py`: Verifies the JAX/MPAX solvers (Use Cases 1–3), 1D U-Net + Transformer forecaster, vectorized DES & propensity matching, Federated DP learning, zero-PHI custom census uploads, and LiteRT INT4 scoring.
   - `test_execution_api_caching.py`: Validates that the custom LRU cache prevents redundant OLAP queries.
 
 ### 2. Frontend Tests (Vitest)
@@ -68,10 +68,10 @@ Located in `PulseQuery/composeApp/src/commonTest` and `PulseQuery/composeApp/src
 - **Command:**
   ```bash
   cd PulseQuery
-  ./gradlew detekt check koverVerify
+  ./gradlew detekt ktlintCheck dokkaGenerate koverVerify
   ```
 - **Coverage:**
-  - Enforces 100% line, instruction, and branch coverage via Kover alongside zero Detekt findings and 100% KDoc coverage.
+  - Enforces 100% line, instruction, and branch coverage via Kover alongside zero Detekt/ktlint findings, strict `kotlin.Result` error handling, trilingual (`en`/`es`/`fr`) resource parity, and 100% Dokka KDoc coverage.
 
 ### 4. E2E Tests (Playwright)
 

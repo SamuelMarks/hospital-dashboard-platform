@@ -159,6 +159,12 @@ class OptimizationViewModelTest {
             path.endsWith("/surveys") -> """
                 {"id":"surv-1","user_id":"u-1","session_id":"sess-1","use_case":"service_unit","role_category":"Physician","score_vs_manual_process":5,"score_vs_other_workflow_tech":5,"interpretability_score":5,"qualitative_feedback":"Great","created_at":"2026-10-30T00:00:00Z"}
             """.trimIndent()
+            path.endsWith("/benchmarks/comparison") -> """
+                {"scenario_count":15,"models":[{"model_id":"medgemma-27b-text-it","display_name":"MedGemma 27B","family":"medgemma","is_fine_tuned":true,"supports_differential_privacy":false,"supports_hot_loading":false,"mean_constraint_f1_score":98.0,"mean_expert_attainment_pct":97.0,"mean_explanation_faithfulness_score":100.0,"mean_composite_score":97.9,"mean_latency_ms":49.5}],"fine_tuned_mean_composite_pct":97.9,"out_of_box_mean_composite_pct":80.2,"fine_tuned_gain_pct":17.7,"maxtext_tpu_summary":"MaxText","reference_hospital_footprint":{"licensed_beds":700,"annual_discrete_data_points":2555000,"under_three_million_points_target":true,"estimated_tfrc_spot_hours_per_year":18.5,"estimated_annual_gcp_storage_compute_usd":57.5},"kaggle_export_ready":true}
+            """.trimIndent()
+            path.endsWith("/federated/status") || path.endsWith("/federated/aggregate") -> """
+                {"participating_institutions":["stanford_childrens","chop"],"total_hospital_beds_covered":702,"dp_epsilon":2.0,"dp_delta":0.00001,"noise_sigma":0.1,"aggregated_los_priors_days":[3.4,2.1],"aggregated_seasonal_multipliers":[1.1,1.0,0.9],"zero_phi_verified":true,"node_contributions":[]}
+            """.trimIndent()
             else -> "{}"
         }
         respond(
@@ -453,6 +459,32 @@ class OptimizationViewModelTest {
         assertTrue(vm.performSubmitSurvey(SurveyScore(5), SurveyScore(5), SurveyScore(5), "").isFailure)
         assertEquals(UiErrorKey.SURVEY_SUBMISSION_FAILED, vm.state.value.errorMessage?.key)
 
+        assertTrue(vm.performLoadCompendiumAndFederation().isFailure)
+        assertTrue(vm.performRunFederatedRound().isFailure)
+        assertTrue(vm.performRunFederatedRound(1.5).isFailure)
+
+        // Partial compendium load where /benchmarks/comparison succeeds and /federated/status fails
+        val compOnlyEngine = MockEngine { req ->
+            if (req.url.encodedPath.endsWith("/benchmarks/comparison")) {
+                respond(
+                    content = """{"scenario_count":5,"models":[],"fine_tuned_mean_composite_pct":95.0,"out_of_box_mean_composite_pct":80.0,"fine_tuned_gain_pct":15.0,"maxtext_tpu_summary":"MaxText","reference_hospital_footprint":{"licensed_beds":700,"annual_discrete_data_points":2555000,"under_three_million_points_target":true,"estimated_tfrc_spot_hours_per_year":18.5,"estimated_annual_gcp_storage_compute_usd":57.5},"kaggle_export_ready":true}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            } else {
+                respond(
+                    content = """{"detail":"Fed offline"}""",
+                    status = HttpStatusCode.InternalServerError,
+                    headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                )
+            }
+        }
+        val vmCompPartial = OptimizationViewModel(
+            scope = this,
+            optimizationApi = OptimizationApi(baseUrl = "http://localhost", httpClient = createClient(compOnlyEngine))
+        )
+        assertTrue(vmCompPartial.performLoadCompendiumAndFederation().isFailure)
+
         // Fallback stateless solve fails after session creation succeeds (latestSolution == null),
         // and iterate fails when activeSession is already populated
         val partialSessionJson =
@@ -493,9 +525,18 @@ class OptimizationViewModelTest {
         val okClient = createClient(createSuccessMockEngine())
         AppContainer.setHttpClientForTest(okClient)
         val vmOk = OptimizationViewModel(scope = this)
+        vmOk.updateSurveyFeedback("Streamlines hospital scheduling")
+        assertEquals("Streamlines hospital scheduling", vmOk.state.value.surveyFeedback)
+        assertTrue(vmOk.performLoadCompendiumAndFederation().isSuccess)
+        assertNotNull(vmOk.state.value.modelComparison)
+        assertNotNull(vmOk.state.value.federatedStatus)
+        assertTrue(vmOk.performRunFederatedRound(1.8).isSuccess)
         vmOk.initializeWorkspace()
         vmOk.executeQuickAction(QuickActionId("patient_days_by_unit"))
         vmOk.submitPrompt()
         vmOk.submitSurvey()
+        vmOk.loadCompendiumAndFederation()
+        vmOk.runFederatedRound()
+        vmOk.runFederatedRound(2.5)
     }
 }

@@ -23,7 +23,10 @@ package io.healthplatform.pulsequery.api.apis
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
 import io.healthplatform.pulsequery.api.infrastructure.RequestConfig
 import io.healthplatform.pulsequery.api.infrastructure.RequestMethod
+import io.healthplatform.pulsequery.api.models.FederatedAggregationRequest
+import io.healthplatform.pulsequery.api.models.FederatedAggregationResponse
 import io.healthplatform.pulsequery.api.models.InstitutionProfileSchema
+import io.healthplatform.pulsequery.api.models.ModelComparisonReportResponse
 import io.healthplatform.pulsequery.api.models.ModelCompendiumEntrySchema
 import io.healthplatform.pulsequery.api.models.OptimizationEvaluationSummaryResponse
 import io.healthplatform.pulsequery.api.models.OptimizationIterationRequest
@@ -479,6 +482,98 @@ open class OptimizationApi : ApiClient {
         )
 
         return jsonRequestResult(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        )
+    }
+
+    /**
+     * Get Federated Learning Status
+     * Returns default privacy-preserving Federated Averaging + Differential Privacy consensus priors.
+     * @param token JWT token query parameter for direct browser downloads (optional)
+     * @return Result<FederatedAggregationResponse>
+     */
+    open suspend fun getFederatedLearningStatusApiV1OptimizationFederatedStatusGet(
+        token: kotlin.String? = null
+    ): Result<FederatedAggregationResponse> {
+        val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
+        val localVariableBody = io.ktor.client.utils.EmptyContent
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        token?.apply { localVariableQuery["token"] = listOf("$token") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/api/v1/optimization/federated/status",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return requestResult(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        )
+    }
+
+    /**
+     * Run Federated Learning Round
+     * Executes a parameterized privacy-preserving Federated Learning + Differential Privacy round.
+     * @param federatedAggregationRequest Parameter `federatedAggregationRequest`.
+     * @param token JWT token query parameter for direct browser downloads (optional)
+     * @return Result<FederatedAggregationResponse>
+     */
+    open suspend fun runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost(
+        federatedAggregationRequest: FederatedAggregationRequest,
+        token: kotlin.String? = null
+    ): Result<FederatedAggregationResponse> {
+        val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
+        val localVariableBody = federatedAggregationRequest
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        token?.apply { localVariableQuery["token"] = listOf("$token") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.POST,
+            "/api/v1/optimization/federated/aggregate",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return jsonRequestResult(
+            localVariableConfig,
+            localVariableBody,
+            localVariableAuthNames
+        )
+    }
+
+    /**
+     * Get Optimization Model Comparison
+     * Returns reproducible Out-of-the-Box vs. JAX/TPU Fine-Tuned LLM benchmark metrics.
+     * @param token JWT token query parameter for direct browser downloads (optional)
+     * @return Result<ModelComparisonReportResponse>
+     */
+    open suspend fun getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet(
+        token: kotlin.String? = null
+    ): Result<ModelComparisonReportResponse> {
+        val localVariableAuthNames = listOf<String>("OAuth2PasswordBearer")
+        val localVariableBody = io.ktor.client.utils.EmptyContent
+        val localVariableQuery = mutableMapOf<String, List<String>>()
+        token?.apply { localVariableQuery["token"] = listOf("$token") }
+        val localVariableHeaders = mutableMapOf<String, String>()
+
+        val localVariableConfig = RequestConfig<kotlin.Any?>(
+            RequestMethod.GET,
+            "/api/v1/optimization/benchmarks/comparison",
+            query = localVariableQuery,
+            headers = localVariableHeaders,
+            requiresAuthentication = true,
+        )
+
+        return requestResult(
             localVariableConfig,
             localVariableBody,
             localVariableAuthNames

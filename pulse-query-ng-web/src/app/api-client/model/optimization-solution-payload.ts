@@ -43,6 +43,8 @@ export interface OptimizationSolutionPayload {
   applied_surgical_constraints?: SurgicalScheduleConstraint[];
   /** Property `applied_staffing_constraints`. */
   applied_staffing_constraints?: StaffingConstraint[];
+  /** Property `clarifying_questions`. */
+  clarifying_questions?: string[];
 }
 export namespace OptimizationSolutionPayload {
   /** Generated OpenAPI type definition. */

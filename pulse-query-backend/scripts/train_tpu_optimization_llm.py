@@ -311,6 +311,54 @@ def export_litert_manifest(
   return manifest
 
 
+class MaxTextTpuJobSpecDict(TypedDict):
+  """Typed dictionary describing a JAX MaxText TPU training & inference job specification."""
+
+  run_name: str
+  base_model_family: str
+  maxtext_mesh_axes: list[str]
+  ici_fsdp_parallelism: int
+  ici_tensor_parallelism: int
+  tpu_accelerator_slice: str
+  use_tfrc_spot: bool
+  lora_rank: int
+  dp_epsilon: float | None
+  keras_eval_harness_enabled: bool
+
+
+def build_maxtext_tpu_config(
+  base_model: str = "gemma4:26b",
+  tpu_slice: str = "v5litepod-8",
+  dp_epsilon: float | None = 2.0,
+) -> MaxTextTpuJobSpecDict:
+  """
+  Generates a JAX MaxText TPU v5e/v5p mesh and Keras evaluation harness specification
+
+  implementing Technical Item 2 of `MPAX_PROJECT_PLAN_ADDENDUM.md`.
+
+  Args:
+      base_model (str): Target Gemma / MedGemma / VaultGemma base model identifier.
+      tpu_slice (str): Google Cloud TFRC TPU slice topology (e.g., `'v5litepod-8'`).
+      dp_epsilon (float | None): Optional Differential Privacy epsilon budget (`None` disables DP).
+
+  Returns:
+      MaxTextTpuJobSpecDict: Structured MaxText TPU job configuration.
+  """
+  clean_slug = base_model.replace(":", "-").replace("/", "-")
+  return {
+    "run_name": f"mpax-hospital-opt-{clean_slug}",
+    "base_model_family": base_model,
+    "maxtext_mesh_axes": ["data", "fsdp", "tensor"],
+    "ici_fsdp_parallelism": 4,
+    "ici_tensor_parallelism": 2,
+    "tpu_accelerator_slice": tpu_slice,
+    "use_tfrc_spot": True,
+    "lora_rank": DEFAULT_LORA_RANK,
+    "dp_epsilon": dp_epsilon,
+    "keras_eval_harness_enabled": True,
+  }
+
+
 def main(output_dir: Path | None = None) -> TpuTrainingConfigDict:
   """
   Executes the JAX LoRA curriculum training pass and quantized LiteRT artifact + manifest export.

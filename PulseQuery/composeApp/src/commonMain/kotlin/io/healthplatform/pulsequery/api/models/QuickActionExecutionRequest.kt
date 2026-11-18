@@ -33,11 +33,15 @@ import kotlinx.serialization.json.JsonObject
  *
  * @property institutionId `institutionId` property value.
  * @property useCase `useCase` property value.
+ * @property unitFilter `unitFilter` property value.
+ * @property serviceFilter `serviceFilter` property value.
  */
 @Serializable(with = QuickActionExecutionRequest.Codec::class)
 data class QuickActionExecutionRequest(
     @SerialName(value = "institution_id") val institutionId: kotlin.String? = "stanford_childrens",
-    @SerialName(value = "use_case") val useCase: QuickActionExecutionRequest.UseCase? = UseCase.service_unit
+    @SerialName(value = "use_case") val useCase: QuickActionExecutionRequest.UseCase? = UseCase.service_unit,
+    @SerialName(value = "unit_filter") val unitFilter: kotlin.String? = null,
+    @SerialName(value = "service_filter") val serviceFilter: kotlin.String? = null
 ) {
     /**
      * Values: service_unit,surgical_scheduling,staffing_optimization
@@ -62,12 +66,16 @@ data class QuickActionExecutionRequest(
         override fun fromJsonObject(json: Json, obj: JsonObject): QuickActionExecutionRequest =
             QuickActionExecutionRequest(
                 institutionId = obj.optField(json, "institution_id", strNullSer, "stanford_childrens"),
-                useCase = obj.optField(json, "use_case", useCaseSer, UseCase.service_unit)
+                useCase = obj.optField(json, "use_case", useCaseSer, UseCase.service_unit),
+                unitFilter = obj.optField(json, "unit_filter", strNullSer, null),
+                serviceFilter = obj.optField(json, "service_filter", strNullSer, null)
             )
 
         override fun writeFields(writer: JsonObjectWriter, value: QuickActionExecutionRequest) {
             writer.put("institution_id", strNullSer, value.institutionId, "stanford_childrens")
             writer.put("use_case", useCaseSer, value.useCase, UseCase.service_unit)
+            writer.put("unit_filter", strNullSer, value.unitFilter, null)
+            writer.put("service_filter", strNullSer, value.serviceFilter, null)
         }
     }
 }

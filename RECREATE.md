@@ -53,7 +53,7 @@ The `pulse-query-ng-web/src/app` features map directly to screens in `PulseQuery
 
 ### Hospital Operations Optimization, SQL Editor & Admin (`OptimizationScreen`, `EditorScreen`, `AdminScreen`, `UserManagementScreen`)
 
-- **Optimization (`OptimizationScreen`):** Natural-language copilot for **Service-Unit Assignments**, **Surgical Scheduling (BEDS & POINTS)**, and **Physician & Nurse Staffing** powered by JAX + MPAX and benchmarked against the JAX Discrete Event Simulation (DES) expert baseline, plus LiteRT on-device model management and clinician UX surveys.
+- **Optimization (`OptimizationScreen`):** Natural-language copilot for **Service-Unit Assignments**, **Surgical Scheduling (BEDS & POINTS)**, and **Physician & Nurse Staffing** powered by JAX + MPAX (`r2HPDHG`) and JAX 1D U-Net + Transformer operational forecasting, benchmarked against the JAX Discrete Event Simulation (DES) & propensity-matched expert baseline, with 7-institution Partner Hospital & 7-model selectors, multi-institutional $(\epsilon, \delta)$-Differential Privacy Federated Learning, reproducible Out-of-the-Box vs. JAX/TPU Fine-Tuned model comparison cards, clarifying question chips, solved schedule previews, LiteRT on-device model hot-loading, and clinician UX surveys.
 - **SQL Editor (`EditorScreen`):** Ad-hoc read-only DuckDB SQL runner with tabular result inspection.
 - **Admin (`AdminScreen`, `UserManagementScreen`):** LLM provider configuration, system diagnostics, and RBAC user directory management.
 
@@ -132,7 +132,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["auth"],
         "summary": "Register User",
-        "description": "Registers a new user in the system and provisions their default dashboard.\n\nArgs:\n    user_in (UserCreate): The payload containing email and password.\n    db (AsyncSession): Database session.\n    accept_language (str | None): Optional HTTP `Accept-Language` header for localized error messages.\n\nReturns:\n    User: The newly created user object.\n\nRaises:\n    HTTPException: If email already exists.",
+        "description": "Registers a new user in the system and provisions their default dashboard.\n\nArgs:\n    user_in (UserCreate): The payload containing email and password.\n    db (AsyncSession): Database session.\n    accept_language (str | None): Optional HTTP `Accept-Language` header for localized error messages.\n\nReturns:\n    User: The newly created user object.",
         "operationId": "register_user_api_v1_auth_register_post",
         "parameters": [
           {
@@ -190,7 +190,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["auth"],
         "summary": "Login Access Token",
-        "description": "OAuth2 compatible token login, issuing an access and refresh token pair.\n\nArgs:\n    form_data (OAuth2PasswordRequestForm): Login credentials (username=email).\n    db (AsyncSession): Database session.\n    accept_language (str | None): Optional HTTP `Accept-Language` header for localized error messages.\n\nReturns:\n    Token: Access and refresh tokens.\n\nRaises:\n    HTTPException: 400 on invalid credentials or inactive user.",
+        "description": "OAuth2 compatible token login issuing an access token and setting an `HttpOnly; Secure; SameSite=Strict` refresh cookie.\n\nArgs:\n    response (Response): Outgoing FastAPI HTTP response for setting the `HttpOnly` refresh cookie.\n    form_data (OAuth2PasswordRequestForm): Login credentials (`username=email`).\n    db (AsyncSession): Database session.\n    accept_language (str | None): Optional HTTP `Accept-Language` header for localized error messages.\n\nReturns:\n    Token: Access and refresh tokens.",
         "operationId": "login_access_token_api_v1_auth_login_post",
         "parameters": [
           {
@@ -248,17 +248,42 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["auth"],
         "summary": "Refresh Access Token",
-        "description": "Rotates refresh token and issues a new access and refresh token pair.\n\nArgs:\n    payload (RefreshTokenRequest): Active refresh token.\n    db (AsyncSession): PostgreSQL async database session.\n\nReturns:\n    Token: New rotated access and refresh tokens.\n\nRaises:\n    HTTPException: 401 if refresh token is invalid, expired, or revoked.",
+        "description": "Rotates an active refresh token supplied via `HttpOnly` cookie (or native client JSON body)\n\nand issues a new access token and rotated `HttpOnly; Secure; SameSite=Strict` refresh cookie.\n\nArgs:\n    response (Response): Outgoing FastAPI HTTP response for rotating the `HttpOnly` refresh cookie.\n    db (AsyncSession): PostgreSQL async database session.\n    payload (RefreshTokenRequest | None): Optional JSON refresh token body for native mobile/desktop clients.\n    refresh_cookie (str | None): `HttpOnly` refresh token cookie sent by browser clients.\n\nReturns:\n    Token: New rotated access and refresh tokens.",
         "operationId": "refresh_access_token_api_v1_auth_refresh_post",
+        "parameters": [
+          {
+            "name": "pulse_refresh_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pulse Refresh Token"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RefreshTokenRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RefreshTokenRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -288,17 +313,42 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["auth"],
         "summary": "Revoke Session",
-        "description": "Revokes an active refresh token session.\n\nArgs:\n    payload (RefreshTokenRequest): Refresh token to revoke.\n    db (AsyncSession): PostgreSQL async database session.",
+        "description": "Revokes an active refresh token session from cookie or JSON body and clears the `HttpOnly` cookie.\n\nArgs:\n    response (Response): Outgoing FastAPI HTTP response for expiring the `HttpOnly` refresh cookie.\n    db (AsyncSession): PostgreSQL async database session.\n    payload (RefreshTokenRequest | None): Optional JSON refresh token body for native clients.\n    refresh_cookie (str | None): `HttpOnly` refresh token cookie sent by browser clients.",
         "operationId": "revoke_session_api_v1_auth_revoke_post",
+        "parameters": [
+          {
+            "name": "pulse_refresh_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pulse Refresh Token"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RefreshTokenRequest"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RefreshTokenRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "204": {
@@ -361,7 +411,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["auth"],
         "summary": "Reset Password",
-        "description": "Resets user account password and revokes existing sessions.\n\nArgs:\n    payload (ResetPasswordRequest): Reset token and new password.\n    db (AsyncSession): PostgreSQL async database session.\n\nReturns:\n    PasswordResetResponse: Success confirmation message.\n\nRaises:\n    HTTPException: 400 if reset token is invalid or expired.\n    HTTPException: 404 if the user cannot be located.",
+        "description": "Resets user account password and revokes existing sessions.\n\nArgs:\n    payload (ResetPasswordRequest): Reset token and new password.\n    db (AsyncSession): PostgreSQL async database session.\n\nReturns:\n    PasswordResetResponse: Success confirmation message.",
         "operationId": "reset_password_api_v1_auth_reset_password_post",
         "requestBody": {
           "content": {
@@ -422,10 +472,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -477,10 +527,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -536,10 +586,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -593,10 +643,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -668,10 +718,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -739,10 +789,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -804,10 +854,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -883,10 +933,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -972,10 +1022,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -1046,10 +1096,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -1156,10 +1206,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -1245,10 +1295,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -1319,10 +1369,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -1425,10 +1475,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -1525,10 +1575,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -1604,10 +1654,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -1683,10 +1733,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -1772,10 +1822,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -1867,10 +1917,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -1910,7 +1960,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["execution"],
         "summary": "Refresh Dashboard",
-        "description": "Refreshes data for ALL widgets in a specific dashboard.\nInjects `global_params` into SQL queries before execution.\n\nArgs:\n    dashboard_id (UUID): ID of the target dashboard to refresh.\n    current_user (User): Authenticated user requesting the refresh.\n    db (AsyncSession): PostgreSQL async database session.\n    authorization (str | None): Authorization header for token forwarding.\n    accept_language (str | None): Preferred response language header.\n    global_params (JsonObject): Global filter parameters for queries.\n\nReturns:\n    dict[UUID, WidgetCachePayload]: Map of widget UUID to execution results.",
+        "description": "Refreshes data for ALL widgets in a specific dashboard.\n\nInjects `global_params` into SQL queries before execution.\n\nArgs:\n    dashboard_id (UUID): ID of the target dashboard to refresh.\n    current_user (User): Authenticated user requesting the refresh.\n    db (AsyncSession): PostgreSQL async database session.\n    authorization (str | None): Authorization header for token forwarding.\n    accept_language (str | None): Preferred response language header.\n    global_params (JsonObject): Global filter parameters for queries.\n\nReturns:\n    dict[UUID, WidgetCachePayload]: Map of widget UUID to execution results.",
         "operationId": "refresh_dashboard_api_v1_dashboards__dashboard_id__refresh_post",
         "security": [
           {
@@ -1941,10 +1991,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "authorization",
@@ -2046,7 +2096,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["execution"],
         "summary": "Refresh Widget",
-        "description": "Refreshes data for a SINGLE widget.\nSupports `?force_refresh=true` to bypass cache, optional `natural_text` and `processor`\n(either as query params or inside `WidgetRefreshRequest`), and optional global filter parameters.\n\nArgs:\n    dashboard_id (UUID): Target dashboard ID.\n    widget_id (UUID): Target widget ID within the dashboard.\n    current_user (User): Authenticated user requesting refresh.\n    db (AsyncSession): PostgreSQL async database session.\n    authorization (str | None): Optional authorization header for forwarding.\n    accept_language (str | None): Preferred response language header.\n    force_refresh (bool): Whether to bypass query cache.\n    natural_text (str | None): Optional user-entered natural text or SQL query.\n    processor (str | None): Optional processor override (`'SQL'`, `'ollama:<model>'`, or `'<provider>:<model>'`).\n    refresh_request (WidgetRefreshRequest | None): Optional strongly typed widget refresh request body.\n\nReturns:\n    dict[UUID, WidgetCachePayload]: Dictionary mapping widget ID to query execution payload.",
+        "description": "Refreshes data for a SINGLE widget.\n\nSupports `?force_refresh=true` to bypass cache, optional `natural_text` and `processor`\n(either as query params or inside `WidgetRefreshRequest`), and optional global filter parameters.\n\nArgs:\n    dashboard_id (UUID): Target dashboard ID.\n    widget_id (UUID): Target widget ID within the dashboard.\n    current_user (User): Authenticated user requesting refresh.\n    db (AsyncSession): PostgreSQL async database session.\n    authorization (str | None): Optional authorization header for forwarding.\n    accept_language (str | None): Preferred response language header.\n    force_refresh (bool): Whether to bypass query cache.\n    natural_text (str | None): Optional user-entered natural text or SQL query.\n    processor (str | None): Optional processor override (`'SQL'`, `'ollama:<model>'`, or `'<provider>:<model>'`).\n    refresh_request (WidgetRefreshRequest | None): Optional strongly typed widget refresh request body.\n\nReturns:\n    dict[UUID, WidgetCachePayload]: Dictionary mapping widget ID to query execution payload.",
         "operationId": "refresh_widget_api_v1_dashboards__dashboard_id__widgets__widget_id__refresh_post",
         "security": [
           {
@@ -2129,10 +2179,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "authorization",
@@ -2241,7 +2291,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "get": {
         "tags": ["ai"],
         "summary": "List Available Models",
-        "description": "Returns the list of currently configured LLMs and processors available for the Arena or Widgets.\n\nArgs:\n    current_user (User): Authenticated user session.\n    db (AsyncSession): Active database session.\n    show_all (bool): Whether to bypass admin model visibility filtering.\n    include_sql (bool): Whether to include the `'SQL'` (`SQL [no model]`) processor option.\n    discover_ollama (bool): Whether to dynamically query Ollama `/api/tags` for local models.\n\nReturns:\n    list[ModelInfo]: List of configured LLM combatants and/or SQL processor.",
+        "description": "Returns the list of currently configured LLMs and processors available for the Arena or Widgets.\n\nArgs:\n    current_user (User | None): Optional authenticated user session.\n    db (AsyncSession): Active database session.\n    show_all (bool): Whether to bypass admin model visibility and availability filtering.\n    include_sql (bool): Whether to include the `'SQL'` (`SQL [no model]`) processor option.\n    discover_ollama (bool): Whether to dynamically query Ollama `/api/tags` for local models.\n\nReturns:\n    list[ModelInfo]: List of configured LLM combatants and/or SQL processor.",
         "operationId": "list_available_models_api_v1_ai_models_get",
         "security": [
           {
@@ -2292,10 +2342,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -2330,7 +2380,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "get": {
         "tags": ["ai"],
         "summary": "Get Llm Health",
-        "description": "Probes connection validity across all configured LLM models (`any-llm`, Ollama, `gemma-4-sql`, Gemini)\nand verifies read-only DuckDB analytical readiness.\n\nArgs:\n    current_user (User): Authenticated user session.\n    db (AsyncSession): Active database session.\n    run_smoke_test (bool): Whether to run a 1-token smoke completion against each model.\n\nReturns:\n    LlmHealthSummaryResponse: Aggregated connection status and per-provider telemetry.",
+        "description": "Probes connection validity across all configured LLM models (`any-llm`, Ollama, `gemma-4-sql`, Gemini)\n\nand verifies read-only DuckDB analytical readiness.\n\nArgs:\n    current_user (User): Authenticated user session.\n    db (AsyncSession): Active database session.\n    run_smoke_test (bool): Whether to run a 1-token smoke completion against each model.\n\nReturns:\n    LlmHealthSummaryResponse: Aggregated connection status and per-provider telemetry.",
         "operationId": "get_llm_health_api_v1_ai_health_get",
         "security": [
           {
@@ -2361,10 +2411,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -2416,10 +2466,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -2481,10 +2531,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -2504,6 +2554,136 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ExperimentResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/generate/jobs": {
+      "post": {
+        "tags": ["ai"],
+        "summary": "Create Sql Generation Job",
+        "description": "Dispatches an asynchronous Multi-LLM Arena SQL generation job and immediately returns\n\na `'pending'` `ExperimentJobResponse` for polling via `GET /api/v1/ai/generate/jobs/{job_id}`.\n\nArgs:\n    request (SQLGenerationRequest): The prompt payload.\n    current_user (User): Authenticated user.\n\nReturns:\n    ExperimentJobResponse: Job record with `job_id` and `status='pending'`.",
+        "operationId": "create_sql_generation_job_api_v1_ai_generate_jobs_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JWT token query parameter for stream/export upgrades",
+              "title": "Token"
+            },
+            "description": "JWT token query parameter for stream/export upgrades"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SQLGenerationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/generate/jobs/{job_id}": {
+      "get": {
+        "tags": ["ai"],
+        "summary": "Get Sql Generation Job",
+        "description": "Polls the status of an asynchronous Multi-LLM Arena SQL generation job until `status`\n\ntransitions from `'pending'` to `'complete'` (returning the `experiment` record).\n\nArgs:\n    job_id (UUID): Target Arena generation job UUID.\n    current_user (User): Authenticated user.\n\nReturns:\n    ExperimentJobResponse: Current job status and completed `ExperimentResponse` when ready.",
+        "operationId": "get_sql_generation_job_api_v1_ai_generate_jobs__job_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JWT token query parameter for stream/export upgrades",
+              "title": "Token"
+            },
+            "description": "JWT token query parameter for stream/export upgrades"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentJobResponse"
                 }
               }
             }
@@ -2566,10 +2746,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -2610,7 +2790,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["ai"],
         "summary": "Execute Sql Preview",
-        "description": "Executes SQL (read-only) and returns a small preview result.\nIntended for Arena candidate comparison in the UI.\n\nArgs:\n    request (SQLExecutionRequest): SQL query and optional global filter parameters.\n    current_user (User): Authenticated user session.\n    olap_conn (duckdb.DuckDBPyConnection | None): Optional pre-opened DuckDB connection.\n\nReturns:\n    SQLExecutionResponse: Tabular rows, column names, or error details.",
+        "description": "Executes SQL (read-only) and returns a small preview result.\n\nIntended for Arena candidate comparison in the UI.\n\nArgs:\n    request (SQLExecutionRequest): SQL query and optional global filter parameters.\n    current_user (User): Authenticated user session.\n    olap_conn (duckdb.DuckDBPyConnection | None): Optional pre-opened DuckDB connection.\n\nReturns:\n    SQLExecutionResponse: Tabular rows, column names, or error details.",
         "operationId": "execute_sql_preview_api_v1_ai_execute_post",
         "security": [
           {
@@ -2631,10 +2811,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -2746,10 +2926,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -2803,10 +2983,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -2878,10 +3058,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -2941,10 +3121,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -3014,10 +3194,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -3041,7 +3221,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["templates"],
         "summary": "Instantiate Template",
-        "description": "Instantiates a widget template on the backend by substituting schema defaults\nand user-supplied parameter values into `sql_template`.\n\nArgs:\n    template_id (UUID): Unique identifier of the template to instantiate.\n    payload (TemplateInstantiateRequest): User-supplied parameter values.\n    db (AsyncSession): Database session.\n    current_user (User): Authenticated user session.\n\nReturns:\n    TemplateInstantiateResponse: Rendered SQL query, title, and recommended visualization.\n\nRaises:\n    HTTPException: 404 if the template does not exist.",
+        "description": "Instantiates a widget template on the backend by substituting schema defaults\n\nand user-supplied parameter values into `sql_template`.\n\nArgs:\n    template_id (UUID): Unique identifier of the template to instantiate.\n    payload (TemplateInstantiateRequest): User-supplied parameter values.\n    db (AsyncSession): Database session.\n    current_user (User): Authenticated user session.\n\nReturns:\n    TemplateInstantiateResponse: Rendered SQL query, title, and recommended visualization.\n\nRaises:\n    HTTPException: 404 if the template does not exist.",
         "operationId": "instantiate_template_api_v1_templates__template_id__instantiate_post",
         "security": [
           {
@@ -3072,10 +3252,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -3137,10 +3317,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -3196,10 +3376,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -3273,10 +3453,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -3311,7 +3491,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["optimization"],
         "summary": "Execute Optimization Quick Action",
-        "description": "Executes a deterministic Quick Action (`patient_days_by_unit`, `patient_days_by_service`,\n`combined_analysis`, `summary_statistics`, `optimize_service_units`, `smooth_surgical_schedule`,\nor `optimize_nurse_staffing`).\n\nArgs:\n    action_id (str): Quick Action identifier.\n    request (QuickActionExecutionRequest): Institution and use-case request parameters.\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    QuickActionExecutionResponse: Tabular rows and optional solved MPAX payload.",
+        "description": "Executes a deterministic Quick Action (`patient_days_by_unit`, `patient_days_by_service`,\n\n`combined_analysis`, `summary_statistics`, `optimize_service_units`, `smooth_surgical_schedule`,\nor `optimize_nurse_staffing`).\n\nArgs:\n    action_id (str): Quick Action identifier.\n    request (QuickActionExecutionRequest): Institution and use-case request parameters.\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    QuickActionExecutionResponse: Tabular rows and optional solved MPAX payload.",
         "operationId": "execute_optimization_quick_action_api_v1_optimization_quick_actions__action_id__post",
         "security": [
           {
@@ -3341,10 +3521,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -3385,7 +3565,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["optimization"],
         "summary": "Solve Optimization Stateless",
-        "description": "Solves Use Case 1, Use Case 2, or Use Case 3 statelessly in JAX/MPAX and evaluates\nagainst the JAX Discrete Event Simulation (DES) expert baseline.\n\nArgs:\n    request (OptimizationSolveRequest): Stateless optimization solve payload.\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    OptimizationSolutionPayload: Solved assignments/schedule and DES baseline metrics.",
+        "description": "Solves Use Case 1, Use Case 2, or Use Case 3 statelessly in JAX/MPAX and evaluates\n\nagainst the JAX Discrete Event Simulation (DES) expert baseline.\n\nArgs:\n    request (OptimizationSolveRequest): Stateless optimization solve payload.\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    OptimizationSolutionPayload: Solved assignments/schedule and DES baseline metrics.",
         "operationId": "solve_optimization_stateless_api_v1_optimization_solve_post",
         "security": [
           {
@@ -3406,10 +3586,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -3471,10 +3651,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -3534,10 +3714,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -3602,10 +3782,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -3664,10 +3844,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -3702,7 +3882,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["optimization"],
         "summary": "Iterate Optimization Session",
-        "description": "Submits a natural-language prompt or constraint update to an active optimization session,\nsolves the updated JAX/MPAX model, and returns the clinical explanation + DES comparison.\n\nArgs:\n    session_id (str): Target optimization session UUID string.\n    request (OptimizationIterationRequest): Conversational turn request.\n    db (AsyncSession): Active PostgreSQL async session.\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    OptimizationIterationResponse: Completed turn with updated MPAX solution and explanation.",
+        "description": "Submits a natural-language prompt or constraint update to an active optimization session,\n\nsolves the updated JAX/MPAX model, and returns the clinical explanation + DES comparison.\n\nArgs:\n    session_id (str): Target optimization session UUID string.\n    request (OptimizationIterationRequest): Conversational turn request.\n    db (AsyncSession): Active PostgreSQL async session.\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    OptimizationIterationResponse: Completed turn with updated MPAX solution and explanation.",
         "operationId": "iterate_optimization_session_api_v1_optimization_sessions__session_id__iterate_post",
         "security": [
           {
@@ -3732,10 +3912,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -3776,7 +3956,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["optimization"],
         "summary": "Submit Optimization Survey",
-        "description": "Submits a qualitative and quantitative UX evaluation survey comparing the self-service\nLLM-MPAX workflow against (A) the manual graduate-student email loop and (B) other hospital tech.\n\nArgs:\n    payload (OptimizationSurveyCreate): Survey submission payload.\n    db (AsyncSession): Active PostgreSQL async session.\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    OptimizationSurveyResponse: Persisted survey record.",
+        "description": "Submits a qualitative and quantitative UX evaluation survey comparing the self-service\n\nLLM-MPAX workflow against (A) the manual graduate-student email loop and (B) other hospital tech.\n\nArgs:\n    payload (OptimizationSurveyCreate): Survey submission payload.\n    db (AsyncSession): Active PostgreSQL async session.\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    OptimizationSurveyResponse: Persisted survey record.",
         "operationId": "submit_optimization_survey_api_v1_optimization_surveys_post",
         "security": [
           {
@@ -3797,10 +3977,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -3841,7 +4021,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "get": {
         "tags": ["optimization"],
         "summary": "Get Optimization Evaluation Summary",
-        "description": "Returns aggregated quantitative (DES Expert Baseline gap) and qualitative (User Survey)\nevaluation metrics across all hospital optimization sessions.\n\nArgs:\n    db (AsyncSession): Active PostgreSQL async session.\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    OptimizationEvaluationSummaryResponse: Aggregated quantitative and qualitative metrics.",
+        "description": "Returns aggregated quantitative (DES Expert Baseline gap) and qualitative (User Survey)\n\nevaluation metrics across all hospital optimization sessions.\n\nArgs:\n    db (AsyncSession): Active PostgreSQL async session.\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    OptimizationEvaluationSummaryResponse: Aggregated quantitative and qualitative metrics.",
         "operationId": "get_optimization_evaluation_summary_api_v1_optimization_surveys_summary_get",
         "security": [
           {
@@ -3862,10 +4042,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -3875,6 +4055,246 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OptimizationEvaluationSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/optimization/federated/status": {
+      "get": {
+        "tags": ["optimization"],
+        "summary": "Get Federated Learning Status",
+        "description": "Returns the default privacy-preserving Federated Averaging + Differential Privacy status\n\nacross all enabled partner hospital institutions (`stanford_childrens`, `chop`, `mgh`, etc.).\n\nArgs:\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    FederatedAggregationResponse: Consensus non-PHI LOS priors and seasonal multipliers.",
+        "operationId": "get_federated_learning_status_api_v1_optimization_federated_status_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JWT token query parameter for stream/export upgrades",
+              "title": "Token"
+            },
+            "description": "JWT token query parameter for stream/export upgrades"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FederatedAggregationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/optimization/federated/aggregate": {
+      "post": {
+        "tags": ["optimization"],
+        "summary": "Run Federated Learning Round",
+        "description": "Executes a parameterized privacy-preserving Federated Learning + Differential Privacy round.\n\nArgs:\n    request (FederatedAggregationRequest): Participating institution IDs and DP `(epsilon, delta)` parameters.\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    FederatedAggregationResponse: Privacy-preserving consensus priors and node diagnostics.",
+        "operationId": "run_federated_learning_round_api_v1_optimization_federated_aggregate_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JWT token query parameter for stream/export upgrades",
+              "title": "Token"
+            },
+            "description": "JWT token query parameter for stream/export upgrades"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FederatedAggregationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FederatedAggregationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/optimization/custom-census": {
+      "post": {
+        "tags": ["optimization"],
+        "summary": "Upload And Solve Custom Census",
+        "description": "Screens a custom non-PHI hospital census CSV or row upload, calibrates local operational\n\nparameters, estimates annual TPU discrete data points, and solves Use Case 1 in JAX/MPAX.\n\nArgs:\n    request (CustomCensusUploadRequest): Non-PHI CSV text or structured unit-by-service rows.\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    CustomCensusCalibrationResponse: Calibrated profile, TPU footprint, and MPAX solution.",
+        "operationId": "upload_and_solve_custom_census_api_v1_optimization_custom_census_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JWT token query parameter for stream/export upgrades",
+              "title": "Token"
+            },
+            "description": "JWT token query parameter for stream/export upgrades"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomCensusUploadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomCensusCalibrationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/optimization/benchmarks/comparison": {
+      "get": {
+        "tags": ["optimization"],
+        "summary": "Get Optimization Model Comparison",
+        "description": "Returns the reproducible model compendium benchmark comparison (Out-of-the-Box vs.\n\nJAX/MaxText/TPU Fine-Tuned LLMs and LiteRT ODML) and TFRC TPU operational footprint.\n\nArgs:\n    current_user (User): Authenticated hospital user.\n\nReturns:\n    ModelComparisonReportResponse: Ranked model benchmark dataset for reproducible charts.",
+        "operationId": "get_optimization_model_comparison_api_v1_optimization_benchmarks_comparison_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JWT token query parameter for stream/export upgrades",
+              "title": "Token"
+            },
+            "description": "JWT token query parameter for stream/export upgrades"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelComparisonReportResponse"
                 }
               }
             }
@@ -3917,10 +4337,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -3996,10 +4416,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -4053,10 +4473,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -4128,10 +4548,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -4201,10 +4621,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -4259,10 +4679,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -4326,10 +4746,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -4342,6 +4762,81 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/conversations/{conversation_id}/messages/{message_id}": {
+      "get": {
+        "tags": ["chat"],
+        "summary": "Get Message",
+        "description": "Polls a single message by ID within a conversation until its `status` transitions\n\nfrom `'pending'` to `'complete'` (or `'failed'`), returning the full `MessageResponse` record.\n\nArgs:\n    conversation_id (UUID): Target conversation UUID.\n    message_id (UUID): Target message UUID.\n    current_user (User): Authenticated user.\n    db (AsyncSession): Active database session.\n\nReturns:\n    MessageResponse: Current state of the message including `status`, `candidates`, and `sql_preview`.",
+        "operationId": "get_message_api_v1_conversations__conversation_id__messages__message_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Message Id"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JWT token query parameter for stream/export upgrades",
+              "title": "Token"
+            },
+            "description": "JWT token query parameter for stream/export upgrades"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4411,10 +4906,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -4502,10 +4997,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -4575,10 +5070,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -4632,10 +5127,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -4707,10 +5202,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -4780,10 +5275,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -4838,10 +5333,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -4905,10 +5400,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -4921,6 +5416,81 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chat/{conversation_id}/messages/{message_id}": {
+      "get": {
+        "tags": ["chat"],
+        "summary": "Get Message",
+        "description": "Polls a single message by ID within a conversation until its `status` transitions\n\nfrom `'pending'` to `'complete'` (or `'failed'`), returning the full `MessageResponse` record.\n\nArgs:\n    conversation_id (UUID): Target conversation UUID.\n    message_id (UUID): Target message UUID.\n    current_user (User): Authenticated user.\n    db (AsyncSession): Active database session.\n\nReturns:\n    MessageResponse: Current state of the message including `status`, `candidates`, and `sql_preview`.",
+        "operationId": "get_message_api_v1_chat__conversation_id__messages__message_id__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Conversation Id"
+            }
+          },
+          {
+            "name": "message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Message Id"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "JWT token query parameter for stream/export upgrades",
+              "title": "Token"
+            },
+            "description": "JWT token query parameter for stream/export upgrades"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4990,10 +5560,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -5081,10 +5651,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -5134,10 +5704,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -5213,10 +5783,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -5272,10 +5842,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -5329,10 +5899,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -5394,10 +5964,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -5451,10 +6021,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -5526,10 +6096,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -5589,10 +6159,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "requestBody": {
@@ -5662,10 +6232,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -5710,10 +6280,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -5779,10 +6349,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -5860,10 +6430,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -5996,10 +6566,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -6126,10 +6696,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -6211,10 +6781,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -6302,10 +6872,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -6386,7 +6956,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "get": {
         "tags": ["benchmarks"],
         "summary": "Get Optimization Benchmarks",
-        "description": "Returns the gold-standard Hospital Operations Optimization benchmarks across\nUse Case 1 (`service_unit`), Use Case 2 (`surgical_scheduling`), and Use Case 3 (`staffing_optimization`).\n\nReturns:\n    list[BenchmarkScenarioSchema]: Parsed optimization benchmark scenario items.",
+        "description": "Returns the gold-standard Hospital Operations Optimization benchmarks across\n\nUse Case 1 (`service_unit`), Use Case 2 (`surgical_scheduling`), and Use Case 3 (`staffing_optimization`).\n\nReturns:\n    list[BenchmarkScenarioSchema]: Parsed optimization benchmark scenario items.",
         "operationId": "get_optimization_benchmarks_api_v1_benchmarks_optimization_get",
         "responses": {
           "200": {
@@ -6431,10 +7001,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -6529,7 +7099,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "get": {
         "tags": ["system"],
         "summary": "Check aggregate system health and database readiness",
-        "description": "Queries live health states for PostgreSQL, DuckDB, data ingestion, templates, and LLM configuration.\nReturns HTTP 503 Service Unavailable with the full SystemHealthResponse payload whenever\n`summary.status != \"healthy\"`.\n\nArgs:\n    response (Response): FastAPI response object for setting status code 503 when unhealthy.\n    strict (bool): Whether to require populated datasets and templates.\n\nReturns:\n    SystemHealthResponse: Consolidated system health model.",
+        "description": "Queries live health states for PostgreSQL, DuckDB, data ingestion, templates, and LLM configuration.\n\nReturns HTTP 503 Service Unavailable with the full SystemHealthResponse payload whenever\n`summary.status != \"healthy\"`.\n\nArgs:\n    response (Response): FastAPI response object for setting status code 503 when unhealthy.\n    strict (bool): Whether to require populated datasets and templates.\n\nReturns:\n    SystemHealthResponse: Consolidated system health model.",
         "operationId": "get_system_health_api_v1_system_health_get",
         "parameters": [
           {
@@ -6573,7 +7143,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "get": {
         "tags": ["system"],
         "summary": "Detailed system diagnostics and troubleshooting guides",
-        "description": "Provides in-depth diagnostics, environment checks, and actionable troubleshooting guides.\nRequires an authenticated user session.\n\nArgs:\n    response (Response): FastAPI response object for setting no-store cache headers.\n    current_user (User): The authenticated user making the request.\n\nReturns:\n    SystemDiagnosticsResponse: Detailed diagnostic summary with copyable fix commands.",
+        "description": "Provides in-depth diagnostics, environment checks, and actionable troubleshooting guides.\n\nRequires an authenticated user session.\n\nArgs:\n    response (Response): FastAPI response object for setting no-store cache headers.\n    current_user (User): The authenticated user making the request.\n\nReturns:\n    SystemDiagnosticsResponse: Detailed diagnostic summary with copyable fix commands.",
         "operationId": "get_system_diagnostics_api_v1_system_diagnostics_get",
         "security": [
           {
@@ -6594,10 +7164,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           }
         ],
         "responses": {
@@ -6628,7 +7198,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "post": {
         "tags": ["system"],
         "summary": "Trigger manual CSV re-ingestion into DuckDB",
-        "description": "Forces reload of all CSV datasets from the data folder into DuckDB tables.\nRequires administrative privileges.\n\nArgs:\n    current_user (User): The authenticated administrative user.\n\nReturns:\n    ReingestResponse: ReingestResponse with updated table row counts.",
+        "description": "Forces reload of all CSV datasets from the data folder into DuckDB tables.\n\nRequires administrative privileges.\n\nArgs:\n    current_user (User): The authenticated administrative user.\n\nReturns:\n    ReingestResponse: ReingestResponse with updated table row counts.",
         "operationId": "trigger_reingest_api_v1_system_reingest_post",
         "security": [
           {
@@ -6649,10 +7219,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
                   "type": "null"
                 }
               ],
-              "description": "JWT token query parameter for direct browser downloads",
+              "description": "JWT token query parameter for stream/export upgrades",
               "title": "Token"
             },
-            "description": "JWT token query parameter for direct browser downloads"
+            "description": "JWT token query parameter for stream/export upgrades"
           },
           {
             "name": "Accept-Language",
@@ -6698,7 +7268,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
     "/": {
       "get": {
         "summary": "Root",
-        "description": "Health check endpoint for the API root.",
+        "description": "Health check endpoint for the API root.\n\nReturns:\n    dict[str, str]: Welcome status message dictionary.",
         "operationId": "root__get",
         "responses": {
           "200": {
@@ -7443,11 +8013,17 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             "title": "Auto Execute Sql",
             "description": "Whether to automatically execute generated SQL against read-only DuckDB.",
             "default": true
+          },
+          "async_poll": {
+            "type": "boolean",
+            "title": "Async Poll",
+            "description": "If true, immediately returns a 'pending' assistant MessageResponse and completes LLM generation asynchronously in the background for polling.",
+            "default": false
           }
         },
         "type": "object",
         "title": "ConversationCreate",
-        "description": "Payload for starting a new conversation.\nIf 'message' is provided, the conversation is initialized with it."
+        "description": "Payload for starting a new conversation.\n\nIf 'message' is provided, the conversation is initialized with it."
       },
       "ConversationDetail": {
         "properties": {
@@ -7549,6 +8125,117 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "title": "ConversationUpdate",
         "description": "Payload for updating conversation metadata (e.g. rename)."
       },
+      "CustomCensusCalibrationResponse": {
+        "properties": {
+          "hospital_name": {
+            "type": "string",
+            "title": "Hospital Name"
+          },
+          "zero_phi_screen_passed": {
+            "type": "boolean",
+            "title": "Zero Phi Screen Passed",
+            "default": true
+          },
+          "derived_profile": {
+            "$ref": "#/components/schemas/InstitutionProfileSchema"
+          },
+          "lora_adapter_norm": {
+            "type": "number",
+            "title": "Lora Adapter Norm"
+          },
+          "footprint_estimate": {
+            "$ref": "#/components/schemas/TpuOperationalCostEstimate"
+          },
+          "solution": {
+            "$ref": "#/components/schemas/OptimizationSolutionPayload"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hospital_name",
+          "derived_profile",
+          "lora_adapter_norm",
+          "footprint_estimate",
+          "solution"
+        ],
+        "title": "CustomCensusCalibrationResponse",
+        "description": "Response returned after screening, calibrating, and solving a custom non-PHI hospital census upload.\n\nAttributes:\n    hospital_name (str): Calibrated hospital name.\n    zero_phi_screen_passed (bool): Guaranteed True when PHI column/pattern screening succeeds.\n    derived_profile (InstitutionProfileSchema): Derived non-PHI hospital institution profile.\n    lora_adapter_norm (float): Frobenius norm of the JAX LoRA calibration update computed on local priors.\n    footprint_estimate (TpuOperationalCostEstimate): Annual discrete data-point and TPU spot-cost summary.\n    solution (OptimizationSolutionPayload): Solved JAX/MPAX service-unit bed allocation on the custom dataset."
+      },
+      "CustomCensusRowInput": {
+        "properties": {
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "patient_days": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Patient Days"
+          },
+          "licensed_beds": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Licensed Beds"
+          },
+          "is_home_unit": {
+            "type": "boolean",
+            "title": "Is Home Unit",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["unit", "service", "patient_days", "licensed_beds"],
+        "title": "CustomCensusRowInput",
+        "description": "Single non-PHI unit-by-service patient-day record uploaded by hospital/clinic staff.\n\nAttributes:\n    unit (str): Hospital unit label (e.g., `'PCU 350'`).\n    service (str): Clinical service name (e.g., `'General Pediatrics'`).\n    patient_days (float): Total patient days over the reporting window (>= 0).\n    licensed_beds (int): Physical bed capacity of `unit` (>= 1).\n    is_home_unit (bool): Whether `unit` is a designated home unit for `service`."
+      },
+      "CustomCensusUploadRequest": {
+        "properties": {
+          "hospital_name": {
+            "type": "string",
+            "title": "Hospital Name",
+            "default": "Custom Partner Hospital"
+          },
+          "csv_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Csv Text"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/CustomCensusRowInput"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CustomCensusUploadRequest",
+        "description": "Request payload allowing non-technical hospital/clinic staff to upload non-PHI census CSV or JSON rows,\n\ncalibrate operational parameters, and immediately solve a Use Case 1 MPAX bed reassignment.\n\nAttributes:\n    hospital_name (str): Display name for the custom hospital/clinic dataset.\n    csv_text (str | None): Optional CSV text with headers `unit,service,patient_days,licensed_beds,is_home_unit`.\n    rows (list[CustomCensusRowInput]): Optional structured census rows (used when `csv_text` is omitted).\n    prompt (str | None): Optional natural-language constraint prompt applied to the custom census solve."
+      },
       "DashboardCreate": {
         "properties": {
           "name": {
@@ -7594,7 +8281,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "type": "object",
         "required": ["name", "id", "owner_id"],
         "title": "DashboardResponse",
-        "description": "API Response model for a Dashboard.\nIncludes the nested list of Widgets and permission level."
+        "description": "API Response model for a Dashboard.\n\nIncludes the nested list of Widgets and permission level."
       },
       "DashboardShareCreate": {
         "properties": {
@@ -7726,13 +8413,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "DesEvaluationSummary": {
         "properties": {
           "use_case": {
-            "type": "string",
-            "enum": [
-              "service_unit",
-              "surgical_scheduling",
-              "staffing_optimization"
-            ],
-            "title": "Use Case"
+            "$ref": "#/components/schemas/OptimizationUseCase"
           },
           "replications": {
             "type": "integer",
@@ -7781,7 +8462,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "type": "object",
         "required": ["use_case", "overall_expert_gap_pct", "metrics"],
         "title": "DesEvaluationSummary",
-        "description": "JAX Discrete Event Simulation (DES) evaluation summary comparing the user's MPAX solution\nagainst the manual hospital baseline and the expert-attained baseline.\n\nAttributes:\n    use_case (OptimizationUseCase): Evaluated use case.\n    replications (int): Number of vectorized JAX Monte Carlo DES trajectories simulated.\n    horizon_days (int): Simulated operational horizon in days.\n    overall_expert_gap_pct (float): Relative optimality gap (%) vs. the expert baseline (0% = matches expert).\n    metrics (list[ExpertBaselineMetricItem]): Breakdown of primary clinical and financial metrics.\n    propensity_los_impact (PropensityLosImpactSchema | None): Propensity-matched LOS estimate (for Use Case 1).\n    postop_mean_to_median_ratio (float | None): Post-op admission tail ratio (for Use Case 2)."
+        "description": "JAX Discrete Event Simulation (DES) evaluation summary comparing the user's MPAX solution\n\nagainst the manual hospital baseline and the expert-attained baseline.\n\nAttributes:\n    use_case (OptimizationUseCase): Evaluated use case.\n    replications (int): Number of vectorized JAX Monte Carlo DES trajectories simulated.\n    horizon_days (int): Simulated operational horizon in days.\n    overall_expert_gap_pct (float): Relative optimality gap (%) vs. the expert baseline (0% = matches expert).\n    metrics (list[ExpertBaselineMetricItem]): Breakdown of primary clinical and financial metrics.\n    propensity_los_impact (PropensityLosImpactSchema | None): Propensity-matched LOS estimate (for Use Case 1).\n    postop_mean_to_median_ratio (float | None): Post-op admission tail ratio (for Use Case 2)."
       },
       "DiagnosticWarningSchema": {
         "properties": {
@@ -7860,6 +8541,24 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             ],
             "title": "Error",
             "description": "Error message if storage validation failed."
+          },
+          "jaeb_duckdb_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jaeb Duckdb Path",
+            "description": "Resolved path to read-only Jaeb T1D DuckDB file."
+          },
+          "jaeb_attached": {
+            "type": "boolean",
+            "title": "Jaeb Attached",
+            "description": "True if Jaeb T1D DuckDB is attached in read-only mode.",
+            "default": false
           }
         },
         "type": "object",
@@ -7953,6 +8652,50 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "required": ["error"],
         "title": "ErrorExecutionPayload",
         "description": "Strongly typed Pydantic model for a widget execution error payload.\n\nAttributes:\n    kind (Literal[\"error\"]): Discriminator tag identifying an execution error payload.\n    error (str): Human-readable execution error message.\n    data (list[SqlRow | JsonValue] | JsonValue): Optional empty data array for client compatibility.\n    columns (list[str] | None): Optional empty columns array for client compatibility.\n    generated_sql (str | None): Optional generated SQL snippet if available.\n    processor_used (str | None): Optional processor identifier used.\n    natural_text (str | None): Optional natural language input processed."
+      },
+      "ExperimentJobResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id",
+            "description": "Unique identifier for the asynchronous Arena SQL generation job."
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "complete", "failed"],
+            "title": "Status",
+            "description": "Lifecycle status of the Arena SQL generation job ('pending', 'complete', 'failed').",
+            "default": "pending"
+          },
+          "experiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExperimentResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Populated ExperimentResponse once status transitions to 'complete'."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Error message when status is 'failed'."
+          }
+        },
+        "type": "object",
+        "required": ["job_id"],
+        "title": "ExperimentJobResponse",
+        "description": "Asynchronous Arena SQL generation job status and result schema."
       },
       "ExperimentResponse": {
         "properties": {
@@ -8054,7 +8797,145 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
           "expert_attainment_pct"
         ],
         "title": "ExpertBaselineMetricItem",
-        "description": "Quantitative comparison of a single operational KPI across Manual Historical,\nExpert-Attained Baseline (Gurobi/MPAX reference), and User + LLM MPAX Policy.\n\nAttributes:\n    metric_key (str): Machine-readable metric key.\n    label (str): Human-readable metric label.\n    unit_label (str): Measurement unit (e.g., `'patient-days'`, `'cancellations/mo'`, `'$/patient-day'`).\n    lower_is_better (bool): True if lower values represent better clinical/operational performance.\n    manual_historical_value (float): Value under current unoptimized hospital operations.\n    expert_baseline_value (float): Value attained by optimization experts (graduate-student baseline).\n    llm_mpax_value (float): Value attained by the decision maker using the LLM + JAX/MPAX interface.\n    improvement_vs_manual_pct (float): Percentage improvement of `llm_mpax_value` over `manual_historical_value`.\n    expert_attainment_pct (float): Percentage of the expert baseline improvement captured by the user's policy."
+        "description": "Quantitative comparison of a single operational KPI across Manual Historical,\n\nExpert-Attained Baseline (Gurobi/MPAX reference), and User + LLM MPAX Policy.\n\nAttributes:\n    metric_key (str): Machine-readable metric key.\n    label (str): Human-readable metric label.\n    unit_label (str): Measurement unit (e.g., `'patient-days'`, `'cancellations/mo'`, `'$/patient-day'`).\n    lower_is_better (bool): True if lower values represent better clinical/operational performance.\n    manual_historical_value (float): Value under current unoptimized hospital operations.\n    expert_baseline_value (float): Value attained by optimization experts (graduate-student baseline).\n    llm_mpax_value (float): Value attained by the decision maker using the LLM + JAX/MPAX interface.\n    improvement_vs_manual_pct (float): Percentage improvement of `llm_mpax_value` over `manual_historical_value`.\n    expert_attainment_pct (float): Percentage of the expert baseline improvement captured by the user's policy."
+      },
+      "FederatedAggregationRequest": {
+        "properties": {
+          "institution_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Institution Ids"
+          },
+          "dp_epsilon": {
+            "type": "number",
+            "maximum": 50.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Dp Epsilon",
+            "default": 2.0
+          },
+          "dp_delta": {
+            "type": "number",
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Dp Delta",
+            "default": 1e-5
+          },
+          "clip_norm": {
+            "type": "number",
+            "maximum": 100.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Clip Norm",
+            "default": 8.0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FederatedAggregationRequest",
+        "description": "Request payload for running a privacy-preserving Federated Learning + Differential Privacy round.\n\nAttributes:\n    institution_ids (list[str]): Participating partner hospital IDs (defaults to all enabled nodes when empty).\n    dp_epsilon (float): Differential privacy budget epsilon (> 0).\n    dp_delta (float): Differential privacy failure probability delta in `(0, 1)`.\n    clip_norm (float): Maximum L2 sensitivity norm applied to each institution's local prior vector."
+      },
+      "FederatedAggregationResponse": {
+        "properties": {
+          "participating_institutions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Participating Institutions"
+          },
+          "total_hospital_beds_covered": {
+            "type": "integer",
+            "title": "Total Hospital Beds Covered"
+          },
+          "dp_epsilon": {
+            "type": "number",
+            "title": "Dp Epsilon"
+          },
+          "dp_delta": {
+            "type": "number",
+            "title": "Dp Delta"
+          },
+          "noise_sigma": {
+            "type": "number",
+            "title": "Noise Sigma"
+          },
+          "aggregated_los_priors_days": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Aggregated Los Priors Days"
+          },
+          "aggregated_seasonal_multipliers": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Aggregated Seasonal Multipliers"
+          },
+          "zero_phi_verified": {
+            "type": "boolean",
+            "title": "Zero Phi Verified",
+            "default": true
+          },
+          "node_contributions": {
+            "items": {
+              "$ref": "#/components/schemas/FederatedNodeContributionSchema"
+            },
+            "type": "array",
+            "title": "Node Contributions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "participating_institutions",
+          "total_hospital_beds_covered",
+          "dp_epsilon",
+          "dp_delta",
+          "noise_sigma",
+          "aggregated_los_priors_days",
+          "aggregated_seasonal_multipliers",
+          "node_contributions"
+        ],
+        "title": "FederatedAggregationResponse",
+        "description": "Result of privacy-preserving multi-institutional Federated Averaging (`FedAvg` + Gaussian DP).\n\nAttributes:\n    participating_institutions (list[str]): Partner hospital IDs included in the aggregation round.\n    total_hospital_beds_covered (int): Sum of licensed inpatient beds across participating institutions.\n    dp_epsilon (float): Applied Differential Privacy epsilon budget.\n    dp_delta (float): Applied Differential Privacy delta bound.\n    noise_sigma (float): Calibrated Gaussian mechanism standard deviation applied to aggregated priors.\n    aggregated_los_priors_days (list[float]): Privacy-preserving consensus post-op/inpatient LOS priors (days).\n    aggregated_seasonal_multipliers (list[float]): Consensus Winter/Spring-Fall/Summer seasonal multipliers.\n    zero_phi_verified (bool): Guaranteed True because only aggregate operational priors are exchanged.\n    node_contributions (list[FederatedNodeContributionSchema]): Per-institution weight and norm diagnostics."
+      },
+      "FederatedNodeContributionSchema": {
+        "properties": {
+          "institution_id": {
+            "type": "string",
+            "title": "Institution Id"
+          },
+          "short_name": {
+            "type": "string",
+            "title": "Short Name"
+          },
+          "licensed_beds": {
+            "type": "integer",
+            "title": "Licensed Beds"
+          },
+          "sample_weight": {
+            "type": "number",
+            "title": "Sample Weight"
+          },
+          "clipped_l2_norm": {
+            "type": "number",
+            "title": "Clipped L2 Norm"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "institution_id",
+          "short_name",
+          "licensed_beds",
+          "sample_weight",
+          "clipped_l2_norm"
+        ],
+        "title": "FederatedNodeContributionSchema",
+        "description": "Non-PHI parameter contribution summary from a single partner hospital federated node.\n\nAttributes:\n    institution_id (str): Partner hospital identifier.\n    short_name (str): Concise hospital display name.\n    licensed_beds (int): Total licensed inpatient beds weighting the federated average.\n    sample_weight (float): Normalized aggregation weight in `(0, 1]`.\n    clipped_l2_norm (float): L2 norm of local LOS/seasonal prior vector after DP clipping."
       },
       "FeedbackUpdate": {
         "properties": {
@@ -8240,7 +9121,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "type": "object",
         "required": ["url"],
         "title": "HttpConfig",
-        "description": "Configuration schema for HTTP-type widgets.\nEnforces the presence of a valid URL and standard HTTP properties.\n\nAttributes:\n    url (HttpUrl): The fully qualified target URL.\n    method (str): HTTP Verb (GET, POST, etc.).\n    headers (dict[str, str]): Custom request headers.\n    params (dict[str, str]): URL Query parameters.\n    body (JsonValue): JSON Body for mutation requests.\n    meta_forward_auth (bool): If True, the backend forwards the user's JWT.\n    xKey (str | None): key path for X-Axis/Labels.\n    yKey (str | None): key path for Y-Axis/Values."
+        "description": "Configuration schema for HTTP-type widgets.\n\nEnforces the presence of a valid URL and standard HTTP properties.\n\nAttributes:\n    url (HttpUrl): The fully qualified target URL.\n    method (str): HTTP Verb (GET, POST, etc.).\n    headers (dict[str, str]): Custom request headers.\n    params (dict[str, str]): URL Query parameters.\n    body (JsonValue): JSON Body for mutation requests.\n    meta_forward_auth (bool): If True, the backend forwards the user's JWT.\n    xKey (str | None): key path for X-Axis/Labels.\n    yKey (str | None): key path for Y-Axis/Values."
       },
       "HttpConfig-Output": {
         "properties": {
@@ -8367,7 +9248,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "type": "object",
         "required": ["url"],
         "title": "HttpConfig",
-        "description": "Configuration schema for HTTP-type widgets.\nEnforces the presence of a valid URL and standard HTTP properties.\n\nAttributes:\n    url (HttpUrl): The fully qualified target URL.\n    method (str): HTTP Verb (GET, POST, etc.).\n    headers (dict[str, str]): Custom request headers.\n    params (dict[str, str]): URL Query parameters.\n    body (JsonValue): JSON Body for mutation requests.\n    meta_forward_auth (bool): If True, the backend forwards the user's JWT.\n    xKey (str | None): key path for X-Axis/Labels.\n    yKey (str | None): key path for Y-Axis/Values."
+        "description": "Configuration schema for HTTP-type widgets.\n\nEnforces the presence of a valid URL and standard HTTP properties.\n\nAttributes:\n    url (HttpUrl): The fully qualified target URL.\n    method (str): HTTP Verb (GET, POST, etc.).\n    headers (dict[str, str]): Custom request headers.\n    params (dict[str, str]): URL Query parameters.\n    body (JsonValue): JSON Body for mutation requests.\n    meta_forward_auth (bool): If True, the backend forwards the user's JWT.\n    xKey (str | None): key path for X-Axis/Labels.\n    yKey (str | None): key path for Y-Axis/Values."
       },
       "HttpExecutionPayload": {
         "properties": {
@@ -9000,12 +9881,18 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             "title": "Auto Execute Sql",
             "description": "Whether to automatically execute extracted SQL against read-only DuckDB and attach a preview.",
             "default": true
+          },
+          "async_poll": {
+            "type": "boolean",
+            "title": "Async Poll",
+            "description": "If true, immediately returns a 'pending' assistant MessageResponse and completes LLM generation asynchronously in the background for polling.",
+            "default": false
           }
         },
         "type": "object",
         "required": ["content"],
         "title": "MessageCreate",
-        "description": "Payload for sending a message from the User.\nRole is implicitly 'user'."
+        "description": "Payload for sending a message from the User.\n\nRole is implicitly 'user'."
       },
       "MessageResponse": {
         "properties": {
@@ -9026,6 +9913,13 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
           "role": {
             "type": "string",
             "title": "Role"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "complete", "failed"],
+            "title": "Status",
+            "description": "Lifecycle status of assistant message generation ('pending', 'complete', 'failed').",
+            "default": "complete"
           },
           "sql_snippet": {
             "anyOf": [
@@ -9079,6 +9973,71 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "required": ["candidate_id"],
         "title": "MessageVoteRequest",
         "description": "Payload for voting on a candidate."
+      },
+      "ModelBenchmarkSummaryItem": {
+        "properties": {
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "family": {
+            "type": "string",
+            "title": "Family"
+          },
+          "is_fine_tuned": {
+            "type": "boolean",
+            "title": "Is Fine Tuned"
+          },
+          "supports_differential_privacy": {
+            "type": "boolean",
+            "title": "Supports Differential Privacy"
+          },
+          "supports_hot_loading": {
+            "type": "boolean",
+            "title": "Supports Hot Loading"
+          },
+          "mean_constraint_f1_score": {
+            "type": "number",
+            "title": "Mean Constraint F1 Score"
+          },
+          "mean_expert_attainment_pct": {
+            "type": "number",
+            "title": "Mean Expert Attainment Pct"
+          },
+          "mean_explanation_faithfulness_score": {
+            "type": "number",
+            "title": "Mean Explanation Faithfulness Score"
+          },
+          "mean_composite_score": {
+            "type": "number",
+            "title": "Mean Composite Score"
+          },
+          "mean_latency_ms": {
+            "type": "number",
+            "title": "Mean Latency Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model_id",
+          "display_name",
+          "family",
+          "is_fine_tuned",
+          "supports_differential_privacy",
+          "supports_hot_loading",
+          "mean_constraint_f1_score",
+          "mean_expert_attainment_pct",
+          "mean_explanation_faithfulness_score",
+          "mean_composite_score",
+          "mean_latency_ms"
+        ],
+        "title": "ModelBenchmarkSummaryItem",
+        "description": "Aggregated reproducible benchmark score for a single LLM or LiteRT model across all 3 hospital use cases.\n\nAttributes:\n    model_id (str): Canonical model identifier.\n    display_name (str): Human-readable model name.\n    family (str): Model family (`gemini`, `gemma`, `medgemma`, `vaultgemma`, `deepseek`, `llama`, `litert_odml`).\n    is_fine_tuned (bool): True if JAX/MaxText/TPU fine-tuned on hospital optimization tasks; False if out-of-the-box.\n    supports_differential_privacy (bool): True if trained/inferred with Differential Privacy guarantees.\n    supports_hot_loading (bool): True if hot-loadable via LiteRT on Android and Chrome.\n    mean_constraint_f1_score (float): Mean constraint translation F1 accuracy (%) across benchmark scenarios.\n    mean_expert_attainment_pct (float): Mean attainment (%) of the JAX DES Expert Baseline improvement.\n    mean_explanation_faithfulness_score (float): Mean clinical metric citation faithfulness (%).\n    mean_composite_score (float): Weighted composite benchmark score (%).\n    mean_latency_ms (float): Representative inference + MPAX solve latency in milliseconds."
       },
       "ModelCandidateResponse": {
         "properties": {
@@ -9158,7 +10117,59 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
           "is_selected"
         ],
         "title": "ModelCandidateResponse",
-        "description": "Public response schema for the frontend.\nHides 'model_identifier' to maintain double-blind benchmarking."
+        "description": "Public response schema for the frontend.\n\nHides 'model_identifier' to maintain double-blind benchmarking."
+      },
+      "ModelComparisonReportResponse": {
+        "properties": {
+          "scenario_count": {
+            "type": "integer",
+            "title": "Scenario Count"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelBenchmarkSummaryItem"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "fine_tuned_mean_composite_pct": {
+            "type": "number",
+            "title": "Fine Tuned Mean Composite Pct"
+          },
+          "out_of_box_mean_composite_pct": {
+            "type": "number",
+            "title": "Out Of Box Mean Composite Pct"
+          },
+          "fine_tuned_gain_pct": {
+            "type": "number",
+            "title": "Fine Tuned Gain Pct"
+          },
+          "maxtext_tpu_summary": {
+            "type": "string",
+            "title": "Maxtext Tpu Summary"
+          },
+          "reference_hospital_footprint": {
+            "$ref": "#/components/schemas/TpuOperationalCostEstimate"
+          },
+          "kaggle_export_ready": {
+            "type": "boolean",
+            "title": "Kaggle Export Ready",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scenario_count",
+          "models",
+          "fine_tuned_mean_composite_pct",
+          "out_of_box_mean_composite_pct",
+          "fine_tuned_gain_pct",
+          "maxtext_tpu_summary",
+          "reference_hospital_footprint"
+        ],
+        "title": "ModelComparisonReportResponse",
+        "description": "Reproducible comparative model evaluation report and chart dataset (`MPAX_PROJECT_PLAN_ADDENDUM.md`).\n\nAttributes:\n    scenario_count (int): Number of benchmark scenarios evaluated across Use Cases 1, 2, and 3.\n    models (list[ModelBenchmarkSummaryItem]): Ranked model comparison entries for reproducible graphing.\n    fine_tuned_mean_composite_pct (float): Mean composite score across JAX/TPU fine-tuned healthcare models.\n    out_of_box_mean_composite_pct (float): Mean composite score across out-of-the-box comparator models.\n    fine_tuned_gain_pct (float): Absolute percentage-point gain of fine-tuned models over out-of-the-box baselines.\n    maxtext_tpu_summary (str): Summary of the JAX MaxText TPU v5e/v5p training & Keras compendium configuration.\n    reference_hospital_footprint (TpuOperationalCostEstimate): Reference ~700-bed Stanford Health Care footprint.\n    kaggle_export_ready (bool): True indicating non-PHI benchmark & adapter artifacts are ready for open release."
       },
       "ModelCompendiumEntrySchema": {
         "properties": {
@@ -9193,6 +10204,11 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             ],
             "title": "Deployment Target"
           },
+          "is_fine_tuned": {
+            "type": "boolean",
+            "title": "Is Fine Tuned",
+            "default": false
+          },
           "supports_differential_privacy": {
             "type": "boolean",
             "title": "Supports Differential Privacy",
@@ -9208,7 +10224,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "type": "object",
         "required": ["model_id", "display_name", "family", "deployment_target"],
         "title": "ModelCompendiumEntrySchema",
-        "description": "Metadata for an LLM or On-Device ML (LiteRT) model in the optimization compendium.\n\nAttributes:\n    model_id (str): Canonical model identifier (e.g., `'gemini-2.5-pro'`, `'medgemma-27b-text-it'`).\n    display_name (str): Human-readable model name.\n    family (Literal[\"gemini\", \"gemma\", \"medgemma\", \"vaultgemma\", \"deepseek\", \"llama\", \"litert_odml\"]): Model family.\n    deployment_target (Literal[\"gcp_cloud\", \"tpu_fine_tuned\", \"local_ollama\", \"litert_on_device\"]): Execution runtime.\n    supports_differential_privacy (bool): True for privacy-hardened models such as VaultGemma.\n    supports_hot_loading (bool): True if hot-loadable via LiteRT on Android/Chrome."
+        "description": "Metadata for an LLM or On-Device ML (LiteRT) model in the optimization compendium.\n\nAttributes:\n    model_id (str): Canonical model identifier (e.g., `'gemini-2.5-pro'`, `'medgemma-27b-text-it'`).\n    display_name (str): Human-readable model name.\n    family (Literal[\"gemini\", \"gemma\", \"medgemma\", \"vaultgemma\", \"deepseek\", \"llama\", \"litert_odml\"]): Model family.\n    deployment_target (Literal[\"gcp_cloud\", \"tpu_fine_tuned\", \"local_ollama\", \"litert_on_device\"]): Execution runtime.\n    is_fine_tuned (bool): True when fine-tuned or calibrated in JAX/MaxText on hospital optimization corpora.\n    supports_differential_privacy (bool): True for privacy-hardened models such as VaultGemma.\n    supports_hot_loading (bool): True if hot-loadable via LiteRT on Android/Chrome."
       },
       "ModelInfo": {
         "properties": {
@@ -9369,22 +10385,12 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
           "quick_action_id": {
             "anyOf": [
               {
-                "type": "string",
-                "enum": [
-                  "patient_days_by_unit",
-                  "patient_days_by_service",
-                  "combined_analysis",
-                  "summary_statistics",
-                  "optimize_service_units",
-                  "smooth_surgical_schedule",
-                  "optimize_nurse_staffing"
-                ]
+                "$ref": "#/components/schemas/QuickActionType"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Quick Action Id"
+            ]
           },
           "model_id": {
             "type": "string",
@@ -9489,6 +10495,13 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             "type": "array",
             "title": "Follow Up Suggestions"
           },
+          "clarifying_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Clarifying Questions"
+          },
           "solution": {
             "$ref": "#/components/schemas/OptimizationSolutionPayload"
           },
@@ -9516,18 +10529,12 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
           "created_at"
         ],
         "title": "OptimizationIterationResponse",
-        "description": "Response representing a completed conversational optimization iteration.\n\nAttributes:\n    id (str): Iteration UUID string.\n    session_id (str): Parent session UUID string.\n    turn_index (int): 1-based sequential turn index.\n    user_prompt (str): Submitted user prompt.\n    quick_action_id (str | None): Optional Quick Action identifier.\n    model_id (str): Model identifier that translated constraints and explained the solution.\n    assistant_explanation (str): Transparent, clinician-friendly explanation of the MPAX optimization result.\n    follow_up_suggestions (list[str]): Suggested next-step prompts for iterative refinement.\n    solution (OptimizationSolutionPayload): Deterministic JAX/MPAX solution and DES baseline evaluation.\n    latency_ms (int): End-to-end turn execution time in milliseconds.\n    created_at (datetime): Turn completion timestamp."
+        "description": "Response representing a completed conversational optimization iteration.\n\nAttributes:\n    id (str): Iteration UUID string.\n    session_id (str): Parent session UUID string.\n    turn_index (int): 1-based sequential turn index.\n    user_prompt (str): Submitted user prompt.\n    quick_action_id (str | None): Optional Quick Action identifier.\n    model_id (str): Model identifier that translated constraints and explained the solution.\n    assistant_explanation (str): Transparent, clinician-friendly explanation of the MPAX optimization result.\n    follow_up_suggestions (list[str]): Suggested next-step prompts for iterative refinement.\n    clarifying_questions (list[str]): Clarifying questions when user specifications are ambiguous.\n    solution (OptimizationSolutionPayload): Deterministic JAX/MPAX solution and DES baseline evaluation.\n    latency_ms (int): End-to-end turn execution time in milliseconds.\n    created_at (datetime): Turn completion timestamp."
       },
       "OptimizationSessionCreate": {
         "properties": {
           "use_case": {
-            "type": "string",
-            "enum": [
-              "service_unit",
-              "surgical_scheduling",
-              "staffing_optimization"
-            ],
-            "title": "Use Case",
+            "$ref": "#/components/schemas/OptimizationUseCase",
             "default": "service_unit"
           },
           "institution_id": {
@@ -9579,13 +10586,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             "title": "User Id"
           },
           "use_case": {
-            "type": "string",
-            "enum": [
-              "service_unit",
-              "surgical_scheduling",
-              "staffing_optimization"
-            ],
-            "title": "Use Case"
+            "$ref": "#/components/schemas/OptimizationUseCase"
           },
           "institution_id": {
             "type": "string",
@@ -9640,13 +10641,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "OptimizationSolutionPayload": {
         "properties": {
           "use_case": {
-            "type": "string",
-            "enum": [
-              "service_unit",
-              "surgical_scheduling",
-              "staffing_optimization"
-            ],
-            "title": "Use Case"
+            "$ref": "#/components/schemas/OptimizationUseCase"
           },
           "institution_id": {
             "type": "string",
@@ -9711,6 +10706,13 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             },
             "type": "array",
             "title": "Applied Staffing Constraints"
+          },
+          "clarifying_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Clarifying Questions"
           }
         },
         "additionalProperties": false,
@@ -9722,18 +10724,12 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
           "des_evaluation"
         ],
         "title": "OptimizationSolutionPayload",
-        "description": "Unified JAX/MPAX optimization result payload across all three clinical use cases.\n\nAttributes:\n    use_case (OptimizationUseCase): Use case that was solved.\n    institution_id (str): Target hospital institution identifier.\n    solver_status (Literal[\"OPTIMAL\", \"FEASIBLE\", \"INFEASIBLE\"]): MPAX solver convergence status.\n    objective_value (float): Optimal objective value from MPAX `r2HPDHG` / `raPDHG`.\n    solve_time_ms (float): JAX/MPAX solver execution duration in milliseconds.\n    service_unit_assignments (list[ServiceUnitAssignmentRow]): Assignments for Use Case 1.\n    surgical_schedule_assignments (list[SurgicalBlockAssignmentRow]): Assignments for Use Case 2.\n    staffing_assignments (list[StaffingShiftAssignmentRow]): Assignments for Use Case 3.\n    des_evaluation (DesEvaluationSummary): Quantitative JAX DES comparison against the expert baseline.\n    applied_service_constraints (list[ServiceUnitConstraint]): Active Use Case 1 constraints.\n    applied_surgical_constraints (list[SurgicalScheduleConstraint]): Active Use Case 2 constraints.\n    applied_staffing_constraints (list[StaffingConstraint]): Active Use Case 3 constraints."
+        "description": "Unified JAX/MPAX optimization result payload across all three clinical use cases.\n\nAttributes:\n    use_case (OptimizationUseCase): Use case that was solved.\n    institution_id (str): Target hospital institution identifier.\n    solver_status (Literal[\"OPTIMAL\", \"FEASIBLE\", \"INFEASIBLE\"]): MPAX solver convergence status.\n    objective_value (float): Optimal objective value from MPAX `r2HPDHG` / `raPDHG`.\n    solve_time_ms (float): JAX/MPAX solver execution duration in milliseconds.\n    service_unit_assignments (list[ServiceUnitAssignmentRow]): Assignments for Use Case 1.\n    surgical_schedule_assignments (list[SurgicalBlockAssignmentRow]): Assignments for Use Case 2.\n    staffing_assignments (list[StaffingShiftAssignmentRow]): Assignments for Use Case 3.\n    des_evaluation (DesEvaluationSummary): Quantitative JAX DES comparison against the expert baseline.\n    applied_service_constraints (list[ServiceUnitConstraint]): Active Use Case 1 constraints.\n    applied_surgical_constraints (list[SurgicalScheduleConstraint]): Active Use Case 2 constraints.\n    applied_staffing_constraints (list[StaffingConstraint]): Active Use Case 3 constraints.\n    clarifying_questions (list[str]): Clarifying prompts surfaced when a user's request is underspecified."
       },
       "OptimizationSolveRequest": {
         "properties": {
           "use_case": {
-            "type": "string",
-            "enum": [
-              "service_unit",
-              "surgical_scheduling",
-              "staffing_optimization"
-            ],
-            "title": "Use Case",
+            "$ref": "#/components/schemas/OptimizationUseCase",
             "default": "service_unit"
           },
           "institution_id": {
@@ -9798,13 +10794,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             "title": "Session Id"
           },
           "use_case": {
-            "type": "string",
-            "enum": [
-              "service_unit",
-              "surgical_scheduling",
-              "staffing_optimization"
-            ],
-            "title": "Use Case",
+            "$ref": "#/components/schemas/OptimizationUseCase",
             "default": "service_unit"
           },
           "role_category": {
@@ -9844,7 +10834,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
           "interpretability_score"
         ],
         "title": "OptimizationSurveyCreate",
-        "description": "Payload for submitting the structured qualitative & quantitative UX evaluation survey\nmandated in `[Technical_addendum]_MPAX_PROJECT_PLAN.md`.\n\nAttributes:\n    session_id (str | None): Optional optimization session UUID being evaluated.\n    use_case (OptimizationUseCase): Evaluated optimization use case.\n    role_category (str): Clinical/operational role of the respondent.\n    score_vs_manual_process (int): 1-5 rating vs. the current manual graduate-student email loop.\n    score_vs_other_workflow_tech (int): 1-5 rating vs. other hospital workflow technology (EHR/spreadsheets).\n    interpretability_score (int): 1-5 rating of result transparency and clinical interpretability.\n    qualitative_feedback (str): Free-text feedback on workflow impact and suggested improvements."
+        "description": "Payload for submitting the structured qualitative & quantitative UX evaluation survey\n\nmandated in `[Technical_addendum]_MPAX_PROJECT_PLAN.md`.\n\nAttributes:\n    session_id (str | None): Optional optimization session UUID being evaluated.\n    use_case (OptimizationUseCase): Evaluated optimization use case.\n    role_category (str): Clinical/operational role of the respondent.\n    score_vs_manual_process (int): 1-5 rating vs. the current manual graduate-student email loop.\n    score_vs_other_workflow_tech (int): 1-5 rating vs. other hospital workflow technology (EHR/spreadsheets).\n    interpretability_score (int): 1-5 rating of result transparency and clinical interpretability.\n    qualitative_feedback (str): Free-text feedback on workflow impact and suggested improvements."
       },
       "OptimizationSurveyResponse": {
         "properties": {
@@ -9868,13 +10858,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             "title": "Session Id"
           },
           "use_case": {
-            "type": "string",
-            "enum": [
-              "service_unit",
-              "surgical_scheduling",
-              "staffing_optimization"
-            ],
-            "title": "Use Case"
+            "$ref": "#/components/schemas/OptimizationUseCase"
           },
           "role_category": {
             "type": "string",
@@ -9917,6 +10901,10 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         ],
         "title": "OptimizationSurveyResponse",
         "description": "Persisted user survey record returned by the API.\n\nAttributes:\n    id (str): Survey UUID string.\n    user_id (str): Respondent user UUID string.\n    session_id (str | None): Linked session UUID string if provided.\n    use_case (OptimizationUseCase): Evaluated use case.\n    role_category (str): Respondent role category.\n    score_vs_manual_process (int): 1-5 rating vs. manual graduate-student email loop.\n    score_vs_other_workflow_tech (int): 1-5 rating vs. other hospital workflow technology.\n    interpretability_score (int): 1-5 rating of clinical interpretability.\n    qualitative_feedback (str): Respondent's qualitative comments.\n    created_at (datetime): Survey submission timestamp."
+      },
+      "OptimizationUseCase": {
+        "type": "string",
+        "enum": ["service_unit", "surgical_scheduling", "staffing_optimization"]
       },
       "PasswordResetResponse": {
         "properties": {
@@ -10023,17 +11011,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
       "QuickActionDefinitionSchema": {
         "properties": {
           "action_id": {
-            "type": "string",
-            "enum": [
-              "patient_days_by_unit",
-              "patient_days_by_service",
-              "combined_analysis",
-              "summary_statistics",
-              "optimize_service_units",
-              "smooth_surgical_schedule",
-              "optimize_nurse_staffing"
-            ],
-            "title": "Action Id"
+            "$ref": "#/components/schemas/QuickActionType"
           },
           "label": {
             "type": "string",
@@ -10048,13 +11026,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             "title": "Description"
           },
           "use_case": {
-            "type": "string",
-            "enum": [
-              "service_unit",
-              "surgical_scheduling",
-              "staffing_optimization"
-            ],
-            "title": "Use Case"
+            "$ref": "#/components/schemas/OptimizationUseCase"
           },
           "default_prompt": {
             "type": "string",
@@ -10082,35 +11054,41 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
             "default": "stanford_childrens"
           },
           "use_case": {
-            "type": "string",
-            "enum": [
-              "service_unit",
-              "surgical_scheduling",
-              "staffing_optimization"
-            ],
-            "title": "Use Case",
+            "$ref": "#/components/schemas/OptimizationUseCase",
             "default": "service_unit"
+          },
+          "unit_filter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Filter"
+          },
+          "service_filter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Filter"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "QuickActionExecutionRequest",
-        "description": "Request payload for executing a deterministic Quick Action (`patient_days_by_unit`, etc.).\n\nAttributes:\n    institution_id (str): Target hospital institution profile ID.\n    use_case (OptimizationUseCase): Active optimization use case."
+        "description": "Request payload for executing a deterministic Quick Action (`patient_days_by_unit`, etc.).\n\nAttributes:\n    institution_id (str): Target hospital institution profile ID.\n    use_case (OptimizationUseCase): Active optimization use case.\n    unit_filter (str | None): Optional specific hospital unit filter for targeted census queries.\n    service_filter (str | None): Optional specific clinical service filter for targeted census queries."
       },
       "QuickActionExecutionResponse": {
         "properties": {
           "action_id": {
-            "type": "string",
-            "enum": [
-              "patient_days_by_unit",
-              "patient_days_by_service",
-              "combined_analysis",
-              "summary_statistics",
-              "optimize_service_units",
-              "smooth_surgical_schedule",
-              "optimize_nurse_staffing"
-            ],
-            "title": "Action Id"
+            "$ref": "#/components/schemas/QuickActionType"
           },
           "title": {
             "type": "string",
@@ -10160,17 +11138,35 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "title": "QuickActionExecutionResponse",
         "description": "Response returned when a user clicks one of the Quick Action buttons in the workspace.\n\nAttributes:\n    action_id (QuickActionType): Executed Quick Action identifier.\n    title (str): Human-readable report title.\n    summary_markdown (str): Concise clinical narrative explaining the table/optimization output.\n    columns (list[str]): Ordered column headers for tabular display.\n    rows (list[dict[str, SqlScalar]]): Tabular rows computed from DuckDB census data or MPAX.\n    optimization_solution (OptimizationSolutionPayload | None): Populated when the Quick Action runs an MPAX solve."
       },
+      "QuickActionType": {
+        "type": "string",
+        "enum": [
+          "patient_days_by_unit",
+          "patient_days_by_service",
+          "combined_analysis",
+          "summary_statistics",
+          "optimize_service_units",
+          "smooth_surgical_schedule",
+          "optimize_nurse_staffing"
+        ]
+      },
       "RefreshTokenRequest": {
         "properties": {
           "refresh_token": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Refresh Token"
           }
         },
         "type": "object",
-        "required": ["refresh_token"],
         "title": "RefreshTokenRequest",
-        "description": "Payload requesting rotation of an active refresh token."
+        "description": "Payload requesting rotation or revocation of an active refresh token (optional when sent via HttpOnly cookie)."
       },
       "ReingestResponse": {
         "properties": {
@@ -11082,7 +12078,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "type": "object",
         "required": ["title", "sql_template", "category"],
         "title": "TemplateCreate",
-        "description": "Payload for creating a new template.\nInherits validation from TemplateBase."
+        "description": "Payload for creating a new template.\n\nInherits validation from TemplateBase."
       },
       "TemplateHealthSchema": {
         "properties": {
@@ -11201,7 +12197,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "type": "object",
         "required": ["title", "sql_template", "category", "id"],
         "title": "TemplateResponse",
-        "description": "API Response model for a Template.\nInclude database ID."
+        "description": "API Response model for a Template.\n\nInclude database ID."
       },
       "TemplateUpdate": {
         "properties": {
@@ -11262,7 +12258,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         },
         "type": "object",
         "title": "TemplateUpdate",
-        "description": "Payload for updating an existing template.\nPartial fields allowed."
+        "description": "Payload for updating an existing template.\n\nPartial fields allowed."
       },
       "TextConfig": {
         "properties": {
@@ -11398,6 +12394,41 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "required": ["access_token"],
         "title": "Token",
         "description": "OAuth2 access and refresh token response payload."
+      },
+      "TpuOperationalCostEstimate": {
+        "properties": {
+          "licensed_beds": {
+            "type": "integer",
+            "title": "Licensed Beds"
+          },
+          "annual_discrete_data_points": {
+            "type": "integer",
+            "title": "Annual Discrete Data Points"
+          },
+          "under_three_million_points_target": {
+            "type": "boolean",
+            "title": "Under Three Million Points Target"
+          },
+          "estimated_tfrc_spot_hours_per_year": {
+            "type": "number",
+            "title": "Estimated Tfrc Spot Hours Per Year"
+          },
+          "estimated_annual_gcp_storage_compute_usd": {
+            "type": "number",
+            "title": "Estimated Annual Gcp Storage Compute Usd"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "licensed_beds",
+          "annual_discrete_data_points",
+          "under_three_million_points_target",
+          "estimated_tfrc_spot_hours_per_year",
+          "estimated_annual_gcp_storage_compute_usd"
+        ],
+        "title": "TpuOperationalCostEstimate",
+        "description": "Annual operational data footprint and Google Cloud TFRC TPU spot-cost estimate\n\nimplementing the Cost formula in `MPAX_PROJECT_PLAN_ADDENDUM.md`.\n\nAttributes:\n    licensed_beds (int): Total licensed inpatient beds.\n    annual_discrete_data_points (int): `licensed_beds * 365 * 10` discrete operational data points per year.\n    under_three_million_points_target (bool): True when `< 3,000,000` discrete points/yr (e.g., ~700-bed SHC = 2.555M).\n    estimated_tfrc_spot_hours_per_year (float): Estimated annual TPU spot compute hours for MPAX + LoRA refreshes.\n    estimated_annual_gcp_storage_compute_usd (float): Estimated annual cloud compute/storage cost in USD."
       },
       "TroubleshootingStep": {
         "properties": {
@@ -11586,7 +12617,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "type": "object",
         "required": ["title", "type", "visualization", "config"],
         "title": "WidgetCreateHttp",
-        "description": "Payload for creating an HTTP Widget.\nStrictly enforces `type=\"HTTP\"` and `config` matching HttpConfig."
+        "description": "Payload for creating an HTTP Widget.\n\nStrictly enforces `type=\"HTTP\"` and `config` matching HttpConfig."
       },
       "WidgetCreateSql": {
         "properties": {
@@ -11627,7 +12658,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "type": "object",
         "required": ["title", "type", "visualization", "config"],
         "title": "WidgetCreateSql",
-        "description": "Payload for creating a SQL Widget.\nStrictly enforces `type=\"SQL\"` and `config` matching SqlConfig."
+        "description": "Payload for creating a SQL Widget.\n\nStrictly enforces `type=\"SQL\"` and `config` matching SqlConfig."
       },
       "WidgetCreateText": {
         "properties": {
@@ -11670,7 +12701,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         "type": "object",
         "required": ["title", "type", "config"],
         "title": "WidgetCreateText",
-        "description": "Payload for creating a Text Widget.\nStrictly enforces `type=\"TEXT\"` and `config` matching TextConfig."
+        "description": "Payload for creating a Text Widget.\n\nStrictly enforces `type=\"TEXT\"` and `config` matching TextConfig."
       },
       "WidgetRefreshRequest": {
         "properties": {
@@ -11945,7 +12976,7 @@ Below is the OpenAPI specification extracted from the backend (`pulse-query-back
         },
         "type": "object",
         "title": "WidgetUpdate",
-        "description": "Payload for updating a widget.\nNote: Polymorphism is relaxed on Updates because 'type' is often immutable or missing\nin partial PATCH requests. We allow a typed JSON object for config, and individual fields\nare validated if matched.\n\nAttributes:\n    title (str | None): New title.\n    subtitle (str | None): Optional new subtitle or caption.\n    visualization (str | None): New visualization type.\n    config (JsonObject | None): Partial configuration updates."
+        "description": "Payload for updating a widget.\n\nNote: Polymorphism is relaxed on Updates because 'type' is often immutable or missing\nin partial PATCH requests. We allow a typed JSON object for config, and individual fields\nare validated if matched.\n\nAttributes:\n    title (str | None): New title.\n    subtitle (str | None): Optional new subtitle or caption.\n    visualization (str | None): New visualization type.\n    config (JsonObject | None): Partial configuration updates."
       }
     },
     "securitySchemes": {

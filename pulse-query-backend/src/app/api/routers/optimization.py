@@ -24,7 +24,12 @@ from app.core.result import unwrap_or_raise_http
 from app.database.postgres import get_db
 from app.models.user import User
 from app.schemas.optimization import (
+  CustomCensusCalibrationResponse,
+  CustomCensusUploadRequest,
+  FederatedAggregationRequest,
+  FederatedAggregationResponse,
   InstitutionProfileSchema,
+  ModelComparisonReportResponse,
   ModelCompendiumEntrySchema,
   OptimizationEvaluationSummaryResponse,
   OptimizationIterationRequest,
@@ -307,18 +312,100 @@ async def get_optimization_evaluation_summary(
   return unwrap_or_raise_http(res)
 
 
+@router.get("/federated/status", response_model=FederatedAggregationResponse)
+async def get_federated_learning_status(
+  current_user: Annotated[User, Depends(deps.get_current_user)],
+) -> FederatedAggregationResponse:
+  """
+  Returns the default privacy-preserving Federated Averaging + Differential Privacy status
+
+  across all enabled partner hospital institutions (`stanford_childrens`, `chop`, `mgh`, etc.).
+
+  Args:
+      current_user (User): Authenticated hospital user.
+
+  Returns:
+      FederatedAggregationResponse: Consensus non-PHI LOS priors and seasonal multipliers.
+  """
+  logger.debug(f"Fetching federated learning status for user={current_user.id}")
+  return unwrap_or_raise_http(llm_optimization_copilot.get_federated_status_result())
+
+
+@router.post("/federated/aggregate", response_model=FederatedAggregationResponse)
+async def run_federated_learning_round(
+  request: FederatedAggregationRequest,
+  current_user: Annotated[User, Depends(deps.get_current_user)],
+) -> FederatedAggregationResponse:
+  """
+  Executes a parameterized privacy-preserving Federated Learning + Differential Privacy round.
+
+  Args:
+      request (FederatedAggregationRequest): Participating institution IDs and DP `(epsilon, delta)` parameters.
+      current_user (User): Authenticated hospital user.
+
+  Returns:
+      FederatedAggregationResponse: Privacy-preserving consensus priors and node diagnostics.
+  """
+  logger.debug(f"Running federated DP aggregation for user={current_user.id}")
+  return unwrap_or_raise_http(llm_optimization_copilot.aggregate_federated_priors_result(request))
+
+
+@router.post("/custom-census", response_model=CustomCensusCalibrationResponse)
+async def upload_and_solve_custom_census(
+  request: CustomCensusUploadRequest,
+  current_user: Annotated[User, Depends(deps.get_current_user)],
+) -> CustomCensusCalibrationResponse:
+  """
+  Screens a custom non-PHI hospital census CSV or row upload, calibrates local operational
+
+  parameters, estimates annual TPU discrete data points, and solves Use Case 1 in JAX/MPAX.
+
+  Args:
+      request (CustomCensusUploadRequest): Non-PHI CSV text or structured unit-by-service rows.
+      current_user (User): Authenticated hospital user.
+
+  Returns:
+      CustomCensusCalibrationResponse: Calibrated profile, TPU footprint, and MPAX solution.
+  """
+  logger.debug(f"Calibrating custom non-PHI hospital census for user={current_user.id}")
+  return unwrap_or_raise_http(llm_optimization_copilot.calibrate_custom_census_result(request))
+
+
+@router.get("/benchmarks/comparison", response_model=ModelComparisonReportResponse)
+async def get_optimization_model_comparison(
+  current_user: Annotated[User, Depends(deps.get_current_user)],
+) -> ModelComparisonReportResponse:
+  """
+  Returns the reproducible model compendium benchmark comparison (Out-of-the-Box vs.
+
+  JAX/MaxText/TPU Fine-Tuned LLMs and LiteRT ODML) and TFRC TPU operational footprint.
+
+  Args:
+      current_user (User): Authenticated hospital user.
+
+  Returns:
+      ModelComparisonReportResponse: Ranked model benchmark dataset for reproducible charts.
+  """
+  logger.debug(f"Fetching reproducible model comparison report for user={current_user.id}")
+  return unwrap_or_raise_http(llm_optimization_copilot.get_model_comparison_report_result())
+
+
 __all__ = [
   "create_optimization_session",
   "delete_optimization_session",
   "execute_optimization_quick_action",
+  "get_federated_learning_status",
   "get_optimization_evaluation_summary",
   "get_optimization_institutions",
+  "get_optimization_model_comparison",
   "get_optimization_model_compendium",
   "get_optimization_quick_actions",
   "get_optimization_session",
   "iterate_optimization_session",
   "list_optimization_sessions",
   "router",
+  "run_federated_learning_round",
   "solve_optimization_stateless",
   "submit_optimization_survey",
+  "upload_and_solve_custom_census",
 ]

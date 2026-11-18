@@ -17,6 +17,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { OptimizationSessionResponse } from '../api-client';
 import { OptimizationAssignmentTableComponent } from './optimization-assignment-table.component';
 import { OptimizationDesComparisonCardComponent } from './optimization-des-comparison-card.component';
+import { OptimizationModelComparisonComponent } from './optimization-model-comparison.component';
 import { OptimizationQuickActionsBarComponent } from './optimization-quick-actions-bar.component';
 import { OptimizationSessionSidebarComponent } from './optimization-session-sidebar.component';
 import { OptimizationSurveyFormComponent } from './optimization-survey-form.component';
@@ -60,6 +61,7 @@ export interface OptimizationSurveyFormModel {
     OptimizationSurveyFormComponent,
     OptimizationDesComparisonCardComponent,
     OptimizationAssignmentTableComponent,
+    OptimizationModelComparisonComponent,
   ],
   templateUrl: './optimization.component.html',
   styleUrl: './optimization.component.scss',
@@ -96,6 +98,12 @@ export class OptimizationComponent implements OnInit {
 
   /** Whether the qualitative User Experience Survey drawer/card is expanded. */
   readonly showSurveyPanel = signal<boolean>(false);
+
+  /** Whether the Reproducible Model Compendium, Federated DP & Chrome LiteRT panel is expanded. */
+  readonly showCompendiumPanel = signal<boolean>(false);
+
+  /** Status message displayed after exporting an approved schedule CSV or benchmark JSON. */
+  readonly lastExportMessage = signal<string | null>(null);
 
   /** Reactive Signal Form model for the qualitative & quantitative UX evaluation survey. */
   readonly surveyModel = signal<OptimizationSurveyFormModel>({
@@ -219,5 +227,59 @@ export class OptimizationComponent implements OnInit {
       interpretability_score: val.scoreInterpretability,
       qualitative_feedback: val.qualitativeFeedback,
     });
+  }
+
+  /**
+   * Toggles the Reproducible Model Compendium & Federated ODML panel and loads data on first open.
+   */
+  toggleCompendiumPanel(): void {
+    const next = !this.showCompendiumPanel();
+    this.showCompendiumPanel.set(next);
+    if (next && !this.store.modelComparison()) {
+      this.store.loadCompendiumAndFederation();
+    }
+  }
+
+  /**
+   * Forwards uploaded non-PHI hospital census CSV content to `OptimizationStore`.
+   *
+   * @param payload - Uploaded hospital name and raw CSV text.
+   * @param payload.hospitalName - Custom hospital display name.
+   * @param payload.csvText - Raw non-PHI CSV text.
+   */
+  onUploadCensusCsv(payload: { hospitalName: string; csvText: string }): void {
+    this.store.uploadCustomCensusCsv(payload.hospitalName, payload.csvText);
+  }
+
+  /**
+   * Resets active constraints to the clean hospital baseline.
+   */
+  onResetConstraints(): void {
+    this.store.resetActiveConstraints();
+  }
+
+  /**
+   * Records exported CSV/JSON artifact confirmation for clinician review.
+   *
+   * @param content - Serialized schedule CSV or benchmark JSON payload.
+   */
+  onExportPayload(content: string): void {
+    this.lastExportMessage.set(
+      $localize`Exported ${content.length} bytes of reproducible non-PHI operational data.`,
+    );
+  }
+
+  /**
+   * Triggers a fresh Differential Privacy Federated Averaging round across partner hospitals.
+   */
+  onRunFederated(): void {
+    this.store.runFederatedRound();
+  }
+
+  /**
+   * Verifies Chrome WebGPU/Wasm LiteRT `.litertlm` INT4 AWQ hot-loading.
+   */
+  onVerifyChromeLitert(): void {
+    this.store.verifyChromeLitertBundle();
   }
 }

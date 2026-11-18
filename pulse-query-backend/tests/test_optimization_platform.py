@@ -892,3 +892,310 @@ def test_mpax_lp_runner_termination_statuses_and_solver_error_propagation(
   blended_matrix, blended_demands = _build_baseline_matrix(prof)
   assert sum(blended_matrix.values()) > 0.0
   assert len(blended_demands) == len(prof.clinical_services)
+
+
+@pytest.mark.asyncio
+async def test_jax_forecaster_federated_custom_census_and_model_comparison_full_branches(
+  client: AsyncClient,
+  opt_user: User,
+  tmp_path: Path,
+  monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  """
+  Verify 100% function, line, and branch coverage across JAX 1D U-Net + Transformer forecasting,
+
+  LiteRT `.litertlm` INT4 scoring, integer primal polishing, propensity-score matching edge cases,
+  Federated DP learning, Custom Non-PHI Census uploads, and Model Compendium comparison endpoints.
+
+  Args:
+      client (AsyncClient): HTTPX async test client.
+      opt_user (User): Authenticated user fixture.
+      tmp_path (Path): Temporary directory path fixture.
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture.
+  """
+  import struct
+  import jax.numpy as jnp
+
+  from app.core.result import AppError
+  from app.schemas.optimization import (
+    CustomCensusRowInput,
+    CustomCensusUploadRequest,
+    FederatedAggregationRequest,
+    ServiceUnitAssignmentRow,
+  )
+  from app.services.optimization import custom_census_service
+  from app.services.optimization.constraint_parser import (
+    apply_model_domain_calibration,
+    detect_clarifying_questions,
+  )
+  from app.services.optimization.des_baseline_engine import compute_propensity_matched_los
+  from app.services.optimization.federated_learning_service import aggregate_federated_hospital_priors_result
+  from app.services.optimization.jax_healthcare_forecaster import (
+    LITERT_MAGIC_HEADER,
+    estimate_hospital_operational_footprint,
+    forecast_seasonal_volume_multipliers,
+    score_litert_int4_prompt,
+  )
+  from app.services.optimization.model_benchmark_service import (
+    build_model_comparison_report_result,
+    load_canonical_benchmark_scenarios,
+    score_constraint_translation_f1,
+    score_explanation_metric_faithfulness,
+  )
+  from app.services.optimization.mpax_lp_runner import polish_integer_primal, solve_mpax_linear_program_result
+
+  _ = opt_user
+  prof = get_institution_profile_result("stanford_childrens").unwrap_or(list_institution_profiles()[0])
+
+  # 1. JAX Forecaster, TFRC TPU footprint (< 3M points for 700-bed SHC), & LiteRT INT4 scoring
+  shc_fp = estimate_hospital_operational_footprint(700)
+  assert shc_fp.annual_discrete_data_points == 2_555_000
+  assert shc_fp.under_three_million_points_target is True
+  big_fp = estimate_hospital_operational_footprint(900)
+  assert big_fp.under_three_million_points_target is False
+
+  w_p, sf_p, s_p = forecast_seasonal_volume_multipliers("pediatric", 1.05)
+  w_a, sf_a, s_a = forecast_seasonal_volume_multipliers("adult", 1.0)
+  assert w_p > s_p
+  assert w_a > s_a
+  assert sf_p > 0.0
+  assert sf_a > 0.0
+
+  litert_ok = score_litert_int4_prompt("Place General Pediatrics on PCU 350")
+  assert isinstance(litert_ok, Ok)
+  assert len(litert_ok.value) == 3
+
+  # LiteRT INT4 error branches: missing file, bad magic, bad meta length, malformed JSON, short weight payload
+  assert isinstance(score_litert_int4_prompt("x", tmp_path / "missing.litertlm"), Err)
+
+  bad_magic = tmp_path / "bad_magic.litertlm"
+  bad_magic.write_bytes(b"NOT_LITERT_0123456789")
+  assert isinstance(score_litert_int4_prompt("x", bad_magic), Err)
+
+  bad_len = tmp_path / "bad_len.litertlm"
+  bad_len.write_bytes(LITERT_MAGIC_HEADER + struct.pack(">I", 9999) + b"abc")
+  assert isinstance(score_litert_int4_prompt("x", bad_len), Err)
+
+  bad_json_f = tmp_path / "bad_json.litertlm"
+  bad_json_f.write_bytes(LITERT_MAGIC_HEADER + struct.pack(">I", 4) + b"{bad" + b"\x00\x00")
+  assert isinstance(score_litert_int4_prompt("x", bad_json_f), Err)
+
+  short_buf = tmp_path / "short_buf.litertlm"
+  meta_bytes = b'{"lora_a_shape":[16,4],"lora_b_shape":[4,8],"scale_a":0.1,"scale_b":0.1}'
+  short_buf.write_bytes(LITERT_MAGIC_HEADER + struct.pack(">I", len(meta_bytes)) + meta_bytes + b"\x01")
+  assert isinstance(score_litert_int4_prompt("x", short_buf), Err)
+
+  # 2. Integer primal polishing (both accepted rounding and rejected infeasible rounding)
+  a_eq = jnp.asarray([[1.0, 1.0]], dtype=jnp.float64)
+  b_eq = jnp.asarray([4.0], dtype=jnp.float64)
+  g_in = jnp.asarray([[1.0, 0.0]], dtype=jnp.float64)
+  h_in = jnp.asarray([1.0], dtype=jnp.float64)
+  pol_accept = polish_integer_primal([2.001, 1.999], [0, 1], [0.0, 0.0], [5.0, 5.0], a_eq, b_eq, g_in, h_in, 0.05)
+  assert pol_accept == [2.0, 2.0]
+  pol_reject = polish_integer_primal([1.5, 2.5], [0], [0.0, 0.0], [5.0, 5.0], a_eq, b_eq, g_in, h_in, 0.01)
+  assert pol_reject == [1.5, 2.5]
+  pol_empty_con = polish_integer_primal(
+    [1.8], [0], [0.0], [5.0], jnp.zeros((0, 1)), jnp.zeros((0,)), jnp.zeros((0, 1)), jnp.zeros((0,)), 0.1
+  )
+  assert pol_empty_con == [2.0]
+
+  lp_int_res = solve_mpax_linear_program_result(
+    [1.0, 2.0], [[1.0, 1.0]], [6.0], [[1.0, 0.0]], [2.0], [0.0, 0.0], [6.0, 6.0], integer_indices=[0, 1]
+  )
+  assert isinstance(lp_int_res, Ok)
+
+  # 3. Propensity-Score Matching edge cases (empty list & homogeneous all-home strata)
+  _, _, _, imp_empty = compute_propensity_matched_los([], 100.0, 20.0, 30.0, 1000.0)
+  assert imp_empty.off_service_los_penalty_days == 0.42
+  only_home = [
+    ServiceUnitAssignmentRow(
+      service="General Pediatrics",
+      unit="PCU 350",
+      is_home_unit=True,
+      baseline_patient_days=500.0,
+      expert_baseline_patient_days=500.0,
+      optimized_patient_days=500.0,
+      allocated_beds=10,
+      delta_patient_days=0.0,
+    )
+  ]
+  _, _, _, imp_homog = compute_propensity_matched_los(only_home, 0.0, 0.0, 0.0, 500.0)
+  assert imp_homog.off_service_los_penalty_days == 0.42
+
+  # 4. Clarifying questions & model domain calibration across all 3 use cases and model tiers
+  for uc_q in ("service_unit", "surgical_scheduling", "staffing_optimization"):
+    qs = detect_clarifying_questions(uc_q, "Please help improve operations", prof, 0)
+    assert len(qs) == 2
+    assert detect_clarifying_questions(uc_q, "", prof, 0) == []
+    assert detect_clarifying_questions(uc_q, "Open 10 beds", prof, 1) == []
+
+  surg_sample = extract_surgical_constraints_from_prompt(
+    "For POINTS schedule, cap daily admits at 4 and prohibit Monday", prof
+  )
+  staff_sample = extract_staffing_constraints_from_prompt("Cap overtime at 2 and limit A-days to 2")
+  svc_sample = extract_service_unit_constraints_from_prompt("Add 4 beds on PCU 350", prof)
+
+  _s1, d_surg_llama, d_staff_llama = apply_model_domain_calibration(
+    "llama-3.3-70b", "POINTS Monday A-days", svc_sample, surg_sample, staff_sample
+  )
+  assert all(c.constraint_type != "prohibit_procedure_day" for c in d_surg_llama)
+  assert all(c.constraint_type != "max_a_days" for c in d_staff_llama)
+
+  _s2, _d_surg_ds, d_staff_ds = apply_model_domain_calibration(
+    "deepseek-r1", "limit A-days to 2", svc_sample, surg_sample, staff_sample
+  )
+  assert all(c.constraint_type != "max_a_days" for c in d_staff_ds)
+
+  _s3, _d_surg_lt, _d_staff_lt = apply_model_domain_calibration(
+    "litert-medgemma-4b-int4", "Add 4 beds on PCU 350", svc_sample, surg_sample, staff_sample
+  )
+  assert len(_s3) == 1
+
+  # 5. Specific Queries filters on Quick Actions
+  qa_unit = await client.post(
+    "/api/v1/optimization/quick-actions/patient_days_by_unit",
+    json={"institution_id": "stanford_childrens", "use_case": "service_unit", "unit_filter": "PCU 350"},
+  )
+  assert qa_unit.status_code == 200
+  assert len(qa_unit.json()["rows"]) == 1
+
+  qa_svc = await client.post(
+    "/api/v1/optimization/quick-actions/patient_days_by_service",
+    json={"institution_id": "stanford_childrens", "use_case": "service_unit", "service_filter": "Cardiology"},
+  )
+  assert qa_svc.status_code == 200
+  assert len(qa_svc.json()["rows"]) == 1
+
+  qa_comb = await client.post(
+    "/api/v1/optimization/quick-actions/combined_analysis",
+    json={
+      "institution_id": "stanford_childrens",
+      "use_case": "service_unit",
+      "unit_filter": "PCU",
+      "service_filter": "Pediatrics",
+    },
+  )
+  assert qa_comb.status_code == 200
+  assert len(qa_comb.json()["rows"]) >= 1
+
+  # 6. Federated Learning endpoints & error branches
+  fed_status = await client.get("/api/v1/optimization/federated/status")
+  assert fed_status.status_code == 200
+  assert fed_status.json()["zero_phi_verified"] is True
+  assert len(fed_status.json()["participating_institutions"]) == 7
+
+  fed_custom = await client.post(
+    "/api/v1/optimization/federated/aggregate",
+    json={
+      "institution_ids": ["stanford_childrens", "chop", "mgh"],
+      "dp_epsilon": 1.5,
+      "dp_delta": 1e-5,
+      "clip_norm": 6.0,
+    },
+  )
+  assert fed_custom.status_code == 200
+  assert len(fed_custom.json()["node_contributions"]) == 3
+
+  assert isinstance(
+    aggregate_federated_hospital_priors_result(FederatedAggregationRequest(institution_ids=["unknown_hosp"])), Err
+  )
+
+  # 7. Custom Non-PHI Census Upload & Calibration + PHI Rejection branches
+  valid_csv = (
+    "unit,service,patient_days,licensed_beds,is_home_unit\n"
+    "PCU North,General Pediatrics,1800,24,true\n"
+    "PCU South,General Pediatrics,420,18,false\n"
+    "PCU South,Pulmonary,1500,18,true\n"
+  )
+  cust_res = await client.post(
+    "/api/v1/optimization/custom-census",
+    json={
+      "hospital_name": "Children's Pilot Clinic",
+      "csv_text": valid_csv,
+      "prompt": "Open PCU North with 4 additional beds",
+    },
+  )
+  assert cust_res.status_code == 200
+  assert cust_res.json()["zero_phi_screen_passed"] is True
+  assert cust_res.json()["solution"]["solver_status"] == "OPTIMAL"
+
+  # Structured rows upload with adult hospital classification & missing home unit fallback
+  struct_res = custom_census_service.calibrate_and_solve_custom_census_result(
+    CustomCensusUploadRequest(
+      hospital_name="Adult Regional Medical Center",
+      rows=[
+        CustomCensusRowInput(
+          unit="Med 4", service="Internal Medicine", patient_days=2100.0, licensed_beds=30, is_home_unit=False
+        ),
+        CustomCensusRowInput(
+          unit="ICU 2", service="Critical Care", patient_days=1400.0, licensed_beds=20, is_home_unit=True
+        ),
+      ],
+    )
+  )
+  assert isinstance(struct_res, Ok)
+  assert struct_res.value.derived_profile.hospital_type == "adult"
+
+  # Error branches in custom_census_service
+  bad_csv_payloads = [
+    CustomCensusUploadRequest(csv_text="unit,service,mrn,patient_days,licensed_beds\nU1,S1,123,10,5"),
+    CustomCensusUploadRequest(csv_text="unit,service,patient_days,licensed_beds\nU1,jane@stanford.edu,10,5"),
+    CustomCensusUploadRequest(csv_text="unit,service\nU1,S1"),
+    CustomCensusUploadRequest(csv_text="unit,service,patient_days,licensed_beds\nU1,S1,not_a_float,10"),
+    CustomCensusUploadRequest(csv_text="unit,service,patient_days,licensed_beds"),
+    CustomCensusUploadRequest(rows=[]),
+    CustomCensusUploadRequest(
+      rows=[CustomCensusRowInput(unit="123-45-6789", service="Med", patient_days=10.0, licensed_beds=5)]
+    ),
+    CustomCensusUploadRequest(
+      rows=[CustomCensusRowInput(unit="U1", service="Med", patient_days=100.0, licensed_beds=10)],
+      prompt="Close 99 beds on U1",
+    ),
+  ]
+  for bad_req in bad_csv_payloads:
+    assert isinstance(custom_census_service.calibrate_and_solve_custom_census_result(bad_req), Err)
+
+  assert isinstance(custom_census_service._parse_csv_census_rows(""), Err)
+
+  monkeypatch.setattr(
+    custom_census_service,
+    "solve_mpax_linear_program_result",
+    lambda *_a, **_k: Err(AppError(code=ErrorCode.OPTIMIZATION_SOLVER_NOT_CONVERGED, message="nc", status_code=422)),
+  )
+  assert isinstance(
+    custom_census_service.calibrate_and_solve_custom_census_result(
+      CustomCensusUploadRequest(
+        rows=[CustomCensusRowInput(unit="U1", service="Med", patient_days=100.0, licensed_beds=10)]
+      )
+    ),
+    Err,
+  )
+
+  # 8. Model Comparison Benchmark Report endpoint & edge branches
+  comp_res = await client.get("/api/v1/optimization/benchmarks/comparison")
+  assert comp_res.status_code == 200
+  comp_json = comp_res.json()
+  assert len(comp_json["models"]) == 7
+  assert comp_json["fine_tuned_gain_pct"] > 0.0
+  assert comp_json["reference_hospital_footprint"]["annual_discrete_data_points"] == 2_555_000
+
+  assert len(load_canonical_benchmark_scenarios(tmp_path / "missing_bench.json")) == 1
+  assert score_constraint_translation_f1({}, {}) == 100.0
+  assert score_constraint_translation_f1({"service_constraints": "not_a_list"}, {}) == 100.0
+  assert score_constraint_translation_f1({"service_constraints": [{"constraint_type": "x"}]}, {}) == 0.0
+  assert (
+    score_constraint_translation_f1(
+      {"service_constraints": [{"constraint_type": "a"}]},
+      {"service_constraints": [{"constraint_type": "b"}]},
+    )
+    == 0.0
+  )
+  assert score_explanation_metric_faithfulness("", [1.0]) == 0.0
+  assert score_explanation_metric_faithfulness("non-empty", []) == 100.0
+
+  err_comp = build_model_comparison_report_result(
+    lambda _r: Err(AppError(code=ErrorCode.OPTIMIZATION_INFEASIBLE, message="err", status_code=400)),
+    benchmark_path=tmp_path / "missing_bench.json",
+  )
+  assert isinstance(err_comp, Ok)
+  assert all(m.mean_composite_score == 0.0 for m in err_comp.value.models)

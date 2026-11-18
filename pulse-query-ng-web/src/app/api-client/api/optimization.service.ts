@@ -6,7 +6,12 @@ import { Service } from '@angular/core';
 import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
 
+import { CustomCensusCalibrationResponse } from '../model/custom-census-calibration-response';
+import { CustomCensusUploadRequest } from '../model/custom-census-upload-request';
+import { FederatedAggregationRequest } from '../model/federated-aggregation-request';
+import { FederatedAggregationResponse } from '../model/federated-aggregation-response';
 import { InstitutionProfileSchema } from '../model/institution-profile-schema';
+import { ModelComparisonReportResponse } from '../model/model-comparison-report-response';
 import { ModelCompendiumEntrySchema } from '../model/model-compendium-entry-schema';
 import { OptimizationEvaluationSummaryResponse } from '../model/optimization-evaluation-summary-response';
 import { OptimizationIterationRequest } from '../model/optimization-iteration-request';
@@ -1919,6 +1924,566 @@ export class OptimizationService extends BaseService {
       {
         context: localVarHttpContext,
         body: optimizationSurveyCreate,
+        params: localVarQueryParameters.toHttpParams(),
+        responseType: responseType_,
+        ...(withCredentials ? { withCredentials } : {}),
+        headers: localVarHeaders,
+        observe: observe,
+        transferCache: localVarTransferCache,
+        reportProgress: reportProgress,
+      },
+    );
+  }
+
+  /**
+   * Get Federated Learning Status
+   * @endpoint get /api/v1/optimization/federated/status
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
+  public getFederatedLearningStatusApiV1OptimizationFederatedStatusGet(
+    token?: string,
+    observe?: 'body',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<FederatedAggregationResponse>;
+  /**
+   * Get Federated Learning Status
+   * @endpoint get /api/v1/optimization/federated/status
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
+  public getFederatedLearningStatusApiV1OptimizationFederatedStatusGet(
+    token?: string,
+    observe?: 'response',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpResponse<FederatedAggregationResponse>>;
+  /**
+   * Get Federated Learning Status
+   * @endpoint get /api/v1/optimization/federated/status
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
+  public getFederatedLearningStatusApiV1OptimizationFederatedStatusGet(
+    token?: string,
+    observe?: 'events',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpEvent<FederatedAggregationResponse>>;
+  /**
+   * Get Federated Learning Status
+   * @endpoint get /api/v1/optimization/federated/status
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
+  public getFederatedLearningStatusApiV1OptimizationFederatedStatusGet(
+    token?: string,
+    observe: 'body' | 'events' | 'response' = 'body',
+    reportProgress = false,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<unknown> {
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'token',
+      token,
+      QueryParamStyle.Form,
+      true,
+    );
+    let localVarHeaders = this.defaultHeaders;
+    localVarHeaders = this.configuration.addCredentialToHeaders(
+      'OAuth2PasswordBearer',
+      'Authorization',
+      localVarHeaders,
+      'Bearer ',
+    );
+    const localVarHttpHeaderAcceptSelected: string | undefined =
+      options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
+    if (localVarHttpHeaderAcceptSelected !== undefined) {
+      localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
+    }
+    const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
+    const localVarTransferCache: boolean = options?.transferCache ?? true;
+    let responseType_: 'text' | 'json' | 'blob' = 'json';
+    if (localVarHttpHeaderAcceptSelected) {
+      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+        responseType_ = 'text';
+      } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
+        responseType_ = 'json';
+      } else {
+        responseType_ = 'blob';
+      }
+    }
+    const localVarPath = `/api/v1/optimization/federated/status`;
+    const { basePath, withCredentials } = this.configuration;
+    return this.executeRequest<FederatedAggregationResponse>(
+      this.httpClient,
+      'get',
+      `${basePath}${localVarPath}`,
+      {
+        context: localVarHttpContext,
+        params: localVarQueryParameters.toHttpParams(),
+        responseType: responseType_,
+        ...(withCredentials ? { withCredentials } : {}),
+        headers: localVarHeaders,
+        observe: observe,
+        transferCache: localVarTransferCache,
+        reportProgress: reportProgress,
+      },
+    );
+  }
+
+  /**
+   * Run Federated Learning Round
+   * @endpoint post /api/v1/optimization/federated/aggregate
+   * @param federatedAggregationRequest Parameter `federatedAggregationRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
+  public runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost(
+    federatedAggregationRequest: FederatedAggregationRequest,
+    token?: string,
+    observe?: 'body',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<FederatedAggregationResponse>;
+  /**
+   * Run Federated Learning Round
+   * @endpoint post /api/v1/optimization/federated/aggregate
+   * @param federatedAggregationRequest Parameter `federatedAggregationRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
+  public runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost(
+    federatedAggregationRequest: FederatedAggregationRequest,
+    token?: string,
+    observe?: 'response',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpResponse<FederatedAggregationResponse>>;
+  /**
+   * Run Federated Learning Round
+   * @endpoint post /api/v1/optimization/federated/aggregate
+   * @param federatedAggregationRequest Parameter `federatedAggregationRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
+  public runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost(
+    federatedAggregationRequest: FederatedAggregationRequest,
+    token?: string,
+    observe?: 'events',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpEvent<FederatedAggregationResponse>>;
+  /**
+   * Run Federated Learning Round
+   * @endpoint post /api/v1/optimization/federated/aggregate
+   * @param federatedAggregationRequest Parameter `federatedAggregationRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
+  public runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost(
+    federatedAggregationRequest: FederatedAggregationRequest,
+    token?: string,
+    observe: 'body' | 'events' | 'response' = 'body',
+    reportProgress = false,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<unknown> {
+    if (federatedAggregationRequest === null || federatedAggregationRequest === undefined) {
+      throw new Error(
+        'Required parameter federatedAggregationRequest was null or undefined when calling runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost.',
+      );
+    }
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'token',
+      token,
+      QueryParamStyle.Form,
+      true,
+    );
+    let localVarHeaders = this.defaultHeaders;
+    localVarHeaders = this.configuration.addCredentialToHeaders(
+      'OAuth2PasswordBearer',
+      'Authorization',
+      localVarHeaders,
+      'Bearer ',
+    );
+    const localVarHttpHeaderAcceptSelected: string | undefined =
+      options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
+    if (localVarHttpHeaderAcceptSelected !== undefined) {
+      localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
+    }
+    const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
+    const localVarTransferCache: boolean = options?.transferCache ?? true;
+    const consumes: string[] = ['application/json'];
+    const httpContentTypeSelected: string | undefined =
+      this.configuration.selectHeaderContentType(consumes);
+    if (httpContentTypeSelected !== undefined) {
+      localVarHeaders = localVarHeaders.set('Content-Type', httpContentTypeSelected);
+    }
+    let responseType_: 'text' | 'json' | 'blob' = 'json';
+    if (localVarHttpHeaderAcceptSelected) {
+      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+        responseType_ = 'text';
+      } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
+        responseType_ = 'json';
+      } else {
+        responseType_ = 'blob';
+      }
+    }
+    const localVarPath = `/api/v1/optimization/federated/aggregate`;
+    const { basePath, withCredentials } = this.configuration;
+    return this.executeRequest<FederatedAggregationResponse>(
+      this.httpClient,
+      'post',
+      `${basePath}${localVarPath}`,
+      {
+        context: localVarHttpContext,
+        body: federatedAggregationRequest,
+        params: localVarQueryParameters.toHttpParams(),
+        responseType: responseType_,
+        ...(withCredentials ? { withCredentials } : {}),
+        headers: localVarHeaders,
+        observe: observe,
+        transferCache: localVarTransferCache,
+        reportProgress: reportProgress,
+      },
+    );
+  }
+
+  /**
+   * Upload And Solve Custom Census
+   * @endpoint post /api/v1/optimization/custom-census
+   * @param customCensusUploadRequest Parameter `customCensusUploadRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
+  public uploadAndSolveCustomCensusApiV1OptimizationCustomCensusPost(
+    customCensusUploadRequest: CustomCensusUploadRequest,
+    token?: string,
+    observe?: 'body',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<CustomCensusCalibrationResponse>;
+  /**
+   * Upload And Solve Custom Census
+   * @endpoint post /api/v1/optimization/custom-census
+   * @param customCensusUploadRequest Parameter `customCensusUploadRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
+  public uploadAndSolveCustomCensusApiV1OptimizationCustomCensusPost(
+    customCensusUploadRequest: CustomCensusUploadRequest,
+    token?: string,
+    observe?: 'response',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpResponse<CustomCensusCalibrationResponse>>;
+  /**
+   * Upload And Solve Custom Census
+   * @endpoint post /api/v1/optimization/custom-census
+   * @param customCensusUploadRequest Parameter `customCensusUploadRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
+  public uploadAndSolveCustomCensusApiV1OptimizationCustomCensusPost(
+    customCensusUploadRequest: CustomCensusUploadRequest,
+    token?: string,
+    observe?: 'events',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpEvent<CustomCensusCalibrationResponse>>;
+  /**
+   * Upload And Solve Custom Census
+   * @endpoint post /api/v1/optimization/custom-census
+   * @param customCensusUploadRequest Parameter `customCensusUploadRequest`.
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
+  public uploadAndSolveCustomCensusApiV1OptimizationCustomCensusPost(
+    customCensusUploadRequest: CustomCensusUploadRequest,
+    token?: string,
+    observe: 'body' | 'events' | 'response' = 'body',
+    reportProgress = false,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<unknown> {
+    if (customCensusUploadRequest === null || customCensusUploadRequest === undefined) {
+      throw new Error(
+        'Required parameter customCensusUploadRequest was null or undefined when calling uploadAndSolveCustomCensusApiV1OptimizationCustomCensusPost.',
+      );
+    }
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'token',
+      token,
+      QueryParamStyle.Form,
+      true,
+    );
+    let localVarHeaders = this.defaultHeaders;
+    localVarHeaders = this.configuration.addCredentialToHeaders(
+      'OAuth2PasswordBearer',
+      'Authorization',
+      localVarHeaders,
+      'Bearer ',
+    );
+    const localVarHttpHeaderAcceptSelected: string | undefined =
+      options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
+    if (localVarHttpHeaderAcceptSelected !== undefined) {
+      localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
+    }
+    const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
+    const localVarTransferCache: boolean = options?.transferCache ?? true;
+    const consumes: string[] = ['application/json'];
+    const httpContentTypeSelected: string | undefined =
+      this.configuration.selectHeaderContentType(consumes);
+    if (httpContentTypeSelected !== undefined) {
+      localVarHeaders = localVarHeaders.set('Content-Type', httpContentTypeSelected);
+    }
+    let responseType_: 'text' | 'json' | 'blob' = 'json';
+    if (localVarHttpHeaderAcceptSelected) {
+      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+        responseType_ = 'text';
+      } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
+        responseType_ = 'json';
+      } else {
+        responseType_ = 'blob';
+      }
+    }
+    const localVarPath = `/api/v1/optimization/custom-census`;
+    const { basePath, withCredentials } = this.configuration;
+    return this.executeRequest<CustomCensusCalibrationResponse>(
+      this.httpClient,
+      'post',
+      `${basePath}${localVarPath}`,
+      {
+        context: localVarHttpContext,
+        body: customCensusUploadRequest,
+        params: localVarQueryParameters.toHttpParams(),
+        responseType: responseType_,
+        ...(withCredentials ? { withCredentials } : {}),
+        headers: localVarHeaders,
+        observe: observe,
+        transferCache: localVarTransferCache,
+        reportProgress: reportProgress,
+      },
+    );
+  }
+
+  /**
+   * Get Optimization Model Comparison
+   * @endpoint get /api/v1/optimization/benchmarks/comparison
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
+  public getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet(
+    token?: string,
+    observe?: 'body',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<ModelComparisonReportResponse>;
+  /**
+   * Get Optimization Model Comparison
+   * @endpoint get /api/v1/optimization/benchmarks/comparison
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
+  public getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet(
+    token?: string,
+    observe?: 'response',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpResponse<ModelComparisonReportResponse>>;
+  /**
+   * Get Optimization Model Comparison
+   * @endpoint get /api/v1/optimization/benchmarks/comparison
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @returns Observable emitting the API response.
+   */
+  public getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet(
+    token?: string,
+    observe?: 'events',
+    reportProgress?: boolean,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<HttpEvent<ModelComparisonReportResponse>>;
+  /**
+   * Get Optimization Model Comparison
+   * @endpoint get /api/v1/optimization/benchmarks/comparison
+   * @param token JWT token query parameter for direct browser downloads
+   * @param observe set whether or not to return the data Observable as the body, response or events.
+   * @param reportProgress flag to report request and response progress.
+   * @param options additional options
+   * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
+   * @param options.context Optional context request override.
+   * @param options.transferCache Optional transferCache request override.
+   * @returns Observable emitting the API response.
+   */
+  public getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet(
+    token?: string,
+    observe: 'body' | 'events' | 'response' = 'body',
+    reportProgress = false,
+    options?: {
+      httpHeaderAccept?: 'application/json';
+      context?: HttpContext;
+      transferCache?: boolean;
+    },
+  ): Observable<unknown> {
+    let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
+    localVarQueryParameters = this.addToHttpParams(
+      localVarQueryParameters,
+      'token',
+      token,
+      QueryParamStyle.Form,
+      true,
+    );
+    let localVarHeaders = this.defaultHeaders;
+    localVarHeaders = this.configuration.addCredentialToHeaders(
+      'OAuth2PasswordBearer',
+      'Authorization',
+      localVarHeaders,
+      'Bearer ',
+    );
+    const localVarHttpHeaderAcceptSelected: string | undefined =
+      options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
+    if (localVarHttpHeaderAcceptSelected !== undefined) {
+      localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
+    }
+    const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
+    const localVarTransferCache: boolean = options?.transferCache ?? true;
+    let responseType_: 'text' | 'json' | 'blob' = 'json';
+    if (localVarHttpHeaderAcceptSelected) {
+      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
+        responseType_ = 'text';
+      } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
+        responseType_ = 'json';
+      } else {
+        responseType_ = 'blob';
+      }
+    }
+    const localVarPath = `/api/v1/optimization/benchmarks/comparison`;
+    const { basePath, withCredentials } = this.configuration;
+    return this.executeRequest<ModelComparisonReportResponse>(
+      this.httpClient,
+      'get',
+      `${basePath}${localVarPath}`,
+      {
+        context: localVarHttpContext,
         params: localVarQueryParameters.toHttpParams(),
         responseType: responseType_,
         ...(withCredentials ? { withCredentials } : {}),

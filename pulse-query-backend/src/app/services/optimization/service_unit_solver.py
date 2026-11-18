@@ -629,15 +629,20 @@ def _build_patient_days_by_service_response(
 def execute_census_quick_action_result(
   action_id: QuickActionType,
   institution_id: str = "stanford_childrens",
+  unit_filter: str | None = None,
+  service_filter: str | None = None,
 ) -> AppResult[QuickActionExecutionResponse]:
   """
   Executes one of the four alpha Bed-Use Tool census Quick Actions (`patient_days_by_unit`,
 
-  `patient_days_by_service`, `combined_analysis`, `summary_statistics`) or `optimize_service_units`.
+  `patient_days_by_service`, `combined_analysis`, `summary_statistics`) or `optimize_service_units`,
+  with optional `unit_filter` and `service_filter` for specific unit/service queries.
 
   Args:
       action_id (QuickActionType): Requested Quick Action identifier.
       institution_id (str): Partner hospital institution ID.
+      unit_filter (str | None): Optional case-insensitive substring filter on hospital unit names.
+      service_filter (str | None): Optional case-insensitive substring filter on clinical service names.
 
   Returns:
       AppResult[QuickActionExecutionResponse]: `Ok(QuickActionExecutionResponse)` or `Err(AppError)`.
@@ -647,12 +652,20 @@ def execute_census_quick_action_result(
     return prof_res
   profile = prof_res.value
   baseline_matrix, _ = _build_baseline_matrix(profile)
+  u_sub = unit_filter.strip().lower() if unit_filter and unit_filter.strip() else None
+  s_sub = service_filter.strip().lower() if service_filter and service_filter.strip() else None
 
   if action_id == "patient_days_by_unit":
-    return Ok(_build_patient_days_by_unit_response(profile, baseline_matrix))
+    resp = _build_patient_days_by_unit_response(profile, baseline_matrix)
+    if u_sub:
+      resp.rows = [r for r in resp.rows if u_sub in str(r.get("Unit", "")).lower()]
+    return Ok(resp)
 
   if action_id == "patient_days_by_service":
-    return Ok(_build_patient_days_by_service_response(profile, baseline_matrix))
+    resp = _build_patient_days_by_service_response(profile, baseline_matrix)
+    if s_sub:
+      resp.rows = [r for r in resp.rows if s_sub in str(r.get("Clinical_Service", "")).lower()]
+    return Ok(resp)
 
   if action_id == "combined_analysis":
     comb_rows: list[dict[str, SqlScalar]] = [
@@ -666,7 +679,7 @@ def execute_census_quick_action_result(
         "Avg_Daily_Patients": round(p_days / float(HORIZON_DAYS), 2),
       }
       for (s_name, u_name), p_days in baseline_matrix.items()
-      if p_days > 0.0
+      if p_days > 0.0 and (u_sub is None or u_sub in u_name.lower()) and (s_sub is None or s_sub in s_name.lower())
     ]
     return Ok(
       QuickActionExecutionResponse(

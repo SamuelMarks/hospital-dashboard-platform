@@ -3,18 +3,79 @@
  * Use Case 2 (BEDS & POINTS Surgical Schedule), and Use Case 3 (Nurse & Physician Staffing).
  */
 
-import { Component, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { OptimizationSolutionPayload } from '../api-client';
+
+/**
+ * Serializes a solved `OptimizationSolutionPayload` into an implementable CSV schedule string.
+ *
+ * @param sol - Solved MPAX payload across Use Cases 1, 2, or 3.
+ * @returns RFC-4180 compatible CSV string.
+ */
+export function formatSolutionScheduleCsv(sol: OptimizationSolutionPayload): string {
+  if (sol.use_case === 'service_unit') {
+    const header = 'service,unit,is_home_unit,optimized_patient_days,allocated_beds,delta_days';
+    const lines = (sol.service_unit_assignments ?? []).map(
+      (r) =>
+        `${r.service},${r.unit},${r.is_home_unit},${r.optimized_patient_days},${r.allocated_beds},${r.delta_patient_days}`,
+    );
+    return [header, ...lines].join('\n');
+  }
+  if (sol.use_case === 'surgical_scheduling') {
+    const header = 'program,procedure_group,recovery_unit,day_of_week,optimized_cases,postop_los';
+    const lines = (sol.surgical_schedule_assignments ?? []).map(
+      (r) =>
+        `${r.program},${r.procedure_group},${r.recovery_unit},${r.day_of_week},${r.optimized_cases},${r.expected_postop_los_days}`,
+    );
+    return [header, ...lines].join('\n');
+  }
+  const header =
+    'unit,season_window,core_rns,float_rns,physicians,overtime_shifts,a_days,cost_per_patient_day';
+  const lines = (sol.staffing_assignments ?? []).map(
+    (r) =>
+      `${r.unit},${r.season_window},${r.scheduled_core_rns},${r.scheduled_float_rns},${r.scheduled_physicians},${r.unexpected_overtime_shifts},${r.administrative_a_days},${r.staffing_cost_per_patient_day}`,
+  );
+  return [header, ...lines].join('\n');
+}
 
 /**
  * Renders the solved tabular assignment schedule corresponding to `solution().use_case`.
  */
 @Component({
   selector: 'app-optimization-assignment-table',
-  imports: [MatCardModule],
+  imports: [MatButtonModule, MatCardModule],
   template: `
     @let sol = solution();
+
+    <div class="schedule-toolbar" data-testid="schedule-review-toolbar">
+      <span class="constraint-summary" i18n>
+        Active MPAX Constraints: <strong>{{ activeConstraintCount() }}</strong>
+      </span>
+      <div class="toolbar-actions">
+        @if (activeConstraintCount() > 0) {
+          <button
+            i18n
+            type="button"
+            mat-stroked-button
+            (click)="resetConstraints.emit()"
+            data-testid="btn-reset-constraints"
+          >
+            Reset Constraints
+          </button>
+        }
+        <button
+          i18n
+          type="button"
+          mat-stroked-button
+          (click)="handleExportCsv(sol)"
+          data-testid="btn-export-schedule-csv"
+        >
+          Export Approved Schedule CSV
+        </button>
+      </div>
+    </div>
 
     @if (
       sol.use_case === 'service_unit' &&
@@ -206,10 +267,51 @@ import { OptimizationSolutionPayload } from '../api-client';
         background: var(--sys-error-container);
         color: var(--sys-on-error-container);
       }
+      .schedule-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+      .toolbar-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .constraint-summary {
+        font-size: 13px;
+        color: var(--sys-text-secondary);
+      }
     `,
   ],
 })
 export class OptimizationAssignmentTableComponent {
   /** Solved optimization payload whose `use_case` determines which assignment table renders. */
   readonly solution = input.required<OptimizationSolutionPayload>();
+
+  /** Emits when the clinician resets active constraints back to the hospital baseline. */
+  readonly resetConstraints = output<void>();
+  /** Emits serialized CSV schedule text when exported for clinical implementation. */
+  readonly exportScheduleCsv = output<string>();
+
+  /** Total count of active constraints applied across all three clinical use cases. */
+  readonly activeConstraintCount = computed<number>(() => {
+    const s = this.solution();
+    return (
+      (s.applied_service_constraints?.length ?? 0) +
+      (s.applied_surgical_constraints?.length ?? 0) +
+      (s.applied_staffing_constraints?.length ?? 0)
+    );
+  });
+
+  /**
+   * Formats `sol` as CSV and emits via `exportScheduleCsv`.
+   *
+   * @param sol - Active `OptimizationSolutionPayload`.
+   */
+  handleExportCsv(sol: OptimizationSolutionPayload): void {
+    this.exportScheduleCsv.emit(formatSolutionScheduleCsv(sol));
+  }
 }

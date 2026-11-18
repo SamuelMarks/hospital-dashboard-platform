@@ -110,7 +110,7 @@ This document summarizes the comprehensive UX and interface improvements deliver
 - `Alt+H` - Go to home
 - `Alt+C` - Open chat
 - `Alt+A` - Go to analytics
-- `Alt+S` - Go to simulation
+- `Alt+O` / `Alt+S` - Go to Hospital Operations Optimization (`/optimization`)
 - `Alt+T` - Toggle dark mode
 - `?` or `Cmd+/` - Show keyboard shortcuts
 - `Ctrl+Z` - Undo
@@ -308,9 +308,9 @@ This document summarizes the comprehensive UX and interface improvements deliver
 - ✅ 100% test coverage on all new components
 - ✅ 100% documentation coverage with JSDoc comments
 - ✅ TypeScript strict mode compliance
-- ✅ Angular standalone components (no NgModules)
-- ✅ Signals-based reactive state management
-- ✅ OnPush change detection strategy
+- ✅ Angular v22 standalone components by default (no `NgModules` or redundant `standalone: true`)
+- ✅ Signals-based reactive state management (`@Service()`, `signal()`, `computed()`, Signal Forms)
+- ✅ Default zoneless / `OnPush` change detection in Angular v22 (without explicit decorator boilerplate)
 
 ### Accessibility
 
@@ -324,7 +324,7 @@ This document summarizes the comprehensive UX and interface improvements deliver
 
 - ✅ Lazy loading for dialogs and heavy components
 - ✅ Computed signals for derived state
-- ✅ OnPush change detection
+- ✅ Default Angular v22 `OnPush` / zoneless change detection
 - ✅ Efficient event handling
 
 ### Testing

@@ -35,7 +35,7 @@ class ApiModelsCoveragePart7Test {
     @Test
     fun testQuickActionExecutionRequestAndQuickActionExecutionResponse() {
         val minQuickActionExecutionRequest = QuickActionExecutionRequest()
-        val fullQuickActionExecutionRequest = QuickActionExecutionRequest(institutionId = "v1", useCase = QuickActionExecutionRequest.UseCase.staffing_optimization)
+        val fullQuickActionExecutionRequest = QuickActionExecutionRequest(institutionId = "v1", useCase = QuickActionExecutionRequest.UseCase.staffing_optimization, unitFilter = "u1", serviceFilter = "s1")
         val encMinQuickActionExecutionRequest = ApiClient.JSON_DEFAULT.encodeToString(QuickActionExecutionRequest.serializer(), minQuickActionExecutionRequest)
         val encDefQuickActionExecutionRequest = jsonEncodeDefaults.encodeToString(QuickActionExecutionRequest.serializer(), minQuickActionExecutionRequest)
         val encFullQuickActionExecutionRequest = ApiClient.JSON_DEFAULT.encodeToString(QuickActionExecutionRequest.serializer(), fullQuickActionExecutionRequest)
@@ -44,6 +44,8 @@ class ApiModelsCoveragePart7Test {
         val decQuickActionExecutionRequest = ApiClient.JSON_DEFAULT.decodeFromString(QuickActionExecutionRequest.serializer(), encFullQuickActionExecutionRequest)
         assertEquals(fullQuickActionExecutionRequest.institutionId, decQuickActionExecutionRequest.institutionId)
         assertEquals(fullQuickActionExecutionRequest.useCase, decQuickActionExecutionRequest.useCase)
+        assertEquals(fullQuickActionExecutionRequest.unitFilter, decQuickActionExecutionRequest.unitFilter)
+        assertEquals(fullQuickActionExecutionRequest.serviceFilter, decQuickActionExecutionRequest.serviceFilter)
         val minQuickActionExecutionResponse = QuickActionExecutionResponse(actionId = QuickActionExecutionResponse.ActionId.optimize_nurse_staffing, title = "v1", summaryMarkdown = "v1", columns = listOf("v1"), rows = listOf(mapOf("k" to JsonPrimitive("scalar"))))
         val fullQuickActionExecutionResponse = QuickActionExecutionResponse(actionId = QuickActionExecutionResponse.ActionId.optimize_nurse_staffing, title = "v1", summaryMarkdown = "v1", columns = listOf("v1"), rows = listOf(mapOf("k" to JsonPrimitive("scalar"))), optimizationSolution = OptimizationSolutionPayload(useCase = OptimizationSolutionPayload.UseCase.staffing_optimization, objectiveValue = 42.5, solveTimeMs = 42.5, desEvaluation = DesEvaluationSummary(useCase = DesEvaluationSummary.UseCase.staffing_optimization, overallExpertGapPct = 42.5, metrics = listOf(ExpertBaselineMetricItem(metricKey = "v1", label = "v1", unitLabel = "v1", manualHistoricalValue = 42.5, expertBaselineValue = 42.5, llmMpaxValue = 42.5, improvementVsManualPct = 42.5, expertAttainmentPct = 42.5)))))
         val encMinQuickActionExecutionResponse = ApiClient.JSON_DEFAULT.encodeToString(QuickActionExecutionResponse.serializer(), minQuickActionExecutionResponse)

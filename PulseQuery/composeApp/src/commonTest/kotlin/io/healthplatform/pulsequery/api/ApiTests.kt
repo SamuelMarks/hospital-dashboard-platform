@@ -624,4 +624,18 @@ class ApiTests {
         templatesApi.updateTemplateApiV1TemplatesTemplateIdPut("t1", TemplateUpdate(title = "T2")).fold(onSuccess = {}, onFailure = {})
         templatesApi.updateTemplateApiV1TemplatesTemplateIdPut("t1", TemplateUpdate(title = "T2"), token = "t").fold(onSuccess = {}, onFailure = {})
     }
+
+    /** Verifies federated learning and reproducible model comparison endpoints on [OptimizationApi]. */
+    @Test
+    fun testOptimizationFederatedAndBenchmarkEndpoints() = runTest {
+        val client = createMockClient(engine = createInspectingMockEngine(recordedRequests = mutableListOf()))
+        val optApi = OptimizationApi("http://localhost:8000", client)
+        optApi.getFederatedLearningStatusApiV1OptimizationFederatedStatusGet().fold(onSuccess = {}, onFailure = {})
+        optApi.getFederatedLearningStatusApiV1OptimizationFederatedStatusGet(token = "t").fold(onSuccess = {}, onFailure = {})
+        val fedReq = io.healthplatform.pulsequery.api.models.FederatedAggregationRequest(dpEpsilon = 2.0)
+        optApi.runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost(fedReq).fold(onSuccess = {}, onFailure = {})
+        optApi.runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost(fedReq, token = "t").fold(onSuccess = {}, onFailure = {})
+        optApi.getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet().fold(onSuccess = {}, onFailure = {})
+        optApi.getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet(token = "t").fold(onSuccess = {}, onFailure = {})
+    }
 }

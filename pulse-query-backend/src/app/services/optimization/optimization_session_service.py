@@ -34,6 +34,8 @@ from app.schemas.optimization import (
   SurgicalScheduleConstraint,
 )
 from app.services.optimization.constraint_parser import (
+  apply_model_domain_calibration,
+  detect_clarifying_questions,
   extract_service_unit_constraints_from_prompt,
   extract_staffing_constraints_from_prompt,
   extract_surgical_constraints_from_prompt,
@@ -182,20 +184,31 @@ def merge_iteration_constraints(
   surg_list = [SurgicalScheduleConstraint.model_validate(c) for c in (raw_surg if isinstance(raw_surg, list) else [])]
   staff_list = [StaffingConstraint.model_validate(c) for c in (raw_staff if isinstance(raw_staff, list) else [])]
 
+  new_svc: list[ServiceUnitConstraint] = []
+  new_surg: list[SurgicalScheduleConstraint] = []
+  new_staff: list[StaffingConstraint] = []
+
   if request.service_constraints is not None:
     svc_list = list(request.service_constraints)
   elif use_case == "service_unit":
-    svc_list.extend(extract_service_unit_constraints_from_prompt(request.prompt, profile))
+    new_svc = extract_service_unit_constraints_from_prompt(request.prompt, profile)
 
   if request.surgical_constraints is not None:
     surg_list = list(request.surgical_constraints)
   elif use_case == "surgical_scheduling":
-    surg_list.extend(extract_surgical_constraints_from_prompt(request.prompt, profile))
+    new_surg = extract_surgical_constraints_from_prompt(request.prompt, profile)
 
   if request.staffing_constraints is not None:
     staff_list = list(request.staffing_constraints)
   elif use_case == "staffing_optimization":
-    staff_list.extend(extract_staffing_constraints_from_prompt(request.prompt))
+    new_staff = extract_staffing_constraints_from_prompt(request.prompt)
+
+  cal_svc, cal_surg, cal_staff = apply_model_domain_calibration(
+    request.model_id, request.prompt, new_svc, new_surg, new_staff
+  )
+  svc_list.extend(cal_svc)
+  surg_list.extend(cal_surg)
+  staff_list.extend(cal_staff)
 
   return svc_list, surg_list, staff_list
 
@@ -287,6 +300,7 @@ class OptimizationSessionService:
           model_id=it.model_id,
           assistant_explanation=it.assistant_explanation,
           follow_up_suggestions=suggestions,
+          clarifying_questions=sol_payload.clarifying_questions,
           solution=sol_payload,
           latency_ms=it.latency_ms,
           created_at=it.created_at,
@@ -512,7 +526,19 @@ class OptimizationSessionService:
     )
     if isinstance(sol_res, Err):
       return sol_res
-    solution = sol_res.value
+    base_sol = sol_res.value
+    explicit_given = any(
+      x is not None for x in (request.service_constraints, request.surgical_constraints, request.staffing_constraints)
+    )
+    new_extracted_count = (
+      1
+      if explicit_given
+      else len(extract_service_unit_constraints_from_prompt(request.prompt, profile))
+      + len(extract_surgical_constraints_from_prompt(request.prompt, profile))
+      + len(extract_staffing_constraints_from_prompt(request.prompt))
+    )
+    clarifying = detect_clarifying_questions(use_case, request.prompt, profile, new_extracted_count)
+    solution = base_sol.model_copy(update={"clarifying_questions": clarifying})
 
     explanation, suggestions = generate_clinical_explanation(solution, profile, request.model_id)
     next_turn = len(session_rec.iterations) + 1
@@ -558,6 +584,7 @@ class OptimizationSessionService:
         model_id=iter_record.model_id,
         assistant_explanation=iter_record.assistant_explanation,
         follow_up_suggestions=suggestions,
+        clarifying_questions=clarifying,
         solution=solution,
         latency_ms=iter_record.latency_ms,
         created_at=iter_record.created_at,

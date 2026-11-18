@@ -340,6 +340,12 @@
     <string name="optimization_disclaimer">LLMs can make mistakes. Check important info.</string>
     <string name="optimization_solving_loading">Solving JAX/MPAX model...</string>
     <string name="optimization_survey_recorded">UX Evaluation Survey Recorded</string>
+    <string name="optimization_load_compendium_button">Compare Models &amp; Federated DP</string>
+    <string name="optimization_run_federated_button">Run DP Federated Round</string>
+    <string name="optimization_compendium_gain_summary">JAX/TPU Fine-Tuned: %1$s%% vs. Out-of-the-Box: %2$s%% (+%3$s pts)</string>
+    <string name="optimization_federated_summary">%1$s Partner Hospitals (%2$s beds) · DP ε=%3$s · Zero-PHI</string>
+    <string name="optimization_survey_feedback_label">Workflow UX Feedback (Optional)</string>
+    <string name="optimization_schedule_preview_title">Solved MPAX Operational Schedule</string>
     <string name="wear_alert_threshold_label">Threshold: &gt;%1$d%%</string>
     <string name="edit_widget_title_format">Edit Widget: %1$s</string>
     <string name="edit_widget_title_blank_error">Widget title cannot be blank</string>

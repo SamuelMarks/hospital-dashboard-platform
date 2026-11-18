@@ -108,7 +108,7 @@ flowchart TD
 - **🧰 Query Cart**: Stage ad‑hoc SQL and drag it into dashboards for rapid iteration and collaboration.
 - **🧩 Template Marketplace**: Pre‑packaged analytics templates ("Utilization Spikes", "Seasonal Growth") with parameterized inputs.
 - **📐 Widget Builder**: Configure SQL widgets, HTTP‑backed widgets, and text/markdown summaries in one flow.
-- **🏥 Self-Service Hospital Operations Optimization (LLM + JAX + MPAX)**: Iterative natural-language optimization copilot across **Service-Unit Assignments**, **Surgical Scheduling (BEDS & POINTS)**, and **Physician & Nurse Staffing**, benchmarked against a vectorized **JAX Discrete Event Simulation (DES)** expert baseline and supporting **LiteRT** On-Device ML hot-loading on Android and Chrome/Wasm.
+- **🏥 Self-Service Hospital Operations Optimization ([MPAX.md](MPAX.md))**: Iterative natural-language optimization copilot across **Service-Unit Assignments**, **Surgical Scheduling (BEDS & POINTS)**, and **Physician & Nurse Staffing** powered by **JAX + MPAX (`r2HPDHG`)**, **JAX 1D U-Net + Transformer** operational forecasting, vectorized **JAX Discrete Event Simulation (DES)** & propensity-score matching, multi-institutional **$(\epsilon, \delta)$-Differential Privacy Federated Learning** across 7 partner hospitals, zero-PHI custom census CSV calibration, reproducible Out-of-the-Box vs. JAX/MaxText/TPU Fine-Tuned LLM benchmarks, and **LiteRT INT4** On-Device ML hot-loading on Android and Chrome/Wasm.
 - **🛡️ Analytical Security**: AST‑based SQL validation ensures only safe `SELECT` and `CTE` queries are executed.
 - **🔗 Contract‑First Frontend**: OpenAPI‑generated Angular client ensures frontend/pulse-query-backend schema consistency.
 

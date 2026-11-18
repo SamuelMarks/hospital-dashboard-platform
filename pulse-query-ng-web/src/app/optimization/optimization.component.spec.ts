@@ -9,7 +9,9 @@ import { signal } from '@angular/core';
 import { vi, describe, beforeEach, it, expect } from 'vitest';
 
 import {
+  FederatedAggregationResponse,
   InstitutionProfileSchema,
+  ModelComparisonReportResponse,
   ModelCompendiumEntrySchema,
   OptimizationSolutionPayload,
   QuickActionDefinitionSchema,
@@ -35,6 +37,10 @@ describe('OptimizationComponent', () => {
     quickActionResult: ReturnType<typeof signal<QuickActionExecutionResponse | null>>;
     latestExplanation: ReturnType<typeof signal<string | null>>;
     followUpSuggestions: ReturnType<typeof signal<string[]>>;
+    clarifyingQuestions: ReturnType<typeof signal<string[]>>;
+    modelComparison: ReturnType<typeof signal<ModelComparisonReportResponse | null>>;
+    federatedStatus: ReturnType<typeof signal<FederatedAggregationResponse | null>>;
+    chromeLitertStatus: ReturnType<typeof signal<string | null>>;
     isLoading: ReturnType<typeof signal<boolean>>;
     isSubmittingSurvey: ReturnType<typeof signal<boolean>>;
     error: ReturnType<typeof signal<string | null>>;
@@ -47,6 +53,11 @@ describe('OptimizationComponent', () => {
     executeQuickAction: ReturnType<typeof vi.fn>;
     submitPrompt: ReturnType<typeof vi.fn>;
     submitSurvey: ReturnType<typeof vi.fn>;
+    loadCompendiumAndFederation: ReturnType<typeof vi.fn>;
+    uploadCustomCensusCsv: ReturnType<typeof vi.fn>;
+    resetActiveConstraints: ReturnType<typeof vi.fn>;
+    runFederatedRound: ReturnType<typeof vi.fn>;
+    verifyChromeLitertBundle: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(async () => {
@@ -91,6 +102,10 @@ describe('OptimizationComponent', () => {
       quickActionResult: signal<QuickActionExecutionResponse | null>(null),
       latestExplanation: signal<string | null>(null),
       followUpSuggestions: signal<string[]>([]),
+      clarifyingQuestions: signal<string[]>([]),
+      modelComparison: signal<ModelComparisonReportResponse | null>(null),
+      federatedStatus: signal<FederatedAggregationResponse | null>(null),
+      chromeLitertStatus: signal<string | null>(null),
       isLoading: signal<boolean>(false),
       isSubmittingSurvey: signal<boolean>(false),
       error: signal<string | null>(null),
@@ -103,6 +118,11 @@ describe('OptimizationComponent', () => {
       executeQuickAction: vi.fn(),
       submitPrompt: vi.fn(),
       submitSurvey: vi.fn(),
+      loadCompendiumAndFederation: vi.fn(),
+      uploadCustomCensusCsv: vi.fn(),
+      resetActiveConstraints: vi.fn(),
+      runFederatedRound: vi.fn(),
+      verifyChromeLitertBundle: vi.fn(),
     };
 
     await TestBed.configureTestingModule({
@@ -403,5 +423,61 @@ describe('OptimizationComponent', () => {
         '[data-testid="table-staffing-assignments"]',
       ),
     ).toBeTruthy();
+
+    // Exercise assignment table outputs and compendium/federated/LiteRT panel triggers
+    const tableDebug = fixture.debugElement.query(By.css('app-optimization-assignment-table'));
+    tableDebug.triggerEventHandler('resetConstraints', undefined);
+    expect(mockStore.resetActiveConstraints).toHaveBeenCalled();
+    tableDebug.triggerEventHandler('exportScheduleCsv', 'col1,col2\n1,2');
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="optimization-export-status"]',
+      ),
+    ).toBeTruthy();
+
+    const qaDebug = fixture.debugElement.query(By.css('app-optimization-quick-actions-bar'));
+    qaDebug.triggerEventHandler('uploadCensusCsv', {
+      hospitalName: 'Pilot',
+      csvText: 'unit,service,patient_days,licensed_beds\nU,S,10,5',
+    });
+    expect(mockStore.uploadCustomCensusCsv).toHaveBeenCalledWith(
+      'Pilot',
+      'unit,service,patient_days,licensed_beds\nU,S,10,5',
+    );
+
+    // Toggle Compendium panel (loads on first open when modelComparison is null, skips reload when populated)
+    fixture.debugElement
+      .query(By.css('[data-testid="btn-toggle-compendium"]'))
+      .triggerEventHandler('click', new Event('click'));
+    fixture.detectChanges();
+    expect(mockStore.loadCompendiumAndFederation).toHaveBeenCalledTimes(1);
+
+    const compDebug = fixture.debugElement.query(By.css('app-optimization-model-comparison'));
+    compDebug.triggerEventHandler('exportComparisonJson', '{"models":[]}');
+    compDebug.triggerEventHandler('runFederated', undefined);
+    compDebug.triggerEventHandler('verifyChromeLitert', undefined);
+    expect(mockStore.runFederatedRound).toHaveBeenCalled();
+    expect(mockStore.verifyChromeLitertBundle).toHaveBeenCalled();
+
+    // Close and reopen when modelComparison is already populated
+    mockStore.modelComparison.set({
+      scenario_count: 5,
+      models: [],
+      fine_tuned_mean_composite_pct: 95,
+      out_of_box_mean_composite_pct: 80,
+      fine_tuned_gain_pct: 15,
+      maxtext_tpu_summary: 'MaxText',
+      reference_hospital_footprint: {
+        licensed_beds: 700,
+        annual_discrete_data_points: 2555000,
+        under_three_million_points_target: true,
+        estimated_tfrc_spot_hours_per_year: 18,
+        estimated_annual_gcp_storage_compute_usd: 55,
+      },
+    });
+    component.toggleCompendiumPanel();
+    component.toggleCompendiumPanel();
+    expect(mockStore.loadCompendiumAndFederation).toHaveBeenCalledTimes(1);
   });
 });

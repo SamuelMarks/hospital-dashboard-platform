@@ -37,6 +37,7 @@ import kotlinx.serialization.Serializable
  * @property appliedServiceConstraints `appliedServiceConstraints` property value.
  * @property appliedSurgicalConstraints `appliedSurgicalConstraints` property value.
  * @property appliedStaffingConstraints `appliedStaffingConstraints` property value.
+ * @property clarifyingQuestions `clarifyingQuestions` property value.
  */
 @Serializable
 data class OptimizationSolutionPayload(
@@ -51,7 +52,8 @@ data class OptimizationSolutionPayload(
     @SerialName(value = "staffing_assignments") val staffingAssignments: kotlin.collections.List<StaffingShiftAssignmentRow>? = null,
     @SerialName(value = "applied_service_constraints") val appliedServiceConstraints: kotlin.collections.List<ServiceUnitConstraint>? = null,
     @SerialName(value = "applied_surgical_constraints") val appliedSurgicalConstraints: kotlin.collections.List<SurgicalScheduleConstraint>? = null,
-    @SerialName(value = "applied_staffing_constraints") val appliedStaffingConstraints: kotlin.collections.List<StaffingConstraint>? = null
+    @SerialName(value = "applied_staffing_constraints") val appliedStaffingConstraints: kotlin.collections.List<StaffingConstraint>? = null,
+    @SerialName(value = "clarifying_questions") val clarifyingQuestions: kotlin.collections.List<kotlin.String>? = null
 ) {
 
     /**

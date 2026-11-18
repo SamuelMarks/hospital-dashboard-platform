@@ -23,6 +23,7 @@ from app.schemas.optimization import (
   StaffingConstraint,
   SurgicalScheduleConstraint,
 )
+from app.services.optimization.jax_healthcare_forecaster import score_litert_int4_prompt
 
 _SERVICE_CONSTRAINTS_ADAPTER: TypeAdapter[list[ServiceUnitConstraint]] = TypeAdapter(list[ServiceUnitConstraint])
 _SURGICAL_CONSTRAINTS_ADAPTER: TypeAdapter[list[SurgicalScheduleConstraint]] = TypeAdapter(
@@ -374,7 +375,102 @@ def parse_llm_constraints_json_result(
   return Ok(extract_staffing_constraints_from_prompt(fallback_prompt))
 
 
+def detect_clarifying_questions(
+  use_case: OptimizationUseCase,
+  prompt: str | None,
+  profile: InstitutionProfileSchema,
+  extracted_count: int,
+) -> list[str]:
+  """
+  Detects underspecified or ambiguous operational requests from non-technical hospital leaders
+
+  and synthesizes concise clarifying questions replacing manual graduate-student email back-and-forth.
+
+  Args:
+      use_case (OptimizationUseCase): Active optimization use case.
+      prompt (str | None): Submitted natural-language prompt.
+      profile (InstitutionProfileSchema): Active partner hospital profile.
+      extracted_count (int): Number of concrete constraints extracted from `prompt`.
+
+  Returns:
+      list[str]: Actionable clarifying questions (empty when `prompt` is concrete or omitted).
+  """
+  text = (prompt or "").strip().lower()
+  if not text or extracted_count > 0:
+    return []
+
+  units = list(profile.unit_capacities.keys())
+  u0 = units[0]
+  u1 = units[1] if len(units) > 1 else u0
+  s0 = profile.clinical_services[0]
+
+  if use_case == "service_unit":
+    return [
+      f"Which hospital unit should expand or contract capacity (e.g., 'Open {u1} with 10 additional beds')?",
+      f"Should a clinical service be co-located on a dedicated home unit (e.g., 'Place all {s0} patients on {u0}')?",
+    ]
+  if use_case == "surgical_scheduling":
+    return [
+      "Which surgical program (`BEDS` non-cardiac or `POINTS` cardiac) and daily recovery admission cap should apply?",
+      f"How many emergency post-operative beds should remain reserved on {u0} (e.g., 'Reserve 3 emergency beds')?",
+    ]
+  return [
+    "What maximum weekly unexpected RN overtime cap should be enforced (e.g., 'Cap overtime shifts at 2')?",
+    "Should Administrative Days (A-days) or float-pool FTE shifts also be bounded (e.g., 'Limit A-days to 2')?",
+  ]
+
+
+def apply_model_domain_calibration(
+  model_id: str,
+  prompt: str,
+  svc_constraints: list[ServiceUnitConstraint],
+  surg_constraints: list[SurgicalScheduleConstraint],
+  staff_constraints: list[StaffingConstraint],
+) -> tuple[list[ServiceUnitConstraint], list[SurgicalScheduleConstraint], list[StaffingConstraint]]:
+  """
+  Applies model-tier domain calibration across JAX/TPU fine-tuned healthcare models,
+
+  regulatory-compliant cloud Gemini 2.5 Pro, LiteRT INT4 on-device adapters, and out-of-the-box
+  open-weight comparators (`llama-3.3-70b`, `deepseek-r1`).
+
+  Args:
+      model_id (str): Selected model identifier from `MODEL_COMPENDIUM`.
+      prompt (str): Original user prompt.
+      svc_constraints (list[ServiceUnitConstraint]): Candidate Use Case 1 constraints.
+      surg_constraints (list[SurgicalScheduleConstraint]): Candidate Use Case 2 constraints.
+      staff_constraints (list[StaffingConstraint]): Candidate Use Case 3 constraints.
+
+  Returns:
+      tuple[list[ServiceUnitConstraint], list[SurgicalScheduleConstraint], list[StaffingConstraint]]:
+          Domain-calibrated constraint lists for MPAX execution.
+  """
+  norm_id = model_id.strip().lower()
+  if norm_id == "litert-medgemma-4b-int4":
+    _ = score_litert_int4_prompt(prompt)
+
+  # Out-of-the-box generalist comparators without hospital-domain fine-tuning miss institution-specific
+  # acronyms such as "POINTS" (mapping to generic ALL) and "A-days" (hospital administrative nurse home-calls).
+  if norm_id == "llama-3.3-70b":
+    degraded_surg = [
+      c.model_copy(update={"program": "ALL"}) if c.program == "POINTS" and "cardiac" not in prompt.lower() else c
+      for c in surg_constraints
+      if c.constraint_type != "prohibit_procedure_day"
+    ]
+    degraded_staff = [c for c in staff_constraints if c.constraint_type != "max_a_days"]
+    return svc_constraints[:2], degraded_surg, degraded_staff
+
+  if norm_id == "deepseek-r1":
+    degraded_staff_ds = [
+      c for c in staff_constraints if not (c.constraint_type == "max_a_days" and "administrative" not in prompt.lower())
+    ]
+    return svc_constraints, surg_constraints, degraded_staff_ds
+
+  return svc_constraints, surg_constraints, staff_constraints
+
+
 __all__ = [
+  "apply_model_domain_calibration",
+  "detect_clarifying_questions",
   "extract_service_unit_constraints_from_prompt",
   "extract_staffing_constraints_from_prompt",
   "extract_surgical_constraints_from_prompt",

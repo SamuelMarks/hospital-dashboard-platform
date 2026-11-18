@@ -35,7 +35,9 @@ import kotlinx.serialization.Serializable
  * @property latencyMs `latencyMs` property value.
  * @property createdAt `createdAt` property value.
  * @property quickActionId `quickActionId` property value.
- * @property followUpSuggestions */
+ * @property followUpSuggestions `followUpSuggestions` property value.
+ * @property clarifyingQuestions `clarifyingQuestions` property value.
+ */
 @Serializable
 data class OptimizationIterationResponse(
     @SerialName(value = "id") @Required val id: kotlin.String,
@@ -48,5 +50,6 @@ data class OptimizationIterationResponse(
     @SerialName(value = "latency_ms") @Required val latencyMs: kotlin.Int,
     @SerialName(value = "created_at") @Required val createdAt: kotlin.time.Instant,
     @SerialName(value = "quick_action_id") val quickActionId: kotlin.String? = null,
-    @SerialName(value = "follow_up_suggestions") val followUpSuggestions: kotlin.collections.List<kotlin.String>? = null
+    @SerialName(value = "follow_up_suggestions") val followUpSuggestions: kotlin.collections.List<kotlin.String>? = null,
+    @SerialName(value = "clarifying_questions") val clarifyingQuestions: kotlin.collections.List<kotlin.String>? = null
 )

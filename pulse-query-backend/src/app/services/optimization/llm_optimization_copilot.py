@@ -15,6 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.result import AppResult, Err
 from app.models.user import User
 from app.schemas.optimization import (
+  CustomCensusCalibrationResponse,
+  CustomCensusUploadRequest,
+  FederatedAggregationRequest,
+  FederatedAggregationResponse,
+  ModelComparisonReportResponse,
   OptimizationEvaluationSummaryResponse,
   OptimizationIterationRequest,
   OptimizationIterationResponse,
@@ -29,12 +34,17 @@ from app.schemas.optimization import (
   validate_quick_action_result,
 )
 from app.services.optimization.constraint_parser import (
+  apply_model_domain_calibration,
+  detect_clarifying_questions,
   extract_service_unit_constraints_from_prompt,
   extract_staffing_constraints_from_prompt,
   extract_surgical_constraints_from_prompt,
   parse_llm_constraints_json_result,
 )
+from app.services.optimization.custom_census_service import calibrate_and_solve_custom_census_result
+from app.services.optimization.federated_learning_service import aggregate_federated_hospital_priors_result
 from app.services.optimization.institution_profiles import get_institution_profile_result
+from app.services.optimization.model_benchmark_service import build_model_comparison_report_result
 from app.services.optimization.optimization_session_service import (
   OptimizationSessionService,
   generate_clinical_explanation,
@@ -100,20 +110,32 @@ class LlmOptimizationCopilotService:
 
     if request.use_case == "service_unit":
       svc_constraints = list(request.service_constraints)
-      if request.prompt:
-        svc_constraints.extend(extract_service_unit_constraints_from_prompt(request.prompt, profile))
-      return solve_service_unit_assignment_result(profile.institution_id, svc_constraints)
+      prompt_svc = extract_service_unit_constraints_from_prompt(request.prompt, profile) if request.prompt else []
+      cal_svc, _, _ = apply_model_domain_calibration(request.model_id, request.prompt or "", prompt_svc, [], [])
+      svc_constraints.extend(cal_svc)
+      clarifying = detect_clarifying_questions("service_unit", request.prompt, profile, len(svc_constraints))
+      return solve_service_unit_assignment_result(profile.institution_id, svc_constraints).map(
+        lambda s: s.model_copy(update={"clarifying_questions": clarifying})
+      )
 
     if request.use_case == "surgical_scheduling":
       surg_constraints = list(request.surgical_constraints)
-      if request.prompt:
-        surg_constraints.extend(extract_surgical_constraints_from_prompt(request.prompt, profile))
-      return solve_surgical_scheduling_result(profile.institution_id, surg_constraints)
+      prompt_surg = extract_surgical_constraints_from_prompt(request.prompt, profile) if request.prompt else []
+      _, cal_surg, _ = apply_model_domain_calibration(request.model_id, request.prompt or "", [], prompt_surg, [])
+      surg_constraints.extend(cal_surg)
+      clarifying = detect_clarifying_questions("surgical_scheduling", request.prompt, profile, len(surg_constraints))
+      return solve_surgical_scheduling_result(profile.institution_id, surg_constraints).map(
+        lambda s: s.model_copy(update={"clarifying_questions": clarifying})
+      )
 
     staff_constraints = list(request.staffing_constraints)
-    if request.prompt:
-      staff_constraints.extend(extract_staffing_constraints_from_prompt(request.prompt))
-    return solve_staffing_optimization_result(profile.institution_id, staff_constraints)
+    prompt_staff = extract_staffing_constraints_from_prompt(request.prompt) if request.prompt else []
+    _, _, cal_staff = apply_model_domain_calibration(request.model_id, request.prompt or "", [], [], prompt_staff)
+    staff_constraints.extend(cal_staff)
+    clarifying = detect_clarifying_questions("staffing_optimization", request.prompt, profile, len(staff_constraints))
+    return solve_staffing_optimization_result(profile.institution_id, staff_constraints).map(
+      lambda s: s.model_copy(update={"clarifying_questions": clarifying})
+    )
 
   def execute_quick_action_result(
     self,
@@ -147,7 +169,12 @@ class LlmOptimizationCopilotService:
       "summary_statistics",
       "optimize_service_units",
     ):
-      return execute_census_quick_action_result(action_id=action_id, institution_id=profile.institution_id)
+      return execute_census_quick_action_result(
+        action_id=action_id,
+        institution_id=profile.institution_id,
+        unit_filter=request.unit_filter,
+        service_filter=request.service_filter,
+      )
 
     if action_id == "smooth_surgical_schedule":
       surg_res = solve_surgical_scheduling_result(institution_id=profile.institution_id)
@@ -374,6 +401,58 @@ class LlmOptimizationCopilotService:
         AppResult[OptimizationEvaluationSummaryResponse]: `Ok(summary)`.
     """
     return await self.survey_service.get_evaluation_summary_result(db)
+
+  def get_federated_status_result(self) -> AppResult[FederatedAggregationResponse]:
+    """
+    Computes the default privacy-preserving Federated Averaging + Differential Privacy summary
+
+    across all active partner hospital nodes.
+
+    Returns:
+        AppResult[FederatedAggregationResponse]: Consensus LOS priors and seasonal multipliers.
+    """
+    return aggregate_federated_hospital_priors_result()
+
+  def aggregate_federated_priors_result(
+    self,
+    request: FederatedAggregationRequest,
+  ) -> AppResult[FederatedAggregationResponse]:
+    """
+    Executes a parameterized privacy-preserving Federated Averaging + Differential Privacy round.
+
+    Args:
+        request (FederatedAggregationRequest): Participating hospital IDs and DP budget `(epsilon, delta)`.
+
+    Returns:
+        AppResult[FederatedAggregationResponse]: Consensus priors or `Err(AppError)` on invalid institution.
+    """
+    return aggregate_federated_hospital_priors_result(request)
+
+  def calibrate_custom_census_result(
+    self,
+    request: CustomCensusUploadRequest,
+  ) -> AppResult[CustomCensusCalibrationResponse]:
+    """
+    Screens, calibrates, and solves a custom non-PHI hospital census upload in JAX/MPAX.
+
+    Args:
+        request (CustomCensusUploadRequest): Non-PHI CSV text or structured unit-by-service rows.
+
+    Returns:
+        AppResult[CustomCensusCalibrationResponse]: Calibrated profile, TPU footprint, and MPAX solution.
+    """
+    return calibrate_and_solve_custom_census_result(request)
+
+  def get_model_comparison_report_result(self) -> AppResult[ModelComparisonReportResponse]:
+    """
+    Builds the reproducible model compendium comparison dataset comparing Out-of-the-Box vs.
+
+    JAX/MaxText/TPU Fine-Tuned LLMs across Use Cases 1, 2, and 3.
+
+    Returns:
+        AppResult[ModelComparisonReportResponse]: Ranked model metrics and TFRC TPU footprint.
+    """
+    return build_model_comparison_report_result(self.solve_stateless_result)
 
 
 llm_optimization_copilot = LlmOptimizationCopilotService()

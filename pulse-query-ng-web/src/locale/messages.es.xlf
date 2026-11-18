@@ -1894,22 +1894,6 @@
           <context context-type="linenumber">94,95</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="7803847741542793540" datatype="html">
-        <source>Data Assistant</source>
-        <target>Data Assistant</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/chat/conversation/conversation.component.html</context>
-          <context context-type="linenumber">6,7</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="415092219908078245" datatype="html">
-        <source>Ask questions about hospital census, throughput, or capacity.</source>
-        <target>Ask questions about hospital census, throughput, or capacity.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/chat/conversation/conversation.component.html</context>
-          <context context-type="linenumber">7,8</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="797953806189732138" datatype="html">
         <source>{VAR_PLURAL, plural, =1 {Compare 1 Model} other {Compare <x id="INTERPOLATION" /> Models}}</source>
         <target>{VAR_PLURAL, plural, =1 {Compare 1 Model} other {Compare <x id="INTERPOLATION" /> Models}}</target>
@@ -1952,28 +1936,20 @@
           <context context-type="linenumber">98</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="4115926069877537963" datatype="html">
-        <source>Running SQL query on read-only DuckDB</source>
-        <target>Running SQL query on read-only DuckDB</target>
+      <trans-unit id="7803847741542793540" datatype="html">
+        <source>Data Assistant</source>
+        <target>Data Assistant</target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/chat/conversation/conversation.component.html</context>
-          <context context-type="linenumber">127,128</context>
+          <context context-type="linenumber">6,7</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="210323623495237741" datatype="html">
-        <source>Streaming assistant response</source>
-        <target>Streaming assistant response</target>
+      <trans-unit id="415092219908078245" datatype="html">
+        <source>Ask questions about hospital census, throughput, or capacity.</source>
+        <target>Ask questions about hospital census, throughput, or capacity.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/chat/conversation/conversation.component.html</context>
-          <context context-type="linenumber">157,158</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="7283051223352867735" datatype="html">
-        <source>Generating assistant response</source>
-        <target>Generating assistant response</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/chat/conversation/conversation.component.html</context>
-          <context context-type="linenumber">164,165</context>
+          <context context-type="linenumber">7,8</context>
         </context-group>
       </trans-unit>
       <trans-unit id="7432105011194098619" datatype="html">
@@ -2014,6 +1990,30 @@
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/chat/conversation/conversation.component.html</context>
           <context context-type="linenumber">231,233</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4115926069877537963" datatype="html">
+        <source>Running SQL query on read-only DuckDB</source>
+        <target>Running SQL query on read-only DuckDB</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/chat/conversation/conversation.component.html</context>
+          <context context-type="linenumber">127,128</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="210323623495237741" datatype="html">
+        <source>Streaming assistant response</source>
+        <target>Streaming assistant response</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/chat/conversation/conversation.component.html</context>
+          <context context-type="linenumber">157,158</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="7283051223352867735" datatype="html">
+        <source>Generating assistant response</source>
+        <target>Generating assistant response</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/chat/conversation/conversation.component.html</context>
+          <context context-type="linenumber">164,165</context>
         </context-group>
       </trans-unit>
       <trans-unit id="3217733291726331021" datatype="html">
@@ -3911,8 +3911,14 @@
         </context-group>
       </trans-unit>
       <trans-unit id="8112200364064981376" datatype="html">
-        <source>Select template: <x id="PH" equiv-text="t.title"/> <x id="PH_1" equiv-text="t.category || ''"/> <x id="PH_2" equiv-text="t.description || ''"/></source>
-        <target>Seleccionar plantilla: <x id="PH" equiv-text="t.title"/> <x id="PH_1" equiv-text="t.category || ''"/> <x id="PH_2" equiv-text="t.description || ''"/></target>
+        <source>Select template: <x id="PH" equiv-text="t.title" />
+          <x id="PH_1" equiv-text="t.category || ''" />
+          <x id="PH_2" equiv-text="t.description || ''" />
+        </source>
+        <target>Seleccionar plantilla: <x id="PH" equiv-text="t.title" />
+          <x id="PH_1" equiv-text="t.category || ''" />
+          <x id="PH_2" equiv-text="t.description || ''" />
+        </target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/dashboard/widget-builder/widget-builder-marketplace-step.component.ts</context>
           <context context-type="linenumber">210</context>
@@ -4692,12 +4698,12 @@ Edit this content.</target>
           <context context-type="linenumber">54,55</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="4590241870987487473" datatype="html">
-        <source> Passes the current user's JWT to the external service. </source>
-        <target> Passes the current user's JWT to the external service. </target>
+      <trans-unit id="3760134895063323921" datatype="html">
+        <source>Passes the current user's JWT to the external service.</source>
+        <target>Passes the current user's JWT to the external service.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/editors/http-config.component.html</context>
-          <context context-type="linenumber">57,58</context>
+          <context context-type="linenumber">56,57</context>
         </context-group>
       </trans-unit>
       <trans-unit id="4357113987057296873" datatype="html">
@@ -5642,494 +5648,34 @@ Edit this content.</target>
           <context context-type="linenumber">169</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="6703854487461953072" datatype="html">
-        <source>Hospital Operations Optimization Copilot</source>
-        <target>Copiloto de Optimización de Operaciones Hospitalarias</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">5,7</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">11,12</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="1060880187964472102" datatype="html">
-        <source>LLM + JAX + MPAX Self-Service Optimization</source>
-        <target>LLM + JAX + MPAX Self-Service Optimization</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">10,11</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="6731276047870734291" datatype="html">
-        <source> Democratizing access to mathematical programming across Service-Unit Assignments, Surgical Scheduling (BEDS &amp; POINTS), and Physician &amp; Nurse Staffing. </source>
-        <target> Democratizing access to mathematical programming across Service-Unit Assignments, Surgical Scheduling (BEDS &amp; POINTS), and Physician &amp; Nurse Staffing. </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">13,14</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="8533641155278241258" datatype="html">
-        <source>Partner Institution</source>
-        <target>Partner Institution</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">20</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="7814084867543423496" datatype="html">
-        <source>Partner hospital institution</source>
-        <target>Partner hospital institution</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">26,27</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="960350802689326726" datatype="html">
-        <source>
-          <x id="INTERPOLATION" equiv-text="{{ inst.short_name }}" /> (<x id="INTERPOLATION_1" equiv-text="{{ inst.total_licensed_beds }}" /> beds) </source>
-        <target>
-          <x id="INTERPOLATION" equiv-text="{{ inst.short_name }}" /> (<x id="INTERPOLATION_1" equiv-text="{{ inst.total_licensed_beds }}" /> beds) </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">30,31</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="5312248620529588839" datatype="html">
-        <source>Optimization Agent / Model</source>
-        <target>Optimization Agent / Model</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">37</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="6683156023407829419" datatype="html">
-        <source>Optimization LLM or LiteRT model</source>
-        <target>Optimization LLM or LiteRT model</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">43,44</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="4014921029588063979" datatype="html">
-        <source>
-          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />rate_review<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" />
-          <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span&gt;" />Evaluate Workflow UX<x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;" />
-        </source>
-        <target>
-          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />rate_review<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" />
-          <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span&gt;" />Evaluate Workflow UX<x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;" />
-        </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">58,61</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="8303534946403993289" datatype="html">
-        <source>Clinical Optimization Use Cases</source>
-        <target>Clinical Optimization Use Cases</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">69,71</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="2393645399256964451" datatype="html">
-        <source>Use Case 1: Service-Unit Assignments</source>
-        <target>Use Case 1: Service-Unit Assignments</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">80,81</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="783739210536242183" datatype="html">
-        <source>Minimize off-service days, transfer diverts &amp; propensity-matched LOS</source>
-        <target>Minimize off-service days, transfer diverts &amp; propensity-matched LOS</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">81</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="1505390473526133663" datatype="html">
-        <source>Use Case 2: Surgical Scheduling (BEDS &amp; POINTS)</source>
-        <target>Use Case 2: Surgical Scheduling (BEDS &amp; POINTS)</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">93</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="2209536167320500994" datatype="html">
-        <source>Smooth post-operative bed demand &amp; prevent short-notice cancellations</source>
-        <target>Smooth post-operative bed demand &amp; prevent short-notice cancellations</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">94</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="5083832794214604907" datatype="html">
-        <source>Use Case 3: Physician &amp; Nurse Scheduling</source>
-        <target>Use Case 3: Physician &amp; Nurse Scheduling</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">106</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="4600645763837103829" datatype="html">
-        <source>Reduce unexpected RN overtime, A-days &amp; staffing cost per patient day</source>
-        <target>Reduce unexpected RN overtime, A-days &amp; staffing cost per patient day</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">107</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="5138174886761775683" datatype="html">
-        <source>What I Can Do</source>
-        <target>Lo Que Puedo Hacer</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">113,114</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="4866415242028644724" datatype="html">
-        <source> I can help you analyze this patient census data and iteratively optimize hospital operations: </source>
-        <target> I can help you analyze this patient census data and iteratively optimize hospital operations: </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">115,116</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="681439220746757011" datatype="html">
-        <source>
-          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Patient days by unit<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - How many patient days each hospital unit had </source>
-        <target>
-          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Patient days by unit<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - How many patient days each hospital unit had </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">119,121</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="2471274685421255102" datatype="html">
-        <source>
-          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Patient days by service<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - How many patient days each medical service had </source>
-        <target>
-          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Patient days by service<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - How many patient days each medical service had </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">122,124</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="9174290500493010376" datatype="html">
-        <source>
-          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Combined breakdowns<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - Detailed analysis by both unit and service </source>
-        <target>
-          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Combined breakdowns<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - Detailed analysis by both unit and service </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">125,127</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="3453350835294105084" datatype="html">
-        <source>
-          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Specific queries &amp; MPAX constraints<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - Iteratively add or modify bed capacities, service-unit locks, BEDS/POINTS blocks, and nurse staffing rules </source>
-        <target>
-          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Specific queries &amp; MPAX constraints<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - Iteratively add or modify bed capacities, service-unit locks, BEDS/POINTS blocks, and nurse staffing rules </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">128,131</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="1472120673711249850" datatype="html">
-        <source>Quick Actions</source>
-        <target>Acciones Rápidas</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">133,134</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="6849329540767075047" datatype="html">
-        <source> Use the buttons below for common analyses, or ask me any question about your data: </source>
-        <target> Use the buttons below for common analyses, or ask me any question about your data: </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">135,136</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="499987718808522896" datatype="html">
-        <source> Natural language optimization prompt </source>
-        <target> Natural language optimization prompt </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">156,157</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="806003770578603036" datatype="html">
-        <source>Type your message here...</source>
-        <target>Escriba su mensaje aquí...</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">163,164</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="6493096073597975291" datatype="html">
-        <source> Active Model: <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
-          <x id="INTERPOLATION" equiv-text="{{ store.selectedModelId() }}" />
+      <trans-unit id="1062350494878544962" datatype="html">
+        <source> Active MPAX Constraints: <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
+          <x id="INTERPOLATION" equiv-text="{{ activeConstraintCount() }}" />
           <x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" />
         </source>
-        <target> Active Model: <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
-          <x id="INTERPOLATION" equiv-text="{{ store.selectedModelId() }}" />
+        <target> Active MPAX Constraints: <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
+          <x id="INTERPOLATION" equiv-text="{{ activeConstraintCount() }}" />
           <x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" />
         </target>
         <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">169,171</context>
+          <context context-type="sourcefile">src/app/optimization/optimization-assignment-table.component.ts</context>
+          <context context-type="linenumber">54,56</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="3110392145690480424" datatype="html">
-        <source>Submit optimization prompt</source>
-        <target>Submit optimization prompt</target>
+      <trans-unit id="2414738210404112744" datatype="html">
+        <source> Reset Constraints </source>
+        <target> Reset Constraints </target>
         <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">176,177</context>
+          <context context-type="sourcefile">src/app/optimization/optimization-assignment-table.component.ts</context>
+          <context context-type="linenumber">65</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="9074217983034759329" datatype="html">
-        <source>LLMs can make mistakes. Check important info.</source>
-        <target>Los LLM pueden cometer errores. Verifique la información importante.</target>
+      <trans-unit id="2437013319308963400" datatype="html">
+        <source> Export Approved Schedule CSV </source>
+        <target> Export Approved Schedule CSV </target>
         <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">183,185</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="7281683069752837468" datatype="html">
-        <source>Suggested follow-up iterations</source>
-        <target>Suggested follow-up iterations</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">190,192</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="3473513423430178144" datatype="html">
-        <source>Try next iteration:</source>
-        <target>Try next iteration:</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">192,193</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="2563533814066756097" datatype="html">
-        <source>Running JAX and MPAX optimization</source>
-        <target>Running JAX and MPAX optimization</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">219,220</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="4581126804457212430" datatype="html">
-        <source> Solving mathematical program in JAX &amp; MPAX and running Discrete Event Simulation... </source>
-        <target> Solving mathematical program in JAX &amp; MPAX and running Discrete Event Simulation... </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">222</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="1056302413021189436" datatype="html">
-        <source>Clinical User Experience Evaluation Survey</source>
-        <target>Clinical User Experience Evaluation Survey</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">241,242</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="5783643228104339712" datatype="html">
-        <source>Qualitative &amp; Workflow Comparison Survey</source>
-        <target>Qualitative &amp; Workflow Comparison Survey</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">244,245</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="4989043790538294780" datatype="html">
-        <source> Help us evaluate this self-service LLM-MPAX interface against (A) the manual graduate-student email process and (B) existing hospital workflow technology. </source>
-        <target> Help us evaluate this self-service LLM-MPAX interface against (A) the manual graduate-student email process and (B) existing hospital workflow technology. </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">246,247</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="6762566350121928931" datatype="html">
-        <source>Clinical / Operational Role</source>
-        <target>Clinical / Operational Role</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">253</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="8180340182235141076" datatype="html">
-        <source>Physician / Surgeon</source>
-        <target>Physician / Surgeon</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">255</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="6365774073070931858" datatype="html">
-        <source>Nurse Manager / Staffing Leader</source>
-        <target>Nurse Manager / Staffing Leader</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">256</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="3940205025147554230" datatype="html">
-        <source>Hospital Operations Executive</source>
-        <target>Hospital Operations Executive</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">257</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="7504625315998058145" datatype="html">
-        <source>Vs. Manual Graduate-Student Email Process (1-5)</source>
-        <target>Vs. Manual Graduate-Student Email Process (1-5)</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">262</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="7245349843898123407" datatype="html">
-        <source>Vs. Existing Hospital Workflow Tech (1-5)</source>
-        <target>Vs. Existing Hospital Workflow Tech (1-5)</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">271</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="6668718991034068764" datatype="html">
-        <source>Result Transparency &amp; Interpretability (1-5)</source>
-        <target>Result Transparency &amp; Interpretability (1-5)</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">280</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="2878973418879914521" datatype="html">
-        <source>Qualitative Feedback</source>
-        <target>Qualitative Feedback</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">293</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="8906534154298283939" datatype="html">
-        <source>How did iterative constraint refinement compare to emailing graduate students?</source>
-        <target>How did iterative constraint refinement compare to emailing graduate students?</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">297,298</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="8383597817252479243" datatype="html">
-        <source> Submit Evaluation Survey </source>
-        <target> Submit Evaluation Survey </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">311</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="6779012595604166383" datatype="html">
-        <source>Quick Action Report</source>
-        <target>Quick Action Report</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">338,339</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="6248737525277348174" datatype="html">
-        <source>Copilot Clinical Interpretation</source>
-        <target>Copilot Clinical Interpretation</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">371,372</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="9028319481176383957" datatype="html">
-        <source>Interpretable Clinical Briefing</source>
-        <target>Interpretable Clinical Briefing</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">375,376</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="5466141104113162776" datatype="html">
-        <source> JAX Discrete Event Simulation (DES) — Expert Baseline Comparison </source>
-        <target> JAX Discrete Event Simulation (DES) — Expert Baseline Comparison </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">392</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="7360936649090196527" datatype="html">
-        <source> Evaluated across <x id="INTERPOLATION" equiv-text="{{ sol.des_evaluation.replications }}" /> Monte Carlo trajectories over a <x id="INTERPOLATION_1" equiv-text="{{ sol.des_evaluation.horizon_days }}" />-day horizon · Solver status: <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
-          <x id="INTERPOLATION_2" equiv-text="{{ sol.solver_status }}" />
-          <x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> (<x id="INTERPOLATION_3" equiv-text="{{ sol.solve_time_ms }}" /> ms) </source>
-        <target> Evaluated across <x id="INTERPOLATION" equiv-text="{{ sol.des_evaluation.replications }}" /> Monte Carlo trajectories over a <x id="INTERPOLATION_1" equiv-text="{{ sol.des_evaluation.horizon_days }}" />-day horizon · Solver status: <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
-          <x id="INTERPOLATION_2" equiv-text="{{ sol.solver_status }}" />
-          <x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> (<x id="INTERPOLATION_3" equiv-text="{{ sol.solve_time_ms }}" /> ms) </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">395,399</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="6154068565239139651" datatype="html">
-        <source> Expert Baseline Optimality Gap: <x id="INTERPOLATION" equiv-text="{{ sol.des_evaluation.overall_expert_gap_pct }}" />% </source>
-        <target> Expert Baseline Optimality Gap: <x id="INTERPOLATION" equiv-text="{{ sol.des_evaluation.overall_expert_gap_pct }}" />% </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">401,403</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="8543760667943581532" datatype="html">
-        <source>Manual Historical</source>
-        <target>Manual Historical</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">411,412</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="2104453473177201801" datatype="html">
-        <source>Expert Baseline</source>
-        <target>Expert Baseline</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">415,416</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="3084233763615209125" datatype="html">
-        <source>Your LLM+MPAX Policy</source>
-        <target>Your LLM+MPAX Policy</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">419,420</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="361112445965943446" datatype="html">
-        <source>
-          <x id="INTERPOLATION" equiv-text="{{ m.improvement_vs_manual_pct }}" />% improvement vs. manual (<x id="INTERPOLATION_1" equiv-text="{{ m.unit_label }}" />) </source>
-        <target>
-          <x id="INTERPOLATION" equiv-text="{{ m.improvement_vs_manual_pct }}" />% improvement vs. manual (<x id="INTERPOLATION_1" equiv-text="{{ m.unit_label }}" />) </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">425,426</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="2066595547129756568" datatype="html">
-        <source>
-          <x id="INTERPOLATION" equiv-text="{{ m.expert_attainment_pct }}" />% of expert gain captured </source>
-        <target>
-          <x id="INTERPOLATION" equiv-text="{{ m.expert_attainment_pct }}" />% of expert gain captured </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
-          <context context-type="linenumber">428,429</context>
+          <context context-type="sourcefile">src/app/optimization/optimization-assignment-table.component.ts</context>
+          <context context-type="linenumber">75,76</context>
         </context-group>
       </trans-unit>
       <trans-unit id="8096750176572088211" datatype="html">
@@ -6374,6 +5920,692 @@ Edit this content.</target>
           <context context-type="linenumber">550,551</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="5466141104113162776" datatype="html">
+        <source> JAX Discrete Event Simulation (DES) — Expert Baseline Comparison </source>
+        <target> JAX Discrete Event Simulation (DES) — Expert Baseline Comparison </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">392</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="7360936649090196527" datatype="html">
+        <source> Evaluated across <x id="INTERPOLATION" equiv-text="{{ sol.des_evaluation.replications }}" /> Monte Carlo trajectories over a <x id="INTERPOLATION_1" equiv-text="{{ sol.des_evaluation.horizon_days }}" />-day horizon · Solver status: <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
+          <x id="INTERPOLATION_2" equiv-text="{{ sol.solver_status }}" />
+          <x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> (<x id="INTERPOLATION_3" equiv-text="{{ sol.solve_time_ms }}" /> ms) </source>
+        <target> Evaluated across <x id="INTERPOLATION" equiv-text="{{ sol.des_evaluation.replications }}" /> Monte Carlo trajectories over a <x id="INTERPOLATION_1" equiv-text="{{ sol.des_evaluation.horizon_days }}" />-day horizon · Solver status: <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
+          <x id="INTERPOLATION_2" equiv-text="{{ sol.solver_status }}" />
+          <x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> (<x id="INTERPOLATION_3" equiv-text="{{ sol.solve_time_ms }}" /> ms) </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">395,399</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6154068565239139651" datatype="html">
+        <source> Expert Baseline Optimality Gap: <x id="INTERPOLATION" equiv-text="{{ sol.des_evaluation.overall_expert_gap_pct }}" />% </source>
+        <target> Expert Baseline Optimality Gap: <x id="INTERPOLATION" equiv-text="{{ sol.des_evaluation.overall_expert_gap_pct }}" />% </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">401,403</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="8543760667943581532" datatype="html">
+        <source>Manual Historical</source>
+        <target>Manual Historical</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">411,412</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="2104453473177201801" datatype="html">
+        <source>Expert Baseline</source>
+        <target>Expert Baseline</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">415,416</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="3084233763615209125" datatype="html">
+        <source>Your LLM+MPAX Policy</source>
+        <target>Your LLM+MPAX Policy</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">419,420</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="361112445965943446" datatype="html">
+        <source>
+          <x id="INTERPOLATION" equiv-text="{{ m.improvement_vs_manual_pct }}" />% improvement vs. manual (<x id="INTERPOLATION_1" equiv-text="{{ m.unit_label }}" />) </source>
+        <target>
+          <x id="INTERPOLATION" equiv-text="{{ m.improvement_vs_manual_pct }}" />% improvement vs. manual (<x id="INTERPOLATION_1" equiv-text="{{ m.unit_label }}" />) </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">425,426</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="2066595547129756568" datatype="html">
+        <source>
+          <x id="INTERPOLATION" equiv-text="{{ m.expert_attainment_pct }}" />% of expert gain captured </source>
+        <target>
+          <x id="INTERPOLATION" equiv-text="{{ m.expert_attainment_pct }}" />% of expert gain captured </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">428,429</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4441265082416861559" datatype="html">
+        <source>Model Compendium Benchmarks, Federated Learning, and LiteRT On-Device ML</source>
+        <target>Model Compendium Benchmarks, Federated Learning, and LiteRT On-Device ML</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">25,26</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5343887978042188632" datatype="html">
+        <source> Reproducible LLM Compendium Benchmark (Out-of-the-Box vs. JAX/TPU Fine-Tuned) </source>
+        <target> Reproducible LLM Compendium Benchmark (Out-of-the-Box vs. JAX/TPU Fine-Tuned) </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="7937248494172468407" datatype="html">
+        <source> Export Benchmark JSON </source>
+        <target> Export Benchmark JSON </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">44</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5750433977541743317" datatype="html">
+        <source>JAX/TPU Fine-Tuned Mean</source>
+        <target>JAX/TPU Fine-Tuned Mean</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">50,51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="2990697742799187490" datatype="html">
+        <source>Out-of-the-Box Mean</source>
+        <target>Out-of-the-Box Mean</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">54,55</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="8913452282023992185" datatype="html">
+        <source>Fine-Tuning Gain</source>
+        <target>Fine-Tuning Gain</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">58,59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="950738076731943512" datatype="html">
+        <source>+<x id="INTERPOLATION" equiv-text="{{ report.fine_tuned_gain_pct }}" /> pts</source>
+        <target>+<x id="INTERPOLATION" equiv-text="{{ report.fine_tuned_gain_pct }}" /> pts</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">59,60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4861569170904398353" datatype="html">
+        <source>~700-Bed Annual Data Points</source>
+        <target>~700-Bed Annual Data Points</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">62,63</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="9038656051234494594" datatype="html">
+        <source>Composite benchmark score by model</source>
+        <target>Composite benchmark score by model</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">71,72</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1678543187770565577" datatype="html">
+        <source>JAX/TPU Fine-Tuned</source>
+        <target>JAX/TPU Fine-Tuned</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">83</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4603185170758494609" datatype="html">
+        <source>Out-of-the-Box</source>
+        <target>Out-of-the-Box</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">85</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5169633795210284858" datatype="html">
+        <source> Composite: <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
+          <x id="INTERPOLATION" equiv-text="{{ item.mean_composite_score }}" />%<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> · Constraint F1: <x id="INTERPOLATION_1" equiv-text="{{ item.mean_constraint_f1_score }}" />% · DES Attainment: <x id="INTERPOLATION_2" equiv-text="{{ item.mean_expert_attainment_pct }}" />% · <x id="INTERPOLATION_3" equiv-text="{{ item.mean_latency_ms }}" /> ms </source>
+        <target> Composite: <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
+          <x id="INTERPOLATION" equiv-text="{{ item.mean_composite_score }}" />%<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> · Constraint F1: <x id="INTERPOLATION_1" equiv-text="{{ item.mean_constraint_f1_score }}" />% · DES Attainment: <x id="INTERPOLATION_2" equiv-text="{{ item.mean_expert_attainment_pct }}" />% · <x id="INTERPOLATION_3" equiv-text="{{ item.mean_latency_ms }}" /> ms </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">97,100</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1984935564843423245" datatype="html">
+        <source> Multi-Institutional Federated DP &amp; Chrome LiteRT Hot-Loader </source>
+        <target> Multi-Institutional Federated DP &amp; Chrome LiteRT Hot-Loader </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">111</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="8852960137861255355" datatype="html">
+        <source> Zero-PHI Federated Averaging across 7 partner hospitals &amp; On-Device INT4 AWQ verification. </source>
+        <target> Zero-PHI Federated Averaging across 7 partner hospitals &amp; On-Device INT4 AWQ verification. </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">114,115</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="3264379861519298034" datatype="html">
+        <source> Run DP Federated Round </source>
+        <target> Run DP Federated Round </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">126</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6093770686910396726" datatype="html">
+        <source> Verify Chrome LiteRT INT4 </source>
+        <target> Verify Chrome LiteRT INT4 </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">135</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4102767559944495503" datatype="html">
+        <source>
+          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
+          <x id="INTERPOLATION" equiv-text="{{ fed.participating_institutions.length }}" /> Partner Hospitals<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> (<x id="INTERPOLATION_1" equiv-text="{{               fed.total_hospital_beds_covered             }}" /> licensed beds) · DP ε=<x id="INTERPOLATION_2" equiv-text="{{ fed.dp_epsilon }}" /> · Consensus LOS Priors: <x id="INTERPOLATION_3" equiv-text="{{ fed.aggregated_los_priors_days.join(', ') }}" /> days · Zero-PHI Verified </source>
+        <target>
+          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
+          <x id="INTERPOLATION" equiv-text="{{ fed.participating_institutions.length }}" /> Partner Hospitals<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> (<x id="INTERPOLATION_1" equiv-text="{{               fed.total_hospital_beds_covered             }}" /> licensed beds) · DP ε=<x id="INTERPOLATION_2" equiv-text="{{ fed.dp_epsilon }}" /> · Consensus LOS Priors: <x id="INTERPOLATION_3" equiv-text="{{ fed.aggregated_los_priors_days.join(', ') }}" /> days · Zero-PHI Verified </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-model-comparison.component.ts</context>
+          <context context-type="linenumber">142,148</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5138174886761775683" datatype="html">
+        <source>What I Can Do</source>
+        <target>Lo Que Puedo Hacer</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">113,114</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4866415242028644724" datatype="html">
+        <source> I can help you analyze this patient census data and iteratively optimize hospital operations: </source>
+        <target> I can help you analyze this patient census data and iteratively optimize hospital operations: </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">115,116</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="681439220746757011" datatype="html">
+        <source>
+          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Patient days by unit<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - How many patient days each hospital unit had </source>
+        <target>
+          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Patient days by unit<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - How many patient days each hospital unit had </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">119,121</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="2471274685421255102" datatype="html">
+        <source>
+          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Patient days by service<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - How many patient days each medical service had </source>
+        <target>
+          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Patient days by service<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - How many patient days each medical service had </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">122,124</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="9174290500493010376" datatype="html">
+        <source>
+          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Combined breakdowns<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - Detailed analysis by both unit and service </source>
+        <target>
+          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Combined breakdowns<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - Detailed analysis by both unit and service </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">125,127</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="3453350835294105084" datatype="html">
+        <source>
+          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Specific queries &amp; MPAX constraints<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - Iteratively add or modify bed capacities, service-unit locks, BEDS/POINTS blocks, and nurse staffing rules </source>
+        <target>
+          <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />Specific queries &amp; MPAX constraints<x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" /> - Iteratively add or modify bed capacities, service-unit locks, BEDS/POINTS blocks, and nurse staffing rules </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">128,131</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1472120673711249850" datatype="html">
+        <source>Quick Actions</source>
+        <target>Acciones Rápidas</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">133,134</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6849329540767075047" datatype="html">
+        <source> Use the buttons below for common analyses, or ask me any question about your data: </source>
+        <target> Use the buttons below for common analyses, or ask me any question about your data: </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">135,136</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="499987718808522896" datatype="html">
+        <source> Natural language optimization prompt </source>
+        <target> Natural language optimization prompt </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">156,157</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="806003770578603036" datatype="html">
+        <source>Type your message here...</source>
+        <target>Escriba su mensaje aquí...</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">163,164</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="3624296587338953999" datatype="html">
+        <source>Attach non-PHI hospital census CSV</source>
+        <target>Attach non-PHI hospital census CSV</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-quick-actions-bar.component.ts</context>
+          <context context-type="linenumber">80,81</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1878330029429852907" datatype="html">
+        <source>Attach Non-PHI CSV</source>
+        <target>Attach Non-PHI CSV</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-quick-actions-bar.component.ts</context>
+          <context context-type="linenumber">84,85</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6493096073597975291" datatype="html">
+        <source> Active Model: <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
+          <x id="INTERPOLATION" equiv-text="{{ store.selectedModelId() }}" />
+          <x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" />
+        </source>
+        <target> Active Model: <x id="START_TAG_STRONG" ctype="x-strong" equiv-text="&lt;strong&gt;" />
+          <x id="INTERPOLATION" equiv-text="{{ store.selectedModelId() }}" />
+          <x id="CLOSE_TAG_STRONG" ctype="x-strong" equiv-text="&lt;/strong&gt;" />
+        </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">169,171</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="3110392145690480424" datatype="html">
+        <source>Submit optimization prompt</source>
+        <target>Submit optimization prompt</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">176,177</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="9074217983034759329" datatype="html">
+        <source>LLMs can make mistakes. Check important info.</source>
+        <target>Los LLM pueden cometer errores. Verifique la información importante.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">183,185</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5605297410233837762" datatype="html">
+        <source>Clarifying questions from Copilot</source>
+        <target>Clarifying questions from Copilot</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-quick-actions-bar.component.ts</context>
+          <context context-type="linenumber">117,118</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4124110962938158755" datatype="html">
+        <source>Clarify operational target:</source>
+        <target>Clarify operational target:</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization-quick-actions-bar.component.ts</context>
+          <context context-type="linenumber">120,121</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="7281683069752837468" datatype="html">
+        <source>Suggested follow-up iterations</source>
+        <target>Suggested follow-up iterations</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">190,192</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="3473513423430178144" datatype="html">
+        <source>Try next iteration:</source>
+        <target>Try next iteration:</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">192,193</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4045156346357741618" datatype="html">
+        <source>Prompt is required</source>
+        <target>Prompt is required</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.ts</context>
+          <context context-type="linenumber">87</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1056302413021189436" datatype="html">
+        <source>Clinical User Experience Evaluation Survey</source>
+        <target>Clinical User Experience Evaluation Survey</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">241,242</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5783643228104339712" datatype="html">
+        <source>Qualitative &amp; Workflow Comparison Survey</source>
+        <target>Qualitative &amp; Workflow Comparison Survey</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">244,245</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4989043790538294780" datatype="html">
+        <source> Help us evaluate this self-service LLM-MPAX interface against (A) the manual graduate-student email process and (B) existing hospital workflow technology. </source>
+        <target> Help us evaluate this self-service LLM-MPAX interface against (A) the manual graduate-student email process and (B) existing hospital workflow technology. </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">246,247</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6762566350121928931" datatype="html">
+        <source>Clinical / Operational Role</source>
+        <target>Clinical / Operational Role</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">253</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="8180340182235141076" datatype="html">
+        <source>Physician / Surgeon</source>
+        <target>Physician / Surgeon</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">255</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6365774073070931858" datatype="html">
+        <source>Nurse Manager / Staffing Leader</source>
+        <target>Nurse Manager / Staffing Leader</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">256</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="3940205025147554230" datatype="html">
+        <source>Hospital Operations Executive</source>
+        <target>Hospital Operations Executive</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">257</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="7504625315998058145" datatype="html">
+        <source>Vs. Manual Graduate-Student Email Process (1-5)</source>
+        <target>Vs. Manual Graduate-Student Email Process (1-5)</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">262</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="7245349843898123407" datatype="html">
+        <source>Vs. Existing Hospital Workflow Tech (1-5)</source>
+        <target>Vs. Existing Hospital Workflow Tech (1-5)</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">271</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6668718991034068764" datatype="html">
+        <source>Result Transparency &amp; Interpretability (1-5)</source>
+        <target>Result Transparency &amp; Interpretability (1-5)</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">280</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="2878973418879914521" datatype="html">
+        <source>Qualitative Feedback</source>
+        <target>Qualitative Feedback</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">293</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="8906534154298283939" datatype="html">
+        <source>How did iterative constraint refinement compare to emailing graduate students?</source>
+        <target>How did iterative constraint refinement compare to emailing graduate students?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">297,298</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="8383597817252479243" datatype="html">
+        <source> Submit Evaluation Survey </source>
+        <target> Submit Evaluation Survey </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">311</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6703854487461953072" datatype="html">
+        <source>Hospital Operations Optimization Copilot</source>
+        <target>Copiloto de Optimización de Operaciones Hospitalarias</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">5,7</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">11,12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1060880187964472102" datatype="html">
+        <source>LLM + JAX + MPAX Self-Service Optimization</source>
+        <target>LLM + JAX + MPAX Self-Service Optimization</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">10,11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6731276047870734291" datatype="html">
+        <source> Democratizing access to mathematical programming across Service-Unit Assignments, Surgical Scheduling (BEDS &amp; POINTS), and Physician &amp; Nurse Staffing. </source>
+        <target> Democratizing access to mathematical programming across Service-Unit Assignments, Surgical Scheduling (BEDS &amp; POINTS), and Physician &amp; Nurse Staffing. </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">13,14</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="8533641155278241258" datatype="html">
+        <source>Partner Institution</source>
+        <target>Partner Institution</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">20</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="7814084867543423496" datatype="html">
+        <source>Partner hospital institution</source>
+        <target>Partner hospital institution</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">26,27</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="960350802689326726" datatype="html">
+        <source>
+          <x id="INTERPOLATION" equiv-text="{{ inst.short_name }}" /> (<x id="INTERPOLATION_1" equiv-text="{{ inst.total_licensed_beds }}" /> beds) </source>
+        <target>
+          <x id="INTERPOLATION" equiv-text="{{ inst.short_name }}" /> (<x id="INTERPOLATION_1" equiv-text="{{ inst.total_licensed_beds }}" /> beds) </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">30,31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5312248620529588839" datatype="html">
+        <source>Optimization Agent / Model</source>
+        <target>Optimization Agent / Model</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">37</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6683156023407829419" datatype="html">
+        <source>Optimization LLM or LiteRT model</source>
+        <target>Optimization LLM or LiteRT model</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">43,44</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6062227860129223004" datatype="html">
+        <source>
+          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />leaderboard<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" />
+          <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span&gt;" />Compendium &amp; Federated ODML<x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;" />
+        </source>
+        <target>
+          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />leaderboard<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" />
+          <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span&gt;" />Compendium &amp; Federated ODML<x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;" />
+        </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">57,61</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4014921029588063979" datatype="html">
+        <source>
+          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />rate_review<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" />
+          <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span&gt;" />Evaluate Workflow UX<x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;" />
+        </source>
+        <target>
+          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />rate_review<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" />
+          <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span&gt;" />Evaluate Workflow UX<x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;" />
+        </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">58,61</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="8303534946403993289" datatype="html">
+        <source>Clinical Optimization Use Cases</source>
+        <target>Clinical Optimization Use Cases</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">69,71</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="2393645399256964451" datatype="html">
+        <source>Use Case 1: Service-Unit Assignments</source>
+        <target>Use Case 1: Service-Unit Assignments</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">80,81</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="783739210536242183" datatype="html">
+        <source>Minimize off-service days, transfer diverts &amp; propensity-matched LOS</source>
+        <target>Minimize off-service days, transfer diverts &amp; propensity-matched LOS</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">81</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1505390473526133663" datatype="html">
+        <source>Use Case 2: Surgical Scheduling (BEDS &amp; POINTS)</source>
+        <target>Use Case 2: Surgical Scheduling (BEDS &amp; POINTS)</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">93</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="2209536167320500994" datatype="html">
+        <source>Smooth post-operative bed demand &amp; prevent short-notice cancellations</source>
+        <target>Smooth post-operative bed demand &amp; prevent short-notice cancellations</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">94</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5083832794214604907" datatype="html">
+        <source>Use Case 3: Physician &amp; Nurse Scheduling</source>
+        <target>Use Case 3: Physician &amp; Nurse Scheduling</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">106</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4600645763837103829" datatype="html">
+        <source>Reduce unexpected RN overtime, A-days &amp; staffing cost per patient day</source>
+        <target>Reduce unexpected RN overtime, A-days &amp; staffing cost per patient day</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">107</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="2563533814066756097" datatype="html">
+        <source>Running JAX and MPAX optimization</source>
+        <target>Running JAX and MPAX optimization</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">219,220</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4581126804457212430" datatype="html">
+        <source> Solving mathematical program in JAX &amp; MPAX and running Discrete Event Simulation... </source>
+        <target> Solving mathematical program in JAX &amp; MPAX and running Discrete Event Simulation... </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">222</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6779012595604166383" datatype="html">
+        <source>Quick Action Report</source>
+        <target>Quick Action Report</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">338,339</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6248737525277348174" datatype="html">
+        <source>Copilot Clinical Interpretation</source>
+        <target>Copilot Clinical Interpretation</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">371,372</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="9028319481176383957" datatype="html">
+        <source>Interpretable Clinical Briefing</source>
+        <target>Interpretable Clinical Briefing</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.html</context>
+          <context context-type="linenumber">375,376</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="optDefaultPromptServiceUnit" datatype="html">
         <source>Place all General Pediatrics patients on PCU 350 and assume we open PCU 360 with 10 additional beds.</source>
         <target>Place all General Pediatrics patients on PCU 350 and assume we open PCU 360 with 10 additional beds.</target>
@@ -6384,14 +6616,6 @@ Edit this content.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/optimization/optimization.component.ts</context>
           <context context-type="linenumber">140</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="4045156346357741618" datatype="html">
-        <source>Prompt is required</source>
-        <target>Prompt is required</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/optimization/optimization.component.ts</context>
-          <context context-type="linenumber">87</context>
         </context-group>
       </trans-unit>
       <trans-unit id="optDefaultSurveyRolePhysician" datatype="html">
@@ -6416,6 +6640,14 @@ Edit this content.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/optimization/optimization.component.ts</context>
           <context context-type="linenumber">142</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="656627646907507448" datatype="html">
+        <source>Exported <x id="PH" equiv-text="content.length" /> bytes of reproducible non-PHI operational data.</source>
+        <target>Exported <x id="PH" equiv-text="content.length" /> bytes of reproducible non-PHI operational data.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.component.ts</context>
+          <context context-type="linenumber">268</context>
         </context-group>
       </trans-unit>
       <trans-unit id="957516113589465696" datatype="html">
@@ -6472,6 +6704,46 @@ Edit this content.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/optimization/optimization.store.ts</context>
           <context context-type="linenumber">378</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="6702482317437097142" datatype="html">
+        <source>Failed to load model comparison benchmarks.</source>
+        <target>Failed to load model comparison benchmarks.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.store.ts</context>
+          <context context-type="linenumber">449</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="3367447591732071983" datatype="html">
+        <source>Federated DP aggregation failed.</source>
+        <target>Federated DP aggregation failed.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.store.ts</context>
+          <context context-type="linenumber">477</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4629205854504673861" datatype="html">
+        <source>Custom census upload failed PHI or schema check.</source>
+        <target>Custom census upload failed PHI or schema check.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.store.ts</context>
+          <context context-type="linenumber">510</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="9128466974753122773" datatype="html">
+        <source>Invalid LiteRT .litertlm binary header.</source>
+        <target>Invalid LiteRT .litertlm binary header.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.store.ts</context>
+          <context context-type="linenumber">535</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1947280065207474897" datatype="html">
+        <source>Hot-loaded litert-medgemma-4b-int4 (Chrome WebGPU/Wasm INT4 AWQ · digest <x id="PH" equiv-text="check.digestHex" />).</source>
+        <target>Hot-loaded litert-medgemma-4b-int4 (Chrome WebGPU/Wasm INT4 AWQ · digest <x id="PH" equiv-text="check.digestHex" />).</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/optimization/optimization.store.ts</context>
+          <context context-type="linenumber">540</context>
         </context-group>
       </trans-unit>
       <trans-unit id="6536465303991061554" datatype="html">
@@ -7312,12 +7584,12 @@ Edit this content.</target>
           <context context-type="linenumber">69,71</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="308582597743903433" datatype="html">
-        <source>Chart data summary</source>
-        <target>Resumen de datos del gráfico</target>
+      <trans-unit id="3489611351660498983" datatype="html">
+        <source> Chart data summary </source>
+        <target> Chart data summary </target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/shared/visualizations/viz-chart/viz-chart.component.html</context>
-          <context context-type="linenumber">97,98</context>
+          <context context-type="linenumber">98,99</context>
         </context-group>
       </trans-unit>
       <trans-unit id="1806667489382256324" datatype="html">
@@ -7568,12 +7840,12 @@ Edit this content.</target>
           <context context-type="linenumber">43,44</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="960753745508166659" datatype="html">
-        <source>Heatmap matrix summary</source>
-        <target>Resumen de matriz del mapa de calor</target>
+      <trans-unit id="4356024523403094469" datatype="html">
+        <source> Heatmap matrix summary </source>
+        <target> Heatmap matrix summary </target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/shared/visualizations/viz-heatmap/viz-heatmap.component.html</context>
-          <context context-type="linenumber">47,48</context>
+          <context context-type="linenumber">48,49</context>
         </context-group>
       </trans-unit>
       <trans-unit id="2099926152201934495" datatype="html">
@@ -7648,12 +7920,12 @@ Edit this content.</target>
           <context context-type="linenumber">25,26</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="7478762793221334338" datatype="html">
-        <source>Pie chart data summary</source>
-        <target>Resumen de datos del gráfico circular</target>
+      <trans-unit id="6438068917374526908" datatype="html">
+        <source> Pie chart data summary </source>
+        <target> Pie chart data summary </target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/shared/visualizations/viz-pie/viz-pie.component.html</context>
-          <context context-type="linenumber">52,53</context>
+          <context context-type="linenumber">53,54</context>
         </context-group>
       </trans-unit>
       <trans-unit id="3821426033638880458" datatype="html">
@@ -7764,6 +8036,58 @@ Edit this content.</target>
           <context context-type="linenumber">235</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="2378029275600185332" datatype="html">
+        <source>Dataset Not Found</source>
+        <target>Dataset Not Found</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/widget/widget.component.html</context>
+          <context context-type="linenumber">205,206</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4131304806717682225" datatype="html">
+        <source>The analytics table referenced in this query is missing or not yet ingested.</source>
+        <target>The analytics table referenced in this query is missing or not yet ingested.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/widget/widget.component.html</context>
+          <context context-type="linenumber">207,208</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="8877877808226131625" datatype="html">
+        <source>Database Storage Error</source>
+        <target>Database Storage Error</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/widget/widget.component.html</context>
+          <context context-type="linenumber">211,212</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="9122349779508214230" datatype="html">
+        <source>
+          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />refresh<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" /> Retry </source>
+        <target>
+          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />refresh<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" /> Retry </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/widget/widget.component.html</context>
+          <context context-type="linenumber">220,222</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="678034836560873616" datatype="html">
+        <source>
+          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />build<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" /> Diagnostics </source>
+        <target>
+          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />build<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" /> Diagnostics </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/widget/widget.component.html</context>
+          <context context-type="linenumber">228,230</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="4084763089965120979" datatype="html">
+        <source> Fix Query </source>
+        <target> Fix Query </target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/app/widget/widget.component.html</context>
+          <context context-type="linenumber">232</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="8604673556809626581" datatype="html">
         <source>Export Data</source>
         <target>Export Data</target>
@@ -7840,58 +8164,6 @@ Edit this content.</target>
           <context context-type="linenumber">187</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="2378029275600185332" datatype="html">
-        <source>Dataset Not Found</source>
-        <target>Dataset Not Found</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/widget/widget.component.html</context>
-          <context context-type="linenumber">205,206</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="4131304806717682225" datatype="html">
-        <source>The analytics table referenced in this query is missing or not yet ingested.</source>
-        <target>The analytics table referenced in this query is missing or not yet ingested.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/widget/widget.component.html</context>
-          <context context-type="linenumber">207,208</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="8877877808226131625" datatype="html">
-        <source>Database Storage Error</source>
-        <target>Database Storage Error</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/widget/widget.component.html</context>
-          <context context-type="linenumber">211,212</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="9122349779508214230" datatype="html">
-        <source>
-          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />refresh<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" /> Retry </source>
-        <target>
-          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />refresh<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" /> Retry </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/widget/widget.component.html</context>
-          <context context-type="linenumber">220,222</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="678034836560873616" datatype="html">
-        <source>
-          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />build<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" /> Diagnostics </source>
-        <target>
-          <x id="START_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;mat-icon aria-hidden=&quot;true&quot;&gt;" />build<x id="CLOSE_TAG_MAT_ICON" ctype="x-mat_icon" equiv-text="&lt;/mat-icon&gt;" /> Diagnostics </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/widget/widget.component.html</context>
-          <context context-type="linenumber">228,230</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="4084763089965120979" datatype="html">
-        <source> Fix Query </source>
-        <target> Fix Query </target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">src/app/widget/widget.component.html</context>
-          <context context-type="linenumber">232</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="7476525054540837362" datatype="html">
         <source> Unknown Viz </source>
         <target> Unknown Viz </target>
@@ -7924,12 +8196,12 @@ Edit this content.</target>
           <context context-type="linenumber">330</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="2190725616691046561" datatype="html">
-        <source>Reset Defaults</source>
-        <target>Restablecer valores predeterminados</target>
+      <trans-unit id="2512759967965182429" datatype="html">
+        <source> Reset Defaults </source>
+        <target> Reset Defaults </target>
         <context-group purpose="location">
           <context context-type="sourcefile">src/app/widget/widget.component.html</context>
-          <context context-type="linenumber">336,337</context>
+          <context context-type="linenumber">136,137</context>
         </context-group>
       </trans-unit>
       <trans-unit id="9050763865008211915" datatype="html">

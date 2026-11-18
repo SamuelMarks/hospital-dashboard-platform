@@ -21,6 +21,7 @@ from app.schemas.optimization import (
 )
 from app.services.optimization.des_baseline_engine import evaluate_staffing_schedule_des
 from app.services.optimization.institution_profiles import get_institution_profile_result
+from app.services.optimization.jax_healthcare_forecaster import forecast_seasonal_volume_multipliers
 from app.services.optimization.mpax_lp_runner import (
   optimization_solution_cache,
   solve_mpax_linear_program_result,
@@ -159,6 +160,7 @@ def solve_staffing_optimization_result(
   if isinstance(param_res, Err):
     return param_res
   nurse_to_patient_ratio, float_pool_cap, max_overtime_cap, max_a_days_cap, surge_multiplier = param_res.value
+  winter_mult, _spring_mult, summer_mult = forecast_seasonal_volume_multipliers(profile.hospital_type, surge_multiplier)
 
   units = list(profile.unit_capacities.keys())[:4]
   num_u = len(units)
@@ -176,8 +178,8 @@ def solve_staffing_optimization_result(
   for u_idx, u_name in enumerate(units):
     cap = float(profile.unit_capacities[u_name])
     unit_ratio = max(nurse_to_patient_ratio, 0.55 if "ICU" in u_name.upper() else 0.36)
-    winter_rn_req = cap * 0.90 * surge_multiplier * unit_ratio
-    summer_rn_req = cap * 0.68 * unit_ratio
+    winter_rn_req = cap * 0.84 * winter_mult * unit_ratio
+    summer_rn_req = cap * 0.72 * summer_mult * unit_ratio
 
     l_bounds.extend([summer_rn_req * 0.85, 0.0, 0.0, 0.0])
     u_bounds.extend([winter_rn_req * 1.10, float_pool_cap, max_overtime_cap, max_a_days_cap])

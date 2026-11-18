@@ -16,6 +16,10 @@ export interface QuickActionExecutionRequest {
   institution_id?: string;
   /** Property `use_case`. */
   use_case?: QuickActionExecutionRequest.UseCaseEnum;
+  /** Property `unit_filter`. */
+  unit_filter?: string | null;
+  /** Property `service_filter`. */
+  service_filter?: string | null;
 }
 export namespace QuickActionExecutionRequest {
   /** Generated OpenAPI type definition. */

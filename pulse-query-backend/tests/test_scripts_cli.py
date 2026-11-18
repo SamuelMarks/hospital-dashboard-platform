@@ -133,6 +133,10 @@ def test_generate_and_evaluate_optimization_benchmarks_and_tpu_pipeline(tmp_path
   assert artifact_file.read_bytes().startswith(train_tpu_mod.LITERT_MAGIC_HEADER)
   assert manifest_auto["sha256_checksum"] == hashlib.sha256(artifact_file.read_bytes()).hexdigest()
 
+  maxtext_spec = train_tpu_mod.build_maxtext_tpu_config("gemma4:26b", "v5litepod-8", 2.0)
+  assert maxtext_spec["run_name"] == "mpax-hospital-opt-gemma4-26b"
+  assert maxtext_spec["keras_eval_harness_enabled"] is True
+
   tpu_cfg = train_tpu_mod.main(output_dir=tmp_path)
   assert tpu_cfg["dataset_examples"] == 7
   assert tpu_cfg["final_loss"] < tpu_cfg["initial_loss"]

@@ -29,6 +29,7 @@ import kotlinx.serialization.Serializable
  * @property displayName `displayName` property value.
  * @property family `family` property value.
  * @property deploymentTarget `deploymentTarget` property value.
+ * @property isFineTuned `isFineTuned` property value.
  * @property supportsDifferentialPrivacy `supportsDifferentialPrivacy` property value.
  * @property supportsHotLoading `supportsHotLoading` property value.
  */
@@ -38,6 +39,7 @@ data class ModelCompendiumEntrySchema(
     @SerialName(value = "display_name") @Required val displayName: kotlin.String,
     @SerialName(value = "family") @Required val family: ModelCompendiumEntrySchema.Family,
     @SerialName(value = "deployment_target") @Required val deploymentTarget: ModelCompendiumEntrySchema.DeploymentTarget,
+    @SerialName(value = "is_fine_tuned") val isFineTuned: kotlin.Boolean? = false,
     @SerialName(value = "supports_differential_privacy") val supportsDifferentialPrivacy: kotlin.Boolean? = false,
     @SerialName(value = "supports_hot_loading") val supportsHotLoading: kotlin.Boolean? = false
 ) {

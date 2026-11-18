@@ -109,11 +109,12 @@ The backend is built on **FastAPI** using Python 3.12+. It is designed around th
     - **HTTP Widgets:** Executed locally via `httpx` (proxy behavior).
 
 3.  **Hospital Operations Optimization Copilot (`app.services.optimization`):**
-    The system includes a full **LLM + JAX + MPAX** mathematical optimization and **Discrete Event Simulation (DES)** engine supporting three clinical use cases:
-    - **Use Case 1 (`service_unit_solver.py`):** Service-Unit Assignments & Bed-Use Optimization with Propensity-Matched LOS estimation and one-click census Quick Actions.
-    - **Use Case 2 (`surgical_scheduling_solver.py`):** Surgical Scheduling (BEDS non-cardiovascular & POINTS cardiovascular) post-operative bed demand smoothing.
-    - **Use Case 3 (`staffing_scheduling_solver.py`):** Cross-unit Physician & Nurse shift optimization across weekday and monthly seasonality.
+    The system includes a full **LLM + JAX + MPAX** mathematical optimization, **1D U-Net + Transformer** operational forecasting, **Federated Differential Privacy**, and **Discrete Event Simulation (DES)** engine supporting three clinical use cases:
+    - **Use Case 1 (`service_unit_solver.py`):** Service-Unit Assignments & Bed-Use Optimization with vectorized JAX Propensity-Matched LOS estimation, integer coordinate polishing (`mpax_lp_runner.py`), DuckDB `optimize_service_unit_beds` UDF, and one-click census Quick Actions + Specific Queries.
+    - **Use Case 2 (`surgical_scheduling_solver.py`):** Surgical Scheduling (`BEDS` non-cardiovascular & `POINTS` cardiovascular) post-operative bed demand smoothing powered by the JAX 1D U-Net + Self-Attention long-tail LOS forecaster (`jax_healthcare_forecaster.py`).
+    - **Use Case 3 (`staffing_scheduling_solver.py`):** Cross-unit Physician & Nurse shift optimization across weekday and monthly seasonality balancing staffing costs and clinical revenues.
     - **Expert Baseline Engine (`des_baseline_engine.py`):** Vectorized JAX Discrete Event Simulation comparing manual rules, expert baselines, and LLM+MPAX policies across 7 partner institutions.
+    - **Federated Learning, Custom Non-PHI Census & Compendium Benchmarks (`federated_learning_service.py`, `custom_census_service.py`, `model_benchmark_service.py`):** Multi-institutional $(\epsilon, \delta)$-Differential Privacy `FedAvg` prior aggregation, zero-PHI custom CSV census calibration, and reproducible Out-of-the-Box vs. JAX/MaxText/TPU Fine-Tuned LLM + LiteRT INT4 benchmarks.
 
 ### Data Ingestion Pipeline
 
@@ -131,7 +132,7 @@ The frontend is a modern **Angular 22** application utilizing **Standalone Compo
     The API layer (`src/app/api-client`) is **not** written manually. It is generated via `generate_client.sh` from the Backend's OpenAPI JSON. This ensures that any change in Python schemas immediately flags compilation errors in TypeScript.
 
 2.  **Signal-Based State Management:**
-    Instead of heavy libraries like NgRx, the app uses localized `Injectable` stores (`DashboardStore`, `SimulationStore`) leveraging Angular `signal`, `computed`, and `effect`.
+    Instead of heavy libraries like NgRx, the app uses localized `@Service()` singleton stores (`DashboardStore`, `OptimizationStore`) leveraging Angular `signal`, `computed`, `linkedSignal`, and Signal Forms (`@angular/forms/signals`).
     - **Optimistic UI:** Actions like "Move Widget" or "Delete Dashboard" update the UI signal immediately, reverting only if the API call fails.
 
 3.  **Visualization Layer:**
@@ -194,15 +195,14 @@ Standard analytical questions are stored as Templates.
 2.  **Seeding:** On startup, `template_seeder.py` upserts these definitions into Postgres.
 3.  **Usage:** Users select templates in the frontend wizard; the backend instantiates a Widget copy with specific parameters injected into the SQL via Handlebars syntax (e.g., `{{unit_name}}`).
 
-### D. Simulation Loop
+### D. MPAX Optimization Copilot, DES & Federated DP Loop
 
-The Simulation feature bypasses the standard widget flow:
+The Hospital Operations Optimization workspace (`/optimization`, `/api/v1/optimization`) orchestrates an interpretable human-in-the-loop mathematical programming workflow:
 
-1.  Frontend sends parameters (e.g., "Reduce ICU Capacity by 20%").
-2.  Backend runs a **Snapshot Query** against DuckDB to get current patient load.
-3.  Backend feeds Snapshot + Params into **MPAX/JAX**.
-4.  Solver optimizes bed allocation.
-5.  Results return to frontend as distinct "Scenario Results".
+1.  Clinicians or hospital leaders submit natural-language constraints, click alpha census Quick Actions, or attach non-PHI unit-by-service CSV census tables (`POST /api/v1/optimization/custom-census`).
+2.  `constraint_parser.py` and `llm_optimization_copilot.py` extract typed constraints across cloud/local/JAX-LoRA/LiteRT INT4 models and surface clarifying questions when requests are underspecified.
+3.  Backend blends empirical DuckDB midnight census proportions or consensus priors from 7 partner hospitals (`federated_learning_service.py`), forecasts seasonal/post-op curves via `jax_healthcare_forecaster.py`, and solves the float64 linear program in **JAX/MPAX (`r2HPDHG`)** with discrete integer coordinate polishing.
+4.  `des_baseline_engine.py` evaluates the policy via vectorized **JAX Discrete Event Simulation (DES)** and propensity-score matching against both manual historical rules and expert baselines, returning transparent schedules ready for CSV export and qualitative Likert UX evaluation.
 
 ---
 

@@ -15,8 +15,6 @@ import json
 import time
 from typing import Literal, TypedDict
 
-import jax.numpy as jnp
-
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.schemas.optimization import (
   OptimizationSolutionPayload,
@@ -25,6 +23,7 @@ from app.schemas.optimization import (
 )
 from app.services.optimization.des_baseline_engine import evaluate_surgical_schedule_des
 from app.services.optimization.institution_profiles import get_institution_profile_result
+from app.services.optimization.jax_healthcare_forecaster import forecast_postop_occupancy_unet_transformer
 from app.services.optimization.mpax_lp_runner import (
   optimization_solution_cache,
   solve_mpax_linear_program_result,
@@ -98,7 +97,8 @@ def estimate_postop_los_distribution(
   r"""
   Estimates expected post-operative Length of Stay (LOS) and daily carryover weights in JAX
 
-  accounting for long-tailed recovery distributions (Shi, Mahdian, Blanchet, Glynn, Shin & Scheinker, 2023).
+  using the 1D U-Net + Self-Attention healthcare forecaster accounting for long-tailed recovery
+  distributions (Shi, Mahdian, Blanchet, Glynn, Shin & Scheinker, 2023).
 
   Args:
       median_los_days (float): Median post-operative stay in days.
@@ -107,14 +107,7 @@ def estimate_postop_los_distribution(
   Returns:
       tuple[float, list[float]]: `(expected_mean_los_days, five_day_carryover_kernel)`.
   """
-  med = jnp.asarray(median_los_days, dtype=jnp.float32)
-  sig = jnp.asarray(tail_sigma, dtype=jnp.float32)
-  expected_los = float(med * jnp.exp(0.5 * jnp.square(sig)))
-
-  lag_days = jnp.arange(5, dtype=jnp.float32)
-  survival_weights = jnp.exp(-lag_days / jnp.maximum(expected_los * 0.65, 0.5))
-  norm_kernel = survival_weights / jnp.sum(survival_weights)
-  return round(expected_los, 2), [round(float(w), 4) for w in norm_kernel.tolist()]
+  return forecast_postop_occupancy_unet_transformer(median_los_days, tail_sigma)
 
 
 def _cohort_matches_constraint(cohort: SurgicalCohortSpec, c: SurgicalScheduleConstraint) -> bool:

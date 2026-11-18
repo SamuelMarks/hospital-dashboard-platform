@@ -29,6 +29,8 @@ export interface OptimizationIterationResponse {
   assistant_explanation: string;
   /** Property `follow_up_suggestions`. */
   follow_up_suggestions?: string[];
+  /** Property `clarifying_questions`. */
+  clarifying_questions?: string[];
   /** Property `solution`. */
   solution: OptimizationSolutionPayload;
   /** Property `latency_ms`. */

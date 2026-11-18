@@ -10,14 +10,15 @@
 package io.healthplatform.pulsequery.ui.screens.optimization
 
 import io.healthplatform.pulsequery.api.apis.OptimizationApi
+import io.healthplatform.pulsequery.api.models.FederatedAggregationResponse
 import io.healthplatform.pulsequery.api.models.InstitutionProfileSchema
+import io.healthplatform.pulsequery.api.models.ModelComparisonReportResponse
 import io.healthplatform.pulsequery.api.models.ModelCompendiumEntrySchema
 import io.healthplatform.pulsequery.api.models.OptimizationIterationRequest
 import io.healthplatform.pulsequery.api.models.OptimizationSessionCreate
 import io.healthplatform.pulsequery.api.models.OptimizationSessionResponse
 import io.healthplatform.pulsequery.api.models.OptimizationSolutionPayload
 import io.healthplatform.pulsequery.api.models.OptimizationSolveRequest
-import io.healthplatform.pulsequery.api.models.OptimizationSurveyCreate
 import io.healthplatform.pulsequery.api.models.QuickActionDefinitionSchema
 import io.healthplatform.pulsequery.api.models.QuickActionExecutionRequest
 import io.healthplatform.pulsequery.api.models.QuickActionExecutionResponse
@@ -58,6 +59,9 @@ import kotlinx.coroutines.launch
  * @property isLoading Whether a solver or Quick Action request is in progress.
  * @property errorMessage User-visible localized [UiMessage] error, or null when healthy.
  * @property surveySubmitted Flag indicating whether the qualitative UX survey was submitted.
+ * @property surveyFeedback Free-text qualitative UX feedback entered by the clinician.
+ * @property modelComparison Reproducible Out-of-the-Box vs. JAX/TPU Fine-Tuned model comparison report.
+ * @property federatedStatus Multi-institutional Federated Averaging + Differential Privacy summary.
  */
 data class OptimizationUiState(
     val selectedUseCase: OptimizationUseCaseType = OptimizationUseCaseType.SERVICE_UNIT,
@@ -73,7 +77,10 @@ data class OptimizationUiState(
     val activeLiteRtModel: LiteRtModelDescriptor? = null,
     val isLoading: Boolean = false,
     val errorMessage: UiMessage? = null,
-    val surveySubmitted: Boolean = false
+    val surveySubmitted: Boolean = false,
+    val surveyFeedback: String = "",
+    val modelComparison: ModelComparisonReportResponse? = null,
+    val federatedStatus: FederatedAggregationResponse? = null
 )
 
 /**
@@ -402,11 +409,65 @@ class OptimizationViewModel(
     }
 
     /**
+     * Updates the clinician's qualitative UX survey feedback string.
+     *
+     * @param feedback Updated survey feedback text.
+     */
+    fun updateSurveyFeedback(feedback: String) {
+        _state.update { it.copy(surveyFeedback = feedback) }
+    }
+
+    /**
      * Submits the qualitative & quantitative UX evaluation survey (Metric 2 of Technical Addendum).
      */
     fun submitSurvey() {
         scope.launch {
-            performSubmitSurvey(SurveyScore(5), SurveyScore(5), SurveyScore(5), "")
+            performSubmitSurvey(SurveyScore(5), SurveyScore(5), SurveyScore(5), _state.value.surveyFeedback)
+        }
+    }
+
+    /** Loads reproducible LLM compendium benchmarks and default Federated DP status. */
+    fun loadCompendiumAndFederation() {
+        scope.launch { performLoadCompendiumAndFederation() }
+    }
+
+    /**
+     * Suspending fetch of reproducible model comparison benchmarks and Federated DP status returning [Result].
+     *
+     * @return [Result] wrapping `Unit` on success.
+     */
+    suspend fun performLoadCompendiumAndFederation(): Result<Unit> {
+        _state.update { it.copy(isLoading = true, errorMessage = null) }
+        return OptimizationFederationHelper.fetchCompendiumAndFederation(currentApi).map { (comp, fed) ->
+            _state.update {
+                it.copy(modelComparison = comp, federatedStatus = fed, isLoading = false, errorMessage = null)
+            }
+        }.onFailure { err ->
+            _state.update { it.copy(isLoading = false, errorMessage = err.toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)) }
+        }
+    }
+
+    /**
+     * Triggers a parameterized privacy-preserving Federated DP round.
+     *
+     * @param dpEpsilon Differential Privacy budget epsilon (`> 0`).
+     */
+    fun runFederatedRound(dpEpsilon: Double = 2.0) {
+        scope.launch { performRunFederatedRound(dpEpsilon) }
+    }
+
+    /**
+     * Suspending execution of a privacy-preserving Federated DP round returning [Result].
+     *
+     * @param dpEpsilon Differential Privacy budget epsilon (`> 0`).
+     * @return [Result] wrapping [FederatedAggregationResponse] on success.
+     */
+    suspend fun performRunFederatedRound(dpEpsilon: Double = 2.0): Result<FederatedAggregationResponse> {
+        _state.update { it.copy(isLoading = true, errorMessage = null) }
+        return OptimizationFederationHelper.executeFederatedRound(currentApi, dpEpsilon).onSuccess { fed ->
+            _state.update { it.copy(federatedStatus = fed, isLoading = false, errorMessage = null) }
+        }.onFailure { err ->
+            _state.update { it.copy(isLoading = false, errorMessage = err.toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)) }
         }
     }
 
@@ -425,30 +486,15 @@ class OptimizationViewModel(
         scoreInterp: SurveyScore,
         feedback: String
     ): Result<Unit> {
-        val current = _state.value
-        val surveyUseCase = when (current.selectedUseCase) {
-            OptimizationUseCaseType.SERVICE_UNIT -> OptimizationSurveyCreate.UseCase.service_unit
-            OptimizationUseCaseType.SURGICAL_SCHEDULING -> OptimizationSurveyCreate.UseCase.surgical_scheduling
-            OptimizationUseCaseType.STAFFING_OPTIMIZATION -> OptimizationSurveyCreate.UseCase.staffing_optimization
-        }
-        return runResultPulseAsync {
-            currentApi.submitOptimizationSurveyApiV1OptimizationSurveysPost(
-                OptimizationSurveyCreate(
-                    scoreVsManualProcess = scoreManual.value,
-                    scoreVsOtherWorkflowTech = scoreTech.value,
-                    interpretabilityScore = scoreInterp.value,
-                    sessionId = current.activeSession?.id,
-                    useCase = surveyUseCase,
-                    roleCategory = "Physician",
-                    qualitativeFeedback = feedback
-                )
-            ).map {
-                _state.update { it.copy(surveySubmitted = true, errorMessage = null) }
-            }
+        return OptimizationFederationHelper.sendUserSurvey(
+            api = currentApi,
+            state = _state.value,
+            scores = Triple(scoreManual, scoreTech, scoreInterp),
+            feedback = feedback
+        ).onSuccess {
+            _state.update { it.copy(surveySubmitted = true, errorMessage = null) }
         }.onFailure { err ->
-            _state.update {
-                it.copy(errorMessage = err.toUiMessage(UiErrorKey.SURVEY_SUBMISSION_FAILED))
-            }
+            _state.update { it.copy(errorMessage = err.toUiMessage(UiErrorKey.SURVEY_SUBMISSION_FAILED)) }
         }
     }
 

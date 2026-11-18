@@ -202,6 +202,48 @@ def _classify_termination_status(
   )
 
 
+def polish_integer_primal(
+  primal: Sequence[float],
+  integer_indices: Sequence[int],
+  l_bounds: Sequence[float],
+  u_bounds: Sequence[float],
+  a_jnp: jax.Array,
+  b_orig: jax.Array,
+  g_jnp: jax.Array,
+  h_orig: jax.Array,
+  feasibility_tol: float,
+) -> list[float]:
+  r"""
+  Deterministically rounds requested `integer_indices` to nearest feasible integers when linear
+
+  equality and inequality residuals remain within `feasibility_tol`.
+
+  Args:
+      primal (Sequence[float]): Continuous box-projected primal solution vector.
+      integer_indices (Sequence[int]): Variable indices requiring discrete integer polishing.
+      l_bounds (Sequence[float]): Variable lower bounds.
+      u_bounds (Sequence[float]): Variable upper bounds.
+      a_jnp (jax.Array): Equality matrix $A$.
+      b_orig (jax.Array): Equality RHS vector $b$.
+      g_jnp (jax.Array): Inequality matrix $G$ ($Gx \ge h$).
+      h_orig (jax.Array): Inequality RHS vector $h$.
+      feasibility_tol (float): Maximum admissible constraint residual.
+
+  Returns:
+      list[float]: Integer-polished primal vector (falls back per coordinate if rounding violates constraints).
+  """
+  polished = list(primal)
+  for idx in integer_indices:
+    candidate = list(polished)
+    candidate[idx] = min(max(float(round(polished[idx])), float(l_bounds[idx])), float(u_bounds[idx]))
+    x_cand = jnp.asarray(candidate, dtype=jnp.float64)
+    eq_v = float(jnp.max(jnp.abs((a_jnp @ x_cand) - b_orig))) if b_orig.shape[0] > 0 else 0.0
+    in_v = float(jnp.max(jnp.maximum(0.0, h_orig - (g_jnp @ x_cand)))) if h_orig.shape[0] > 0 else 0.0
+    if max(eq_v, in_v) <= feasibility_tol:
+      polished = candidate
+  return polished
+
+
 def solve_mpax_linear_program_result(
   cost_list: Sequence[float],
   a_rows: Sequence[Sequence[float]],
@@ -211,12 +253,14 @@ def solve_mpax_linear_program_result(
   l_bounds: Sequence[float],
   u_bounds: Sequence[float],
   solver: MpaxOptimizerProtocol | None = None,
+  integer_indices: Sequence[int] = (),
 ) -> AppResult[MpaxLpSolution]:
   r"""
   Builds, solves, and mathematically verifies a standard-form MPAX linear program using `r2HPDHG`.
 
   Verifies `TerminationStatus`, projects minor floating-point noise onto `[l_bounds, u_bounds]`,
-  and checks explicit $Ax = b$ and $Gx \ge h$ residuals before returning `Ok(MpaxLpSolution)`.
+  optionally polishes discrete `integer_indices`, and checks explicit $Ax = b$ and $Gx \ge h$
+  residuals before returning `Ok(MpaxLpSolution)`.
 
   Args:
       cost_list (Sequence[float]): Objective cost coefficients $c$.
@@ -227,6 +271,7 @@ def solve_mpax_linear_program_result(
       l_bounds (Sequence[float]): Variable lower bounds $l$.
       u_bounds (Sequence[float]): Variable upper bounds $u$.
       solver (MpaxOptimizerProtocol | None): Optional custom MPAX solver instance (defaults to `_create_default_mpax_solver()`).
+      integer_indices (Sequence[int]): Optional variable indices for discrete integer coordinate polishing.
 
   Returns:
       AppResult[MpaxLpSolution]: Verified `Ok(MpaxLpSolution)` or `Err(AppError)` on infeasibility/non-convergence.
@@ -269,11 +314,15 @@ def solve_mpax_linear_program_result(
 
   raw_primal = [float(v) * rhs_scale for v in result.primal_solution.tolist()]
   primal = [min(max(val, float(lo)), float(hi)) for val, lo, hi in zip(raw_primal, l_bounds, u_bounds, strict=True)]
+  feasibility_tol = max(1e-2, 2e-3 * rhs_scale)
+  if integer_indices:
+    primal = polish_integer_primal(
+      primal, integer_indices, l_bounds, u_bounds, a_jnp, b_orig, g_jnp, h_orig, feasibility_tol
+    )
   x_jnp = jnp.asarray(primal, dtype=jnp.float64)
 
   eq_res = float(jnp.max(jnp.abs((a_jnp @ x_jnp) - b_orig))) if len(b_vals) > 0 else 0.0
   ineq_res = float(jnp.max(jnp.maximum(0.0, h_orig - (g_jnp @ x_jnp)))) if len(h_vals) > 0 else 0.0
-  feasibility_tol = max(1e-2, 2e-3 * rhs_scale)
   max_viol = max(eq_res, ineq_res)
   if max_viol > feasibility_tol:
     return Err(
@@ -303,5 +352,6 @@ def solve_mpax_linear_program_result(
 __all__ = [
   "MpaxLpSolution",
   "optimization_solution_cache",
+  "polish_integer_primal",
   "solve_mpax_linear_program_result",
 ]

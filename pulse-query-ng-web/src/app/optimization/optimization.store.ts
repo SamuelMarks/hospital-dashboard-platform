@@ -17,7 +17,10 @@ import { EMPTY, forkJoin } from 'rxjs';
 import { catchError, finalize, switchMap } from 'rxjs/operators';
 
 import {
+  CustomCensusCalibrationResponse,
+  FederatedAggregationResponse,
   InstitutionProfileSchema,
+  ModelComparisonReportResponse,
   ModelCompendiumEntrySchema,
   OptimizationEvaluationSummaryResponse,
   OptimizationIterationResponse,
@@ -29,6 +32,34 @@ import {
   QuickActionExecutionResponse,
 } from '../api-client';
 import { extractApiErrorMessage } from '../core/error.utils';
+
+/** Canonical 10-byte `LITERTLM\x00\x01` magic header for Chrome/Android LiteRT INT4 artifacts. */
+export const LITERT_MAGIC_BYTES: readonly number[] = [
+  0x4c, 0x49, 0x54, 0x45, 0x52, 0x54, 0x4c, 0x4d, 0x00, 0x01,
+];
+
+/**
+ * Verifies a Chrome WebGPU/Wasm `.litertlm` INT4 AWQ binary header and computes an FNV-1a digest.
+ *
+ * @param bytes - Raw `.litertlm` binary bytes.
+ * @returns Validation status flag and hex digest string.
+ */
+export function verifyLitertHeaderBytes(bytes: Uint8Array): { valid: boolean; digestHex: string } {
+  if (bytes.length < LITERT_MAGIC_BYTES.length + 6) {
+    return { valid: false, digestHex: '00000000' };
+  }
+  for (let i = 0; i < LITERT_MAGIC_BYTES.length; i += 1) {
+    if (bytes[i] !== LITERT_MAGIC_BYTES[i]) {
+      return { valid: false, digestHex: '00000000' };
+    }
+  }
+  let hash = 0x811c9dc5;
+  for (const byteVal of bytes) {
+    hash ^= byteVal;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return { valid: true, digestHex: hash.toString(16).padStart(8, '0') };
+}
 
 /** Clinical optimization use case union type. */
 export type OptimizationUseCase = OptimizationSolutionPayload.UseCaseEnum;
@@ -82,6 +113,14 @@ export class OptimizationStore {
   readonly quickActionResult = signal<QuickActionExecutionResponse | null>(null);
   /** Aggregated quantitative (DES) and qualitative (Survey) evaluation summary. */
   readonly evaluationSummary = signal<OptimizationEvaluationSummaryResponse | null>(null);
+  /** Reproducible Out-of-the-Box vs. JAX/TPU Fine-Tuned model comparison report. */
+  readonly modelComparison = signal<ModelComparisonReportResponse | null>(null);
+  /** Multi-institutional Federated Learning + Differential Privacy summary. */
+  readonly federatedStatus = signal<FederatedAggregationResponse | null>(null);
+  /** Latest non-PHI custom hospital census calibration response. */
+  readonly customCensusCalibration = signal<CustomCensusCalibrationResponse | null>(null);
+  /** Chrome WebGPU/Wasm LiteRT `.litertlm` hot-load status message. */
+  readonly chromeLitertStatus = signal<string | null>(null);
 
   /** Whether metadata or solver execution is currently in progress. */
   readonly isLoading = signal<boolean>(false);
@@ -126,6 +165,11 @@ export class OptimizationStore {
     const last = this.iterations().at(-1);
     return last ? (last.follow_up_suggestions ?? []) : [];
   });
+
+  /** Computed clarifying questions surfaced when the clinician's request is underspecified. */
+  readonly clarifyingQuestions = computed<string[]>(
+    () => this.latestSolution()?.clarifying_questions ?? [],
+  );
 
   /**
    * Loads institutions, model compendium, Quick Actions, and baseline solution on initialization.
@@ -378,5 +422,122 @@ export class OptimizationStore {
           this.error.set(extractApiErrorMessage(err, $localize`Failed to submit user survey.`));
         },
       });
+  }
+
+  /**
+   * Loads the reproducible LLM compendium comparison report and default Federated DP status.
+   */
+  loadCompendiumAndFederation(): void {
+    this.isLoading.set(true);
+    this.error.set(null);
+
+    forkJoin({
+      comparison: this.api.getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet(),
+      federated: this.api.getFederatedLearningStatusApiV1OptimizationFederatedStatusGet(),
+    })
+      .pipe(
+        finalize(() => this.isLoading.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: ({ comparison, federated }) => {
+          this.modelComparison.set(comparison);
+          this.federatedStatus.set(federated);
+        },
+        error: (err: unknown) => {
+          this.error.set(
+            extractApiErrorMessage(err, $localize`Failed to load model comparison benchmarks.`),
+          );
+        },
+      });
+  }
+
+  /**
+   * Executes a privacy-preserving Federated Averaging + Differential Privacy round across partner hospitals.
+   *
+   * @param dpEpsilon Differential Privacy epsilon budget (`> 0`).
+   */
+  runFederatedRound(dpEpsilon = 2.0): void {
+    this.isLoading.set(true);
+    this.error.set(null);
+
+    this.api
+      .runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost({
+        dp_epsilon: dpEpsilon,
+      })
+      .pipe(
+        finalize(() => this.isLoading.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (fed: FederatedAggregationResponse) => {
+          this.federatedStatus.set(fed);
+        },
+        error: (err: unknown) => {
+          this.error.set(extractApiErrorMessage(err, $localize`Federated DP aggregation failed.`));
+        },
+      });
+  }
+
+  /**
+   * Uploads non-PHI hospital census CSV text, runs zero-PHI screening, calibrates LoRA priors, and solves MPAX.
+   *
+   * @param hospitalName Custom hospital display name.
+   * @param csvText Non-PHI CSV payload (`unit,service,patient_days,licensed_beds,is_home_unit`).
+   */
+  uploadCustomCensusCsv(hospitalName: string, csvText: string): void {
+    this.isLoading.set(true);
+    this.error.set(null);
+
+    this.api
+      .uploadAndSolveCustomCensusApiV1OptimizationCustomCensusPost({
+        hospital_name: hospitalName,
+        csv_text: csvText,
+      })
+      .pipe(
+        finalize(() => this.isLoading.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (res: CustomCensusCalibrationResponse) => {
+          this.customCensusCalibration.set(res);
+          this.latestSolution.set(res.solution);
+        },
+        error: (err: unknown) => {
+          this.error.set(
+            extractApiErrorMessage(
+              err,
+              $localize`Custom census upload failed PHI or schema check.`,
+            ),
+          );
+        },
+      });
+  }
+
+  /**
+   * Clears active conversational constraints and re-solves the clean institutional baseline.
+   */
+  resetActiveConstraints(): void {
+    this.activeSession.set(null);
+    this.runStatelessSolve();
+  }
+
+  /**
+   * Verifies a Chrome WebGPU/Wasm LiteRT `.litertlm` INT4 AWQ bundle and switches active model on success.
+   *
+   * @param customBytes Optional `.litertlm` binary buffer (defaults to a valid canonical demo header).
+   */
+  verifyChromeLitertBundle(customBytes?: Uint8Array): void {
+    const sample =
+      customBytes ?? new Uint8Array([...LITERT_MAGIC_BYTES, 0, 0, 0, 2, 0x7b, 0x7d, 0x12, 0x34]);
+    const check = verifyLitertHeaderBytes(sample);
+    if (!check.valid) {
+      this.error.set($localize`Invalid LiteRT .litertlm binary header.`);
+      return;
+    }
+    this.selectedModelId.set('litert-medgemma-4b-int4');
+    this.chromeLitertStatus.set(
+      $localize`Hot-loaded litert-medgemma-4b-int4 (Chrome WebGPU/Wasm INT4 AWQ · digest ${check.digestHex}).`,
+    );
   }
 }

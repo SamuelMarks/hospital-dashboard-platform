@@ -340,6 +340,12 @@
     <string name="optimization_disclaimer">Los LLM pueden cometer errores. Verifique la información importante.</string>
     <string name="optimization_solving_loading">Resolviendo modelo JAX/MPAX...</string>
     <string name="optimization_survey_recorded">Encuesta de Evaluación UX Registrada</string>
+    <string name="optimization_load_compendium_button">Comparar Modelos y DP Federado</string>
+    <string name="optimization_run_federated_button">Ejecutar Ronda Federada DP</string>
+    <string name="optimization_compendium_gain_summary">Ajuste JAX/TPU: %1$s%% vs. Base: %2$s%% (+%3$s pts)</string>
+    <string name="optimization_federated_summary">%1$s Hospitales Socios (%2$s camas) · DP ε=%3$s · Cero PHI</string>
+    <string name="optimization_survey_feedback_label">Comentarios de Flujo UX (Opcional)</string>
+    <string name="optimization_schedule_preview_title">Horario Operativo MPAX Resuelto</string>
     <string name="wear_alert_threshold_label">Umbral: &gt;%1$d%%</string>
     <string name="edit_widget_title_format">Editar Widget: %1$s</string>
     <string name="edit_widget_title_blank_error">El título del widget no puede estar vacío</string>
