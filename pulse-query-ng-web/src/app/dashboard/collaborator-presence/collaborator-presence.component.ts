@@ -103,8 +103,8 @@ export class CollaboratorPresenceComponent {
    * @returns Localized tooltip string with email and role.
    */
   getCollaboratorTooltip(user: CollaboratorProfile): string {
-    const roleLabel = user.role || $localize`Collaborator`;
-    return $localize`${user.email} (${roleLabel})`;
+    const roleLabel = user.role || $localize`:@@msg_collaborator_0c2dcd:Collaborator`;
+    return $localize`:@@msg_text_1533bf:${user.email} (${roleLabel})`;
   }
 
   /**

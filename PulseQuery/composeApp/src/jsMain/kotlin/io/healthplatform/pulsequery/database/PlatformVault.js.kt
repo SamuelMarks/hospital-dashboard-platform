@@ -1,58 +1,60 @@
 /**
- * JavaScript browser implementation of [PlatformVaultProvider] backed by [SecureEnvelopeCipher].
+ * Kotlin/JS browser implementation of [PlatformVaultProvider] backed by WebCrypto CSPRNG,
+ * browser `sessionStorage` tab-reload persistence, and `AES-256-GCM` [SecureEnvelopeCipher].
  */
 package io.healthplatform.pulsequery.database
 
-import io.healthplatform.pulsequery.core.result.flatMap
 import io.healthplatform.pulsequery.core.result.runCatchingPulse
-import kotlin.random.Random
-
-/** Master key bytes property. */
-private const val MASTER_KEY_BYTES = 32
+import kotlinx.browser.window
+import okio.ByteString.Companion.decodeBase64
+import okio.ByteString.Companion.toByteString
 
 /**
- * Browser JavaScript cryptographic vault maintaining a per-session 256-bit master key in memory.
+ * Browser `sessionStorage` adapter implementing [MasterKeyBackingStore] on Kotlin/JS so
+ * `AES-256-GCM` encrypted tokens remain decryptable across page reloads within the same browser tab
+ * while automatically clearing when the workstation tab closes.
  */
-class JsPlatformVault : PlatformVaultProvider {
-    /** Session master key property. */
-    private val sessionMasterKey: ByteArray by lazy {
-        Random.Default.nextBytes(MASTER_KEY_BYTES)
+class JsSessionMasterKeyStore : MasterKeyBackingStore {
+    /** Fallback in-memory slot used only if `window.sessionStorage` throws a sandbox `SecurityError`. */
+    private var memoryFallback: String? = null
+
+    /**
+     * Reads the Base64URL-encoded 256-bit master key from `window.sessionStorage` (or [memoryFallback]).
+     *
+     * @return [Result] wrapping the decoded master key bytes or `null` when unset.
+     */
+    override fun readMasterKeyResult(): Result<ByteArray?> = Result.success(
+        runCatchingPulse { window.sessionStorage.getItem(WEB_SESSION_MASTER_KEY_SLOT) }
+            .getOrElse { memoryFallback }
+            ?.decodeBase64()
+            ?.toByteArray()
+    )
+
+    /**
+     * Persists [keyBytes] as Base64URL into `window.sessionStorage` (falling back to [memoryFallback] if restricted).
+     *
+     * @param keyBytes Newly generated 32-byte WebCrypto CSPRNG master key.
+     * @return [Result] containing [Unit].
+     */
+    override fun writeMasterKeyResult(keyBytes: ByteArray): Result<Unit> {
+        val encoded = keyBytes.toByteString().base64Url()
+        memoryFallback = encoded
+        runCatchingPulse { window.sessionStorage.setItem(WEB_SESSION_MASTER_KEY_SLOT, encoded) }
+        return Result.success(Unit)
     }
-
-    /**
-     * Returns a copy of the 256-bit in-memory session master key.
-     *
-     * @return [Result] containing the 32-byte master key.
-     */
-    override fun getOrCreateMasterKeyResult(): Result<ByteArray> =
-        runCatchingPulse { sessionMasterKey.copyOf() }
-
-    /**
-     * Encrypts [plaintext] bound to [contextKey] using [SecureEnvelopeCipher].
-     *
-     * @param contextKey Logical key/domain context identifier.
-     * @param plaintext Sensitive string payload.
-     * @return [Result] containing authenticated ciphertext string.
-     */
-    override fun encryptValueResult(contextKey: String, plaintext: String): Result<String> =
-        getOrCreateMasterKeyResult().flatMap { key ->
-            SecureEnvelopeCipher.encrypt(key, contextKey, plaintext)
-        }
-
-    /**
-     * Verifies and decrypts [ciphertext] bound to [contextKey] using [SecureEnvelopeCipher].
-     *
-     * @param contextKey Logical key/domain context identifier.
-     * @param ciphertext Authenticated ciphertext string.
-     * @return [Result] containing decrypted plaintext string.
-     */
-    override fun decryptValueResult(contextKey: String, ciphertext: String): Result<String> =
-        getOrCreateMasterKeyResult().flatMap { key ->
-            SecureEnvelopeCipher.decrypt(key, contextKey, ciphertext)
-        }
 }
 
-/** Default js vault property. */
+/**
+ * Kotlin/JS cryptographic vault preserving its 256-bit WebCrypto CSPRNG master key across tab reloads
+ * via [JsSessionMasterKeyStore] and encrypting values with `AES-256-GCM` [SecureEnvelopeCipher].
+ *
+ * @property backingStore Underlying session key store (defaults to [JsSessionMasterKeyStore]).
+ */
+class JsPlatformVault(
+    backingStore: MasterKeyBackingStore = JsSessionMasterKeyStore()
+) : PlatformVaultProvider by PersistedMasterKeyVault(backingStore)
+
+/** Singleton [JsPlatformVault] instance used across the Kotlin/JS browser runtime. */
 private val defaultJsVault = JsPlatformVault()
 
 /**

@@ -9,9 +9,12 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.core.result import AppError, Err, ErrorCode
-from app.schemas.json_types import JsonObject
 from app.services.runners import sql as sql_runner
 from app.services.runners.sql import run_sql_widget, run_sql_widget_async
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonObject
 
 
 def test_run_sql_widget_success() -> None:

@@ -216,9 +216,7 @@ export class SystemDiagnosticsDialogComponent implements OnInit {
    */
   fetchDiagnostics(): void {
     this.connectionService.getDiagnostics().subscribe((res: SystemDiagnosticsResponse) => {
-      if (res?.troubleshooting_guides) {
-        this.troubleshootingGuides.set(res.troubleshooting_guides);
-      }
+      this.troubleshootingGuides.set(res?.troubleshooting_guides ?? []);
     });
   }
 
@@ -230,9 +228,13 @@ export class SystemDiagnosticsDialogComponent implements OnInit {
     this.connectionService.checkHealth().subscribe(() => {
       this.isRefreshing.set(false);
       this.fetchDiagnostics();
-      this.snackBar.open($localize`Health status refreshed.`, $localize`Dismiss`, {
-        duration: 2500,
-      });
+      this.snackBar.open(
+        $localize`:@@msg_health_status_refreshed_20a7ba:Health status refreshed.`,
+        $localize`:@@msg_dismiss_6d5174:Dismiss`,
+        {
+          duration: 2500,
+        },
+      );
     });
   }
 
@@ -245,8 +247,9 @@ export class SystemDiagnosticsDialogComponent implements OnInit {
       next: (res) => {
         this.isReingesting.set(false);
         this.snackBar.open(
-          res.message || $localize`Dataset re-ingestion completed.`,
-          $localize`OK`,
+          res.message ||
+            $localize`:@@msg_dataset_re_ingestion_completed_e5205d:Dataset re-ingestion completed.`,
+          $localize`:@@msg_ok_66e67d:OK`,
           {
             duration: 3000,
           },
@@ -254,9 +257,13 @@ export class SystemDiagnosticsDialogComponent implements OnInit {
       },
       error: () => {
         this.isReingesting.set(false);
-        this.snackBar.open($localize`Dataset re-ingestion failed.`, $localize`Dismiss`, {
-          duration: 3000,
-        });
+        this.snackBar.open(
+          $localize`:@@msg_dataset_re_ingestion_failed_8816ff:Dataset re-ingestion failed.`,
+          $localize`:@@msg_dismiss_6d5174:Dismiss`,
+          {
+            duration: 3000,
+          },
+        );
       },
     });
   }
@@ -269,9 +276,13 @@ export class SystemDiagnosticsDialogComponent implements OnInit {
   copyCommand(command: string): void {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       navigator.clipboard.writeText(command).then(() => {
-        this.snackBar.open($localize`Command copied to clipboard!`, undefined, {
-          duration: 2000,
-        });
+        this.snackBar.open(
+          $localize`:@@msg_command_copied_to_clipboard_af498e:Command copied to clipboard!`,
+          undefined,
+          {
+            duration: 2000,
+          },
+        );
       });
     }
   }
@@ -309,11 +320,12 @@ export class SystemDiagnosticsDialogComponent implements OnInit {
    */
   readonly getStatusDescription = computed((): string => {
     const s = this.status();
-    if (s === 'healthy') return $localize`All services and databases operational.`;
+    if (s === 'healthy')
+      return $localize`:@@msg_all_services_and_databases_operational_6a46fd:All services and databases operational.`;
     if (s === 'degraded')
-      return $localize`Some non-fatal warnings or missing default datasets detected.`;
+      return $localize`:@@msg_some_non_fatal_warnings_or_5863f4:Some non-fatal warnings or missing default datasets detected.`;
     if (s === 'unreachable')
-      return $localize`Pulse Query backend is not responding to network requests.`;
-    return $localize`Critical database or configuration failure detected.`;
+      return $localize`:@@msg_pulse_query_backend_is_not_55644a:Pulse Query backend is not responding to network requests.`;
+    return $localize`:@@msg_critical_database_or_configuration_failure_3bc6fe:Critical database or configuration failure detected.`;
   });
 }

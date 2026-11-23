@@ -46,20 +46,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
+import pulsequery.composeapp.generated.resources.a11y_heatmap_cell_fmt
 import pulsequery.composeapp.generated.resources.a11y_heatmap_summary
 import pulsequery.composeapp.generated.resources.a11y_hide_data_table
 import pulsequery.composeapp.generated.resources.a11y_show_data_table
 import pulsequery.composeapp.generated.resources.heatmap_insufficient_dimensions
 
-/** Y label column width property. */
+/** Layout dimension constant specifying y label column width. */
 private val Y_LABEL_COLUMN_WIDTH = 110.dp
-/** Cell width property. */
+/** Layout dimension constant specifying cell width. */
 private val CELL_WIDTH = 68.dp
-/** Cell height property. */
+/** Layout dimension constant specifying cell height. */
 private val CELL_HEIGHT = 42.dp
-/** High contrast threshold property. */
+/** Compile-time constant defining high contrast threshold (`0.6f`). */
 private const val HIGH_CONTRAST_THRESHOLD = 0.6f
-/** Cell font size sp property. */
+/** Compile-time constant defining cell font size sp (`11`). */
 private const val CELL_FONT_SIZE_SP = 11
 
 /**
@@ -82,9 +83,9 @@ internal class HeatmapMatrixComputed(
 /**
  * Executes cell string or empty.
  *
- * @param row Row input.
- * @param index Index input.
- * @return Resulting cell string or empty value.
+ * @param row Target row (`List<String>`) supplied to this operation.
+ * @param index Target index (`Int`) supplied to this operation.
+ * @return Computed `String` produced by cell string or empty.
  */
 private fun cellStringOrEmpty(row: List<String>, index: Int): String =
     if (index < row.size) row[index] else ""
@@ -309,6 +310,7 @@ private fun HeatmapMatrixRow(
             val valNum = matrix.valueMap[yLabel to x] ?: 0f
             val fraction = ((valNum - matrix.minVal) / matrix.range).coerceIn(0f, 1f)
             val cellColor = lerp(baseColor, targetColor, fraction)
+            val cellDescription = stringResource(Res.string.a11y_heatmap_cell_fmt, yLabel, x, valNum.toString())
 
             Box(
                 modifier = Modifier
@@ -323,7 +325,7 @@ private fun HeatmapMatrixRow(
                     )
                     .focusable()
                     .semantics(mergeDescendants = true) {
-                        contentDescription = "$yLabel, $x: $valNum"
+                        contentDescription = cellDescription
                     },
                 contentAlignment = Alignment.Center
             ) {

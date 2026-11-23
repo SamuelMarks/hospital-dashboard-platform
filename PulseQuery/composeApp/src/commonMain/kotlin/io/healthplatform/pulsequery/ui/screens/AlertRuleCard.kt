@@ -34,7 +34,7 @@ import pulsequery.composeapp.generated.resources.Res
 import pulsequery.composeapp.generated.resources.delete_rule
 import pulsequery.composeapp.generated.resources.edit_rule
 
-/** Progress indicator width fraction property. */
+/** Compile-time constant defining progress indicator width fraction (`0.6f`). */
 private const val PROGRESS_INDICATOR_WIDTH_FRACTION = 0.6f
 
 /**

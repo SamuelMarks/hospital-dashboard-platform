@@ -146,7 +146,7 @@ export class VizScalarComponent {
     if (d?.columns && firstCol !== undefined) {
       return d.columns.find((c: string) => c !== 'value') || firstCol;
     }
-    return $localize`Result`;
+    return $localize`:@@msg_result_dc7549:Result`;
   });
 
   /** Computed flag indicating whether the scalar represents a correlation or probability in `[-1, 1]`. */
@@ -181,9 +181,9 @@ export class VizScalarComponent {
   readonly strengthLabel = computed(() => {
     const v = this.value() || 0;
     const abs = Math.abs(v);
-    if (abs < 0.3) return $localize`Weak / No Correlation`;
-    if (abs < 0.7) return $localize`Moderate Correlation`;
-    return $localize`Strong Correlation`;
+    if (abs < 0.3) return $localize`:@@msg_weak_no_correlation_df6962:Weak / No Correlation`;
+    if (abs < 0.7) return $localize`:@@msg_moderate_correlation_9c4430:Moderate Correlation`;
+    return $localize`:@@msg_strong_correlation_8e2aba:Strong Correlation`;
   });
 
   /** Computed CSS color variable matching the sign and strength of the correlation. */
@@ -195,6 +195,6 @@ export class VizScalarComponent {
 
   /** Localized ARIA summary label describing the scalar value and label for screen readers. */
   readonly scalarAriaLabel = computed(() => {
-    return $localize`${this.label()}\: ${this.formattedValue()}`;
+    return $localize`:@@msg_text_63fc40:${this.label()}\: ${this.formattedValue()}`;
   });
 }

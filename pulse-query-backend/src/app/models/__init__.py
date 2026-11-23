@@ -5,7 +5,7 @@ from app.models.admin_setting import AdminSetting
 from app.models.alert_rule import AlertRule, AlertSeverity
 from app.models.chat import Conversation, Message, MessageCandidate
 from app.models.dashboard import Dashboard, DashboardShare, Widget
-from app.models.feedback import ExperimentLog, ModelCandidate
+from app.models.feedback import ExperimentJob, ExperimentLog, ModelCandidate
 from app.models.optimization import (
   OptimizationIteration,
   OptimizationSession,
@@ -21,6 +21,7 @@ ORM_MODEL_CLASSES: tuple[type[Base], ...] = (
   Conversation,
   Dashboard,
   DashboardShare,
+  ExperimentJob,
   ExperimentLog,
   Message,
   MessageCandidate,
@@ -53,6 +54,7 @@ __all__ = [
   "Conversation",
   "Dashboard",
   "DashboardShare",
+  "ExperimentJob",
   "ExperimentLog",
   "Message",
   "MessageCandidate",

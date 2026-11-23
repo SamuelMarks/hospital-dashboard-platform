@@ -78,7 +78,8 @@ def _escape_pdf_text(text: str) -> str:
   cleaned = (
     text.replace(chr(92), chr(92) + chr(92)).replace(chr(40), chr(92) + chr(40)).replace(chr(41), chr(92) + chr(41))
   )
-  return "".join(c if ord(c) < 128 else "?" for c in cleaned)
+  ascii_upper_bound = 128
+  return "".join(c if ord(c) < ascii_upper_bound else "?" for c in cleaned)
 
 
 def _build_page_header(
@@ -290,10 +291,11 @@ def generate_clinical_pdf_report(
   current_group: list[WidgetPdfSnapshot] = []
   current_y = 655
 
+  min_page_bottom_y = 80
   for widget in normalized_widgets:
     w_height = (45 if widget.data else 31) + (13 if widget.subtitle else 0)
 
-    if current_y - w_height < 80 and current_group:
+    if current_y - w_height < min_page_bottom_y and current_group:
       pages_widget_groups.append(current_group)
       current_group = [widget]
       current_y = 690 - w_height

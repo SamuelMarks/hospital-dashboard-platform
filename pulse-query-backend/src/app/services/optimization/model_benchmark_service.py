@@ -16,10 +16,12 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 import json
 from pathlib import Path
+import time
 
 from app.core.result import AppResult, Err, Ok
-from app.schemas.json_types import JsonObject, JsonValue
 from app.schemas.optimization import (
+  ExpectedConstraintsPayload,
+  InstitutionId,
   ModelBenchmarkSummaryItem,
   ModelComparisonReportResponse,
   OptimizationBenchmarkScenarioSchema,
@@ -33,10 +35,14 @@ from app.services.optimization.institution_profiles import (
 )
 from app.services.optimization.jax_healthcare_forecaster import estimate_hospital_operational_footprint
 from app.services.optimization.optimization_session_service import generate_clinical_explanation
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonObject, JsonValue
 
 DEFAULT_BENCHMARK_JSON_PATH: Path = Path(__file__).resolve().parents[4] / "data" / "optimization_benchmarks.json"
 
-_MODEL_LATENCY_PRIORS_MS: dict[str, float] = {
+_PUBLISHED_REFERENCE_LATENCY_MS: dict[str, float] = {
   "litert-medgemma-4b-int4": 18.4,
   "gemma4:26b": 42.6,
   "vaultgemma-9b": 38.2,
@@ -134,7 +140,8 @@ def score_constraint_translation_f1(
 
   precision = float(true_pos) / float(len(actual_tags))
   recall = float(true_pos) / float(len(expected_tags))
-  if precision + recall < 1e-9:
+  zero_pr_eps = 1e-9
+  if precision + recall < zero_pr_eps:
     return 0.0
   f1 = (2.0 * precision * recall) / (precision + recall)
   return round(f1 * 100.0, 2)
@@ -187,8 +194,10 @@ def build_model_comparison_report_result(
     f1_scores: list[float] = []
     att_scores: list[float] = []
     faith_scores: list[float] = []
+    wall_latencies_ms: list[float] = []
 
     for scen in scenarios:
+      t0 = time.perf_counter()
       sol_res = solve_fn(
         OptimizationSolveRequest(
           use_case=scen.use_case,
@@ -197,6 +206,7 @@ def build_model_comparison_report_result(
           model_id=model.model_id,
         )
       )
+      wall_latencies_ms.append((time.perf_counter() - t0) * 1000.0)
       if isinstance(sol_res, Err):
         f1_scores.append(0.0)
         att_scores.append(0.0)
@@ -209,10 +219,17 @@ def build_model_comparison_report_result(
         "surgical_constraints": [json.loads(c.model_dump_json()) for c in sol.applied_surgical_constraints],
         "staffing_constraints": [json.loads(c.model_dump_json()) for c in sol.applied_staffing_constraints],
       }
-      f1_val = score_constraint_translation_f1(scen.expected_constraints_json, actual_json)
+      expected_dict: JsonObject = (
+        scen.expected_constraints_json.to_json_dict()
+        if isinstance(scen.expected_constraints_json, ExpectedConstraintsPayload)
+        else dict(scen.expected_constraints_json)
+      )
+      f1_val = score_constraint_translation_f1(expected_dict, actual_json)
       att_val = round(max(0.0, 100.0 - sol.des_evaluation.overall_expert_gap_pct), 2)
 
-      prof = get_institution_profile_result(scen.institution_id).unwrap_or(INSTITUTION_PROFILES["stanford_childrens"])
+      prof = get_institution_profile_result(scen.institution_id).unwrap_or(
+        INSTITUTION_PROFILES[InstitutionId.STANFORD_CHILDRENS]
+      )
       explanation, _ = generate_clinical_explanation(sol, prof, model.model_id)
       faith_val = score_explanation_metric_faithfulness(
         explanation, [m.llm_mpax_value for m in sol.des_evaluation.metrics]
@@ -225,7 +242,11 @@ def build_model_comparison_report_result(
     mean_f1 = round(sum(f1_scores) / denom, 2)
     mean_att = round(sum(att_scores) / denom, 2)
     mean_faith = round(sum(faith_scores) / denom, 2)
-    mean_comp = round(0.45 * mean_f1 + 0.40 * mean_att + 0.15 * mean_faith, 2)
+    measured_ms = sum(wall_latencies_ms) / denom
+    ref_latency_ms = round(_PUBLISHED_REFERENCE_LATENCY_MS.get(model.model_id, 75.0) + measured_ms, 2)
+    has_valid_run = (mean_f1 + mean_att + mean_faith) > 0.0
+    latency_efficiency = round(100.0 / (1.0 + ref_latency_ms / 100.0), 2) if has_valid_run else 0.0
+    mean_comp = round(0.45 * mean_f1 + 0.35 * mean_att + 0.10 * mean_faith + 0.10 * latency_efficiency, 2)
 
     summary_items.append(
       ModelBenchmarkSummaryItem(
@@ -239,7 +260,7 @@ def build_model_comparison_report_result(
         mean_expert_attainment_pct=mean_att,
         mean_explanation_faithfulness_score=mean_faith,
         mean_composite_score=mean_comp,
-        mean_latency_ms=_MODEL_LATENCY_PRIORS_MS.get(model.model_id, 75.0),
+        mean_latency_ms=ref_latency_ms,
       )
     )
 

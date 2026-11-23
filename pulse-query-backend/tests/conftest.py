@@ -54,6 +54,8 @@ settings.MISTRAL_API_KEY = None
 settings.ANTHROPIC_API_KEY = None
 settings.OLLAMA_MODELS = ""
 settings.LLM_LOCAL_MODELS = ""
+settings.ALLOW_SYNTHETIC_LLM_FALLBACK = True
+os.environ["ALLOW_SYNTHETIC_LLM_FALLBACK"] = "true"
 llm_client.init_swarm()
 
 # Use a local SQLite file to avoid network/database dependencies in tests.

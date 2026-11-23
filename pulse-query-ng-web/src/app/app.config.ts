@@ -67,14 +67,14 @@ export function apiConfigFactory(): Configuration {
  */
 export function createLocalizedPaginatorIntl(): MatPaginatorIntl {
   const intl = new MatPaginatorIntl();
-  intl.itemsPerPageLabel = $localize`Items per page:`;
-  intl.nextPageLabel = $localize`Next page`;
-  intl.previousPageLabel = $localize`Previous page`;
-  intl.firstPageLabel = $localize`First page`;
-  intl.lastPageLabel = $localize`Last page`;
+  intl.itemsPerPageLabel = $localize`:@@msg_items_per_page_b1d054:Items per page:`;
+  intl.nextPageLabel = $localize`:@@msg_next_page_140ea9:Next page`;
+  intl.previousPageLabel = $localize`:@@msg_previous_page_7caf03:Previous page`;
+  intl.firstPageLabel = $localize`:@@msg_first_page_17af2f:First page`;
+  intl.lastPageLabel = $localize`:@@msg_last_page_9a490c:Last page`;
   intl.getRangeLabel = (page: number, pageSize: number, length: number): string => {
     if (length === 0 || pageSize === 0) {
-      return $localize`0 of ${length}`;
+      return $localize`:@@msg_0_of_20299e:0 of ${length}`;
     }
     const normalizedLength = Math.max(length, 0);
     const startIndex = page * pageSize;
@@ -82,7 +82,7 @@ export function createLocalizedPaginatorIntl(): MatPaginatorIntl {
       startIndex < normalizedLength
         ? Math.min(startIndex + pageSize, normalizedLength)
         : startIndex + pageSize;
-    return $localize`${startIndex + 1} – ${endIndex} of ${normalizedLength}`;
+    return $localize`:@@msg_text_8d59f0:${startIndex + 1} – ${endIndex} of ${normalizedLength}`;
   };
   return intl;
 }

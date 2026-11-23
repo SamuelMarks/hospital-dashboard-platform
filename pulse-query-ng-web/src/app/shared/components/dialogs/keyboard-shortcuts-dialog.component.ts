@@ -177,10 +177,10 @@ export class KeyboardShortcutsDialogComponent {
   readonly categories = computed(() => {
     const shortcutsByCategory = this.keyboardService.getShortcutsByCategory();
     const categoryLabels: Record<string, string> = {
-      navigation: $localize`Navigation`,
-      actions: $localize`Global Actions`,
-      editing: $localize`Editor`,
-      view: $localize`View`,
+      navigation: $localize`:@@msg_navigation_d4cecb:Navigation`,
+      actions: $localize`:@@msg_global_actions_d692f9:Global Actions`,
+      editing: $localize`:@@msg_editor_e8baea:Editor`,
+      view: $localize`:@@msg_view_a0fca1:View`,
     };
 
     return Array.from(shortcutsByCategory.entries()).map(([name, shortcuts]) => ({

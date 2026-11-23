@@ -11,6 +11,90 @@ repos:
         entry: /bin/sh -c 'if [ -x ../../../libscript/devtools/audit/doc_coverage.sh ]; then ../../../libscript/devtools/audit/doc_coverage.sh --repo-root . --strict; elif [ -x ../../libscript/devtools/audit/doc_coverage.sh ]; then ../../libscript/devtools/audit/doc_coverage.sh --repo-root . --strict; fi'
         language: system
         pass_filenames: false
+      - id: libscript-shellcheck
+        name: LibScript ShellCheck Audit
+        entry: |
+          /bin/sh -c 'ROOT_DIR=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+          cd "$ROOT_DIR" || exit 1
+          for _d in "${LIBSCRIPT_HOME:-${HOME:-/root}/.libscript}/bin" /opt/homebrew/bin /usr/local/bin "${HOME:-/root}/.local/bin" "${HOME:-/root}/.cabal/bin"; do
+            [ -d "$_d" ] && PATH="$PATH:$_d"
+          done
+          export PATH
+          LS_DIR="${LIBSCRIPT_ROOT_DIR:-}"
+          if [ -z "$LS_DIR" ]; then
+            for _cand in ../../../libscript ../../libscript "${HOME:-/root}/repos/libscript"; do
+              if [ -d "$_cand" ]; then
+                LS_DIR="$_cand"
+                break
+              fi
+            done
+          fi
+          if [ -n "$LS_DIR" ] && [ -f "$LS_DIR/_lib/toolchains/shellcheck/env.sh" ]; then
+            SCRIPT_NAME="" . "$LS_DIR/_lib/toolchains/shellcheck/env.sh" >/dev/null 2>&1 || true
+          fi
+          if ! command -v shellcheck >/dev/null 2>&1 && [ -n "$LS_DIR" ] && [ -x "$LS_DIR/libscript.sh" ]; then
+            (unset SCRIPT_NAME || true; LIBSCRIPT_NEVER_REFRESH_CHECKSUM_DB=1 STACK="" "$LS_DIR/libscript.sh" install shellcheck "${SHELLCHECK_VERSION:-latest}") || exit 1
+            if [ -f "$LS_DIR/_lib/toolchains/shellcheck/env.sh" ]; then
+              SCRIPT_NAME="" . "$LS_DIR/_lib/toolchains/shellcheck/env.sh" >/dev/null 2>&1 || true
+            fi
+          fi
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            printf "%s\n" "[ERROR] shellcheck not found on PATH." >&2
+            exit 1
+          fi
+          OPT_ARGS=""
+          if shellcheck --list-optional 2>/dev/null | grep -q "useless-use-of-cat"; then
+            OPT_ARGS="-o useless-use-of-cat"
+          fi
+          _sc_tmp=$(mktemp)
+          trap "rm -f \"$_sc_tmp\"" EXIT INT TERM
+          git ls-files --cached --others --exclude-standard "*.sh" | grep -vE "^(node_modules|\.git/|gen/|venv/|\.venv/|pulse-query-backend/\.venv/)" | while IFS= read -r _f; do [ -f "$_f" ] && printf "%s\n" "$_f"; done > "$_sc_tmp"
+          [ -s "$_sc_tmp" ] || exit 0
+          xargs -n 50 -P 4 shellcheck -s sh $OPT_ARGS < "$_sc_tmp"'
+        language: system
+        pass_filenames: false
+      - id: libscript-wincheck
+        name: LibScript WinCheck Batch Audit
+        entry: |
+          /bin/sh -c 'ROOT_DIR=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+          cd "$ROOT_DIR" || exit 1
+          for _d in "${LIBSCRIPT_HOME:-${HOME:-/root}/.libscript}/bin" "${CARGO_HOME:-${HOME:-/root}/.cargo}/bin" /opt/homebrew/bin /usr/local/bin "${HOME:-/root}/.local/bin"; do
+            [ -d "$_d" ] && PATH="$PATH:$_d"
+          done
+          export PATH
+          LS_DIR="${LIBSCRIPT_ROOT_DIR:-}"
+          if [ -z "$LS_DIR" ]; then
+            for _cand in ../../../libscript ../../libscript "${HOME:-/root}/repos/libscript"; do
+              if [ -d "$_cand" ]; then
+                LS_DIR="$_cand"
+                break
+              fi
+            done
+          fi
+          _wc_tmp=$(mktemp)
+          trap "rm -f \"$_wc_tmp\"" EXIT INT TERM
+          git ls-files --cached --others --exclude-standard "*.cmd" "*.bat" | grep -vE "^(node_modules|\.git/|gen/|venv/|\.venv/|pulse-query-backend/\.venv/)" | while IFS= read -r _f; do [ -f "$_f" ] && printf "%s\n" "$_f"; done > "$_wc_tmp"
+          [ -s "$_wc_tmp" ] || exit 0
+          if [ -n "$LS_DIR" ] && [ -x "$LS_DIR/devtools/audit/audit_cmd.sh" ]; then
+            xargs "$LS_DIR/devtools/audit/audit_cmd.sh" < "$_wc_tmp"
+          else
+            if [ -n "$LS_DIR" ] && [ -f "$LS_DIR/_lib/toolchains/win-cmd-rs/env.sh" ]; then
+              SCRIPT_NAME="" . "$LS_DIR/_lib/toolchains/win-cmd-rs/env.sh" >/dev/null 2>&1 || true
+            fi
+            if ! command -v wincheck >/dev/null 2>&1 && [ -n "$LS_DIR" ] && [ -x "$LS_DIR/libscript.sh" ]; then
+              (unset SCRIPT_NAME || true; LIBSCRIPT_NEVER_REFRESH_CHECKSUM_DB=1 STACK="" "$LS_DIR/libscript.sh" install win-cmd-rs "${WIN_CMD_RS_VERSION:-latest}") || exit 1
+              if [ -f "$LS_DIR/_lib/toolchains/win-cmd-rs/env.sh" ]; then
+                SCRIPT_NAME="" . "$LS_DIR/_lib/toolchains/win-cmd-rs/env.sh" >/dev/null 2>&1 || true
+              fi
+            fi
+            if ! command -v wincheck >/dev/null 2>&1; then
+              printf "%s\n" "[ERROR] wincheck (win-cmd-rs) not found on PATH." >&2
+              exit 1
+            fi
+            xargs -n 50 -P 4 wincheck --severity "${LIBSCRIPT_WINCHECK_SEVERITY:-style}" --dialect "${LIBSCRIPT_WINCHECK_DIALECT:-cmd}" --format "${LIBSCRIPT_WINCHECK_FORMAT:-tty}" --exclude "${LIBSCRIPT_WINCHECK_EXCLUDE:-CMD1002,CMD2001,CMD2012,CMD2013,CMD3009,CMD4010}" < "$_wc_tmp"
+          fi'
+        language: system
+        pass_filenames: false
       - id: auto-format
         name: Auto Format
         entry: /bin/sh -c "uv run --project pulse-query-backend ruff format . && ([ -d pulse-query-ng-web/node_modules ] || (cd pulse-query-ng-web && npm install --legacy-peer-deps)) && npx --prefix pulse-query-ng-web prettier --write ."

@@ -60,11 +60,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.ExpertBaselineMetricItem
 import io.healthplatform.pulsequery.api.models.OptimizationSolutionPayload
+import io.healthplatform.pulsequery.api.models.OptimizationUseCase
 import io.healthplatform.pulsequery.api.models.SystemHealthResponse
 import io.healthplatform.pulsequery.core.model.InstitutionId
 import io.healthplatform.pulsequery.core.model.OptimizationUseCaseType
 import io.healthplatform.pulsequery.core.model.QuickActionId
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.components.DatabaseErrorCard
 import io.healthplatform.pulsequery.ui.components.asComposeString
 import io.healthplatform.pulsequery.ui.screens.optimization.OptimizationUiState
@@ -81,10 +83,11 @@ import pulsequery.composeapp.generated.resources.optimization_des_baseline_title
 import pulsequery.composeapp.generated.resources.optimization_des_header_with_gap
 import pulsequery.composeapp.generated.resources.optimization_disclaimer
 import pulsequery.composeapp.generated.resources.optimization_federated_summary
-import pulsequery.composeapp.generated.resources.optimization_litert_active
+import pulsequery.composeapp.generated.resources.optimization_litert_active_fmt
 import pulsequery.composeapp.generated.resources.optimization_litert_hot_load
 import pulsequery.composeapp.generated.resources.optimization_load_compendium_button
 import pulsequery.composeapp.generated.resources.optimization_metric_comparison_summary
+import pulsequery.composeapp.generated.resources.optimization_model_score_fmt
 import pulsequery.composeapp.generated.resources.optimization_prompt_label
 import pulsequery.composeapp.generated.resources.optimization_quick_actions
 import pulsequery.composeapp.generated.resources.optimization_run_federated_button
@@ -141,12 +144,14 @@ private val DEFAULT_QUICK_ACTION_CHIPS: List<QuickActionChipDescriptor> = listOf
  * @param viewModel Optional caller-supplied [OptimizationViewModel].
  * @param initialPrompt Optional initial prompt text.
  * @param scope CoroutineScope used when constructing a default [OptimizationViewModel].
+ * @param dependencies Active [AppDependencies] container provided via composition.
  * @return Active [OptimizationViewModel] instance.
  */
 internal fun resolveOptimizationViewModel(
     viewModel: OptimizationViewModel?,
     initialPrompt: String?,
-    scope: CoroutineScope
+    scope: CoroutineScope,
+    dependencies: AppDependencies
 ): OptimizationViewModel {
     if (viewModel != null) return viewModel
     val initState = if (!initialPrompt.isNullOrBlank()) {
@@ -154,7 +159,7 @@ internal fun resolveOptimizationViewModel(
     } else {
         OptimizationUiState()
     }
-    return OptimizationViewModel(scope = scope, initialState = initState)
+    return OptimizationViewModel(scope = scope, dependencies = dependencies, initialState = initState)
 }
 
 /**
@@ -211,15 +216,15 @@ internal fun extractClarifyingQuestions(solution: OptimizationSolutionPayload?):
 internal fun extractScheduleSummaryLines(solution: OptimizationSolutionPayload?): List<String> {
     if (solution == null) return emptyList()
     return when (solution.useCase) {
-        OptimizationSolutionPayload.UseCase.service_unit ->
+        OptimizationUseCase.service_unit ->
             (solution.serviceUnitAssignments ?: emptyList()).take(5).map { r ->
                 "${r.service} → ${r.unit}: ${r.allocatedBeds} beds (${r.optimizedPatientDays} days)"
             }
-        OptimizationSolutionPayload.UseCase.surgical_scheduling ->
+        OptimizationUseCase.surgical_scheduling ->
             (solution.surgicalScheduleAssignments ?: emptyList()).take(5).map { r ->
                 "${r.program} ${r.procedureGroup} (${r.dayOfWeek}): ${r.optimizedCases} cases → ${r.recoveryUnit}"
             }
-        OptimizationSolutionPayload.UseCase.staffing_optimization ->
+        OptimizationUseCase.staffing_optimization ->
             (solution.staffingAssignments ?: emptyList()).take(5).map { r ->
                 "${r.unit} (${r.seasonWindow}): Core RN ${r.scheduledCoreRns}, Float ${r.scheduledFloatRns}, OT ${r.unexpectedOvertimeShifts}"
             }
@@ -230,9 +235,13 @@ internal fun extractScheduleSummaryLines(solution: OptimizationSolutionPayload?)
  * Refreshes network/database health and re-initializes the optimization workspace.
  *
  * @param vm Target [OptimizationViewModel] instance.
+ * @param dependencies Active [AppDependencies] container providing [io.healthplatform.pulsequery.network.NetworkHealthRepository].
  */
-internal fun retryOptimizationDatabaseAndInitialize(vm: OptimizationViewModel) {
-    AppContainer.networkHealthRepository.refreshHealth()
+internal fun retryOptimizationDatabaseAndInitialize(
+    vm: OptimizationViewModel,
+    dependencies: AppDependencies
+) {
+    dependencies.networkHealthRepository.refreshHealth()
     vm.initializeWorkspace()
 }
 
@@ -249,13 +258,14 @@ fun OptimizationScreen(
     viewModel: OptimizationViewModel? = null
 ) {
     val scope = rememberCoroutineScope()
-    val vm = remember(viewModel, initialPrompt, scope) {
-        resolveOptimizationViewModel(viewModel, initialPrompt, scope)
+    val dependencies = LocalAppDependencies.current
+    val vm = remember(viewModel, initialPrompt, scope, dependencies) {
+        resolveOptimizationViewModel(viewModel, initialPrompt, scope, dependencies)
     }
 
     val state by vm.state.collectAsState()
-    val isDatabaseHealthy by AppContainer.networkHealthRepository.isDatabaseHealthy.collectAsState()
-    val healthState by AppContainer.networkHealthRepository.healthState.collectAsState()
+    val isDatabaseHealthy by dependencies.networkHealthRepository.isDatabaseHealthy.collectAsState()
+    val healthState by dependencies.networkHealthRepository.healthState.collectAsState()
 
     if (shouldInitializeOptimizationWorkspace(state)) {
         LaunchedEffect(vm) {
@@ -276,7 +286,7 @@ fun OptimizationScreen(
             OptimizationDatabaseBannerSection(
                 isDatabaseHealthy = isDatabaseHealthy,
                 healthState = healthState,
-                onRetry = { retryOptimizationDatabaseAndInitialize(vm) }
+                onRetry = { retryOptimizationDatabaseAndInitialize(vm, dependencies) }
             )
             OptimizationTitleHeader()
         }
@@ -416,7 +426,6 @@ private fun OptimizationLiteRtControlsRow(
     vm: OptimizationViewModel
 ) {
     val hotLoadLabel = stringResource(Res.string.optimization_litert_hot_load)
-    val litertActiveLabel = stringResource(Res.string.optimization_litert_active)
     val loadCompLabel = stringResource(Res.string.optimization_load_compendium_button)
     val runFedLabel = stringResource(Res.string.optimization_run_federated_button)
 
@@ -453,7 +462,7 @@ private fun OptimizationLiteRtControlsRow(
 
         state.activeLiteRtModel?.let { activeOdml ->
             Text(
-                text = "$litertActiveLabel: ${activeOdml.displayName}",
+                text = stringResource(Res.string.optimization_litert_active_fmt, activeOdml.displayName),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
@@ -749,7 +758,11 @@ private fun OptimizationCompendiumAndScheduleSection(state: OptimizationUiState)
                     )
                     comp.models.forEach { m ->
                         Text(
-                            text = "${m.displayName}: ${m.meanCompositeScore}%",
+                            text = stringResource(
+                                Res.string.optimization_model_score_fmt,
+                                m.displayName,
+                                m.meanCompositeScore.toString()
+                            ),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }

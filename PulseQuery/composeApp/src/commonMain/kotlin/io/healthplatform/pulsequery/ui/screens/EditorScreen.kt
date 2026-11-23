@@ -55,7 +55,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import io.healthplatform.pulsequery.api.models.SqlScalar
+import io.healthplatform.pulsequery.api.models.SqlRowValue
+import io.healthplatform.pulsequery.di.AppDependencies
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.components.SqlVisualTransformation
 import io.healthplatform.pulsequery.ui.components.asComposeString
 import io.healthplatform.pulsequery.ui.screens.editor.EditorUiState
@@ -80,13 +82,15 @@ import pulsequery.composeapp.generated.resources.sql_error_msg
  *
  * @param viewModel Optional caller-supplied [EditorViewModel].
  * @param scope CoroutineScope used when constructing a default [EditorViewModel].
+ * @param dependencies Active [AppDependencies] container provided via composition.
  * @return Active [EditorViewModel] instance.
  */
 internal fun resolveEditorViewModel(
     viewModel: EditorViewModel?,
-    scope: CoroutineScope
+    scope: CoroutineScope,
+    dependencies: AppDependencies
 ): EditorViewModel {
-    return viewModel ?: EditorViewModel(scope = scope)
+    return viewModel ?: EditorViewModel(scope = scope, dependencies = dependencies)
 }
 
 /**
@@ -100,8 +104,9 @@ fun EditorScreen(
     viewModel: EditorViewModel? = null
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val vm = remember(viewModel, coroutineScope) {
-        resolveEditorViewModel(viewModel, coroutineScope)
+    val dependencies = LocalAppDependencies.current
+    val vm = remember(viewModel, coroutineScope, dependencies) {
+        resolveEditorViewModel(viewModel, coroutineScope, dependencies)
     }
 
     val uiState by vm.state.collectAsState()
@@ -314,7 +319,7 @@ private fun EditorContentBody(
  * @param row Key-value map representing a single SQL result row.
  */
 @Composable
-private fun EditorResultRowCard(row: Map<String, SqlScalar?>) {
+private fun EditorResultRowCard(row: Map<String, SqlRowValue>) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)

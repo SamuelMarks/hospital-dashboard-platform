@@ -38,7 +38,7 @@ def get_ollama_models() -> list[tuple[str, str]]:
   except FileNotFoundError:
     print("   ❌ Ollama not found in PATH.")
     return []
-  except Exception as e:
+  except (subprocess.SubprocessError, OSError, RuntimeError, ValueError) as e:
     print(f"   ❌ Error checking Ollama: {e}")
     return []
   else:

@@ -7,17 +7,19 @@ SQLGlot AST-level read-only validation (`SELECT` / `WITH` only) prior to query e
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
 import logging
-from typing import Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable, TYPE_CHECKING
 
 import duckdb
-import duckdb.sqltypes as sqltypes
+from duckdb import sqltypes
 import sqlglot
 from sqlglot import exp
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
-from app.schemas.json_types import SqlScalar
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import SqlScalar
+  from collections.abc import Callable, Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -207,6 +209,19 @@ def validate_query_ast_result(query: str) -> AppResult[str]:
   return Ok(cleaned)
 
 
+class ReadOnlySqlViolationError(duckdb.InvalidInputException):
+  """Raised when `ensure_readonly_sql` rejects a mutating or DDL SQL query."""
+
+  def __init__(self, reason: str) -> None:
+    """
+    Initializes `ReadOnlySqlViolationError` with `reason`.
+
+    Args:
+        reason (str): Detailed SQLGlot AST rejection message.
+    """
+    super().__init__(f"Read-only mode violation: cannot modify database ({reason})")
+
+
 def ensure_readonly_sql(query: str) -> None:
   """
   Verifies via SQLGlot AST inspection that `query` is strictly a read-only `SELECT` / `WITH` statement.
@@ -215,11 +230,11 @@ def ensure_readonly_sql(query: str) -> None:
       query (str): SQL query string to validate.
 
   Raises:
-      duckdb.InvalidInputException: If `query` contains any write, DDL, or administrative command.
+      ReadOnlySqlViolationError: If `query` contains any write, DDL, or administrative command.
   """
   check = validate_query_ast_result(query)
   if isinstance(check, Err):
-    raise duckdb.InvalidInputException(f"Read-only mode violation: cannot modify database ({check.error.message})")
+    raise ReadOnlySqlViolationError(check.error.message)
 
 
 __all__ = [

@@ -32,14 +32,14 @@ import kotlin.test.assertNull
  */
 class TvDashboardViewModelTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `TvDashboardViewModelTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `TvDashboardViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -48,7 +48,7 @@ class TvDashboardViewModelTest {
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
@@ -82,7 +82,7 @@ class TvDashboardViewModelTest {
         AppContainer.setHttpClientForTest(clientNonEmpty)
 
         // Default api (via AppContainer)
-        val vmDefault = TvDashboardViewModel(scope = this)
+        val vmDefault = TvDashboardViewModel(scope = this, dependencies = AppContainer)
         vmDefault.loadDashboard()
         val state1 = vmDefault.state.first { !it.isLoading }
         assertNotNull(state1.activeDashboard)

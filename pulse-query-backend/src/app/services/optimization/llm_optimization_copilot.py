@@ -10,15 +10,17 @@ Composes:
 
 from __future__ import annotations
 
-from sqlalchemy.ext.asyncio import AsyncSession
+import asyncio
+from typing import Protocol, TYPE_CHECKING
 
-from app.core.result import AppResult, Err
-from app.models.user import User
+
+from app.core.result import AppResult, Err, Ok
 from app.schemas.optimization import (
   CustomCensusCalibrationResponse,
   CustomCensusUploadRequest,
   FederatedAggregationRequest,
   FederatedAggregationResponse,
+  InstitutionProfileSchema,
   ModelComparisonReportResponse,
   OptimizationEvaluationSummaryResponse,
   OptimizationIterationRequest,
@@ -31,15 +33,21 @@ from app.schemas.optimization import (
   OptimizationSurveyResponse,
   QuickActionExecutionRequest,
   QuickActionExecutionResponse,
+  ServiceUnitConstraint,
+  StaffingConstraint,
+  SurgicalScheduleConstraint,
   validate_quick_action_result,
 )
+from app.services.llm_client import llm_client
 from app.services.optimization.constraint_parser import (
   apply_model_domain_calibration,
+  build_constraint_translation_messages,
   detect_clarifying_questions,
   extract_service_unit_constraints_from_prompt,
   extract_staffing_constraints_from_prompt,
   extract_surgical_constraints_from_prompt,
   parse_llm_constraints_json_result,
+  parse_llm_constraints_json_with_mode_result,
 )
 from app.services.optimization.custom_census_service import calibrate_and_solve_custom_census_result
 from app.services.optimization.federated_learning_service import aggregate_federated_hospital_priors_result
@@ -67,6 +75,45 @@ from app.services.optimization.surgical_scheduling_solver import (
   solve_surgical_scheduling_result,
 )
 
+if TYPE_CHECKING:
+  from app.models.user import User
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from app.services.llm.any_llm_adapter import ArenaResponse, SwarmCombatantDict
+
+
+class ConstraintArenaClientProtocol(Protocol):
+  """
+  Structural protocol for LLM Arena clients translating clinical prompts into constraint JSON.
+
+  Attributes:
+      swarm (list[SwarmCombatantDict]): Active configured LLM provider combatants.
+  """
+
+  swarm: list[SwarmCombatantDict]
+  _unconfigured_cloud_ids: set[str]
+
+  async def generate_arena_competition_result(
+    self,
+    messages: list[dict[str, str]],
+    temperature: float = 0.0,
+    max_tokens: int = 512,
+    stop: list[str] | None = None,
+    target_model_ids: list[str] | None = None,
+  ) -> AppResult[list[ArenaResponse]]:
+    """
+    Generates structured JSON constraint completions for `messages`.
+
+    Args:
+        messages (list[dict[str, str]]): OpenAI-compatible system and user messages.
+        temperature (float): Sampling temperature (`0.0` for deterministic JSON compilation).
+        max_tokens (int): Maximum response tokens.
+        stop (list[str] | None): Optional stop sequences.
+        target_model_ids (list[str] | None): Target model identifier filter.
+
+    Returns:
+        AppResult[list[ArenaResponse]]: `Ok(responses)` from matching LLM combatants, or `Err(AppError)`.
+    """
+
 
 class LlmOptimizationCopilotService:
   """
@@ -79,6 +126,7 @@ class LlmOptimizationCopilotService:
     self,
     session_service: OptimizationSessionService = optimization_session_service,
     survey_service: OptimizationSurveyService = optimization_survey_service,
+    arena_client: ConstraintArenaClientProtocol | None = None,
   ) -> None:
     """
     Initializes `LlmOptimizationCopilotService` via explicit composition.
@@ -86,19 +134,128 @@ class LlmOptimizationCopilotService:
     Args:
         session_service (OptimizationSessionService): Session and iteration persistence delegate.
         survey_service (OptimizationSurveyService): UX survey analytics delegate.
+        arena_client (ConstraintArenaClientProtocol | None): Optional LLM Arena client override for constraint JSON generation.
     """
     self.session_service = session_service
     self.survey_service = survey_service
+    self._custom_arena_client = arena_client
+
+  @property
+  def arena_client(self) -> ConstraintArenaClientProtocol:
+    """
+    Returns the active LLM Arena client used for structured constraint translation.
+
+    Returns:
+        ConstraintArenaClientProtocol: Injected custom client or default `llm_client` singleton.
+    """
+    return self._custom_arena_client if self._custom_arena_client is not None else llm_client
+
+  def _has_live_combatant_for_model(self, model_id: str) -> bool:
+    """
+    Checks whether `arena_client` has an active, configured LLM combatant matching `model_id`.
+
+    Args:
+        model_id (str): Requested LLM or LiteRT model identifier.
+
+    Returns:
+        bool: True when a live/mocked LLM provider can execute structured JSON generation for `model_id`.
+    """
+    clean_id = model_id.strip()
+    if not clean_id or clean_id.lower() == "litert-medgemma-4b-int4":
+      return False
+    if self._custom_arena_client is not None:
+      return True
+    unconfigured: set[str] = self.arena_client._unconfigured_cloud_ids
+    for combatant in self.arena_client.swarm:
+      cid = combatant.get("id", "")
+      if cid in unconfigured:
+        continue
+      if clean_id in {cid, combatant.get("name", "")}:
+        return True
+    return False
+
+  async def translate_prompt_via_llm_async(
+    self,
+    request: OptimizationSolveRequest,
+    profile: InstitutionProfileSchema,
+  ) -> str:
+    """
+    Translates `request.prompt` into a structured JSON constraint array via `LLMArenaClient`
+
+    when a configured LLM combatant is available, returning `""` on offline/LiteRT fallback.
+
+    Args:
+        request (OptimizationSolveRequest): Solve request carrying `use_case`, `prompt`, and `model_id`.
+        profile (InstitutionProfileSchema): Active partner hospital profile.
+
+    Returns:
+        str: Raw JSON string from the LLM (or inline JSON prompt), or `""` when falling back.
+    """
+    raw_prompt = (request.prompt or "").strip()
+    if not raw_prompt:
+      return ""
+    if raw_prompt.startswith("[") or "```" in raw_prompt:
+      return raw_prompt
+    if not self._has_live_combatant_for_model(request.model_id):
+      return ""
+
+    messages = build_constraint_translation_messages(request.use_case, raw_prompt, profile)
+    comp_res = await self.arena_client.generate_arena_competition_result(
+      messages=messages,
+      temperature=0.0,
+      max_tokens=512,
+      target_model_ids=[request.model_id],
+    )
+    if isinstance(comp_res, Ok):
+      for candidate in comp_res.value:
+        if candidate.error is None and candidate.content.strip():
+          return candidate.content.strip()
+    return ""
+
+  async def solve_stateless_async_result(
+    self,
+    request: OptimizationSolveRequest,
+    accept_language: str | None = None,
+  ) -> AppResult[OptimizationSolutionPayload]:
+    """
+    Asynchronously translates natural-language constraints via `LLMArenaClient` (when configured)
+
+    and executes a stateless JAX/MPAX optimization solve across Use Cases 1-3.
+
+    Args:
+        request (OptimizationSolveRequest): Stateless solve request payload.
+        accept_language (str | None): Optional HTTP `Accept-Language` header (`en`, `es`, `fr`).
+
+    Returns:
+        AppResult[OptimizationSolutionPayload]: `Ok(solution)` tagged with `solver_mode`, or `Err(AppError)`.
+    """
+    prof_res = get_institution_profile_result(request.institution_id)
+    if isinstance(prof_res, Err):
+      return prof_res
+    raw_llm_output = await self.translate_prompt_via_llm_async(request, prof_res.value)
+    return await asyncio.to_thread(
+      self.solve_stateless_result,
+      request,
+      accept_language,
+      raw_llm_output,
+    )
 
   def solve_stateless_result(
     self,
     request: OptimizationSolveRequest,
+    accept_language: str | None = None,
+    raw_llm_output: str = "",
   ) -> AppResult[OptimizationSolutionPayload]:
     """
-    Executes a stateless JAX/MPAX optimization solve for any of the three clinical use cases.
+    Executes a stateless JAX/MPAX optimization solve for any of the three clinical use cases,
+
+    parsing structured LLM JSON via `parse_llm_constraints_json_with_mode_result` or tagging
+    offline regex extraction explicitly with `solver_mode="deterministic_regex_fallback"`.
 
     Args:
         request (OptimizationSolveRequest): Stateless solve request payload.
+        accept_language (str | None): Optional HTTP `Accept-Language` header (`en`, `es`, `fr`).
+        raw_llm_output (str): Optional raw JSON response produced by `LLMArenaClient`.
 
     Returns:
         AppResult[OptimizationSolutionPayload]: `Ok(solution)` or `Err(AppError)`.
@@ -108,33 +265,57 @@ class LlmOptimizationCopilotService:
       return prof_res
     profile = prof_res.value
 
+    effective_llm_output = raw_llm_output
+    if not effective_llm_output and request.prompt:
+      stripped_prompt = request.prompt.strip()
+      if stripped_prompt.startswith("[") or "```" in stripped_prompt:
+        effective_llm_output = stripped_prompt
+
+    parsed_res = parse_llm_constraints_json_with_mode_result(
+      use_case=request.use_case,
+      raw_llm_output=effective_llm_output,
+      fallback_prompt=request.prompt or "",
+      profile=profile,
+      model_id=request.model_id,
+    )
+    if isinstance(parsed_res, Err):
+      return parsed_res
+    parsed_constraints, solver_mode = parsed_res.value
+
     if request.use_case == "service_unit":
       svc_constraints = list(request.service_constraints)
-      prompt_svc = extract_service_unit_constraints_from_prompt(request.prompt, profile) if request.prompt else []
+      prompt_svc = [c for c in parsed_constraints if isinstance(c, ServiceUnitConstraint)]
       cal_svc, _, _ = apply_model_domain_calibration(request.model_id, request.prompt or "", prompt_svc, [], [])
       svc_constraints.extend(cal_svc)
-      clarifying = detect_clarifying_questions("service_unit", request.prompt, profile, len(svc_constraints))
+      extracted_count = len(cal_svc) if request.prompt else len(svc_constraints)
+      clarifying = detect_clarifying_questions("service_unit", request.prompt, profile, extracted_count, accept_language)
       return solve_service_unit_assignment_result(profile.institution_id, svc_constraints).map(
-        lambda s: s.model_copy(update={"clarifying_questions": clarifying})
+        lambda s: s.model_copy(update={"clarifying_questions": clarifying, "solver_mode": solver_mode})
       )
 
     if request.use_case == "surgical_scheduling":
       surg_constraints = list(request.surgical_constraints)
-      prompt_surg = extract_surgical_constraints_from_prompt(request.prompt, profile) if request.prompt else []
+      prompt_surg = [c for c in parsed_constraints if isinstance(c, SurgicalScheduleConstraint)]
       _, cal_surg, _ = apply_model_domain_calibration(request.model_id, request.prompt or "", [], prompt_surg, [])
       surg_constraints.extend(cal_surg)
-      clarifying = detect_clarifying_questions("surgical_scheduling", request.prompt, profile, len(surg_constraints))
+      extracted_count = len(cal_surg) if request.prompt else len(surg_constraints)
+      clarifying = detect_clarifying_questions(
+        "surgical_scheduling", request.prompt, profile, extracted_count, accept_language
+      )
       return solve_surgical_scheduling_result(profile.institution_id, surg_constraints).map(
-        lambda s: s.model_copy(update={"clarifying_questions": clarifying})
+        lambda s: s.model_copy(update={"clarifying_questions": clarifying, "solver_mode": solver_mode})
       )
 
     staff_constraints = list(request.staffing_constraints)
-    prompt_staff = extract_staffing_constraints_from_prompt(request.prompt) if request.prompt else []
+    prompt_staff = [c for c in parsed_constraints if isinstance(c, StaffingConstraint)]
     _, _, cal_staff = apply_model_domain_calibration(request.model_id, request.prompt or "", [], [], prompt_staff)
     staff_constraints.extend(cal_staff)
-    clarifying = detect_clarifying_questions("staffing_optimization", request.prompt, profile, len(staff_constraints))
+    extracted_count = len(cal_staff) if request.prompt else len(staff_constraints)
+    clarifying = detect_clarifying_questions(
+      "staffing_optimization", request.prompt, profile, extracted_count, accept_language
+    )
     return solve_staffing_optimization_result(profile.institution_id, staff_constraints).map(
-      lambda s: s.model_copy(update={"clarifying_questions": clarifying})
+      lambda s: s.model_copy(update={"clarifying_questions": clarifying, "solver_mode": solver_mode})
     )
 
   def execute_quick_action_result(
@@ -276,6 +457,7 @@ class LlmOptimizationCopilotService:
     payload: OptimizationSessionCreate,
     db: AsyncSession,
     current_user: User,
+    accept_language: str | None = None,
   ) -> AppResult[OptimizationSessionResponse]:
     """
     Creates and persists a new iterative `OptimizationSession` with an initial baseline solve.
@@ -284,16 +466,24 @@ class LlmOptimizationCopilotService:
         payload (OptimizationSessionCreate): Session creation parameters.
         db (AsyncSession): Active PostgreSQL async session.
         current_user (User): Authenticated hospital user.
+        accept_language (str | None): Optional HTTP `Accept-Language` header (`en`, `es`, `fr`).
 
     Returns:
         AppResult[OptimizationSessionResponse]: `Ok(OptimizationSessionResponse)` or `Err(AppError)`.
     """
-    return await self.session_service.create_session_result(payload, db, current_user, self.solve_stateless_result)
+    return await self.session_service.create_session_result(
+      payload,
+      db,
+      current_user,
+      lambda req: self.solve_stateless_async_result(req, accept_language),
+      accept_language,
+    )
 
   async def list_sessions_result(
     self,
     db: AsyncSession,
     current_user: User,
+    accept_language: str | None = None,
   ) -> AppResult[list[OptimizationSessionResponse]]:
     """
     Lists all iterative optimization sessions owned by `current_user`.
@@ -301,17 +491,19 @@ class LlmOptimizationCopilotService:
     Args:
         db (AsyncSession): Active PostgreSQL async session.
         current_user (User): Authenticated user.
+        accept_language (str | None): Optional HTTP `Accept-Language` header (`en`, `es`, `fr`).
 
     Returns:
         AppResult[list[OptimizationSessionResponse]]: `Ok(sessions)` ordered newest first.
     """
-    return await self.session_service.list_sessions_result(db, current_user)
+    return await self.session_service.list_sessions_result(db, current_user, accept_language)
 
   async def get_session_result(
     self,
     session_id: str,
     db: AsyncSession,
     current_user: User,
+    accept_language: str | None = None,
   ) -> AppResult[OptimizationSessionResponse]:
     """
     Retrieves a single `OptimizationSession` and its conversational iteration history.
@@ -320,11 +512,12 @@ class LlmOptimizationCopilotService:
         session_id (str): Target session UUID string.
         db (AsyncSession): Active PostgreSQL async session.
         current_user (User): Authenticated user.
+        accept_language (str | None): Optional HTTP `Accept-Language` header (`en`, `es`, `fr`).
 
     Returns:
         AppResult[OptimizationSessionResponse]: `Ok(session)` or `Err(AppError)` on 404/403.
     """
-    return await self.session_service.get_session_result(session_id, db, current_user)
+    return await self.session_service.get_session_result(session_id, db, current_user, accept_language)
 
   async def delete_session_result(
     self,
@@ -351,6 +544,7 @@ class LlmOptimizationCopilotService:
     request: OptimizationIterationRequest,
     db: AsyncSession,
     current_user: User,
+    accept_language: str | None = None,
   ) -> AppResult[OptimizationIterationResponse]:
     """
     Executes a conversational optimization turn within `session_id`.
@@ -360,12 +554,18 @@ class LlmOptimizationCopilotService:
         request (OptimizationIterationRequest): Conversational turn request.
         db (AsyncSession): Active PostgreSQL async session.
         current_user (User): Authenticated user.
+        accept_language (str | None): Optional HTTP `Accept-Language` header (`en`, `es`, `fr`).
 
     Returns:
         AppResult[OptimizationIterationResponse]: `Ok(iteration_response)` or `Err(AppError)`.
     """
     return await self.session_service.iterate_session_result(
-      session_id, request, db, current_user, self.solve_stateless_result
+      session_id,
+      request,
+      db,
+      current_user,
+      lambda req: self.solve_stateless_async_result(req, accept_language),
+      accept_language,
     )
 
   async def submit_survey_result(

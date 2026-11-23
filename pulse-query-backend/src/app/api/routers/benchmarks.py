@@ -8,7 +8,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.api.routers.admin import require_admin
 from app.core.result import unwrap_or_raise_http
@@ -30,14 +30,24 @@ router = APIRouter()
 
 
 class BenchmarkProgressUpdateRequest(BaseModel):
-  """Request payload for updating active benchmark execution progress telemetry."""
+  """
+  Request payload for updating active benchmark execution progress telemetry.
 
-  active: bool
-  completed: int
-  total: int
-  current_model: str
-  current_status: str
-  eta_seconds: int = 0
+  Attributes:
+      active (bool): True while a benchmark evaluation run is actively executing.
+      completed (int): Number of benchmark scenarios evaluated so far.
+      total (int): Total benchmark scenarios scheduled in the active run.
+      current_model (str): Identifier of the model currently being evaluated.
+      current_status (str): Human-readable step or status message.
+      eta_seconds (int): Estimated seconds remaining until completion.
+  """
+
+  active: bool = Field(..., description="True while a benchmark evaluation run is actively executing.")
+  completed: int = Field(..., description="Number of benchmark scenarios evaluated so far.")
+  total: int = Field(..., description="Total benchmark scenarios scheduled in the active run.")
+  current_model: str = Field(..., description="Identifier of the model currently being evaluated.")
+  current_status: str = Field(..., description="Human-readable step or status message.")
+  eta_seconds: int = Field(default=0, description="Estimated seconds remaining until completion.")
 
 
 @router.get("/sql", response_model=list[BenchmarkScenarioSchema], response_model_exclude_unset=True)

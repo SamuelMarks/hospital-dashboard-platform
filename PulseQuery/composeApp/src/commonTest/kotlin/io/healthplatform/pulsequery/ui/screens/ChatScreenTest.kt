@@ -53,8 +53,8 @@ class ChatScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
     /**
      * Executes setup mock api.
      *
-     * @param successLoad Success load input.
-     * @param successCreate Success create input.
+     * @param successLoad Target success load (`Boolean`) supplied to this operation.
+     * @param successCreate Target success create (`Boolean`) supplied to this operation.
      */
     private fun setupMockApi(successLoad: Boolean = true, successCreate: Boolean = true) {
         val mockEngine = createUnconfinedMockEngine { request ->
@@ -336,9 +336,9 @@ class ChatScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
     @Test
     fun testChatScreenPureHelpers() {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
-        val provided = ChatViewModel(scope = scope)
-        assertSame(provided, resolveChatViewModel(provided, "conv-1", scope))
-        val created = resolveChatViewModel(null, null, scope)
+        val provided = ChatViewModel(scope = scope, dependencies = AppContainer)
+        assertSame(provided, resolveChatViewModel(provided, "conv-1", scope, AppContainer))
+        val created = resolveChatViewModel(null, null, scope, AppContainer)
         assertTrue(created !== provided)
 
         val titledConv = ConversationResponse(
@@ -403,7 +403,8 @@ class ChatScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
             columns = listOf("model"),
             data = listOf(kotlinx.serialization.json.buildJsonObject { put("model", kotlinx.serialization.json.JsonPrimitive("gemma:2b")) }),
             rowCount = 1,
-            executionMs = 1,
+            executionTimeMs = 1.5,
+            truncated = false,
             error = null
         )
         assertSame(
@@ -413,6 +414,14 @@ class ChatScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
         assertEquals(
             listOf("model"),
             resolveSqlExecutionPreview("m2", emptyMap(), fallbackPayload)?.columns
+        )
+        assertEquals(
+            emptyList(),
+            resolveSqlExecutionPreview(
+                "m2-null",
+                emptyMap(),
+                io.healthplatform.pulsequery.api.models.SqlPreviewPayload()
+            )?.columns
         )
         kotlin.test.assertNull(resolveSqlExecutionPreview("m3", emptyMap(), null))
 

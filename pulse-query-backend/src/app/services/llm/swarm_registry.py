@@ -8,12 +8,15 @@ Extracts swarm configuration normalization and dynamic combatant resolution out 
 from __future__ import annotations
 
 from app.core.config import settings
-from app.schemas.json_types import JsonPrimitive
 from app.services.llm.discovery import (
   _normalize_ollama_root_url,
   _parse_configured_model_entry,
   resolve_ollama_model_alias,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonPrimitive
 
 
 def build_raw_swarm_configs(

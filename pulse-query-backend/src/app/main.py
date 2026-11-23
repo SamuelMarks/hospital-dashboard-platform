@@ -77,12 +77,12 @@ async def _background_ingest_loop(interval_minutes: int) -> None:
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
   """
   Lifespan context manager for the FastAPI application.
 
   Args:
-      app (FastAPI): The FastAPI application instance.
+      _app (FastAPI): The FastAPI application instance.
 
   Yields:
       None: Control back to the ASGI server while running.

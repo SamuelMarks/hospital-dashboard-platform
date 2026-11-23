@@ -179,12 +179,12 @@ export class FocusTrapDirective implements OnInit, AfterViewInit, OnDestroy {
     const nodes = this.elementRef.nativeElement.querySelectorAll<HTMLElement>(selector);
     const view = this.document.defaultView;
     return Array.from(nodes).filter((el: HTMLElement) => {
-      return (
-        el.offsetWidth > 0 &&
-        el.offsetHeight > 0 &&
-        !el.hasAttribute('hidden') &&
-        view?.getComputedStyle(el).visibility !== 'hidden'
-      );
+      const style = view?.getComputedStyle(el);
+      const hasBox =
+        (el.offsetWidth > 0 && el.offsetHeight > 0) ||
+        style?.display === 'contents' ||
+        el.getClientRects().length > 0;
+      return hasBox && !el.hasAttribute('hidden') && style?.visibility !== 'hidden';
     });
   }
 }

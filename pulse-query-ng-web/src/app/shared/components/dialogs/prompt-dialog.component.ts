@@ -101,7 +101,7 @@ export interface PromptDialogData {
 })
 export class PromptDialogComponent {
   /** Localized fallback label when `data.label` is omitted. */
-  readonly defaultLabel = $localize`Value`;
+  readonly defaultLabel = $localize`:@@msg_value_f9bc9a:Value`;
 
   /** Injected dialog configuration data containing the title, label, and initial value. */
   readonly data = inject<PromptDialogData>(MAT_DIALOG_DATA);

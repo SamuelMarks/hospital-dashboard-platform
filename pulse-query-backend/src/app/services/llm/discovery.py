@@ -332,7 +332,8 @@ async def discover_ollama_models_result(
     except (httpx.ConnectError, httpx.TimeoutException):
       await asyncio.sleep(0.5)
       resp = await client.get(tags_url)
-    if resp.status_code != 200:
+    http_ok = 200
+    if resp.status_code != http_ok:
       return Err(
         AppError(
           code=ErrorCode.LLM_PROVIDER_ERROR,
@@ -361,7 +362,7 @@ async def discover_ollama_models_result(
         )
     discovered.sort(key=_ollama_model_sort_key)
     return Ok(discovered)
-  except Exception as exc:
+  except (httpx.HTTPError, OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
     return Err(
       AppError(
         code=ErrorCode.LLM_PROVIDER_ERROR,
@@ -495,20 +496,23 @@ def _evaluate_candidate_availability(
         backend_engine=gemma_info.backend_engine,
       )
 
-  elif not is_loc and prov not in {"ollama", "gemma4sql", "llamacpp", "sql", "mock"}:
-    if not _has_effective_cloud_api_key(prov, admin_settings, explicit_key=explicit_api_key):
-      if not show_all:
-        return None
-      return ModelInfo(
-        id=raw_id,
-        name=name,
-        provider=prov,
-        is_local=False,
-        processor_type=_infer_processor_type(prov, raw_id, False),
-        status="unconfigured",
-        error_message=f"No API key configured for provider '{prov}'",
-        backend_engine=prov,
-      )
+  elif (
+    not is_loc
+    and prov not in {"ollama", "gemma4sql", "llamacpp", "sql", "mock"}
+    and not _has_effective_cloud_api_key(prov, admin_settings, explicit_key=explicit_api_key)
+  ):
+    if not show_all:
+      return None
+    return ModelInfo(
+      id=raw_id,
+      name=name,
+      provider=prov,
+      is_local=False,
+      processor_type=_infer_processor_type(prov, raw_id, False),
+      status="unconfigured",
+      error_message=f"No API key configured for provider '{prov}'",
+      backend_engine=prov,
+    )
 
   return ModelInfo(
     id=raw_id,

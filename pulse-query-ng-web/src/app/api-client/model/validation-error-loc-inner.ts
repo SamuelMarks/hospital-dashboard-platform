@@ -1,9 +1,9 @@
 /**
- * @fileoverview Generated OpenAPI validation location segment model for Hospital Analytics Platform.
+ * @fileoverview Generated OpenAPI union model for Hospital Analytics Platform.
  */
 export {};
 
 /**
- * Path segment (field name or array index) within a FastAPI `ValidationError.loc` tuple.
+ * Path or index location segment inside a FastAPI HTTP 422 validation error.
  */
 export type ValidationErrorLocInner = string | number;

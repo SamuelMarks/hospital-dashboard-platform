@@ -10,17 +10,13 @@ collaborator sharing, and JSON/CSV/PDF analytical report export collaborator ser
 from __future__ import annotations
 
 import copy
-from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.database.unit_of_work import UnitOfWork
 from app.models.dashboard import Dashboard, DashboardShare, Widget
-from app.models.user import User
-from app.schemas.dashboard import DashboardCreate
 from app.services.dashboard_collaborators import (
   ConnFactoryCallable,
   DashboardAccessPolicy,
@@ -40,6 +36,13 @@ from app.services.dashboard_collaborators import (
   sanitize_filename_title,
 )
 from app.services.provisioning import provisioning_service
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.dashboard import DashboardCreate
+  from app.models.user import User
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from uuid import UUID
 
 
 class DashboardService:

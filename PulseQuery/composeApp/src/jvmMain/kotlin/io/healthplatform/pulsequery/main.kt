@@ -10,37 +10,48 @@ import androidx.compose.ui.window.application
 import io.healthplatform.pulsequery.database.DatabaseDriverFactory
 import io.healthplatform.pulsequery.database.JvmDatabaseDriverFactory
 import io.healthplatform.pulsequery.di.AppContainer
+import org.jetbrains.compose.resources.stringResource
+import pulsequery.composeapp.generated.resources.Res
+import pulsequery.composeapp.generated.resources.app_window_title
+import java.awt.GraphicsEnvironment
 
 /**
- * Determines whether the desktop runtime is executing in a headless environment.
+ * Initializes persistent SQLite storage for the JVM Desktop application via [AppContainer.initDatabase].
  *
- * @param headlessProperty Value of the `pulsequery.headless.test` system property.
- * @param awtHeadless Whether AWT [java.awt.GraphicsEnvironment.isHeadless] is active.
- * @return `true` when desktop window creation must be bypassed.
+ * @param driverFactory Factory creating the desktop SQLDelight JDBC driver.
  */
-fun isHeadlessDesktopEnvironment(
-    headlessProperty: String? = System.getProperty("pulsequery.headless.test"),
-    awtHeadless: Boolean = java.awt.GraphicsEnvironment.isHeadless()
-): Boolean = headlessProperty == "true" || awtHeadless
-
-/**
- * Initializes the JVM desktop storage layer using the provided [driverFactory].
- *
- * @param driverFactory Database driver factory for desktop SQLite persistence.
- */
-fun initializeDesktopApplication(driverFactory: DatabaseDriverFactory = JvmDatabaseDriverFactory()) {
-    AppContainer.initDatabase(driverFactory)
+fun initializeDesktopApplication(
+    driverFactory: DatabaseDriverFactory = JvmDatabaseDriverFactory()
+) {
+    AppContainer.initDatabase(driverFactory).let {}
 }
 
 /**
- * Native AWT/Swing [Window] host for non-headless desktop execution.
+ * Determines whether the current JVM process is running in a headless test or server environment.
+ *
+ * @param headlessProperty Value of the `pulsequery.headless.test` system property.
+ * @param awtHeadless Whether `GraphicsEnvironment.isHeadless()` is true.
+ * @return `true` when window creation should be skipped.
  */
-object DesktopWindowHost {
-    /** Composable content lambda mounting the OS window and root [App] tree. */
+internal fun isHeadlessDesktopEnvironment(
+    headlessProperty: String? = System.getProperty("pulsequery.headless.test"),
+    awtHeadless: Boolean = GraphicsEnvironment.isHeadless()
+): Boolean = headlessProperty == "true" || awtHeadless
+
+/**
+ * Holds the localized root Compose Desktop [Window] host content so it is directly testable
+ * offscreen (`windowVisible = false`) without excluding any desktop code from Kover coverage.
+ */
+internal object DesktopWindowHost {
+    /** Controls whether the desktop AWT frame is shown visibly (`false` during offscreen automated tests). */
+    var windowVisible: Boolean = true
+
+    /** Compose [ApplicationScope] window composition hosting the localized [App] root. */
     val content: @Composable ApplicationScope.() -> Unit = {
         Window(
-            onCloseRequest = { exitApplication() },
-            title = "PulseQuery",
+            onCloseRequest = ::exitApplication,
+            visible = windowVisible,
+            title = stringResource(Res.string.app_window_title)
         ) {
             App()
         }
@@ -48,14 +59,13 @@ object DesktopWindowHost {
 }
 
 /**
- * Launches the desktop application, initializing SQLite storage and delegating window creation
- * to [windowLauncher] when [headless] is `false`.
+ * Initializes SQLite storage and launches the desktop window when not running in headless mode.
  *
- * @param headless Whether the runtime environment is headless and should skip window creation.
- * @param driverFactory Database driver factory for desktop SQLite persistence.
- * @param windowLauncher Delegate that starts the Compose desktop [ApplicationScope] loop.
+ * @param headless Whether the current environment is headless.
+ * @param driverFactory SQLDelight driver factory used to initialize [AppContainer].
+ * @param windowLauncher Desktop window launcher delegate (defaults to Compose [application]).
  */
-fun launchDesktopApplication(
+internal fun launchDesktopApplication(
     headless: Boolean = isHeadlessDesktopEnvironment(),
     driverFactory: DatabaseDriverFactory = JvmDatabaseDriverFactory(),
     windowLauncher: (Boolean, @Composable ApplicationScope.() -> Unit) -> Unit = ::application

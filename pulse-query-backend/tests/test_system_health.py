@@ -9,7 +9,7 @@ import duckdb
 from fastapi.testclient import TestClient
 import pytest
 
-import app.api.deps as deps
+from app.api import deps
 from app.core.diagnostics import diagnostics_registry
 import app.main as main_module
 from app.services.data_ingestion import DataIngestionService

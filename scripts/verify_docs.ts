@@ -21,6 +21,8 @@ export const BANNED_PATTERNS: readonly RegExp[] = [
   /\/\*\*\s*@docs\s*\*\//i,
   /\/\*\*\s*doc\s*\*\//i,
   /^[A-Za-z0-9_$]+\s+property\.$/i,
+  /^Property\s+`?[A-Za-z0-9_$]+`?\.?$/i,
+  /^Parameter\s+`?[A-Za-z0-9_$]+`?\.?$/i,
   /^(?:[A-Za-z0-9_]+\s+){1,2}(?:component|service|store|pipe|directive|guard|dialog)\.$/i,
   /^(Store|Dialog|Router|Constructor)\.$/i,
   /^Creates a new [A-Za-z0-9_]+\.$/i,
@@ -283,6 +285,87 @@ export function verifyReturnDocs(
 }
 
 /**
+ * Checks whether a callable body AST node contains an uncaught `throw` statement
+ * outside any nested function or enclosing `try` block.
+ *
+ * @param body - Callable body AST node (`Block` or expression).
+ * @returns True when an uncaught `throw` statement is directly reachable.
+ */
+export function containsUncaughtThrow(body: ts.Node | undefined): boolean {
+  if (!body) {
+    return false;
+  }
+  let found = false;
+  /**
+   * Walks statement children while skipping nested function scopes and `try` blocks.
+   *
+   * @param current - Current AST node under inspection.
+   */
+  function visitBody(current: ts.Node): void {
+    if (found) {
+      return;
+    }
+    if (ts.isFunctionLike(current) && current !== body) {
+      return;
+    }
+    if (ts.isTryStatement(current)) {
+      if (current.catchClause) {
+        visitBody(current.catchClause.block);
+      }
+      if (current.finallyBlock) {
+        visitBody(current.finallyBlock);
+      }
+      return;
+    }
+    if (ts.isThrowStatement(current)) {
+      found = true;
+      return;
+    }
+    ts.forEachChild(current, visitBody);
+  }
+  visitBody(body);
+  return found;
+}
+
+/**
+ * Validates that a callable containing an uncaught `throw` statement documents `@throws` in its TSDoc.
+ *
+ * @param sf - Parsed TypeScript `SourceFile`.
+ * @param node - AST node carrying JSDoc annotations.
+ * @param body - Callable body AST node.
+ * @param label - Human-readable callable label.
+ * @param filePath - Relative file path containing the callable.
+ * @param errors - Mutable array accumulating validation errors.
+ */
+export function verifyThrowsDocs(
+  sf: ts.SourceFile,
+  node: ts.Node,
+  body: ts.Node | undefined,
+  label: string,
+  filePath: string,
+  errors: string[],
+): void {
+  if (
+    filePath.endsWith(".spec.ts") ||
+    filePath.startsWith("e2e/") ||
+    !containsUncaughtThrow(body)
+  ) {
+    return;
+  }
+  const docs = getJsDocNodes(node);
+  if (docs.length === 0) {
+    return;
+  }
+  const hasThrowsTag = docs.some((doc) =>
+    (doc.tags ?? []).some((tag) => tag.tagName.getText(sf) === "throws"),
+  );
+  if (!hasThrowsTag) {
+    const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+    errors.push(`${filePath}:${line} - Missing @throws TSDoc on ${label}`);
+  }
+}
+
+/**
  * Extracts all multi-line comment tokens from `fullText` via TypeScript's lexical scanner,
  * ignoring comment-like substrings inside string or template literals.
  *
@@ -366,6 +449,42 @@ export function verifySourceFileText(
       errors.push(
         `${relPath}:${line} - Forbidden 'as unknown as' double type assertion`,
       );
+    } else if (ts.isDecorator(n)) {
+      const decExpr = ts.isCallExpression(n.expression)
+        ? n.expression.expression
+        : n.expression;
+      const decName = decExpr.getText(sf).trim();
+      if (
+        decName === "NgModule" ||
+        decName === "Injectable" ||
+        decName === "HostBinding" ||
+        decName === "HostListener" ||
+        decName === "Input" ||
+        decName === "Output"
+      ) {
+        const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
+        errors.push(
+          `${relPath}:${line} - Forbidden legacy Angular decorator '@${decName}'`,
+        );
+      }
+    } else if (
+      ts.isImportSpecifier(n) &&
+      n.name.getText(sf).trim() === "CommonModule"
+    ) {
+      const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
+      errors.push(
+        `${relPath}:${line} - Forbidden 'CommonModule' import; import narrow standalone pipes/directives`,
+      );
+    } else if (
+      (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) &&
+      n.text.includes("::ng-deep") &&
+      !relPath.endsWith("verify_docs.ts") &&
+      !relPath.endsWith("verify-docs.spec.ts")
+    ) {
+      const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
+      errors.push(
+        `${relPath}:${line} - Forbidden deprecated '::ng-deep' selector`,
+      );
     } else if (ts.isPropertyAssignment(n)) {
       const propName = n.name.getText(sf).trim();
       const propVal = n.initializer.getText(sf).trim();
@@ -378,6 +497,22 @@ export function verifySourceFileText(
         const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
         errors.push(
           `${relPath}:${line} - Forbidden 'changeDetection: ChangeDetectionStrategy.OnPush' (default in Angular v22+)`,
+        );
+      }
+    } else if (
+      ts.isTaggedTemplateExpression(n) &&
+      n.tag.getText(sf).trim() === "$localize" &&
+      !relPath.endsWith(".spec.ts") &&
+      !relPath.endsWith("verify_docs.ts")
+    ) {
+      const tpl = n.template;
+      const headText = ts.isNoSubstitutionTemplateLiteral(tpl)
+        ? tpl.text
+        : tpl.head.text;
+      if (!/^:[^:]*@@[A-Za-z0-9_.-]+:/.test(headText)) {
+        const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
+        errors.push(
+          `${relPath}:${line} - $localize tagged template must specify a stable ':@@id:' message identifier`,
         );
       }
     }
@@ -414,6 +549,14 @@ export function verifySourceFileText(
               relPath,
               errors,
             );
+            verifyThrowsDocs(
+              sf,
+              member,
+              member.initializer.body,
+              pLabel,
+              relPath,
+              errors,
+            );
           }
         } else if (ts.isConstructorDeclaration(member)) {
           verifyNodeDoc(sf, member, `constructor ${clsName}`, relPath, errors);
@@ -437,14 +580,11 @@ export function verifySourceFileText(
             errors,
           );
           verifyReturnDocs(sf, member, member.type, mLabel, relPath, errors);
+          verifyThrowsDocs(sf, member, member.body, mLabel, relPath, errors);
         } else if (ts.isGetAccessorDeclaration(member)) {
-          verifyNodeDoc(
-            sf,
-            member,
-            `getter ${clsName}.${member.name.getText(sf)}`,
-            relPath,
-            errors,
-          );
+          const gLabel = `getter ${clsName}.${member.name.getText(sf)}`;
+          verifyNodeDoc(sf, member, gLabel, relPath, errors);
+          verifyReturnDocs(sf, member, member.type, gLabel, relPath, errors);
         } else if (ts.isSetAccessorDeclaration(member)) {
           verifyNodeDoc(
             sf,
@@ -479,6 +619,24 @@ export function verifySourceFileText(
             errors,
           );
           verifyReturnDocs(sf, member, member.type, mLabel, relPath, errors);
+        } else if (
+          ts.isCallSignatureDeclaration(member) ||
+          ts.isConstructSignatureDeclaration(member)
+        ) {
+          const sigKind = ts.isCallSignatureDeclaration(member)
+            ? "call signature"
+            : "construct signature";
+          const sigLabel = `interface ${sigKind} ${intfName}`;
+          verifyNodeDoc(sf, member, sigLabel, relPath, errors);
+          verifyParameterDocs(
+            sf,
+            member,
+            member.parameters,
+            sigLabel,
+            relPath,
+            errors,
+          );
+          verifyReturnDocs(sf, member, member.type, sigLabel, relPath, errors);
         }
       }
     } else if (ts.isTypeAliasDeclaration(node)) {
@@ -488,6 +646,7 @@ export function verifySourceFileText(
       verifyNodeDoc(sf, node, fnLabel, relPath, errors);
       verifyParameterDocs(sf, node, node.parameters, fnLabel, relPath, errors);
       verifyReturnDocs(sf, node, node.type, fnLabel, relPath, errors);
+      verifyThrowsDocs(sf, node, node.body, fnLabel, relPath, errors);
     } else if (ts.isEnumDeclaration(node)) {
       const enumName = node.name.getText(sf);
       verifyNodeDoc(sf, node, `enum ${enumName}`, relPath, errors);
@@ -500,37 +659,35 @@ export function verifySourceFileText(
           errors,
         );
       }
-    } else if (
-      ts.isVariableStatement(node) &&
-      node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
-    ) {
-      const declNames = node.declarationList.declarations
-        .map((d) => d.name.getText(sf))
-        .join(", ");
-      const varLabel = `variable ${declNames}`;
-      verifyNodeDoc(sf, node, varLabel, relPath, errors);
-      for (const decl of node.declarationList.declarations) {
-        if (
-          decl.initializer &&
-          (ts.isArrowFunction(decl.initializer) ||
-            ts.isFunctionExpression(decl.initializer))
-        ) {
+    } else if (ts.isVariableStatement(node)) {
+      const isExported = Boolean(
+        node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword),
+      );
+      const fnDeclarations = node.declarationList.declarations.filter(
+        (d) =>
+          Boolean(d.initializer) &&
+          (ts.isArrowFunction(d.initializer as ts.Expression) ||
+            ts.isFunctionExpression(d.initializer as ts.Expression)),
+      );
+      if (isExported || fnDeclarations.length > 0) {
+        const declNames = node.declarationList.declarations
+          .map((d) => d.name.getText(sf))
+          .join(", ");
+        const varLabel = `variable ${declNames}`;
+        verifyNodeDoc(sf, node, varLabel, relPath, errors);
+        for (const decl of fnDeclarations) {
+          const fnInit = decl.initializer as
+            ts.ArrowFunction | ts.FunctionExpression;
           verifyParameterDocs(
             sf,
             node,
-            decl.initializer.parameters,
+            fnInit.parameters,
             varLabel,
             relPath,
             errors,
           );
-          verifyReturnDocs(
-            sf,
-            node,
-            decl.initializer.type,
-            varLabel,
-            relPath,
-            errors,
-          );
+          verifyReturnDocs(sf, node, fnInit.type, varLabel, relPath, errors);
+          verifyThrowsDocs(sf, node, fnInit.body, varLabel, relPath, errors);
         }
       }
     }

@@ -1,41 +1,50 @@
 /**
- * Polymorphic widget creation payload models (`SQL`, `HTTP`, `TEXT`).
+ * Polymorphic discriminated union for widget creation payloads (`SQL`, `TEXT`, `HTTP`).
  */
 package io.healthplatform.pulsequery.api.models
 
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectSerializer
+import io.healthplatform.pulsequery.api.infrastructure.JsonObjectWriter
+import io.healthplatform.pulsequery.api.infrastructure.optField
+import io.healthplatform.pulsequery.api.infrastructure.reqField
 import kotlinx.serialization.DeserializationStrategy
-import kotlinx.serialization.EncodeDefault
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonContentPolymorphicSerializer
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
- * Content-based polymorphic serializer for [WidgetIn] dispatching on the `"type"` JSON property.
+ * Content-based polymorphic serializer dispatching [WidgetIn] variants by `"type"`.
  */
 object WidgetInSerializer : JsonContentPolymorphicSerializer<WidgetIn>(WidgetIn::class) {
     /**
-     * Selects the concrete [DeserializationStrategy] based on the `"type"` field in [element].
+     * Selects the concrete [WidgetIn] variant serializer for [element].
      *
-     * @return Concrete [WidgetIn] subtype serializer.
+     * @param element Raw JSON widget creation payload.
+     * @return Concrete [DeserializationStrategy] for [WidgetIn.Sql], [WidgetIn.Http], or [WidgetIn.Text].
      */
     override fun selectDeserializer(element: JsonElement): DeserializationStrategy<WidgetIn> {
-        val typeElement = element.jsonObject["type"] ?: return WidgetIn.Sql.serializer()
-        return when (typeElement.jsonPrimitive.content.uppercase()) {
-            "TEXT" -> WidgetIn.Text.serializer()
-            "HTTP" -> WidgetIn.Http.serializer()
+        val tag = (element.jsonObject["type"] as? JsonPrimitive)?.content
+        return when {
+            tag.equals("HTTP", ignoreCase = true) -> WidgetIn.Http.serializer()
+            tag.equals("TEXT", ignoreCase = true) -> WidgetIn.Text.serializer()
             else -> WidgetIn.Sql.serializer()
         }
     }
 }
 
 /**
- * Polymorphic base model for creating dashboard widgets.
+ * Polymorphic discriminated union representing a widget creation request body.
+ *
+ * Dispatches serialization and deserialization across [Sql], [Text], and [Http]
+ * variants using the JSON `"type"` discriminator property.
  */
-@OptIn(ExperimentalSerializationApi::class)
 @Serializable(with = WidgetInSerializer::class)
 sealed class WidgetIn {
     /** Display title of the widget. */
@@ -44,7 +53,7 @@ sealed class WidgetIn {
     /** Optional subtitle or caption explaining what the widget measures or displays. */
     abstract val subtitle: String?
 
-    /** Discriminator type of the widget ("SQL", "TEXT", or "HTTP"). */
+    /** Discriminator string ("SQL", "TEXT", or "HTTP"). */
     abstract val type: String
 
     /** Visualization identifier ("table", "bar_chart", "line_chart", "pie_chart", "heatmap", "metric", "markdown"). */
@@ -59,15 +68,57 @@ sealed class WidgetIn {
      * @property visualization Selected chart or table visualization identifier.
      * @property config SQL query configuration payload.
      */
-    @Serializable
+    @Serializable(with = Sql.Codec::class)
     @SerialName("SQL")
     data class Sql(
         override val title: String,
         override val subtitle: String? = null,
-        @EncodeDefault override val type: String = "SQL",
-        @EncodeDefault override val visualization: String = "table",
+        override val type: String = "SQL",
+        override val visualization: String = "table",
         val config: SqlConfig
-    ) : WidgetIn()
+    ) : WidgetIn() {
+        /** JSON object codec for [Sql] eliminating synthetic bitmask branches. */
+        object Codec : JsonObjectSerializer<Sql>("io.healthplatform.pulsequery.api.models.WidgetIn.Sql") {
+            /** Serializer for `title` and `visualization`. */
+            private val strSer = String.serializer()
+
+            /** Serializer for optional `subtitle`. */
+            private val strNullSer = String.serializer().nullable
+
+            /** Serializer for `config`. */
+            private val cfgSer = SqlConfig.serializer()
+
+            /**
+             * Decodes a [Sql] widget creation payload from [obj].
+             *
+             * @param json Active [Json] instance.
+             * @param obj Parsed JSON object.
+             * @return Decoded [Sql] instance.
+             */
+            override fun fromJsonObject(json: Json, obj: JsonObject): Sql =
+                Sql(
+                    title = obj.reqField(json, "title", strSer),
+                    subtitle = obj.optField(json, "subtitle", strNullSer, null),
+                    type = obj.optField(json, "type", strSer, "SQL"),
+                    visualization = obj.optField(json, "visualization", strSer, "table"),
+                    config = obj.reqField(json, "config", cfgSer)
+                )
+
+            /**
+             * Writes [Sql] fields from [value] into [writer].
+             *
+             * @param writer Target [JsonObjectWriter] accumulator.
+             * @param value Source [Sql] instance.
+             */
+            override fun writeFields(writer: JsonObjectWriter, value: Sql) {
+                writer.putReq("title", strSer, value.title)
+                writer.put("subtitle", strNullSer, value.subtitle, null)
+                writer.putRaw("type", JsonPrimitive(value.type))
+                writer.putRaw("visualization", JsonPrimitive(value.visualization))
+                writer.putReq("config", cfgSer, value.config)
+            }
+        }
+    }
 
     /**
      * Text / Markdown widget creation payload.
@@ -78,15 +129,57 @@ sealed class WidgetIn {
      * @property visualization Selected visualization identifier ("markdown").
      * @property config Text content configuration payload.
      */
-    @Serializable
+    @Serializable(with = Text.Codec::class)
     @SerialName("TEXT")
     data class Text(
         override val title: String,
         override val subtitle: String? = null,
-        @EncodeDefault override val type: String = "TEXT",
-        @EncodeDefault override val visualization: String = "markdown",
+        override val type: String = "TEXT",
+        override val visualization: String = "markdown",
         val config: TextConfig
-    ) : WidgetIn()
+    ) : WidgetIn() {
+        /** JSON object codec for [Text] eliminating synthetic bitmask branches. */
+        object Codec : JsonObjectSerializer<Text>("io.healthplatform.pulsequery.api.models.WidgetIn.Text") {
+            /** Serializer for `title` and `visualization`. */
+            private val strSer = String.serializer()
+
+            /** Serializer for optional `subtitle`. */
+            private val strNullSer = String.serializer().nullable
+
+            /** Serializer for `config`. */
+            private val cfgSer = TextConfig.serializer()
+
+            /**
+             * Decodes a [Text] widget creation payload from [obj].
+             *
+             * @param json Active [Json] instance.
+             * @param obj Parsed JSON object.
+             * @return Decoded [Text] instance.
+             */
+            override fun fromJsonObject(json: Json, obj: JsonObject): Text =
+                Text(
+                    title = obj.reqField(json, "title", strSer),
+                    subtitle = obj.optField(json, "subtitle", strNullSer, null),
+                    type = obj.optField(json, "type", strSer, "TEXT"),
+                    visualization = obj.optField(json, "visualization", strSer, "markdown"),
+                    config = obj.reqField(json, "config", cfgSer)
+                )
+
+            /**
+             * Writes [Text] fields from [value] into [writer].
+             *
+             * @param writer Target [JsonObjectWriter] accumulator.
+             * @param value Source [Text] instance.
+             */
+            override fun writeFields(writer: JsonObjectWriter, value: Text) {
+                writer.putReq("title", strSer, value.title)
+                writer.put("subtitle", strNullSer, value.subtitle, null)
+                writer.putRaw("type", JsonPrimitive(value.type))
+                writer.putRaw("visualization", JsonPrimitive(value.visualization))
+                writer.putReq("config", cfgSer, value.config)
+            }
+        }
+    }
 
     /**
      * External HTTP endpoint widget creation payload.
@@ -97,13 +190,55 @@ sealed class WidgetIn {
      * @property visualization Selected visualization identifier ("table").
      * @property config HTTP request configuration payload.
      */
-    @Serializable
+    @Serializable(with = Http.Codec::class)
     @SerialName("HTTP")
     data class Http(
         override val title: String,
         override val subtitle: String? = null,
-        @EncodeDefault override val type: String = "HTTP",
-        @EncodeDefault override val visualization: String = "table",
+        override val type: String = "HTTP",
+        override val visualization: String = "table",
         val config: HttpConfig
-    ) : WidgetIn()
+    ) : WidgetIn() {
+        /** JSON object codec for [Http] eliminating synthetic bitmask branches. */
+        object Codec : JsonObjectSerializer<Http>("io.healthplatform.pulsequery.api.models.WidgetIn.Http") {
+            /** Serializer for `title` and `visualization`. */
+            private val strSer = String.serializer()
+
+            /** Serializer for optional `subtitle`. */
+            private val strNullSer = String.serializer().nullable
+
+            /** Serializer for `config`. */
+            private val cfgSer = HttpConfig.serializer()
+
+            /**
+             * Decodes an [Http] widget creation payload from [obj].
+             *
+             * @param json Active [Json] instance.
+             * @param obj Parsed JSON object.
+             * @return Decoded [Http] instance.
+             */
+            override fun fromJsonObject(json: Json, obj: JsonObject): Http =
+                Http(
+                    title = obj.reqField(json, "title", strSer),
+                    subtitle = obj.optField(json, "subtitle", strNullSer, null),
+                    type = obj.optField(json, "type", strSer, "HTTP"),
+                    visualization = obj.optField(json, "visualization", strSer, "table"),
+                    config = obj.reqField(json, "config", cfgSer)
+                )
+
+            /**
+             * Writes [Http] fields from [value] into [writer].
+             *
+             * @param writer Target [JsonObjectWriter] accumulator.
+             * @param value Source [Http] instance.
+             */
+            override fun writeFields(writer: JsonObjectWriter, value: Http) {
+                writer.putReq("title", strSer, value.title)
+                writer.put("subtitle", strNullSer, value.subtitle, null)
+                writer.putRaw("type", JsonPrimitive(value.type))
+                writer.putRaw("visualization", JsonPrimitive(value.visualization))
+                writer.putReq("config", cfgSer, value.config)
+            }
+        }
+    }
 }

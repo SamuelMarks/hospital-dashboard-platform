@@ -9,13 +9,15 @@ roll back cleanly on error without scattered mid-flow `await db.commit()` calls.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from types import TracebackType
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 
-from sqlalchemy.ext.asyncio import AsyncSession
+
+if TYPE_CHECKING:
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from types import TracebackType
+  from collections.abc import AsyncIterator
 
 
 class TransactionalSessionProtocol(Protocol):

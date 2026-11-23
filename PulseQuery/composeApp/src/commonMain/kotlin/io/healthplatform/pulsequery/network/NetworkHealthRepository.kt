@@ -9,7 +9,6 @@ import io.healthplatform.pulsequery.core.error.PulseQueryError
 import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,34 +20,34 @@ import kotlinx.coroutines.launch
 /**
  * Repository responsible for monitoring Pulse Query backend connectivity and database health.
  *
- * @param systemApi The system API client used to perform health checks.
- * @param scope CoroutineScope for executing asynchronous health checks.
+ * @property systemApi Constructor-injected [SystemApi] client used to perform health checks.
+ * @property scope CoroutineScope for executing asynchronous health checks.
  */
 class NetworkHealthRepository(
-    private val systemApi: SystemApi = AppContainer.systemApi,
+    private val systemApi: SystemApi,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 ) {
-    /** Is online property. */
+    /** Backing mutable state flow broadcasting updates for is online. */
     private val _isOnline = MutableStateFlow(true)
     /** StateFlow indicating whether the backend server is reachable. */
     val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
 
-    /** Is database healthy property. */
+    /** Backing mutable state flow broadcasting updates for is database healthy. */
     private val _isDatabaseHealthy = MutableStateFlow(true)
     /** StateFlow indicating whether relational (PostgreSQL) and OLAP (DuckDB) databases are healthy. */
     val isDatabaseHealthy: StateFlow<Boolean> = _isDatabaseHealthy.asStateFlow()
 
-    /** Health state property. */
+    /** Backing mutable state flow broadcasting updates for health state. */
     private val _healthState = MutableStateFlow<SystemHealthResponse?>(null)
     /** StateFlow exposing the latest retrieved system health response. */
     val healthState: StateFlow<SystemHealthResponse?> = _healthState.asStateFlow()
 
-    /** Is checking property. */
+    /** Backing mutable state flow broadcasting updates for is checking. */
     private val _isChecking = MutableStateFlow(false)
     /** StateFlow indicating whether a health ping is currently in flight. */
     val isChecking: StateFlow<Boolean> = _isChecking.asStateFlow()
 
-    /** Last error property. */
+    /** Backing mutable state flow broadcasting updates for last error. */
     private val _lastError = MutableStateFlow<String?>(null)
     /** StateFlow holding the most recent error message, if any. */
     val lastError: StateFlow<String?> = _lastError.asStateFlow()

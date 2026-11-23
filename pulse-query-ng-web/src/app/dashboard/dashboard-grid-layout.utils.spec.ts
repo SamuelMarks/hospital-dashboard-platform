@@ -83,23 +83,78 @@ describe('dashboard-grid-layout.utils', () => {
   });
 
   it('builds strongly typed HTTP, Text, and SQL widget configs', () => {
-    expect(buildHttpWidgetConfig({ url: 'https://example.com', x: 1 })).toEqual({
+    expect(
+      buildHttpWidgetConfig({
+        url: 'https://example.com',
+        method: 'POST',
+        x: 1,
+        y: 2,
+        w: 8,
+        h: 5,
+        subtitle: 'Sub',
+        description: 'Desc',
+        xKey: 'unit',
+        yKey: 'count',
+      }),
+    ).toEqual({
       url: 'https://example.com',
+      method: 'POST',
       x: 1,
+      y: 2,
+      w: 8,
+      h: 5,
+      subtitle: 'Sub',
+      description: 'Desc',
+      xKey: 'unit',
+      yKey: 'count',
     });
-    expect(buildHttpWidgetConfig({ x: 1 })).toEqual({ url: '', x: 1 });
+    expect(buildHttpWidgetConfig({ method: 'GET' })).toMatchObject({ method: 'GET' });
+    expect(buildHttpWidgetConfig({ method: 'PUT' })).toMatchObject({ method: 'PUT' });
+    expect(buildHttpWidgetConfig({ method: 'DELETE' })).toMatchObject({ method: 'DELETE' });
+    expect(buildHttpWidgetConfig(null)).toEqual({ url: '', x: 0, y: 0, w: 6, h: 4 });
 
     expect(buildTextWidgetConfig({ content: 'hello', x: 2 })).toEqual({
       content: 'hello',
       x: 2,
+      y: 0,
+      w: 6,
+      h: 4,
     });
-    expect(buildTextWidgetConfig({ x: 2 })).toEqual({ content: '', x: 2 });
+    expect(buildTextWidgetConfig({ x: 2 })).toEqual({ content: '', x: 2, y: 0, w: 6, h: 4 });
 
-    expect(buildSqlWidgetConfig({ query: 'SELECT 1', x: 3 })).toEqual({
+    expect(
+      buildSqlWidgetConfig({
+        query: 'SELECT 1',
+        x: 3,
+        xKey: 'unit',
+        yKey: null,
+        allow_natural_text: true,
+        processor: 'SQL',
+        natural_text_prompt: 'Ask',
+        placeholder_text: 'Type...',
+      }),
+    ).toEqual({
       query: 'SELECT 1',
       x: 3,
+      y: 0,
+      w: 6,
+      h: 4,
+      xKey: 'unit',
+      yKey: null,
+      allow_natural_text: true,
+      processor: 'SQL',
+      natural_text_prompt: 'Ask',
+      placeholder_text: 'Type...',
     });
-    expect(buildSqlWidgetConfig({ x: 3 })).toEqual({ query: '', x: 3 });
+    expect(buildSqlWidgetConfig({ x: 3, xKey: null, yKey: 'cnt' })).toEqual({
+      query: '',
+      x: 3,
+      y: 0,
+      w: 6,
+      h: 4,
+      xKey: null,
+      yKey: 'cnt',
+    });
   });
 
   it('interpolates {{param}} placeholders in SQL templates', () => {

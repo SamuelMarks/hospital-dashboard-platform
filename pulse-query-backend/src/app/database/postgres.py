@@ -9,6 +9,7 @@ from collections.abc import AsyncGenerator
 import logging
 import time
 
+from asyncpg import PostgresError
 from sqlalchemy import inspect as sa_inspect, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.engine import Connection
@@ -91,6 +92,18 @@ engine = create_async_engine(
 class DatabaseConfigurationError(RuntimeError):
   """Raised when PostgreSQL database is misconfigured or inaccessible during startup."""
 
+  def __init__(self, server: str, port: int, db_name: str, error_str: str) -> None:
+    """
+    Initializes a `DatabaseConfigurationError` describing a PostgreSQL startup failure.
+
+    Args:
+        server (str): PostgreSQL host name.
+        port (int): PostgreSQL TCP port.
+        db_name (str): Target PostgreSQL database name.
+        error_str (str): Underlying driver error message.
+    """
+    super().__init__(f"PostgreSQL database connection failed for {server}:{port}/{db_name}: {error_str}")
+
 
 async def validate_postgres_connection(raise_on_error: bool = False) -> PostgresStatusDict:
   """
@@ -117,7 +130,7 @@ async def validate_postgres_connection(raise_on_error: bool = False) -> Postgres
       error=None,
     )
     return diagnostics_registry.postgres_status.to_dict()
-  except (SQLAlchemyError, OSError, RuntimeError, ValueError, TimeoutError, Exception) as e:
+  except (SQLAlchemyError, PostgresError, OSError, RuntimeError, ValueError, TimeoutError) as e:
     await engine.dispose()
     latency = round((time.perf_counter() - start_time) * 1000, 2)
     error_str = str(e)
@@ -143,7 +156,10 @@ async def validate_postgres_connection(raise_on_error: bool = False) -> Postgres
     )
     if raise_on_error:
       raise DatabaseConfigurationError(
-        f"PostgreSQL database connection failed for {settings.POSTGRES_SERVER}:{settings.POSTGRES_PORT}/{settings.POSTGRES_DB}: {error_str}"
+        settings.POSTGRES_SERVER,
+        settings.POSTGRES_PORT,
+        settings.POSTGRES_DB,
+        error_str,
       ) from e
     return diagnostics_registry.postgres_status.to_dict()
 

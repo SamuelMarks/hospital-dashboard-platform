@@ -58,7 +58,10 @@ export function createSignalStateContainer<T extends ErrorTrackableState>(
     writableState.update((current) => ({ ...current, ...partial }));
   };
 
-  const patchError = (err: unknown, fallback = $localize`An unexpected error occurred`): string => {
+  const patchError = (
+    err: unknown,
+    fallback = $localize`:@@msg_an_unexpected_error_occurred_d49205:An unexpected error occurred`,
+  ): string => {
     const msg = extractApiErrorMessage(err, fallback);
     writableState.update((current) => ({ ...current, error: msg }));
     return msg;

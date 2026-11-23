@@ -131,6 +131,7 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.sqldelight.sqlite)
+            implementation("io.gitlab.arturbosch.detekt:detekt-parser:${libs.versions.detekt.get()}")
         }
         jsMain.dependencies {
             implementation(libs.ktor.client.js)
@@ -234,14 +235,20 @@ ktlint {
     }
 }
 
+val isKoverComposeInstrumentationActive = gradle.startParameter.taskNames.any {
+    it.contains("kover", ignoreCase = true)
+} || providers.gradleProperty("koverComposeInstrumentation").isPresent
+
 composeCompiler {
     includeTraceMarkers.set(false)
     includeSourceInformation.set(false)
-    featureFlags.addAll(
-        org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag.PausableComposition.disabled(),
-        org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag.StrongSkipping.disabled(),
-        org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag.IntrinsicRemember.disabled()
-    )
+    featureFlags.add(org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag.PausableComposition.disabled())
+    if (isKoverComposeInstrumentationActive) {
+        featureFlags.addAll(
+            org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag.StrongSkipping.disabled(),
+            org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag.IntrinsicRemember.disabled()
+        )
+    }
 }
 
 kover {
@@ -257,8 +264,7 @@ kover {
                     "pulsequery.composeapp.generated.resources.*",
                     "io.healthplatform.pulsequery.ComposableSingletons\$*",
                     "*ComposableSingletons*",
-                    "*\$\$serializer",
-                    "io.healthplatform.pulsequery.DesktopWindowHost*"
+                    "*\$\$serializer"
                 )
             }
         }

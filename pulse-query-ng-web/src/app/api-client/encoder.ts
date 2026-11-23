@@ -73,20 +73,20 @@ export class IdentityHttpParameterCodec implements HttpParameterCodec {
   }
 
   /**
-   * Returns the parameter key unchanged.
+   * Returns the query parameter key string unchanged without URL decoding.
    *
-   * @param k - Parameter key.
-   * @returns Unmodified parameter key.
+   * @param k - Raw query parameter key string.
+   * @returns Unmodified query parameter key string.
    */
   decodeKey(k: string): string {
     return k;
   }
 
   /**
-   * Returns the parameter value unchanged.
+   * Returns the query parameter value string unchanged without URL decoding.
    *
-   * @param v - Parameter value.
-   * @returns Unmodified parameter value.
+   * @param v - Raw query parameter value string.
+   * @returns Unmodified query parameter value string.
    */
   decodeValue(v: string): string {
     return v;

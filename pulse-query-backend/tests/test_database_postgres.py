@@ -219,9 +219,10 @@ def test_alembic_sqlite_upgrade_commits_all_migrations(
 
     msg_cols = {row[1] for row in conn.execute("PRAGMA table_info(messages)").fetchall()}
     assert "status" in msg_cols
+    assert "experiment_jobs" in tables
 
     version_rows = conn.execute("SELECT version_num FROM alembic_version").fetchall()
-    assert version_rows == [("015",)]
+    assert version_rows == [("016",)]
 
   # 2. Run upgrade("head") again when `alembic_version` already exists (exercises false branch in do_run_migrations)
   command.upgrade(alembic_cfg, "head")

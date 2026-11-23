@@ -36,10 +36,10 @@ import kotlin.test.assertNull
 @OptIn(ExperimentalCoroutinesApi::class)
 class UserManagementViewModelTest {
 
-    /** Dispatcher property. */
+    /** Holds test dispatcher configured for `UserManagementViewModelTest`. */
     private val testDispatcher = StandardTestDispatcher()
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `UserManagementViewModelTest` case. */
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -47,7 +47,7 @@ class UserManagementViewModelTest {
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `UserManagementViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         Dispatchers.resetMain()
@@ -57,8 +57,8 @@ class UserManagementViewModelTest {
     /**
      * Executes configure client.
      *
-     * @param engine Engine input.
-     * @return Resulting configure client value.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
+     * @return Computed `HttpClient` produced by configure client.
      */
     private fun configureClient(engine: MockEngine): HttpClient {
         val client = HttpClient(engine) {
@@ -94,7 +94,7 @@ class UserManagementViewModelTest {
         }
         configureClient(engine)
 
-        val viewModel = UserManagementViewModel(scope = this)
+        val viewModel = UserManagementViewModel(scope = this, dependencies = AppContainer)
         val state = withTimeout(5000) {
             viewModel.state.first { it !is UserManagementUiState.Loading }
         }
@@ -112,7 +112,7 @@ class UserManagementViewModelTest {
         }
         configureClient(engine)
 
-        val viewModel = UserManagementViewModel(scope = this)
+        val viewModel = UserManagementViewModel(scope = this, dependencies = AppContainer)
         val state = withTimeout(5000) {
             viewModel.state.first { it !is UserManagementUiState.Loading }
         }
@@ -147,7 +147,7 @@ class UserManagementViewModelTest {
         }
         configureClient(engine)
 
-        val viewModel = UserManagementViewModel(scope = this)
+        val viewModel = UserManagementViewModel(scope = this, dependencies = AppContainer)
         withTimeout(5000) {
             viewModel.state.first { it !is UserManagementUiState.Loading }
         }
@@ -199,7 +199,7 @@ class UserManagementViewModelTest {
         }
         configureClient(engine)
 
-        val viewModel = UserManagementViewModel(scope = this)
+        val viewModel = UserManagementViewModel(scope = this, dependencies = AppContainer)
         withTimeout(5000) {
             viewModel.state.first { it !is UserManagementUiState.Loading }
         }
@@ -241,7 +241,7 @@ class UserManagementViewModelTest {
         }
         configureClient(engine)
 
-        val viewModel = UserManagementViewModel(scope = this)
+        val viewModel = UserManagementViewModel(scope = this, dependencies = AppContainer)
         val loadedState = withTimeout(5000) {
             viewModel.state.first { it !is UserManagementUiState.Loading }
         }

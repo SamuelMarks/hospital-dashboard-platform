@@ -107,7 +107,37 @@ test.describe("Accessibility Standards (WCAG 2.2 AA)", () => {
       await expect(loggedInPage.locator("app-optimization")).toBeVisible({
         timeout: 15000,
       });
-      await checkA11y(loggedInPage, "Hospital Operations Optimization Page");
+      await checkA11y(
+        loggedInPage,
+        "Hospital Operations Optimization Page (Use Case 1)",
+      );
+
+      await loggedInPage.getByTestId("tab-use-case-surgical").click();
+      await checkA11y(
+        loggedInPage,
+        "Hospital Operations Optimization Page (Use Case 2)",
+      );
+
+      await loggedInPage.getByTestId("tab-use-case-staffing").click();
+      await checkA11y(
+        loggedInPage,
+        "Hospital Operations Optimization Page (Use Case 3)",
+      );
+
+      await loggedInPage.getByTestId("btn-toggle-compendium").click();
+      await expect(
+        loggedInPage.locator("app-optimization-model-comparison"),
+      ).toBeVisible({ timeout: 15000 });
+      await checkA11y(
+        loggedInPage,
+        "Optimization Compendium & Federated ODML Panel",
+      );
+
+      await loggedInPage.getByTestId("btn-toggle-survey").click();
+      await expect(
+        loggedInPage.locator("app-optimization-survey-form"),
+      ).toBeVisible({ timeout: 10000 });
+      await checkA11y(loggedInPage, "Optimization Workflow UX Survey Panel");
 
       await loggedInPage.goto("/chat");
       await expect(loggedInPage.locator("app-chat-layout")).toBeVisible({

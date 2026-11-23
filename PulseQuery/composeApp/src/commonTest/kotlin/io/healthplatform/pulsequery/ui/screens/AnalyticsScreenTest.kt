@@ -46,7 +46,7 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
     /**
      * Executes setup analytics mock.
      *
-     * @param mode Mode input.
+     * @param mode Target mode (`String`) supplied to this operation.
      */
     private fun setupAnalyticsMock(mode: String) {
         val mockEngine = createUnconfinedMockEngine { request ->
@@ -54,13 +54,13 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
                 request.url.encodedPath.contains("/system/health") -> {
                     if (mode == "db_unhealthy") {
                         respond(
-                            content = """{"overall_status":"degraded","timestamp":"2026-09-01T00:00:00Z","postgres":{"status":"error","error":"PG down"},"duckdb":{"status":"error","error":"DuckDB locked","total_tables":0,"tables":{}},"data":{"has_default_data":false,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":0,"has_templates":false,"missing_file":false},"llm":{"providers_count":0,"mock_mode":true,"models":[]},"warnings":[]}""",
+                            content = """{"overall_status":"degraded","timestamp":"2026-09-01T00:00:00Z","postgres":{"status":"error","error":"PG down"},"duckdb":{"status":"error","error":"DuckDB locked","total_tables":0,"tables":{}},"data":{"has_default_data":false,"fallback_generated":false,"missing_files":[],"row_counts":{}},"datasets":{"has_default_data":false,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":0,"has_templates":false,"missing_file":false},"llm":{"providers_count":0,"mock_mode":true,"models":[]},"warnings":[]}""",
                             status = HttpStatusCode.OK,
                             headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                         )
                     } else {
                         respond(
-                            content = """{"overall_status":"healthy","timestamp":"2026-09-01T00:00:00Z","postgres":{"status":"connected"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":1,"has_templates":true,"missing_file":false},"llm":{"providers_count":1,"mock_mode":false,"models":[]},"warnings":[]}""",
+                            content = """{"overall_status":"healthy","timestamp":"2026-09-01T00:00:00Z","postgres":{"status":"connected"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"datasets":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":1,"has_templates":true,"missing_file":false},"llm":{"providers_count":1,"mock_mode":false,"models":[]},"warnings":[]}""",
                             status = HttpStatusCode.OK,
                             headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                         )
@@ -135,7 +135,7 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
 
         val jsonParser = Json { ignoreUnknownKeys = true }
         val baseHealth = jsonParser.decodeFromString<SystemHealthResponse>(
-            """{"overall_status":"degraded","timestamp":"2026-09-01T00:00:00Z","postgres":{"status":"error","error":"PG down"},"duckdb":{"status":"error","error":"DuckDB locked","total_tables":0,"tables":{}},"data":{"has_default_data":false,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":0,"has_templates":false,"missing_file":false},"llm":{"providers_count":0,"mock_mode":true,"models":[]},"warnings":[]}"""
+            """{"overall_status":"degraded","timestamp":"2026-09-01T00:00:00Z","postgres":{"status":"error","error":"PG down"},"duckdb":{"status":"error","error":"DuckDB locked","total_tables":0,"tables":{}},"data":{"has_default_data":false,"fallback_generated":false,"missing_files":[],"row_counts":{}},"datasets":{"has_default_data":false,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":0,"has_templates":false,"missing_file":false},"llm":{"providers_count":0,"mock_mode":true,"models":[]},"warnings":[]}"""
         )
         assertEquals("DuckDB locked", resolveAnalyticsDatabaseErrorMessage(baseHealth, "Default"))
 
@@ -146,9 +146,12 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         assertEquals("Default", resolveAnalyticsDatabaseErrorMessage(noSpecificError, "Default"))
 
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
-        val existingVm = io.healthplatform.pulsequery.ui.screens.analytics.AnalyticsViewModel(scope = scope)
+        val existingVm = io.healthplatform.pulsequery.ui.screens.analytics.AnalyticsViewModel(
+            scope = scope,
+            dependencies = AppContainer
+        )
         setupAnalyticsMock("records")
-        retryDatabaseAndLoadAnalytics(existingVm)
+        retryDatabaseAndLoadAnalytics(existingVm, AppContainer)
         AppContainer.resetForTest()
     }
 
@@ -161,7 +164,8 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         setupAnalyticsMock("records")
         var alertNavCount = 0
         val vm = io.healthplatform.pulsequery.ui.screens.analytics.AnalyticsViewModel(
-            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            dependencies = AppContainer
         )
 
         setContent {
@@ -203,7 +207,7 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
                 )
             } else {
                 respond(
-                    content = """{"overall_status":"healthy","timestamp":"2026-09-01T00:00:00Z","postgres":{"status":"connected"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":1,"has_templates":true,"missing_file":false},"llm":{"providers_count":1,"mock_mode":false,"models":[]},"warnings":[]}""",
+                    content = """{"overall_status":"healthy","timestamp":"2026-09-01T00:00:00Z","postgres":{"status":"connected"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"datasets":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":1,"has_templates":true,"missing_file":false},"llm":{"providers_count":1,"mock_mode":false,"models":[]},"warnings":[]}""",
                     status = HttpStatusCode.OK,
                     headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                 )
@@ -240,7 +244,8 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
     fun testAnalyticsScreenErrorAndRetryFlow() = runComposeUiTest {
         setupAnalyticsMock("error")
         val vm = io.healthplatform.pulsequery.ui.screens.analytics.AnalyticsViewModel(
-            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            dependencies = AppContainer
         )
 
         setContent {
@@ -264,7 +269,8 @@ class AnalyticsScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         setupAnalyticsMock("db_unhealthy")
         io.healthplatform.pulsequery.checkHealthUnconfined()
         val vm = io.healthplatform.pulsequery.ui.screens.analytics.AnalyticsViewModel(
-            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            dependencies = AppContainer
         )
 
         setContent {

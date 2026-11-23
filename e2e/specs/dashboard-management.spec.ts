@@ -56,7 +56,11 @@ test.describe("Dashboard Management & Layout", () => {
     let menuButtons = await page.locator('[data-testid="btn-card-menu"]').all();
     while (menuButtons.length > 0) {
       const prevCount = menuButtons.length;
-      await menuButtons[0].click();
+      const firstMenuBtn = menuButtons[0];
+      if (!firstMenuBtn) {
+        break;
+      }
+      await firstMenuBtn.click();
       await page.locator('button:has-text("Delete")').click();
 
       // Confirm dialog

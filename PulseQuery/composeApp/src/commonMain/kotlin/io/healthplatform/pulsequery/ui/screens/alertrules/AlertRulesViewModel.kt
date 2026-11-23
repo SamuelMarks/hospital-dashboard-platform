@@ -16,7 +16,7 @@ import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.model.AlertRuleId
 import io.healthplatform.pulsequery.core.model.ClinicalRole
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,17 +45,27 @@ data class AlertRulesUiState(
  * ViewModel managing state and backend calls for the Alert Rules screen.
  *
  * @property scope Coroutine scope used for asynchronous API requests.
- * @property alertRulesApi Optional explicit [AlertRulesApi] client for alert rule CRUD endpoints.
+ * @property alertRulesApi Constructor-injected [AlertRulesApi] client for alert rule CRUD endpoints.
  */
 class AlertRulesViewModel(
     private val scope: CoroutineScope,
-    private val alertRulesApi: AlertRulesApi? = null
+    private val alertRulesApi: AlertRulesApi
 ) {
-    /** Current alert rules api property. */
-    private val currentAlertRulesApi: AlertRulesApi
-        get() = alertRulesApi ?: AppContainer.alertRulesApi
+    /**
+     * Secondary constructor resolving [AlertRulesApi] from constructor-injected [AppDependencies].
+     *
+     * @param scope Coroutine scope used for asynchronous API requests.
+     * @param dependencies Active [AppDependencies] container provided via composition or DI.
+     */
+    constructor(
+        scope: CoroutineScope,
+        dependencies: AppDependencies
+    ) : this(
+        scope = scope,
+        alertRulesApi = dependencies.alertRulesApi
+    )
 
-    /** State property. */
+    /** Backing mutable state flow holding the active [AlertRulesUiState]. */
     private val _state = MutableStateFlow(AlertRulesUiState())
 
     /** Reactive [StateFlow] of the current [AlertRulesUiState]. */
@@ -76,7 +86,7 @@ class AlertRulesViewModel(
     suspend fun performLoadRules() {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentAlertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet()
+            alertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet()
         }.fold(
             onSuccess = { list ->
                 _state.update { it.copy(rules = list, isLoading = false, errorMessage = null) }
@@ -100,7 +110,7 @@ class AlertRulesViewModel(
     fun deleteRule(ruleId: String) {
         scope.launch {
             runResultPulseAsync {
-                currentAlertRulesApi.deleteAlertRuleApiV1AnalyticsAlertRulesRuleIdDelete(ruleId)
+                alertRulesApi.deleteAlertRuleApiV1AnalyticsAlertRulesRuleIdDelete(ruleId)
             }.fold(
                 onSuccess = {
                     performLoadRules()
@@ -204,7 +214,7 @@ class AlertRulesViewModel(
         scope.launch {
             _state.update { it.copy(isSaving = true, dialogError = null) }
             runResultPulseAsync {
-                currentAlertRulesApi.createAlertRuleApiV1AnalyticsAlertRulesPost(
+                alertRulesApi.createAlertRuleApiV1AnalyticsAlertRulesPost(
                     AlertRuleCreate(
                         unitCategory = cleanUnit,
                         thresholdPercentage = threshold,
@@ -256,7 +266,7 @@ class AlertRulesViewModel(
         scope.launch {
             _state.update { it.copy(isSaving = true, dialogError = null) }
             runResultPulseAsync {
-                currentAlertRulesApi.updateAlertRuleApiV1AnalyticsAlertRulesRuleIdPut(
+                alertRulesApi.updateAlertRuleApiV1AnalyticsAlertRulesRuleIdPut(
                     ruleId = ruleId,
                     alertRuleUpdate = AlertRuleUpdate(
                         unitCategory = cleanUnit,

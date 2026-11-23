@@ -73,7 +73,7 @@ class DashboardExportHelperTest {
         assertEquals("", defaultArtifact.filename)
         assertEquals("application/json", defaultArtifact.mimeType)
 
-        val result = DashboardExportHelper.exportDashboard("dash-1")
+        val result = DashboardExportHelper.exportDashboard("dash-1", dashboardsApi = AppContainer.dashboardsApi)
         assertTrue(result.isSuccess)
         val artifact = result.getOrThrow()
         assertEquals("json", artifact.format)
@@ -106,7 +106,7 @@ class DashboardExportHelperTest {
         }
         AppContainer.setHttpClientForTest(client)
 
-        val result = DashboardExportHelper.exportDashboard("dash-1", "csv")
+        val result = DashboardExportHelper.exportDashboard("dash-1", "csv", AppContainer.dashboardsApi)
         assertTrue(result.isSuccess)
         val artifact = result.getOrThrow()
         assertEquals("csv", artifact.format)
@@ -127,7 +127,7 @@ class DashboardExportHelperTest {
         }
         AppContainer.setHttpClientForTest(non2xxClient)
 
-        val result = DashboardExportHelper.exportDashboard("dash-1", "json")
+        val result = DashboardExportHelper.exportDashboard("dash-1", "json", AppContainer.dashboardsApi)
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("Export failed with HTTP"))
 
@@ -135,7 +135,7 @@ class DashboardExportHelperTest {
             throw IllegalStateException("Disk full")
         })
         AppContainer.setHttpClientForTest(errMsgClient)
-        val errMsgResult = DashboardExportHelper.exportDashboard("dash-1", "json")
+        val errMsgResult = DashboardExportHelper.exportDashboard("dash-1", "json", AppContainer.dashboardsApi)
         assertTrue(errMsgResult.isFailure)
         assertEquals("Disk full", errMsgResult.exceptionOrNull()?.message)
 
@@ -143,7 +143,7 @@ class DashboardExportHelperTest {
             throw RuntimeException(null as String?)
         })
         AppContainer.setHttpClientForTest(nullMsgClient)
-        val nullMsgResult = DashboardExportHelper.exportDashboard("dash-1", "json")
+        val nullMsgResult = DashboardExportHelper.exportDashboard("dash-1", "json", AppContainer.dashboardsApi)
         assertTrue(nullMsgResult.isFailure)
         assertEquals("Unknown error occurred", nullMsgResult.exceptionOrNull()?.message)
     }
@@ -169,7 +169,7 @@ class DashboardExportHelperTest {
         val client = HttpClient(mockEngine)
         AppContainer.setHttpClientForTest(client)
 
-        val result = DashboardExportHelper.exportDashboardPdf("dash-1")
+        val result = DashboardExportHelper.exportDashboardPdf("dash-1", AppContainer.dashboardsApi)
         assertTrue(result.isSuccess)
         val artifact = result.getOrThrow()
         assertEquals("pdf", artifact.format)
@@ -190,7 +190,7 @@ class DashboardExportHelperTest {
         }
         AppContainer.setHttpClientForTest(non2xxClient)
 
-        val result = DashboardExportHelper.exportDashboardPdf("dash-1")
+        val result = DashboardExportHelper.exportDashboardPdf("dash-1", AppContainer.dashboardsApi)
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("PDF export failed with HTTP"))
 
@@ -198,7 +198,7 @@ class DashboardExportHelperTest {
             throw IllegalStateException("PDF renderer error")
         })
         AppContainer.setHttpClientForTest(errMsgClient)
-        val errMsgResult = DashboardExportHelper.exportDashboardPdf("dash-1")
+        val errMsgResult = DashboardExportHelper.exportDashboardPdf("dash-1", AppContainer.dashboardsApi)
         assertTrue(errMsgResult.isFailure)
         assertEquals("PDF renderer error", errMsgResult.exceptionOrNull()?.message)
 
@@ -206,7 +206,7 @@ class DashboardExportHelperTest {
             throw RuntimeException(null as String?)
         })
         AppContainer.setHttpClientForTest(nullMsgClient)
-        val nullMsgResult = DashboardExportHelper.exportDashboardPdf("dash-1")
+        val nullMsgResult = DashboardExportHelper.exportDashboardPdf("dash-1", AppContainer.dashboardsApi)
         assertTrue(nullMsgResult.isFailure)
         assertEquals("Unknown error occurred", nullMsgResult.exceptionOrNull()?.message)
     }
@@ -216,13 +216,11 @@ class DashboardExportHelperTest {
      */
     @Test
     fun testSaveExportedFile() {
-        AppContainer.keyValueStorage = null
-        val resNoStorage = DashboardExportHelper.saveExportedFile("test.json", "{}")
+        val resNoStorage = DashboardExportHelper.saveExportedFile("test.json", "{}", null)
         assertTrue(resNoStorage.isSuccess)
 
         val storage = io.healthplatform.pulsequery.database.KeyValueStorage(null)
-        AppContainer.keyValueStorage = storage
-        val resWithStorage = DashboardExportHelper.saveExportedFile("test.json", "{\"a\":1}")
+        val resWithStorage = DashboardExportHelper.saveExportedFile("test.json", "{\"a\":1}", storage)
         assertTrue(resWithStorage.isSuccess)
         assertEquals("{\"a\":1}", storage.getResult("export_test.json").getOrNull())
 
@@ -233,8 +231,7 @@ class DashboardExportHelperTest {
                 )
             }
         }
-        AppContainer.keyValueStorage = failingStorage
-        val resThrowing = DashboardExportHelper.saveExportedFile("fail.json", "{}")
+        val resThrowing = DashboardExportHelper.saveExportedFile("fail.json", "{}", failingStorage)
         assertTrue(resThrowing.isFailure)
     }
 }

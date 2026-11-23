@@ -1,21 +1,22 @@
 /**
- * @fileoverview Generated OpenAPI model for Hospital Analytics Platform.
+ * @fileoverview Generated OpenAPI artifact for Hospital Analytics Platform.
  */
+
 export {};
 
 /**
- * Severity classification constants for bed occupancy alerts.
+ * Severity classification for bed occupancy alerts.
  */
 export const AlertSeverity = {
-  /** Informational severity level. */
+  /** Enumerated value `'INFO'`. */
   Info: 'INFO',
-  /** Warning severity level. */
+  /** Enumerated value `'WARNING'`. */
   Warning: 'WARNING',
-  /** Critical severity level. */
+  /** Enumerated value `'CRITICAL'`. */
   Critical: 'CRITICAL',
 } as const;
 
 /**
- * Union type of supported bed occupancy alert severity strings.
+ * Union type of supported `AlertSeverity` literal values.
  */
 export type AlertSeverity = (typeof AlertSeverity)[keyof typeof AlertSeverity];

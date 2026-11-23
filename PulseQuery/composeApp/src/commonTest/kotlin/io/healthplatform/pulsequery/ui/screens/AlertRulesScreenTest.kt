@@ -56,8 +56,8 @@ class AlertRulesScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
     /**
      * Executes create alert rules client.
      *
-     * @param mode Mode input.
-     * @return Resulting create alert rules client value.
+     * @param mode Target mode (`String`) supplied to this operation.
+     * @return Computed `HttpClient` produced by create alert rules client.
      */
     private fun createAlertRulesClient(mode: String = "normal"): HttpClient {
         val engine = createUnconfinedMockEngine { request ->

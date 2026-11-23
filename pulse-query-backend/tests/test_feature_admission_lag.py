@@ -98,5 +98,6 @@ def test_admission_lag_first_appearance_logic(
   avg_lag = row[1]
 
   assert service == "Trauma"
+  assert isinstance(avg_lag, (int, float))
   # P1 Lag: 13h, P2 Lag: 11h -> Avg 12h
   assert abs(avg_lag - 12.0) < 0.1

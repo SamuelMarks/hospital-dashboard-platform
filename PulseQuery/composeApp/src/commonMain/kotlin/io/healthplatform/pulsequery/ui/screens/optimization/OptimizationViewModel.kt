@@ -19,6 +19,7 @@ import io.healthplatform.pulsequery.api.models.OptimizationSessionCreate
 import io.healthplatform.pulsequery.api.models.OptimizationSessionResponse
 import io.healthplatform.pulsequery.api.models.OptimizationSolutionPayload
 import io.healthplatform.pulsequery.api.models.OptimizationSolveRequest
+import io.healthplatform.pulsequery.api.models.OptimizationUseCase
 import io.healthplatform.pulsequery.api.models.QuickActionDefinitionSchema
 import io.healthplatform.pulsequery.api.models.QuickActionExecutionRequest
 import io.healthplatform.pulsequery.api.models.QuickActionExecutionResponse
@@ -32,7 +33,7 @@ import io.healthplatform.pulsequery.core.model.QuickActionId
 import io.healthplatform.pulsequery.core.model.SurveyScore
 import io.healthplatform.pulsequery.core.result.andThenSus
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
 import io.healthplatform.pulsequery.ml.LiteRtModelDescriptor
 import io.healthplatform.pulsequery.ml.LiteRtModelManager
 import kotlinx.coroutines.CoroutineScope
@@ -88,25 +89,19 @@ data class OptimizationUiState(
  * and UX survey submissions using `Result`-based error handling.
  *
  * @property scope Coroutine scope used for asynchronous requests.
- * @property optimizationApi Optional explicit [OptimizationApi] client override.
- * @property liteRtManager Optional explicit [LiteRtModelManager] instance override.
+ * @property dependencies Constructor-injected [AppDependencies] container providing optimization API and LiteRT manager.
+ * @property optimizationApi [OptimizationApi] client for hospital operations optimization endpoints.
+ * @property liteRtManager [LiteRtModelManager] instance for on-device INT4 model hot-loading.
  * @param initialState Initial [OptimizationUiState] to seed the ViewModel.
  */
 class OptimizationViewModel(
     private val scope: CoroutineScope,
-    private val optimizationApi: OptimizationApi? = null,
-    private val liteRtManager: LiteRtModelManager? = null,
+    private val dependencies: AppDependencies,
+    private val optimizationApi: OptimizationApi = dependencies.optimizationApi,
+    private val liteRtManager: LiteRtModelManager = dependencies.liteRtModelManager,
     initialState: OptimizationUiState = OptimizationUiState()
 ) {
-    /** Current api property. */
-    private val currentApi: OptimizationApi
-        get() = optimizationApi ?: AppContainer.optimizationApi
-
-    /** Current lite rt property. */
-    private val currentLiteRt: LiteRtModelManager
-        get() = liteRtManager ?: AppContainer.liteRtModelManager
-
-    /** State property. */
+    /** Backing mutable state flow holding the active [OptimizationUiState]. */
     private val _state = MutableStateFlow(initialState)
 
     /** Reactive [StateFlow] of the current [OptimizationUiState]. */
@@ -130,12 +125,12 @@ class OptimizationViewModel(
     suspend fun performInitializeWorkspace(): Result<Unit> {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         return runResultPulseAsync {
-            currentApi.getOptimizationInstitutionsApiV1OptimizationInstitutionsGet().andThenSus { insts ->
-                currentApi.getOptimizationModelCompendiumApiV1OptimizationModelsGet().andThenSus { mods ->
-                    currentApi.getOptimizationQuickActionsApiV1OptimizationQuickActionsGet(
+            optimizationApi.getOptimizationInstitutionsApiV1OptimizationInstitutionsGet().andThenSus { insts ->
+                optimizationApi.getOptimizationModelCompendiumApiV1OptimizationModelsGet().andThenSus { mods ->
+                    optimizationApi.getOptimizationQuickActionsApiV1OptimizationQuickActionsGet(
                         useCase = _state.value.selectedUseCase.wireValue
                     ).andThenSus { qas ->
-                        currentApi.solveOptimizationStatelessApiV1OptimizationSolvePost(
+                        optimizationApi.solveOptimizationStatelessApiV1OptimizationSolvePost(
                             OptimizationSolveRequest(
                                 useCase = toRequestUseCase(_state.value.selectedUseCase),
                                 institutionId = _state.value.selectedInstitutionId.value,
@@ -232,7 +227,7 @@ class OptimizationViewModel(
      * @return [Result] wrapping the activated [LiteRtModelDescriptor].
      */
     fun hotLoadLiteRtModel(modelId: String): Result<LiteRtModelDescriptor> {
-        val res = currentLiteRt.hotLoadModelResult(modelId)
+        val res = liteRtManager.hotLoadModelResult(modelId)
         res.fold(
             onSuccess = { descriptor ->
                 _state.update {
@@ -272,12 +267,8 @@ class OptimizationViewModel(
     suspend fun performExecuteQuickAction(actionId: QuickActionId): Result<QuickActionExecutionResponse> {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         return runResultPulseAsync {
-            val reqUseCase = when (_state.value.selectedUseCase) {
-                OptimizationUseCaseType.SERVICE_UNIT -> QuickActionExecutionRequest.UseCase.service_unit
-                OptimizationUseCaseType.SURGICAL_SCHEDULING -> QuickActionExecutionRequest.UseCase.surgical_scheduling
-                OptimizationUseCaseType.STAFFING_OPTIMIZATION -> QuickActionExecutionRequest.UseCase.staffing_optimization
-            }
-            currentApi.executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost(
+            val reqUseCase = toRequestUseCase(_state.value.selectedUseCase)
+            optimizationApi.executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost(
                 actionId = actionId.value,
                 quickActionExecutionRequest = QuickActionExecutionRequest(
                     institutionId = _state.value.selectedInstitutionId.value,
@@ -331,12 +322,8 @@ class OptimizationViewModel(
         return runResultPulseAsync {
             val existingSession = current.activeSession
             if (existingSession == null) {
-                val createUseCase = when (current.selectedUseCase) {
-                    OptimizationUseCaseType.SERVICE_UNIT -> OptimizationSessionCreate.UseCase.service_unit
-                    OptimizationUseCaseType.SURGICAL_SCHEDULING -> OptimizationSessionCreate.UseCase.surgical_scheduling
-                    OptimizationUseCaseType.STAFFING_OPTIMIZATION -> OptimizationSessionCreate.UseCase.staffing_optimization
-                }
-                currentApi.createOptimizationSessionApiV1OptimizationSessionsPost(
+                val createUseCase = toRequestUseCase(current.selectedUseCase)
+                optimizationApi.createOptimizationSessionApiV1OptimizationSessionsPost(
                     OptimizationSessionCreate(
                         useCase = createUseCase,
                         institutionId = current.selectedInstitutionId.value,
@@ -355,7 +342,7 @@ class OptimizationViewModel(
                         }
                         Result.success(created.latestSolution)
                     } else {
-                        currentApi.solveOptimizationStatelessApiV1OptimizationSolvePost(
+                        optimizationApi.solveOptimizationStatelessApiV1OptimizationSolvePost(
                             OptimizationSolveRequest(
                                 useCase = toRequestUseCase(current.selectedUseCase),
                                 institutionId = current.selectedInstitutionId.value,
@@ -376,7 +363,7 @@ class OptimizationViewModel(
                     }
                 }
             } else {
-                currentApi.iterateOptimizationSessionApiV1OptimizationSessionsSessionIdIteratePost(
+                optimizationApi.iterateOptimizationSessionApiV1OptimizationSessionsSessionIdIteratePost(
                     sessionId = existingSession.id,
                     optimizationIterationRequest = OptimizationIterationRequest(
                         prompt = cleanedPrompt,
@@ -438,7 +425,7 @@ class OptimizationViewModel(
      */
     suspend fun performLoadCompendiumAndFederation(): Result<Unit> {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
-        return OptimizationFederationHelper.fetchCompendiumAndFederation(currentApi).map { (comp, fed) ->
+        return OptimizationFederationHelper.fetchCompendiumAndFederation(optimizationApi).map { (comp, fed) ->
             _state.update {
                 it.copy(modelComparison = comp, federatedStatus = fed, isLoading = false, errorMessage = null)
             }
@@ -464,7 +451,7 @@ class OptimizationViewModel(
      */
     suspend fun performRunFederatedRound(dpEpsilon: Double = 2.0): Result<FederatedAggregationResponse> {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
-        return OptimizationFederationHelper.executeFederatedRound(currentApi, dpEpsilon).onSuccess { fed ->
+        return OptimizationFederationHelper.executeFederatedRound(optimizationApi, dpEpsilon).onSuccess { fed ->
             _state.update { it.copy(federatedStatus = fed, isLoading = false, errorMessage = null) }
         }.onFailure { err ->
             _state.update { it.copy(isLoading = false, errorMessage = err.toUiMessage(UiErrorKey.OPTIMIZATION_FAILED)) }
@@ -487,7 +474,7 @@ class OptimizationViewModel(
         feedback: String
     ): Result<Unit> {
         return OptimizationFederationHelper.sendUserSurvey(
-            api = currentApi,
+            api = optimizationApi,
             state = _state.value,
             scores = Triple(scoreManual, scoreTech, scoreInterp),
             feedback = feedback
@@ -499,15 +486,15 @@ class OptimizationViewModel(
     }
 
     /**
-     * Maps a UI [OptimizationUseCaseType] enum value to the OpenAPI [OptimizationSolveRequest.UseCase] wire enum.
+     * Maps a UI [OptimizationUseCaseType] enum value to the OpenAPI [OptimizationUseCase] wire enum.
      *
      * @param uc Selected [OptimizationUseCaseType].
-     * @return Corresponding [OptimizationSolveRequest.UseCase] wire value.
+     * @return Corresponding [OptimizationUseCase] wire value.
      */
-    private fun toRequestUseCase(uc: OptimizationUseCaseType): OptimizationSolveRequest.UseCase =
+    private fun toRequestUseCase(uc: OptimizationUseCaseType): OptimizationUseCase =
         when (uc) {
-            OptimizationUseCaseType.SERVICE_UNIT -> OptimizationSolveRequest.UseCase.service_unit
-            OptimizationUseCaseType.SURGICAL_SCHEDULING -> OptimizationSolveRequest.UseCase.surgical_scheduling
-            OptimizationUseCaseType.STAFFING_OPTIMIZATION -> OptimizationSolveRequest.UseCase.staffing_optimization
+            OptimizationUseCaseType.SERVICE_UNIT -> OptimizationUseCase.service_unit
+            OptimizationUseCaseType.SURGICAL_SCHEDULING -> OptimizationUseCase.surgical_scheduling
+            OptimizationUseCaseType.STAFFING_OPTIMIZATION -> OptimizationUseCase.staffing_optimization
         }
 }

@@ -72,7 +72,7 @@ export interface ConfirmDialogData {
 })
 export class ConfirmDialogComponent {
   /** Localized fallback label when `data.confirmJson` is omitted. */
-  readonly defaultConfirmLabel = $localize`Confirm`;
+  readonly defaultConfirmLabel = $localize`:@@msg_confirm_2a1a6c:Confirm`;
   /** Injected dialog configuration data specifying the title, message, and button styling. */
   public data = inject<ConfirmDialogData>(MAT_DIALOG_DATA);
   /** Reference to the active Material dialog instance. */

@@ -200,6 +200,8 @@ describe('SystemDiagnosticsDialogComponent', () => {
   it('should handle fetchDiagnostics with no troubleshooting guides', () => {
     mockService.getDiagnostics.mockReturnValueOnce(of({}));
     component.fetchDiagnostics();
+    expect(mockService.getDiagnostics).toHaveBeenCalled();
+    expect(component.troubleshootingGuides()).toEqual([]);
   });
 
   it('should handle reingest success with empty message fallback', () => {

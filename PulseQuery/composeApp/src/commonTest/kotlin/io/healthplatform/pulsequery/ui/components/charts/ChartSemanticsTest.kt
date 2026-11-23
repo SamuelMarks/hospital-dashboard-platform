@@ -3,11 +3,18 @@
  */
 package io.healthplatform.pulsequery.ui.components.charts
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import io.healthplatform.pulsequery.testing.assertSemanticsTreeAccessibility
 import kotlin.test.Test
 
 /**
@@ -30,7 +37,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         onNodeWithContentDescription(expectedDesc).assertExists()
     }
 
-    /** Verifies bar chart empty data. */
+    /** Verifies bar chart empty data renders zero toggle controls. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testBarChartEmptyData() = runComposeUiTest {
@@ -39,32 +46,47 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
                 BarChart(data = emptyList())
             }
         }
+        onNodeWithTag("bar_chart_table_toggle").assertDoesNotExist()
     }
 
-    /** Verifies line chart semantics. */
+    /** Verifies line chart semantics and accessible 48.dp data-table toggle. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testLineChartSemantics() = runComposeUiTest {
         val data = listOf("X" to 5f, "Y" to 15f)
         setContent {
             MaterialTheme {
-                LineChart(data = data)
+                Box(modifier = Modifier.size(400.dp, 300.dp)) {
+                    LineChart(data = data)
+                }
             }
         }
 
+        assertSemanticsTreeAccessibility(requireHeading = false)
         val expectedDesc = "Line chart with 2 items: X: ${5f}, Y: ${15f}"
+        onNodeWithContentDescription(expectedDesc).assertExists()
+
+        // Toggle accessible tabular view on and off
+        onNodeWithTag("line_chart_table_toggle").performClick()
+        onNodeWithText("Metric / Label").assertExists()
+        onNodeWithText("Hide Data Table").assertExists()
+        onNodeWithTag("line_chart_table_toggle").performClick()
         onNodeWithContentDescription(expectedDesc).assertExists()
     }
 
-    /** Verifies line chart empty data. */
+    /** Verifies line chart empty data and single-point spacing branch. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testLineChartEmptyData() = runComposeUiTest {
         setContent {
             MaterialTheme {
-                LineChart(data = emptyList())
+                Box(modifier = Modifier.size(300.dp, 200.dp)) {
+                    LineChart(data = emptyList())
+                    LineChart(data = listOf("Single" to 8f))
+                }
             }
         }
+        onNodeWithContentDescription("Line chart with 1 items: Single: ${8f}").assertExists()
     }
 
     /** Verifies pie chart semantics. */
@@ -85,7 +107,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         onNodeWithText("SURG").assertExists()
     }
 
-    /** Verifies pie chart empty data. */
+    /** Verifies pie chart empty data renders zero toggle controls. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testPieChartEmptyData() = runComposeUiTest {
@@ -94,6 +116,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
                 PieChart(data = emptyList())
             }
         }
+        onNodeWithTag("pie_chart_table_toggle").assertDoesNotExist()
     }
 
     /** Verifies metric card semantics single value. */
@@ -130,7 +153,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
         onNodeWithText("12").assertExists()
     }
 
-    /** Verifies metric card empty data. */
+    /** Verifies metric card empty data renders no metric labels. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testMetricCardEmptyData() = runComposeUiTest {
@@ -139,6 +162,7 @@ class ChartSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest(
                 MetricCard(data = emptyList())
             }
         }
+        onNodeWithText("Total Census").assertDoesNotExist()
     }
 
     /** Verifies table view semantics. */

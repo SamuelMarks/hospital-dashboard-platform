@@ -205,7 +205,7 @@ export class AnalyticsComponent implements OnInit {
   readonly sourceFilter = signal('all');
 
   /** Localized tooltip fallback when a row has no SQL snippet. */
-  readonly noSqlTooltip = $localize`No SQL snippet`;
+  readonly noSqlTooltip = $localize`:@@msg_no_sql_snippet_655349:No SQL snippet`;
 
   /** Table column order. */
   readonly displayedColumns = ['query', 'sql', 'llm', 'source', 'user', 'score', 'time'];
@@ -322,7 +322,9 @@ export class AnalyticsComponent implements OnInit {
         },
         error: (err: unknown) => {
           console.error(err);
-          this.error.set($localize`Failed to load analytics. Please try again.`);
+          this.error.set(
+            $localize`:@@msg_failed_to_load_analytics_please_fb4c60:Failed to load analytics. Please try again.`,
+          );
         },
       });
   }
@@ -353,7 +355,9 @@ export class AnalyticsComponent implements OnInit {
    * @returns Human-readable selection status label.
    */
   scoreLabel(row: LlmAnalyticsRow): string {
-    return row.is_selected ? $localize`Selected` : $localize`Not selected`;
+    return row.is_selected
+      ? $localize`:@@msg_selected_88da93:Selected`
+      : $localize`:@@msg_not_selected_2d73b4:Not selected`;
   }
 
   /**
@@ -363,6 +367,8 @@ export class AnalyticsComponent implements OnInit {
    * @returns Human-readable arena source label.
    */
   sourceLabel(row: LlmAnalyticsRow): string {
-    return row.source === 'ai' ? $localize`AI Arena` : $localize`Chat Arena`;
+    return row.source === 'ai'
+      ? $localize`:@@msg_ai_arena_a5ffa9:AI Arena`
+      : $localize`:@@msg_chat_arena_f620db:Chat Arena`;
   }
 }

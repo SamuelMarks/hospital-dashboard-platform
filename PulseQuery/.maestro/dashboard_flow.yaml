@@ -2,24 +2,23 @@ appId: io.healthplatform.pulsequery
 ---
 - launchApp
 - extendedWaitUntil:
-    visible: "Dashboard"
+    visible: "Select Dashboard"
     timeout: 20000
-- tapOn: "Dashboard"
-- tapOn:
-    text: "Create Dashboard"
-    optional: true
-- tapOn:
-    text: "Select Dashboard"
-    optional: true
-- tapOn:
-    text: "Create New Dashboard..."
-    optional: true
+- tapOn: "Select Dashboard"
+- extendedWaitUntil:
+    visible: "Create New Dashboard..."
+    timeout: 10000
+- tapOn: "Create New Dashboard..."
 - extendedWaitUntil:
     visible: "Dashboard Name"
     timeout: 15000
 - tapOn: "Dashboard Name"
 - inputText: "Operations Metrics"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn: "Create"
 - extendedWaitUntil:
     visible: "Operations Metrics"
@@ -30,5 +29,5 @@ appId: io.healthplatform.pulsequery
     timeout: 15000
 - tapOn: "Back"
 - extendedWaitUntil:
-    visible: "Dashboards"
+    visible: "Add Widget"
     timeout: 15000

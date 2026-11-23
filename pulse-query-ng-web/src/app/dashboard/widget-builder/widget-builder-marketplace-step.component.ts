@@ -207,6 +207,6 @@ export class WidgetBuilderMarketplaceStepComponent {
    * @returns Localized ARIA label string.
    */
   getTemplateAriaLabel(t: TemplateResponse): string {
-    return $localize`Select template: ${t.title} ${t.category || ''} ${t.description || ''}`.trim();
+    return $localize`:@@msg_select_template_d7f14f:Select template: ${t.title} ${t.category || ''} ${t.description || ''}`.trim();
   }
 }

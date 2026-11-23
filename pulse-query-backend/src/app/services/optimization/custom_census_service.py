@@ -17,6 +17,7 @@ import csv
 import io
 import re
 
+import jax
 import jax.numpy as jnp
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
@@ -344,13 +345,14 @@ def calibrate_and_solve_custom_census_result(
     return rows_res
 
   clean_name, derived_profile, baseline_matrix = _build_custom_profile_and_matrix(request.hospital_name, rows_res.value)
-  solve_res = _solve_custom_service_unit_lp(derived_profile, baseline_matrix, request.prompt or "")
-  if isinstance(solve_res, Err):
-    return solve_res
-  solution, service_demands = solve_res.value
+  with jax.enable_x64(True):
+    solve_res = _solve_custom_service_unit_lp(derived_profile, baseline_matrix, request.prompt or "")
+    if isinstance(solve_res, Err):
+      return solve_res
+    solution, service_demands = solve_res.value
 
-  demand_vec = jnp.asarray([service_demands[s] for s in derived_profile.clinical_services], dtype=jnp.float64)
-  lora_norm = round(float(jnp.linalg.norm(demand_vec / jnp.maximum(jnp.sum(demand_vec), 1.0))), 4)
+    demand_vec = jnp.asarray([service_demands[s] for s in derived_profile.clinical_services], dtype=jnp.float64)
+    lora_norm = round(float(jnp.linalg.norm(demand_vec / jnp.maximum(jnp.sum(demand_vec), 1.0))), 4)
   footprint = estimate_hospital_operational_footprint(derived_profile.total_licensed_beds)
 
   return Ok(

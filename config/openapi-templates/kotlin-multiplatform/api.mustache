@@ -62,7 +62,7 @@ import kotlinx.serialization.json.Json
     /**
      * {{summary}}
      * {{notes}}
-     {{#allParams}}* @param {{{paramName}}} {{description}}{{^required}} (optional{{#defaultValue}}, default to {{{.}}}{{/defaultValue}}){{/required}}
+     {{#allParams}}* @param {{{paramName}}} {{#description}}{{{.}}}{{/description}}{{^description}}Request parameter `{{{paramName}}}` (`{{{dataType}}}`) passed to [{{operationId}}].{{/description}}{{^required}} (optional{{#defaultValue}}, default to {{{.}}}{{/defaultValue}}){{/required}}
      {{/allParams}}* @return Result<{{#returnType}}{{{returnType}}}{{/returnType}}{{^returnType}}Unit{{/returnType}}>
      */
     open suspend fun {{operationId}}({{#allParams}}{{{paramName}}}: {{{dataType}}}{{^required}}? = {{#defaultValue}}{{{.}}}{{/defaultValue}}{{^defaultValue}}null{{/defaultValue}}{{/required}}{{^-last}}, {{/-last}}{{/allParams}}): Result<{{#returnType}}{{{returnType}}}{{/returnType}}{{^returnType}}Unit{{/returnType}}> {
@@ -70,21 +70,21 @@ import kotlinx.serialization.json.Json
 
         val localVariableBody = {{#hasBodyParam}}{{#bodyParam}}{{{paramName}}}{{/bodyParam}}{{/hasBodyParam}}{{^hasBodyParam}}{{#hasFormParams}}{{#isMultipart}}formData {
             {{#formParams}}
-            {{{paramName}}}?.apply { append("{{{baseName}}}", {{{paramName}}}) }
+            {{#required}}append("{{{baseName}}}", {{{paramName}}}){{/required}}{{^required}}{{{paramName}}}?.apply { append("{{{baseName}}}", {{{paramName}}}) }{{/required}}
             {{/formParams}}
         }{{/isMultipart}}{{^isMultipart}}ParametersBuilder().also {
             {{#formParams}}
-            {{{paramName}}}?.apply { it.append("{{{baseName}}}", {{{paramName}}}.toString()) }
+            {{#required}}it.append("{{{baseName}}}", {{{paramName}}}.toString()){{/required}}{{^required}}{{{paramName}}}?.apply { it.append("{{{baseName}}}", {{{paramName}}}.toString()) }{{/required}}
             {{/formParams}}
         }.build(){{/isMultipart}}{{/hasFormParams}}{{^hasFormParams}}io.ktor.client.utils.EmptyContent{{/hasFormParams}}{{/hasBodyParam}}
 
         val localVariableQuery = mutableMapOf<String, List<String>>()
         {{#queryParams}}
-        {{{paramName}}}?.apply { localVariableQuery["{{baseName}}"] = {{#isContainer}}toMultiValue(this, "{{collectionFormat}}"){{/isContainer}}{{^isContainer}}listOf("${{{paramName}}}"){{/isContainer}} }
+        {{#required}}localVariableQuery["{{baseName}}"] = {{#isContainer}}toMultiValue(this, "{{collectionFormat}}"){{/isContainer}}{{^isContainer}}listOf("${{{paramName}}}"){{/isContainer}}{{/required}}{{^required}}{{{paramName}}}?.apply { localVariableQuery["{{baseName}}"] = {{#isContainer}}toMultiValue(this, "{{collectionFormat}}"){{/isContainer}}{{^isContainer}}listOf("${{{paramName}}}"){{/isContainer}} }{{/required}}
         {{/queryParams}}
         val localVariableHeaders = mutableMapOf<String, String>()
         {{#headerParams}}
-        {{{paramName}}}?.apply { localVariableHeaders["{{baseName}}"] = {{#isContainer}}this.joinToString(separator = collectionDelimiter("{{collectionFormat}}")){{/isContainer}}{{^isContainer}}this.toString(){{/isContainer}} }
+        {{#required}}localVariableHeaders["{{baseName}}"] = {{#isContainer}}{{{paramName}}}.joinToString(separator = collectionDelimiter("{{collectionFormat}}")){{/isContainer}}{{^isContainer}}{{{paramName}}}.toString(){{/isContainer}}{{/required}}{{^required}}{{{paramName}}}?.apply { localVariableHeaders["{{baseName}}"] = {{#isContainer}}this.joinToString(separator = collectionDelimiter("{{collectionFormat}}")){{/isContainer}}{{^isContainer}}this.toString(){{/isContainer}} }{{/required}}
         {{/headerParams}}
 
         val localVariableConfig = RequestConfig<Unit>(

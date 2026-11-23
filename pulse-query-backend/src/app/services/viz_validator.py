@@ -8,12 +8,20 @@ to a requested dashboard visualization representation.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+import math
+from typing import TYPE_CHECKING
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
-from app.schemas.json_types import JsonValue
 from app.schemas.widget import normalize_visualization_type
+
+if TYPE_CHECKING:
+  from collections.abc import Mapping, Sequence
+
+  from app.schemas.json_types import JsonValue
+
+_MIN_TWO_COLS = 2
+_MIN_HEATMAP_COLS = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,7 +73,7 @@ def coerce_finite_float(val: JsonValue) -> float | None:
     return None
   if isinstance(val, (int, float)):
     f_val = float(val)
-    return f_val if f_val == f_val and f_val not in (float("inf"), float("-inf")) else None
+    return f_val if math.isfinite(f_val) else None
   if isinstance(val, str):
     trimmed = val.strip()
     if trimmed.endswith("%"):
@@ -74,7 +82,7 @@ def coerce_finite_float(val: JsonValue) -> float | None:
       return None
     try:
       f_val = float(trimmed)
-      return f_val if f_val == f_val and f_val not in (float("inf"), float("-inf")) else None
+      return f_val if math.isfinite(f_val) else None
     except ValueError:
       return None
   return None
@@ -152,7 +160,7 @@ def _validate_pie_dataset(
   Returns:
       AppResult[VizCompatibilityReport]: `Ok(VizCompatibilityReport)` or `Err(AppError)`.
   """
-  if len(columns) < 2:
+  if len(columns) < _MIN_TWO_COLS:
     return Err(
       AppError(
         code=ErrorCode.VALIDATION_ERROR,
@@ -220,7 +228,7 @@ def _validate_xy_chart_dataset(
   Returns:
       AppResult[VizCompatibilityReport]: `Ok(VizCompatibilityReport)` or `Err(AppError)`.
   """
-  if len(columns) < 2:
+  if len(columns) < _MIN_TWO_COLS:
     return Err(
       AppError(
         code=ErrorCode.VALIDATION_ERROR,
@@ -244,7 +252,7 @@ def _validate_xy_chart_dataset(
         details={"viz_code": "INCOMPATIBLE_NON_NUMERIC_Y_AXIS", "suggested": ["table"]},
       )
     )
-  if norm_viz == "line_chart" and len(data) < 2:
+  if norm_viz == "line_chart" and len(data) < _MIN_TWO_COLS:
     return Err(
       AppError(
         code=ErrorCode.VALIDATION_ERROR,
@@ -272,9 +280,9 @@ def _validate_heatmap_dataset(
   Returns:
       AppResult[VizCompatibilityReport]: `Ok(VizCompatibilityReport)` or `Err(AppError)`.
   """
-  if len(columns) < 3:
+  if len(columns) < _MIN_HEATMAP_COLS:
     suggested: list[JsonValue] = (
-      ["bar_chart", "pie_chart", "table"] if len(columns) == 2 else ["metric", "scalar", "table"]
+      ["bar_chart", "pie_chart", "table"] if len(columns) == _MIN_TWO_COLS else ["metric", "scalar", "table"]
     )
     return Err(
       AppError(
@@ -293,7 +301,10 @@ def _validate_heatmap_dataset(
   val_col = (
     raw_y
     if isinstance(raw_y, str) and raw_y in columns
-    else next((c for c in columns if c.lower() == "net_bottleneck"), columns[-1] if len(columns) > 3 else columns[2])
+    else next(
+      (c for c in columns if c.lower() == "net_bottleneck"),
+      columns[-1] if len(columns) > _MIN_HEATMAP_COLS else columns[2],
+    )
   )
   if not any(coerce_finite_float(row.get(val_col)) is not None for row in data):
     return Err(

@@ -162,15 +162,18 @@ async def generate_sql_comparison(
 async def create_sql_generation_job(
   request: SQLGenerationRequest,
   current_user: Annotated[User, Depends(deps.get_current_user)],
+  db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ExperimentJobResponse:
   """
-  Dispatches an asynchronous Multi-LLM Arena SQL generation job and immediately returns
+  Dispatches an asynchronous Multi-LLM Arena SQL generation job persisted in PostgreSQL and
 
-  a `'pending'` `ExperimentJobResponse` for polling via `GET /api/v1/ai/generate/jobs/{job_id}`.
+  returns a `'pending'` `ExperimentJobResponse` for polling via `/api/v1/ai/generate/jobs/{job_id}`
+  or `/api/v1/ai/experiments/{job_id}`.
 
   Args:
       request (SQLGenerationRequest): The prompt payload.
       current_user (User): Authenticated user.
+      db (AsyncSession): Active PostgreSQL session for persisting the `ExperimentJob` row.
 
   Returns:
       ExperimentJobResponse: Job record with `job_id` and `status='pending'`.
@@ -178,6 +181,7 @@ async def create_sql_generation_job(
   res = await sql_generator.create_arena_experiment_job_result(
     user_query=request.prompt,
     user=current_user,
+    db=db,
   )
   return unwrap_or_raise_http(res)
 
@@ -186,20 +190,43 @@ async def create_sql_generation_job(
 async def get_sql_generation_job(
   job_id: UUID,
   current_user: Annotated[User, Depends(deps.get_current_user)],
+  db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ExperimentJobResponse:
   """
-  Polls the status of an asynchronous Multi-LLM Arena SQL generation job until `status`
+  Polls the PostgreSQL-persisted status of an asynchronous Multi-LLM Arena SQL generation job
 
-  transitions from `'pending'` to `'complete'` (returning the `experiment` record).
+  until `status` transitions from `'pending'` to `'complete'` (returning the `experiment` record).
 
   Args:
       job_id (UUID): Target Arena generation job UUID.
       current_user (User): Authenticated user.
+      db (AsyncSession): Active PostgreSQL session.
 
   Returns:
       ExperimentJobResponse: Current job status and completed `ExperimentResponse` when ready.
   """
-  res = await sql_generator.get_arena_experiment_job_result(job_id=job_id, user=current_user)
+  res = await sql_generator.get_arena_experiment_job_result(job_id=job_id, user=current_user, db=db)
+  return unwrap_or_raise_http(res)
+
+
+@router.get("/experiments/{job_id}", response_model=ExperimentJobResponse)
+async def get_experiment_job(
+  job_id: UUID,
+  current_user: Annotated[User, Depends(deps.get_current_user)],
+  db: Annotated[AsyncSession, Depends(get_db)],
+) -> ExperimentJobResponse:
+  """
+  Polls an asynchronous Multi-LLM Arena experiment job by `job_id` from PostgreSQL across Uvicorn workers.
+
+  Args:
+      job_id (UUID): Target Arena experiment job UUID.
+      current_user (User): Authenticated user.
+      db (AsyncSession): Active PostgreSQL session.
+
+  Returns:
+      ExperimentJobResponse: Current job status and completed `ExperimentResponse` when ready.
+  """
+  res = await sql_generator.get_arena_experiment_job_result(job_id=job_id, user=current_user, db=db)
   return unwrap_or_raise_http(res)
 
 

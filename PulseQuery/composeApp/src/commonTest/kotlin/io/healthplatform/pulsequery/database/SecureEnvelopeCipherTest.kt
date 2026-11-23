@@ -39,8 +39,10 @@ class SecureEnvelopeCipherTest {
         val emptyEnc = SecureEnvelopeCipher.encrypt(key, "empty", "").getOrNull().orEmpty()
         assertEquals("", SecureEnvelopeCipher.decrypt(key, "empty", emptyEnc).getOrNull())
 
-        // Empty master key rejected on both encrypt and decrypt
+        // Empty master key or invalid IV length rejected on encrypt/decrypt
         assertTrue(SecureEnvelopeCipher.encrypt(ByteArray(0), "k", "v").isFailure)
+        assertTrue(SecureEnvelopeCipher.encryptWithIv(key, "k", "v", ByteArray(8)).isFailure)
+        assertTrue(SecureEnvelopeCipher.encryptWithIv(ByteArray(16), "k", "v", ByteArray(12)).isFailure)
         assertTrue(SecureEnvelopeCipher.decrypt(ByteArray(0), "k", envelope).isFailure)
 
         // Missing enc:v1: prefix
@@ -49,16 +51,98 @@ class SecureEnvelopeCipherTest {
         // Malformed segment count
         assertTrue(SecureEnvelopeCipher.decrypt(key, "auth_token", "enc:v1:onlytwo.parts").isFailure)
 
-        // Invalid base64 in each segment
+        // Invalid base64 and invalid IV/tag byte lengths in each segment
         assertTrue(SecureEnvelopeCipher.decrypt(key, "auth_token", "enc:v1:!!!.YWJj.YWJj").isFailure)
         assertTrue(SecureEnvelopeCipher.decrypt(key, "auth_token", "enc:v1:YWJj.!!!.YWJj").isFailure)
         assertTrue(SecureEnvelopeCipher.decrypt(key, "auth_token", "enc:v1:YWJj.YWJj.!!!").isFailure)
+        // Short 3-byte IV ("YWJj") vs valid 12-byte IV ("AAAAAAAAAAAAAAAA" -> 12 bytes) with invalid ciphertext or short tag
+        assertTrue(SecureEnvelopeCipher.decrypt(key, "auth_token", "enc:v1:YWJj.YWJj.YWJj").isFailure)
+        assertTrue(SecureEnvelopeCipher.decrypt(key, "auth_token", "enc:v1:AAAAAAAAAAAAAAAA.!!!.YWJj").isFailure)
+        assertTrue(SecureEnvelopeCipher.decrypt(key, "auth_token", "enc:v1:AAAAAAAAAAAAAAAA.YWJj.YWJj").isFailure)
+
+        // Official FIPS-197 Appendix C.3 AES-256 known-answer test vector
+        val fipsKey = ByteArray(32) { it.toByte() }
+        val fipsPlain = byteArrayOf(
+            0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+            0x88.toByte(), 0x99.toByte(), 0xAA.toByte(), 0xBB.toByte(),
+            0xCC.toByte(), 0xDD.toByte(), 0xEE.toByte(), 0xFF.toByte()
+        )
+        val fipsExpected = byteArrayOf(
+            0x8E.toByte(), 0xA2.toByte(), 0xB7.toByte(), 0xCA.toByte(),
+            0x51, 0x67, 0x45, 0xBF.toByte(),
+            0xEA.toByte(), 0xFC.toByte(), 0x49, 0x90.toByte(),
+            0x4B, 0x49, 0x60, 0x89.toByte()
+        )
+        val fipsActual = Aes256BlockCipher.encryptBlock(Aes256BlockCipher.expandKey256(fipsKey), fipsPlain)
+        assertTrue(fipsExpected.contentEquals(fipsActual))
+
+        // OS CSPRNG validation branches (size < 0, size == 0, size == 32)
+        assertTrue(secureRandomBytesResult(-1).isFailure)
+        assertEquals(0, secureRandomBytesResult(0).getOrNull()?.size)
+        val rndA = secureRandomBytesResult(32).getOrNull() ?: ByteArray(0)
+        val rndB = secureRandomBytesResult(32).getOrNull() ?: ByteArray(0)
+        assertEquals(32, rndA.size)
+        assertFalse(rndA.contentEquals(rndB))
 
         // Context mismatch / tampered tag rejected in constant time
         assertTrue(SecureEnvelopeCipher.decrypt(key, "wrong_context", envelope).isFailure)
         assertFalse(SecureEnvelopeCipher.constantTimeEquals(byteArrayOf(1, 2), byteArrayOf(1)))
         assertFalse(SecureEnvelopeCipher.constantTimeEquals(byteArrayOf(1, 2), byteArrayOf(1, 3)))
         assertTrue(SecureEnvelopeCipher.constantTimeEquals(byteArrayOf(1, 2), byteArrayOf(1, 2)))
+    }
+
+    /**
+     * Verifies [PersistedMasterKeyVault] cross-reload key recovery, invalid key-size regeneration,
+     * and strict [Result] failure propagation without caching unpersisted keys.
+     */
+    @Test
+    fun testPersistedMasterKeyVaultReloadAndFailurePropagation() {
+        var persistedBytes: ByteArray? = null
+        var failRead = false
+        var failWrite = false
+        val store = object : MasterKeyBackingStore {
+            /** Reads stored test key bytes or returns a simulated failure. */
+            override fun readMasterKeyResult(): Result<ByteArray?> =
+                if (failRead) Result.failure(RuntimeException("keychain locked")) else Result.success(persistedBytes)
+
+            /** Writes test key bytes or returns a simulated failure. */
+            override fun writeMasterKeyResult(keyBytes: ByteArray): Result<Unit> =
+                if (failWrite) {
+                    Result.failure(RuntimeException("keychain write denied"))
+                } else {
+                    persistedBytes = keyBytes.copyOf()
+                    Result.success(Unit)
+                }
+        }
+
+        // 1. Write failure must propagate and MUST NOT cache ephemeral key in memory
+        failWrite = true
+        val vaultWriteFail = PersistedMasterKeyVault(store)
+        assertTrue(vaultWriteFail.encryptValueResult("jwt", "secret").isFailure)
+
+        // 2. Subsequent call after unlocking backing store generates, persists, and caches key
+        failWrite = false
+        val cipher = vaultWriteFail.encryptValueResult("jwt", "secret-reload").getOrNull().orEmpty()
+        assertTrue(cipher.startsWith("enc:v1:"))
+        assertEquals("secret-reload", vaultWriteFail.decryptValueResult("jwt", cipher).getOrNull())
+
+        // 3. Reloading a brand-new PersistedMasterKeyVault instance over the same store recovers the key
+        val reloadedVault = PersistedMasterKeyVault(store)
+        assertEquals("secret-reload", reloadedVault.decryptValueResult("jwt", cipher).getOrNull())
+        assertEquals(32, reloadedVault.getOrCreateMasterKeyResult().getOrNull()?.size)
+
+        // 4. Short/corrupt stored key triggers fresh 32-byte key generation
+        persistedBytes = ByteArray(8)
+        val regeneratedVault = PersistedMasterKeyVault(store)
+        assertEquals(32, regeneratedVault.getOrCreateMasterKeyResult().getOrNull()?.size)
+
+        // 5. Read failure & CSPRNG failure propagate cleanly
+        failRead = true
+        assertTrue(PersistedMasterKeyVault(store).getOrCreateMasterKeyResult().isFailure)
+        failRead = false
+        persistedBytes = null
+        val csprngFailVault = PersistedMasterKeyVault(store) { Result.failure(RuntimeException("entropy exhausted")) }
+        assertTrue(csprngFailVault.getOrCreateMasterKeyResult().isFailure)
     }
 
     /**
@@ -69,7 +153,7 @@ class SecureEnvelopeCipherTest {
     fun testPlatformVaultAndStorageEncryptionBranches() {
         val vault = getPlatformVault()
         val masterKey = vault.getOrCreateMasterKeyResult()
-        assertTrue(masterKey.isSuccess)
+        assertTrue(masterKey.isSuccess, "Vault masterKey failed: ${masterKey.exceptionOrNull()}")
         assertEquals(32, masterKey.getOrNull()?.size)
         assertEquals(32, vault.getOrCreateMasterKeyResult().getOrNull()?.size)
 

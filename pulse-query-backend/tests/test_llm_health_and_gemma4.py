@@ -9,9 +9,7 @@ from __future__ import annotations
 from unittest.mock import AsyncMock, MagicMock, patch
 import uuid
 
-from httpx import AsyncClient
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core.config import Settings, settings
@@ -21,7 +19,6 @@ from app.models.chat import Conversation
 from app.models.user import User
 from app.schemas.admin import AdminSettingsResponse
 from app.schemas.ai import LlmConnectionTestRequest, ModelInfo, SQLExecutionResponse
-from app.schemas.json_types import JsonValue
 from app.services.chat_service import ChatService, execute_readonly_duckdb_preview
 from app.services.llm.discovery import _infer_processor_type, _parse_configured_model_entry
 from app.services.llm.error_classifier import classify_llm_error, format_classified_error_markdown
@@ -47,6 +44,13 @@ from app.services.llm.health_probe import (
   probe_ollama_health_result,
 )
 from app.services.llm_client import ArenaResponse, LLMArenaClient
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from collections.abc import Callable
+  from app.schemas.json_types import JsonValue
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from httpx import AsyncClient
 
 
 def test_classify_llm_error_all_branches() -> None:
@@ -331,11 +335,13 @@ def test_gemma4_sql_provider_all_modes_and_helpers() -> None:
     q1_rows = mem_conn.execute(q1_sql).fetchall()
     q2_rows = mem_conn.execute(q2_sql).fetchall()
     assert len(q1_rows) == 1
-    assert int(q1_rows[0][0]) >= 2
+    assert isinstance(q1_rows[0][0], int)
+    assert q1_rows[0][0] >= 2
     assert "patients" in str(q1_rows[0][1])
     assert len(q2_rows) == 1
     assert len(q2_rows[0]) == 5
-    assert int(q2_rows[0][0]) == 2
+    assert isinstance(q2_rows[0][0], int)
+    assert q2_rows[0][0] == 2
     assert q1_rows != q2_rows
   finally:
     mem_conn.close()
@@ -416,7 +422,6 @@ def test_gemma4_sql_provider_all_modes_and_helpers() -> None:
     assert isinstance(udf_res_ext, Ok)
 
   # 5. register_gemma4_duckdb_udf fallback and error branches
-  from collections.abc import Callable
 
   with patch("app.services.llm.gemma4_sql_provider._load_gemma4_sql_duckdb_module", return_value=None):
     res_no_fn = register_gemma4_duckdb_udf(None)

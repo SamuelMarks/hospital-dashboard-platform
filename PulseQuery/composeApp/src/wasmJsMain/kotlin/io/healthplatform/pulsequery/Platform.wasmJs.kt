@@ -11,7 +11,7 @@ import okio.ByteString.Companion.toByteString
  * Represents the Web with Kotlin/Wasm execution platform metadata.
  */
 class WasmPlatform : Platform {
-    /** Name property. */
+    /** Human-readable host OS and runtime version identifier. */
     override val name: String = "Web with Kotlin/Wasm"
 }
 

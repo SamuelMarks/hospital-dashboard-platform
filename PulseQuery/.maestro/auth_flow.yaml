@@ -17,32 +17,50 @@ appId: io.healthplatform.pulsequery
     timeout: 15000
 - tapOn: "Email Address"
 - inputText: "maestro_clinician@stanford.edu"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn: "Password"
 - inputText: "SecurePass123!"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn: "Confirm Password"
 - inputText: "SecurePass123!"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- scrollUntilVisible:
+    element: "Register Account"
+    direction: DOWN
+    centerElement: true
 - tapOn: "Register Account"
 
-# Sign in if redirected back to Login screen
-- tapOn:
-    text: "Already have an account? Sign In"
-    optional: true
-- tapOn:
-    text: "Email"
-    optional: true
-- inputText: "maestro_clinician@stanford.edu"
-- hideKeyboard
-- tapOn:
-    text: "Password"
-    optional: true
-- inputText: "SecurePass123!"
-- hideKeyboard
-- tapOn:
-    text: "Login / Register"
-    optional: true
+# Wait for registration completion and return to Login screen, then sign in
 - extendedWaitUntil:
-    visible: "Dashboards"
+    visible: "Welcome to PulseQuery"
+    timeout: 20000
+- tapOn: "Email"
+- inputText: "maestro_clinician@stanford.edu"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn: "Password"
+- inputText: "SecurePass123!"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn: "Login / Register"
+- extendedWaitUntil:
+    visible: "Dashboard"
     timeout: 30000

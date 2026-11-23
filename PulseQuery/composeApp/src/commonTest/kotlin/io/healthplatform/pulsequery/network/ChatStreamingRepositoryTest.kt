@@ -25,14 +25,14 @@ import kotlin.test.assertTrue
  */
 class ChatStreamingRepositoryTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `ChatStreamingRepositoryTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `ChatStreamingRepositoryTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -149,9 +149,10 @@ class ChatStreamingRepositoryTest {
         }
         val client = HttpClient(mockEngine)
         AppContainer.setHttpClientForTest(client)
-        val repo = ChatStreamingRepository(httpClient = null)
+        AppContainer.currentToken = "   "
+        val repo = AppContainer.chatStreamingRepository
 
-        val events = repo.streamTokens("conv-fallback", token = "   ", modelId = null).toList()
+        val events = repo.streamTokens("conv-fallback", modelId = null).toList()
 
         assertEquals(5, events.size)
         assertTrue(events[0] is ChatStreamEvent.StreamError)

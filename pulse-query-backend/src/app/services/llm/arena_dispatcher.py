@@ -13,15 +13,13 @@ import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 import logging
 import time
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 
 from any_llm import AnyLLM
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
-from app.schemas.admin import AdminSettingsResponse
-from app.schemas.json_types import JsonPrimitive
 from app.services.llm.anthropic_adapter import AnthropicAdapter
 from app.services.llm.any_llm_adapter import (
   AnyLlmAdapter,
@@ -35,10 +33,14 @@ from app.services.llm.any_llm_adapter import (
 )
 from app.services.llm.discovery import _parse_configured_model_entry
 from app.services.llm.error_classifier import classify_llm_error
-from app.services.llm.fallback_mock import FallbackMockProvider
+from app.services.llm.fallback_mock import FallbackMockProvider, resolve_synthetic_fallback_result
 from app.services.llm.gemma4_sql_provider import Gemma4SqlProvider
 from app.services.llm.ollama_adapter import OllamaAdapter, is_local_ollama_combatant
 from app.services.llm.openai_adapter import OpenAiAdapter
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonPrimitive
+  from app.schemas.admin import AdminSettingsResponse
 
 logger = logging.getLogger(__name__)
 
@@ -244,18 +246,22 @@ class ArenaDispatcher:
         logger.exception(f"Failed to initialize LLM provider {config.get('name')}")
 
     if not swarm:
-      logger.warning("Auto-configuring FallbackMockProvider (No valid LLMs found)")
-      mock_provider = FallbackMockProvider()
-      swarm.append(
-        {
-          "client": mock_provider,
-          "name": mock_provider.name,
-          "id": "mock/fallback",
-          "model_name": mock_provider.model_name,
-          "provider": "mock",
-          "is_local": True,
-        }
-      )
+      fb_res = resolve_synthetic_fallback_result()
+      if isinstance(fb_res, Ok):
+        logger.warning("Auto-configuring FallbackMockProvider (ALLOW_SYNTHETIC_LLM_FALLBACK=true)")
+        mock_provider = fb_res.value
+        swarm.append(
+          {
+            "client": mock_provider,
+            "name": mock_provider.name,
+            "id": "mock/fallback",
+            "model_name": mock_provider.model_name,
+            "provider": "mock",
+            "is_local": True,
+          }
+        )
+      else:
+        logger.warning("No valid LLMs configured and ALLOW_SYNTHETIC_LLM_FALLBACK is disabled.")
 
     return swarm, unconfigured_cloud_ids
 
@@ -330,8 +336,11 @@ class ArenaDispatcher:
           timeout=timeout,
           create_fn=create_fn,
         )
-    except Exception:
-      client = FallbackMockProvider(name=disp_name, model_name=mod_name)
+    except (RuntimeError, ValueError, TypeError, OSError, KeyError, ImportError):
+      fb_dyn = resolve_synthetic_fallback_result(name=disp_name, model_name=mod_name)
+      if isinstance(fb_dyn, Err):
+        return None
+      client = fb_dyn.value
 
     return {
       "client": client,
@@ -387,11 +396,17 @@ class ArenaDispatcher:
     start_time = time.time()
 
     if isinstance(client, FallbackMockProvider) or client is None:
-      provider_instance = (
-        client
-        if isinstance(client, FallbackMockProvider)
-        else FallbackMockProvider(name=name, model_name=target_model_name)
-      )
+      fb_exec = resolve_synthetic_fallback_result(name=name, model_name=target_model_name)
+      if isinstance(fb_exec, Err):
+        return ArenaResponse(
+          provider_name=name,
+          model_identifier=model_id,
+          content="",
+          latency_ms=0,
+          error=fb_exec.error.message,
+          is_fallback=False,
+        )
+      provider_instance = client if isinstance(client, FallbackMockProvider) else fb_exec.value
       content = provider_instance.generate_response(messages)
       return ArenaResponse(
         provider_name=name,
@@ -436,7 +451,7 @@ class ArenaDispatcher:
         error=extracted.error.message,
       )
 
-    except Exception as exc:
+    except (RuntimeError, ValueError, TypeError, OSError, KeyError, TimeoutError, LookupError) as exc:
       if is_local_ollama:
         fb_content = await fallback_handler(
           client=client,
@@ -516,8 +531,8 @@ class ArenaDispatcher:
     if not swarm:
       return Err(
         AppError(
-          code=ErrorCode.CONFIGURATION_ERROR,
-          message="No LLM providers are configured in the Arena.",
+          code=ErrorCode.LLM_PROVIDER_ERROR,
+          message="No LLM providers are configured and ALLOW_SYNTHETIC_LLM_FALLBACK is disabled.",
           status_code=503,
         )
       )
@@ -603,11 +618,12 @@ async def pad_arena_responses(
   responses.extend(arena_res)
 
   attempts = 0
+  max_pad_attempts = 3
   any_success = any(r.error is None for r in responses)
   all_local_ollama = bool(arena_res) and all(
     r.model_identifier.strip().lower().startswith(("ollama:", "ollama/")) for r in arena_res
   )
-  while len(responses) < target_count and attempts < 3 and any_success and not all_local_ollama:
+  while len(responses) < target_count and attempts < max_pad_attempts and any_success and not all_local_ollama:
     attempts += 1
     more = await arena_client.generate_arena_competition(
       messages=messages,

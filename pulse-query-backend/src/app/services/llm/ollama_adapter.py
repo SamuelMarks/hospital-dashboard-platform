@@ -13,10 +13,10 @@ from collections.abc import Awaitable, Callable
 import logging
 
 from any_llm import AnyLLM
+import httpx
 from starlette.concurrency import run_in_threadpool
 
 from app.core.result import AppResult, Ok
-from app.schemas.admin import AdminSettingsResponse
 from app.schemas.ai import ModelInfo
 from app.services.llm.any_llm_adapter import (
   AnyLlmAdapter,
@@ -32,6 +32,10 @@ from app.services.llm.discovery import (
   resolve_ollama_model_alias,
 )
 from app.services.llm.gemma4_sql_provider import Gemma4SqlProvider
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.admin import AdminSettingsResponse
 
 logger = logging.getLogger(__name__)
 
@@ -249,7 +253,7 @@ class OllamaAdapter:
         extracted_fb = extract_completion_content(fallback_resp)
         if isinstance(extracted_fb, Ok):
           return extracted_fb.value
-      except Exception as fallback_exc:
+      except (httpx.HTTPError, OSError, RuntimeError, ValueError, TypeError, KeyError) as fallback_exc:
         logger.warning(f"Lightweight Ollama fallback '{fallback_tag}' also failed: {fallback_exc}")
 
     if allow_gemma4_fallback:

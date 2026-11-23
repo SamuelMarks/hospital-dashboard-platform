@@ -19,7 +19,7 @@ import {
 } from '../api-client';
 import { OptimizationComponent, OptimizationSurveyFormModel } from './optimization.component';
 import { OptimizationSurveyFormComponent } from './optimization-survey-form.component';
-import { OptimizationStore } from './optimization.store';
+import { InstitutionId, OptimizationModelId, OptimizationStore } from './optimization.store';
 
 describe('OptimizationComponent', () => {
   let component: OptimizationComponent;
@@ -31,8 +31,8 @@ describe('OptimizationComponent', () => {
     selectedUseCase: ReturnType<
       typeof signal<'service_unit' | 'surgical_scheduling' | 'staffing_optimization'>
     >;
-    selectedInstitutionId: ReturnType<typeof signal<string>>;
-    selectedModelId: ReturnType<typeof signal<string>>;
+    selectedInstitutionId: ReturnType<typeof signal<InstitutionId>>;
+    selectedModelId: ReturnType<typeof signal<OptimizationModelId>>;
     latestSolution: ReturnType<typeof signal<OptimizationSolutionPayload | null>>;
     quickActionResult: ReturnType<typeof signal<QuickActionExecutionResponse | null>>;
     latestExplanation: ReturnType<typeof signal<string | null>>;
@@ -96,8 +96,8 @@ describe('OptimizationComponent', () => {
       selectedUseCase: signal<'service_unit' | 'surgical_scheduling' | 'staffing_optimization'>(
         'service_unit',
       ),
-      selectedInstitutionId: signal<string>('stanford_childrens'),
-      selectedModelId: signal<string>('gemini-2.5-pro'),
+      selectedInstitutionId: signal<InstitutionId>('stanford_childrens'),
+      selectedModelId: signal<OptimizationModelId>('gemini-2.5-pro'),
       latestSolution: signal<OptimizationSolutionPayload | null>(null),
       quickActionResult: signal<QuickActionExecutionResponse | null>(null),
       latestExplanation: signal<string | null>(null),
@@ -479,5 +479,53 @@ describe('OptimizationComponent', () => {
     component.toggleCompendiumPanel();
     component.toggleCompendiumPanel();
     expect(mockStore.loadCompendiumAndFederation).toHaveBeenCalledTimes(1);
+
+    // Verify WAI-ARIA tab keyboard navigation (ArrowRight, ArrowLeft, Home, End, and unhandled key)
+    const hostEl = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(hostEl);
+    try {
+      const tab1 = hostEl.querySelector('#tab-service_unit') as HTMLButtonElement;
+      expect(tab1.getAttribute('tabindex')).toBe('0');
+      tab1.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }),
+      );
+      expect(mockStore.selectUseCase).toHaveBeenCalledWith('surgical_scheduling');
+      mockStore.selectedUseCase.set('surgical_scheduling');
+      fixture.detectChanges();
+      expect(document.activeElement?.id).toBe('tab-surgical_scheduling');
+
+      const tab2 = hostEl.querySelector('#tab-surgical_scheduling') as HTMLButtonElement;
+      expect(tab2.getAttribute('tabindex')).toBe('0');
+      expect(tab1.getAttribute('tabindex')).toBe('-1');
+      tab2.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }),
+      );
+      expect(mockStore.selectUseCase).toHaveBeenCalledWith('service_unit');
+
+      tab1.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }),
+      );
+      expect(mockStore.selectUseCase).toHaveBeenCalledWith('staffing_optimization');
+      mockStore.selectedUseCase.set('staffing_optimization');
+      fixture.detectChanges();
+
+      const tab3 = hostEl.querySelector('#tab-staffing_optimization') as HTMLButtonElement;
+      expect(tab3.getAttribute('tabindex')).toBe('0');
+      tab3.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }),
+      );
+      expect(mockStore.selectUseCase).toHaveBeenCalledWith('service_unit');
+
+      const enterEvt = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+      component.onUseCaseTabKeydown(enterEvt, 'service_unit');
+      expect(enterEvt.defaultPrevented).toBe(false);
+    } finally {
+      hostEl.remove();
+    }
+
+    // Detached host branch where document.getElementById returns null
+    const detachedEvt = new KeyboardEvent('keydown', { key: 'ArrowRight', cancelable: true });
+    component.onUseCaseTabKeydown(detachedEvt, 'service_unit');
+    expect(detachedEvt.defaultPrevented).toBe(true);
   });
 });

@@ -299,5 +299,16 @@ describe('VizChartComponent', () => {
     expect(svgEl).toBeTruthy();
     const pointEls = fixture.debugElement.queryAll(By.css('[data-testid="viz-line-point"]'));
     expect(pointEls.length).toBe(3);
+
+    const toggleBtn = fixture.debugElement.query(By.css('[data-testid="btn-toggle-data-table"]'));
+    expect(toggleBtn.attributes['aria-expanded']).toBe('false');
+    toggleBtn.triggerEventHandler('click', new Event('click'));
+    fixture.detectChanges();
+    expect(component.showDataTable()).toBe(true);
+    expect(toggleBtn.attributes['aria-expanded']).toBe('true');
+    const tableEl = fixture.debugElement.query(By.css('[data-testid="viz-chart-a11y-table"]'));
+    expect((tableEl.nativeElement as HTMLElement).classList.contains('visible-data-table')).toBe(
+      true,
+    );
   });
 });

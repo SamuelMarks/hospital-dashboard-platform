@@ -10,6 +10,11 @@ import { DashboardStore } from './dashboard.store';
 import { QueryCartService } from '../global/query-cart.service';
 import { QUERY_CART_ITEM_KIND, type QueryCartItem } from '../global/query-cart.models';
 
+/**
+ * Builds a default `QueryCartItem` test fixture.
+ *
+ * @returns Populated `QueryCartItem` instance.
+ */
 const makeItem = (): QueryCartItem => ({
   id: 'q1',
   title: 'Test Query',

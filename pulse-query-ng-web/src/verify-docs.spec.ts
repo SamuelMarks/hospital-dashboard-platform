@@ -8,11 +8,13 @@ import * as os from 'os';
 import * as path from 'path';
 import * as ts from 'typescript';
 import {
+  containsUncaughtThrow,
   isPlaceholderDoc,
   flattenJsDocComment,
   verifyNodeDoc,
   verifyParameterDocs,
   verifyReturnDocs,
+  verifyThrowsDocs,
   verifySourceFileText,
   verifyFrontendDocs,
   runCliIfMain,
@@ -31,6 +33,8 @@ describe('scripts/verify_docs.ts', () => {
     expect(isPlaceholderDoc('Creates a new ChatStore.')).toBe(true);
     expect(isPlaceholderDoc('Ng On Init.')).toBe(true);
     expect(isPlaceholderDoc('Initialize component.')).toBe(true);
+    expect(isPlaceholderDoc('Property `unit`.')).toBe(true);
+    expect(isPlaceholderDoc('Parameter `dashboardId`.')).toBe(true);
     expect(isPlaceholderDoc('Centralized reactive state store for hospital dashboards.')).toBe(
       false,
     );
@@ -81,6 +85,8 @@ describe('scripts/verify_docs.ts', () => {
       export default class {}
       export interface UndocIntf {
         [key: string]: unknown;
+        (arg: string): number;
+        new (seed: number): UndocClass;
         field: string;
         act(): void;
         /** Interface method without return tag. */
@@ -98,8 +104,54 @@ describe('scripts/verify_docs.ts', () => {
       export function partialFn(a: string, b: number, c: boolean): string { return a; }
       /** Exported arrow without parameter and return tags. */
       export const exportedArrow = (item: string): number => item.length;
+      const internalArrow = (n: number): number => n + 1;
+      /**
+       * Function throwing without an exception tag.
+       */
+      export function throwingWithoutTag(): void {
+        try {
+          throw new Error('caught');
+        } catch {
+          // caught
+        } finally {
+          void 0;
+        }
+        const nested = (): void => { throw new Error('nested'); };
+        void nested;
+        throw new Error('uncaught');
+      }
+      /**
+       * Function properly documenting @throws.
+       * @throws {Error} Always throws in test.
+       */
+      export function throwingWithTag(): void {
+        throw new Error('documented');
+      }
+      /** Getter missing return tag on documented getter. */
+      export class DocGetterClass {
+        /** Documented getter missing return annotation. */
+        get count(): number { return 1; }
+      }
+      /** Untagged localize messages. */
+      export const badLoc1 = $localize\`Untagged plain\`;
+      /** Untagged interpolated localize message. */
+      export const badLoc2 = $localize\`Untagged \${1}\`;
+      /** Tagged localize message. */
+      export const okLoc = $localize\`:@@okId:Tagged\`;
     `;
     const errors = verifySourceFileText(invalidSource, 'test.ts');
+    expect(containsUncaughtThrow(undefined)).toBe(false);
+    expect(errors.some((e) => e.includes('interface call signature UndocIntf'))).toBe(true);
+    expect(errors.some((e) => e.includes('interface construct signature UndocIntf'))).toBe(true);
+    expect(errors.some((e) => e.includes('variable internalArrow'))).toBe(true);
+    expect(
+      errors.some((e) => e.includes('Missing @throws TSDoc on function throwingWithoutTag')),
+    ).toBe(true);
+    expect(errors.some((e) => e.includes('throwingWithTag'))).toBe(false);
+    expect(
+      errors.some((e) => e.includes('Missing @returns TSDoc on getter DocGetterClass.count')),
+    ).toBe(true);
+    expect(errors.filter((e) => e.includes("stable ':@@id:'")).length).toBe(2);
     expect(errors.some((e) => e.includes('Missing @fileoverview'))).toBe(true);
     expect(errors.some((e) => e.includes('class UndocClass'))).toBe(true);
     expect(errors.some((e) => e.includes('class <anonymous class>'))).toBe(true);
@@ -187,12 +239,27 @@ export type T2 = string;
     const forbiddenTypesSource = `
       /** @fileoverview Test forbidden types. */
       import { SIGNAL } from '@angular/core/primitives/signals';
+      import { CommonModule, AsyncPipe } from '@angular/common';
       /** Bad type alias using any. */
       export type BadAny = any;
       /** Cast value x. */
       export const x = (1 as unknown as string);
       /** Cast value y. */
       export const y = (1 as number);
+      /** Legacy NgModule class. */
+      @NgModule({})
+      @Injectable
+      @Component({ selector: 'app-ok', styles: ['.a ::ng-deep .b { color: red; }'] })
+      export class LegacyDecoratedClass {
+        /** Legacy input field. */
+        @Input() val = 1;
+        /** Legacy output field. */
+        @Output() out = 2;
+        /** Legacy host binding field. */
+        @HostBinding('class.x') hb = true;
+        /** Legacy host listener method. */
+        @HostListener('click') onClick(): void {}
+      }
       /** Component metadata fixture. */
       export const compMeta = {
         standalone: true,
@@ -203,6 +270,16 @@ export type T2 = string;
     `;
     const typeErrors = verifySourceFileText(forbiddenTypesSource, 'forbidden.ts');
     expect(typeErrors.some((e) => e.includes('@angular/core/primitives/signals'))).toBe(true);
+    expect(typeErrors.some((e) => e.includes("Forbidden 'CommonModule' import"))).toBe(true);
+    expect(
+      typeErrors.some((e) => e.includes("Forbidden legacy Angular decorator '@NgModule'")),
+    ).toBe(true);
+    expect(
+      typeErrors.some((e) => e.includes("Forbidden legacy Angular decorator '@Injectable'")),
+    ).toBe(true);
+    expect(typeErrors.some((e) => e.includes("Forbidden deprecated '::ng-deep' selector"))).toBe(
+      true,
+    );
     expect(typeErrors.some((e) => e.includes("Forbidden 'any' type annotation"))).toBe(true);
     expect(
       typeErrors.some((e) => e.includes("Forbidden 'as unknown as' double type assertion")),
@@ -217,7 +294,7 @@ export type T2 = string;
 
     const emptySf = ts.createSourceFile(
       'empty.ts',
-      'function bare(): number { return 1; }',
+      'function bare(): number { throw new Error("x"); }',
       ts.ScriptTarget.Latest,
       true,
     );
@@ -227,6 +304,8 @@ export type T2 = string;
     expect(directErrors).toHaveLength(1);
     verifyParameterDocs(emptySf, firstStmt, [], 'stmt', 'empty.ts', directErrors);
     verifyReturnDocs(emptySf, firstStmt, firstStmt.type, 'stmt', 'empty.ts', directErrors);
+    verifyThrowsDocs(emptySf, firstStmt, firstStmt.body, 'stmt', 'empty.ts', directErrors);
+    verifyThrowsDocs(emptySf, firstStmt, firstStmt.body, 'stmt', 'empty.spec.ts', directErrors);
     expect(directErrors).toHaveLength(1);
   });
 
@@ -280,5 +359,5 @@ export type BadId = string;
     errSpy.mockRestore();
     logSpy.mockRestore();
     fs.rmSync(tmpDir, { recursive: true, force: true });
-  });
+  }, 30000);
 });

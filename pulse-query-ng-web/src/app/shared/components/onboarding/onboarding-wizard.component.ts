@@ -221,14 +221,16 @@ export class OnboardingWizardComponent {
    */
   readonly dialogAriaLabel = computed(
     () =>
-      $localize`Onboarding step ${this.onboarding.currentStepIndex() + 1} of ${this.onboarding.totalSteps()}`,
+      $localize`:@@msg_onboarding_step_8f2a00:Onboarding step ${this.onboarding.currentStepIndex() + 1} of ${this.onboarding.totalSteps()}`,
   );
 
   /**
    * Computed accessible label for the primary next/finish action button.
    */
   readonly nextButtonAriaLabel = computed(() =>
-    this.onboarding.hasNext() ? $localize`Next step` : $localize`Finish onboarding`,
+    this.onboarding.hasNext()
+      ? $localize`:@@msg_next_step_4781c1:Next step`
+      : $localize`:@@msg_finish_onboarding_30e865:Finish onboarding`,
   );
 
   /**
@@ -239,7 +241,7 @@ export class OnboardingWizardComponent {
    * @returns Localized accessible label string.
    */
   getStepDotAriaLabel(index: number, title: string): string {
-    return $localize`Go to step ${index + 1}\: ${title}`;
+    return $localize`:@@msg_go_to_step_97dfe1:Go to step ${index + 1}\: ${title}`;
   }
 
   /**

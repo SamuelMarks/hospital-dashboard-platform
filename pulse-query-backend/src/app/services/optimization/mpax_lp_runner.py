@@ -10,18 +10,23 @@ and Use Case 3 hospital operations solvers.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Literal, Protocol, TYPE_CHECKING
 
 import jax
 import jax.numpy as jnp
-from mpax import create_lp, raPDHG
+from mpax import create_qp, raPDHG
 from mpax.utils import TerminationStatus
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
-from app.schemas.optimization import OptimizationSolutionPayload
 from app.services.cache_service import ResultCacheService
+
+if TYPE_CHECKING:
+  from collections.abc import Sequence
+
+  from mpax import LinearProgram
+
+  from app.schemas.optimization import OptimizationSolutionPayload
 
 
 class MpaxSaddlePointOutputProtocol(Protocol):
@@ -68,8 +73,7 @@ class MpaxSaddlePointOutputProtocol(Protocol):
     ...
 
 
-class MpaxLinearProgramProtocol(Protocol):
-  """Structural protocol representing a constructed MPAX linear programming instance."""
+type MpaxLinearProgramProtocol = LinearProgram
 
 
 class MpaxOptimizerProtocol(Protocol):
@@ -109,6 +113,36 @@ def _enable_jax_float64() -> None:
 
 
 _enable_jax_float64()
+
+
+def create_lp(
+  c: jax.Array,
+  a_mat: jax.Array,
+  b: jax.Array,
+  g_mat: jax.Array,
+  h: jax.Array,
+  l_vec: jax.Array,
+  u_vec: jax.Array,
+) -> MpaxLinearProgramProtocol:
+  """
+  Constructs a zero-initialized dense MPAX linear program (`Q = 0`, `is_lp = True`)
+
+  avoiding `jax.experimental.sparse.BCOO`/`BCSR` and `jnp.empty` uninitialized buffer NaNs on CPU.
+
+  Args:
+      c (jax.Array): Linear objective cost vector of shape `(N,)`.
+      a_mat (jax.Array): Equality constraint matrix of shape `(M_eq, N)`.
+      b (jax.Array): Equality RHS vector of shape `(M_eq,)`.
+      g_mat (jax.Array): Inequality constraint matrix of shape `(M_ineq, N)`.
+      h (jax.Array): Inequality RHS vector of shape `(M_ineq,)`.
+      l_vec (jax.Array): Variable lower-bound vector of shape `(N,)`.
+      u_vec (jax.Array): Variable upper-bound vector of shape `(N,)`.
+
+  Returns:
+      MpaxLinearProgramProtocol: Zero-initialized dense MPAX linear program instance.
+  """
+  zero_q = jnp.zeros((c.shape[0], c.shape[0]), dtype=c.dtype)
+  return create_qp(zero_q, c, a_mat, b, g_mat, h, l_vec, u_vec, use_sparse_matrix=False)
 
 
 def _create_default_mpax_solver() -> MpaxOptimizerProtocol:
@@ -184,10 +218,11 @@ def _classify_termination_status(
         status_code=400,
       )
     )
+  feasible_tol = 1e-2
   if (
     term_code in (int(TerminationStatus.ITERATION_LIMIT), int(TerminationStatus.TIME_LIMIT))
-    and rel_opt_gap <= 1e-2
-    and rel_primal_res <= 1e-2
+    and rel_opt_gap <= feasible_tol
+    and rel_primal_res <= feasible_tol
   ):
     return Ok("FEASIBLE")
   return Err(
@@ -233,14 +268,15 @@ def polish_integer_primal(
       list[float]: Integer-polished primal vector (falls back per coordinate if rounding violates constraints).
   """
   polished = list(primal)
-  for idx in integer_indices:
-    candidate = list(polished)
-    candidate[idx] = min(max(float(round(polished[idx])), float(l_bounds[idx])), float(u_bounds[idx]))
-    x_cand = jnp.asarray(candidate, dtype=jnp.float64)
-    eq_v = float(jnp.max(jnp.abs((a_jnp @ x_cand) - b_orig))) if b_orig.shape[0] > 0 else 0.0
-    in_v = float(jnp.max(jnp.maximum(0.0, h_orig - (g_jnp @ x_cand)))) if h_orig.shape[0] > 0 else 0.0
-    if max(eq_v, in_v) <= feasibility_tol:
-      polished = candidate
+  with jax.enable_x64(True):
+    for idx in integer_indices:
+      candidate = list(polished)
+      candidate[idx] = min(max(float(round(polished[idx])), float(l_bounds[idx])), float(u_bounds[idx]))
+      x_cand = jnp.asarray(candidate, dtype=jnp.float64)
+      eq_v = float(jnp.max(jnp.abs((a_jnp @ x_cand) - b_orig))) if b_orig.shape[0] > 0 else 0.0
+      in_v = float(jnp.max(jnp.maximum(0.0, h_orig - (g_jnp @ x_cand)))) if h_orig.shape[0] > 0 else 0.0
+      if max(eq_v, in_v) <= feasibility_tol:
+        polished = candidate
   return polished
 
 
@@ -277,67 +313,68 @@ def solve_mpax_linear_program_result(
       AppResult[MpaxLpSolution]: Verified `Ok(MpaxLpSolution)` or `Err(AppError)` on infeasibility/non-convergence.
   """
   _enable_jax_float64()
-  active_solver = solver if solver is not None else _create_default_mpax_solver()
-  rhs_scale = max(
-    max((abs(float(v)) for v in b_vals), default=0.0),
-    max((abs(float(v)) for v in h_vals), default=0.0),
-    1.0,
-  )
-  cost_scale = max(max((abs(float(v)) for v in cost_list), default=0.0), 1.0)
-
-  c_orig = jnp.asarray(cost_list, dtype=jnp.float64)
-  a_jnp = jnp.asarray(a_rows, dtype=jnp.float64)
-  b_orig = jnp.asarray(b_vals, dtype=jnp.float64)
-  g_jnp = jnp.asarray(g_rows, dtype=jnp.float64)
-  h_orig = jnp.asarray(h_vals, dtype=jnp.float64)
-  l_scaled = jnp.asarray([float(v) / rhs_scale for v in l_bounds], dtype=jnp.float64)
-  u_scaled = jnp.asarray([float(v) / rhs_scale for v in u_bounds], dtype=jnp.float64)
-
-  lp = create_lp(
-    c_orig / cost_scale,
-    a_jnp,
-    b_orig / rhs_scale,
-    g_jnp,
-    h_orig / rhs_scale,
-    l_scaled,
-    u_scaled,
-  )
-  result = active_solver.optimize(lp)
-
-  status_res = _classify_termination_status(
-    term_code=int(result.termination_status),
-    rel_opt_gap=float(result.relative_optimality_gap),
-    rel_primal_res=float(result.relative_primal_residual_norm),
-  )
-  if isinstance(status_res, Err):
-    return status_res
-
-  raw_primal = [float(v) * rhs_scale for v in result.primal_solution.tolist()]
-  primal = [min(max(val, float(lo)), float(hi)) for val, lo, hi in zip(raw_primal, l_bounds, u_bounds, strict=True)]
-  feasibility_tol = max(1e-2, 2e-3 * rhs_scale)
-  if integer_indices:
-    primal = polish_integer_primal(
-      primal, integer_indices, l_bounds, u_bounds, a_jnp, b_orig, g_jnp, h_orig, feasibility_tol
+  with jax.enable_x64(True):
+    active_solver = solver if solver is not None else _create_default_mpax_solver()
+    rhs_scale = max(
+      max((abs(float(v)) for v in b_vals), default=0.0),
+      max((abs(float(v)) for v in h_vals), default=0.0),
+      1.0,
     )
-  x_jnp = jnp.asarray(primal, dtype=jnp.float64)
+    cost_scale = max(max((abs(float(v)) for v in cost_list), default=0.0), 1.0)
 
-  eq_res = float(jnp.max(jnp.abs((a_jnp @ x_jnp) - b_orig))) if len(b_vals) > 0 else 0.0
-  ineq_res = float(jnp.max(jnp.maximum(0.0, h_orig - (g_jnp @ x_jnp)))) if len(h_vals) > 0 else 0.0
-  max_viol = max(eq_res, ineq_res)
-  if max_viol > feasibility_tol:
-    return Err(
-      AppError(
-        code=ErrorCode.OPTIMIZATION_INFEASIBLE,
-        message=(
-          f"Solved primal vector violates linear constraints after bound projection "
-          f"(max_violation={max_viol:.4f} > tol={feasibility_tol:.4f})."
-        ),
-        status_code=400,
+    c_orig = jnp.asarray(cost_list, dtype=jnp.float64)
+    a_jnp = jnp.asarray(a_rows, dtype=jnp.float64)
+    b_orig = jnp.asarray(b_vals, dtype=jnp.float64)
+    g_jnp = jnp.asarray(g_rows, dtype=jnp.float64)
+    h_orig = jnp.asarray(h_vals, dtype=jnp.float64)
+    l_scaled = jnp.asarray([float(v) / rhs_scale for v in l_bounds], dtype=jnp.float64)
+    u_scaled = jnp.asarray([float(v) / rhs_scale for v in u_bounds], dtype=jnp.float64)
+
+    lp = create_lp(
+      c_orig / cost_scale,
+      a_jnp,
+      b_orig / rhs_scale,
+      g_jnp,
+      h_orig / rhs_scale,
+      l_scaled,
+      u_scaled,
+    )
+    result = active_solver.optimize(lp)
+
+    status_res = _classify_termination_status(
+      term_code=int(result.termination_status),
+      rel_opt_gap=float(result.relative_optimality_gap),
+      rel_primal_res=float(result.relative_primal_residual_norm),
+    )
+    if isinstance(status_res, Err):
+      return status_res
+
+    raw_primal = [float(v) * rhs_scale for v in result.primal_solution.tolist()]
+    primal = [min(max(val, float(lo)), float(hi)) for val, lo, hi in zip(raw_primal, l_bounds, u_bounds, strict=True)]
+    feasibility_tol = max(1e-2, 2e-3 * rhs_scale)
+    if integer_indices:
+      primal = polish_integer_primal(
+        primal, integer_indices, l_bounds, u_bounds, a_jnp, b_orig, g_jnp, h_orig, feasibility_tol
       )
-    )
+    x_jnp = jnp.asarray(primal, dtype=jnp.float64)
 
-  obj_val = round(float(jnp.dot(c_orig, x_jnp)), 2)
-  gap_pct = round(max(0.0, float(result.relative_optimality_gap) * 100.0), 4)
+    eq_res = float(jnp.max(jnp.abs((a_jnp @ x_jnp) - b_orig))) if len(b_vals) > 0 else 0.0
+    ineq_res = float(jnp.max(jnp.maximum(0.0, h_orig - (g_jnp @ x_jnp)))) if len(h_vals) > 0 else 0.0
+    max_viol = max(eq_res, ineq_res)
+    if max_viol > feasibility_tol:
+      return Err(
+        AppError(
+          code=ErrorCode.OPTIMIZATION_INFEASIBLE,
+          message=(
+            f"Solved primal vector violates linear constraints after bound projection "
+            f"(max_violation={max_viol:.4f} > tol={feasibility_tol:.4f})."
+          ),
+          status_code=400,
+        )
+      )
+
+    obj_val = round(float(jnp.dot(c_orig, x_jnp)), 2)
+    gap_pct = round(max(0.0, float(result.relative_optimality_gap) * 100.0), 4)
   return Ok(
     MpaxLpSolution(
       primal=primal,

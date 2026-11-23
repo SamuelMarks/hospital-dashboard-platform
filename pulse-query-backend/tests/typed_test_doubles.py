@@ -10,13 +10,10 @@ preview execution without `MagicMock` or `AsyncMock`.
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import Sequence
 from dataclasses import dataclass
 from types import TracebackType
-from typing import Literal
+from typing import Literal, TYPE_CHECKING
 
-from app.schemas.admin import AdminSettingsResponse
 from app.services.llm.any_llm_adapter import (
   ArenaResponse,
   CompletionChunkProtocol,
@@ -26,7 +23,12 @@ from app.services.llm.any_llm_adapter import (
   StreamableCompletionResult,
   SwarmCombatantDict,
 )
-from app.services.llm.arena_dispatcher import ArenaCompetitionClientProtocol
+
+if TYPE_CHECKING:
+  from app.services.llm.arena_dispatcher import ArenaCompetitionClientProtocol
+  from app.schemas.admin import AdminSettingsResponse
+  from collections.abc import Sequence
+  import asyncio
 
 type ExcType = type[BaseException] | None
 type ExcVal = BaseException | None

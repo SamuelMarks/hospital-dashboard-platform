@@ -112,7 +112,9 @@ export class RegisterComponent {
   readonly hidePassword = signal(true);
   /** Localized accessible label for the password visibility toggle button. */
   readonly passwordToggleLabel = computed(() =>
-    this.hidePassword() ? $localize`Show password` : $localize`Hide password`,
+    this.hidePassword()
+      ? $localize`:@@msg_show_password_5aa1dd:Show password`
+      : $localize`:@@msg_hide_password_4b46a1:Hide password`,
   );
 
   /** Signal model backing the registration form fields. */
@@ -124,18 +126,29 @@ export class RegisterComponent {
 
   /** Signal form instance enforcing email, password length, and password match validation. */
   readonly registerForm = form(this.formModel, (f) => {
-    required(f.email, { message: $localize`Email is required` });
-    email(f.email, { message: $localize`Please enter a valid email` });
+    required(f.email, { message: $localize`:@@msg_email_is_required_da0ed6:Email is required` });
+    email(f.email, {
+      message: $localize`:@@msg_please_enter_a_valid_email_1e60fb:Please enter a valid email`,
+    });
 
-    required(f.password, { message: $localize`Password is required` });
-    minLength(f.password, 4, { message: $localize`Password must be at least 4 characters` });
+    required(f.password, {
+      message: $localize`:@@msg_password_is_required_b56129:Password is required`,
+    });
+    minLength(f.password, 4, {
+      message: $localize`:@@msg_password_must_be_at_least_1bfd63:Password must be at least 4 characters`,
+    });
 
-    required(f.confirmPassword, { message: $localize`Confirmation is required` });
+    required(f.confirmPassword, {
+      message: $localize`:@@msg_confirmation_is_required_148362:Confirmation is required`,
+    });
 
     validate(f.confirmPassword, (ctx) => {
       if (!ctx.value() || !this.formModel().password) return null;
       if (ctx.value() !== this.formModel().password) {
-        return { kind: 'mismatch', message: $localize`Passwords do not match` };
+        return {
+          kind: 'mismatch',
+          message: $localize`:@@msg_passwords_do_not_match_f8fc1a:Passwords do not match`,
+        };
       }
       return null;
     });
@@ -172,7 +185,9 @@ export class RegisterComponent {
       },
       error: (err: { error?: { detail?: string } }) => {
         this.isLoading.set(false);
-        const msg = err?.error?.detail || $localize`Registration failed. Please try again.`;
+        const msg =
+          err?.error?.detail ||
+          $localize`:@@msg_registration_failed_please_try_again_4d5604:Registration failed. Please try again.`;
         this.errorMessage.set(msg);
       },
     });

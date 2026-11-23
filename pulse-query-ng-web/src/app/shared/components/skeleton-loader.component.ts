@@ -295,5 +295,5 @@ export class SkeletonLoaderComponent {
   /** Layout shape variant to display while widget data is loading. */
   readonly variant = input<SkeletonVariant>('card');
   /** Localized accessible label for the loading status region. */
-  readonly ariaLabel = $localize`Loading content`;
+  readonly ariaLabel = $localize`:@@msg_loading_content_b39995:Loading content`;
 }

@@ -93,6 +93,7 @@ set "RUN_REMOTE_TESTS=0"
 set "MOCK_CLOUD=0"
 set "LIVE_CLOUD=0"
 if /i "%DRY_RUN%"=="true" set "MOCK_CLOUD=1"
+goto parse_args
 
 :: ## parse_args
 :: Parses CLI flags and optional positional cloud provider argument.
@@ -182,6 +183,7 @@ if "%RUN_LOCAL%"=="1" goto run_local_tests
 if not exist "%LIBSCRIPT_CLI%" goto run_local_tests
 
 set "EXIT_CODE=0"
+goto check_cloud_credentials
 
 :: ## check_cloud_credentials
 :: Validates cloud CLI presence and active authentication state.
@@ -279,7 +281,7 @@ if errorlevel 1 (
 
 if "%LIVE_CLOUD%"=="1" (
     echo Verifying public HTTPS Let's Encrypt certificate and read-only persistence...
-    :: libscript-allow-raw-curl
+    rem libscript-allow-raw-curl
     curl -sfL "https://pulse-query.healthplatform.io/api/v1/health" >nul 2>&1 || curl -sfL "https://pulse-query.healthplatform.io/api/v1/system/health" >nul 2>&1 & rem libscript-allow-raw-curl
     if errorlevel 1 (
         echo ERROR: Public HTTPS Let's Encrypt verification failed for https://pulse-query.healthplatform.io. 1>&2
@@ -293,7 +295,7 @@ if "%LIVE_CLOUD%"=="1" (
         goto cleanup
     )
     echo Verifying async polling workflow on https://pulse-query.healthplatform.io with ollama:gemma:2b...
-    :: libscript-allow-raw-curl
+    rem libscript-allow-raw-curl
     call "%LIBSCRIPT_CLI%" cloud "%CLOUD_PROVIDER%" node exec "%NODE_NAME%" "%RG_NAME%" "_E=\"live_poll_$(date +%%s)@healthplatform.io\"; _P=\"LivePollPass123!\"; curl -sf -X POST https://pulse-query.healthplatform.io/api/v1/auth/register -H 'Content-Type: application/json' -d \"{\\\"email\\\":\\\"$_E\\\",\\\"password\\\":\\\"$_P\\\"}\" >/dev/null 2>&1 || true; _T=$(curl -sf -X POST https://pulse-query.healthplatform.io/api/v1/auth/login -H 'Content-Type: application/x-www-form-urlencoded' -d \"username=$_E&password=$_P\" | jq -r '.access_token'); _C=$(curl -sf -X POST https://pulse-query.healthplatform.io/api/v1/conversations -H \"Authorization: Bearer $_T\" -H 'Content-Type: application/json' -d '{\"message\":\"Show patient count, average age, and total severe hypoglycemia events grouped by treatment group.\",\"target_models\":[\"ollama:gemma:2b\"],\"async_poll\":true}'); _CID=$(printf '%%s' \"$_C\" | jq -r '.id'); _MID=$(printf '%%s' \"$_C\" | jq -r '.messages[-1].id'); _I=0; while [ \"$_I\" -lt 60 ]; do _M=$(curl -sf \"https://pulse-query.healthplatform.io/api/v1/conversations/$_CID/messages/$_MID\" -H \"Authorization: Bearer $_T\"); _S=$(printf '%%s' \"$_M\" | jq -r '.status // \"complete\"'); [ \"$_S\" != \"pending\" ] && break; _I=$((_I + 1)); sleep 1; done; printf '%%s' \"$_M\" | jq -e '(.status != \"pending\") and ((.sql_snippet // .candidates[0].sql_snippet) != null) and ((.sql_preview.error // .candidates[0].sql_preview.error) == null) and (((.sql_preview.row_count // .candidates[0].sql_preview.row_count) // 0) > 0)' >/dev/null" & rem libscript-allow-raw-curl
     if errorlevel 1 (
         echo ERROR: Live async polling verification with ollama:gemma:2b failed or returned a Binder Error. 1>&2
@@ -314,6 +316,7 @@ if "%RUN_REMOTE_TESTS%"=="1" (
 )
 
 echo Deployment and remote health verification passed successfully.
+goto cleanup
 
 :: ## cleanup
 :: Deprovisions cloud resources on exit and returns EXIT_CODE.
@@ -348,7 +351,7 @@ if "%RUN_REMOTE_TESTS%"=="1" (
     pytest -q
     if errorlevel 1 (
         echo ERROR: Mock remote test suite failed. 1>&2
-        echo Mock deprovisioning cloud resources on %CLOUD_PROVIDER% (%NODE_NAME%)...
+        echo Mock deprovisioning cloud resources on %CLOUD_PROVIDER% ^(%NODE_NAME%^)...
         echo Deprovisioning complete.
         exit /b 1
     )
@@ -363,7 +366,7 @@ exit /b 0
 :run_local_tests
 echo ==========================================================
 if "%RUN_LOCAL%"=="1" (
-    echo Running test suite locally (--local specified)...
+    echo Running test suite locally ^(--local specified^)...
 ) else (
     echo Libscript CLI not found at '%LIBSCRIPT_CLI%'.
     echo Falling back to local test suite...

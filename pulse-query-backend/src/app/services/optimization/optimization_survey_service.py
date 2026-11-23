@@ -11,7 +11,6 @@ import logging
 import uuid
 
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.database.unit_of_work import UnitOfWork
@@ -20,7 +19,6 @@ from app.models.optimization import (
   OptimizationSession,
   OptimizationUserSurvey,
 )
-from app.models.user import User
 from app.schemas.optimization import (
   OptimizationEvaluationSummaryResponse,
   OptimizationSurveyCreate,
@@ -28,6 +26,11 @@ from app.schemas.optimization import (
   OptimizationUseCase,
   validate_use_case_result,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.models.user import User
+  from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 

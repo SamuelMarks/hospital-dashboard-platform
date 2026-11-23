@@ -206,7 +206,6 @@ def _collect_missing_arg_docs(
   node: ast.FunctionDef | ast.AsyncFunctionDef,
   doc: str,
   rel: Path,
-  is_protocol: bool = False,
 ) -> list[str]:
   """
   Validates structured Google-style `Args:`, `Returns:`, `Yields:`, and `Raises:` sections for `node`.
@@ -215,14 +214,10 @@ def _collect_missing_arg_docs(
       node (ast.FunctionDef | ast.AsyncFunctionDef): Function or method AST node.
       doc (str): Extracted docstring text.
       rel (Path): Relative path of the Python file.
-      is_protocol (bool): Whether the enclosing class is a `typing.Protocol`.
 
   Returns:
       list[str]: Missing parameter, return, yield, or exception docstring diagnostics.
   """
-  if is_protocol:
-    return []
-
   sections = _split_google_sections(doc)
   args_map = _parse_google_args_block(sections.get("Args", []))
   missing = [
@@ -267,7 +262,8 @@ def _check_kotlin_main_file(kt_file: Path) -> list[str]:
     errors.append(f"{rel}: raw runCatching found in Main source set; use runCatchingPulse")
   if ".getOrThrow(" in sanitized:
     errors.append(f"{rel}: forbidden getOrThrow() found in Main source set; use Result")
-  if re.search(r"(?<![.\w])(?:require|check|error)\s*\(", sanitized):
+  no_enum_entry_error = re.sub(r"@SerialName\([^)]*\)\s+error\s*\(", "@SerialName() enumEntry(", sanitized)
+  if re.search(r"(?<![.\w])(?:require|check|error)\s*\(", no_enum_entry_error):
     errors.append(f"{rel}: forbidden require()/check()/error() found in Main source set; return Result.failure")
   for throw_match in re.finditer(r"\bthrow\s+([A-Za-z_][\w.]*)", sanitized):
     thrown_expr = throw_match.group(1)
@@ -466,11 +462,98 @@ def analyze_python_test_module_ast(source: str, rel: Path) -> list[str]:
   return violations
 
 
+def _collect_class_attribute_specs(cls_node: ast.ClassDef) -> tuple[list[tuple[str, ast.expr | None]], bool]:
+  """
+  Extracts public class attribute, dataclass, TypedDict, Enum, and Pydantic field declarations.
+
+  Args:
+      cls_node (ast.ClassDef): Parsed class AST node.
+
+  Returns:
+      tuple[list[tuple[str, ast.expr | None]], bool]: `(list_of_(attr_name, value_expr), is_pydantic_schema_model)`.
+  """
+  bases_str = [ast.unparse(b) for b in cls_node.bases]
+  is_enum = any("Enum" in b for b in bases_str)
+  is_typed_dict = any("TypedDict" in b for b in bases_str)
+  is_protocol = any("Protocol" in b for b in bases_str)
+  is_exception = any("Error" in b or "Exception" in b for b in bases_str)
+  is_schema_model = bool(cls_node.bases) and not (is_enum or is_typed_dict or is_protocol or is_exception)
+
+  specs: list[tuple[str, ast.expr | None]] = []
+  for stmt in cls_node.body:
+    if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+      attr_name = stmt.target.id
+      if attr_name.startswith("_") or attr_name in {
+        "model_config",
+        "__tablename__",
+        "__table_args__",
+        "__mapper_args__",
+      }:
+        continue
+      if ast.unparse(stmt.annotation).startswith("ClassVar"):
+        continue
+      specs.append((attr_name, stmt.value))
+    elif is_enum and isinstance(stmt, ast.Assign):
+      specs.extend((t.id, stmt.value) for t in stmt.targets if isinstance(t, ast.Name) and not t.id.startswith("_"))
+  return specs, is_schema_model
+
+
+def _has_nonempty_field_description(value_expr: ast.expr | None) -> bool:
+  """
+  Returns True if `value_expr` is a `Field(..., description=...)` call with a non-empty description.
+
+  Args:
+      value_expr (ast.expr | None): Default value expression assigned to a Pydantic field.
+
+  Returns:
+      bool: True if `Field(..., description=...)` is present and non-empty.
+  """
+  if not isinstance(value_expr, ast.Call) or not ast.unparse(value_expr.func).endswith("Field"):
+    return False
+  return any(
+    kw.arg == "description" and (not isinstance(kw.value, ast.Constant) or bool(str(kw.value.value).strip()))
+    for kw in value_expr.keywords
+  )
+
+
+def _collect_missing_class_attr_docs(cls_node: ast.ClassDef, class_doc: str, rel: Path) -> list[str]:
+  """
+  Verifies that every declared attribute/enum member on `cls_node` is documented in `Attributes:`
+
+  and that every Pydantic schema field in `src/app/schemas/` carries `Field(..., description=...)`.
+
+  Args:
+      cls_node (ast.ClassDef): Parsed class AST node.
+      class_doc (str): Extracted class docstring.
+      rel (Path): Relative file path for diagnostics.
+
+  Returns:
+      list[str]: Missing `Attributes:` or `Field(description=...)` violation messages.
+  """
+  attr_specs, is_schema_model = _collect_class_attribute_specs(cls_node)
+  if not attr_specs:
+    return []
+
+  sections = _split_google_sections(class_doc)
+  documented_attrs = _parse_google_args_block(sections.get("Attributes", []))
+  in_schemas_pkg = rel.as_posix().startswith("pulse-query-backend/src/app/schemas/")
+
+  issues: list[str] = []
+  for attr_name, val_expr in attr_specs:
+    if not documented_attrs.get(attr_name):
+      issues.append(f"{rel}:{cls_node.lineno} {cls_node.name}: missing '{attr_name}' entry in Attributes: section")
+    if in_schemas_pkg and is_schema_model and not _has_nonempty_field_description(val_expr):
+      issues.append(
+        f"{rel}:{cls_node.lineno} {cls_node.name}.{attr_name}: missing Field(..., description=...) in app/schemas/"
+      )
+  return issues
+
+
 def _verify_google_docstring_parser_invariants() -> None:
   """
-  Self-tests `_collect_missing_arg_docs` against naive substring false-positives,
+  Self-tests `_collect_missing_arg_docs` and `_collect_missing_class_attr_docs` against
 
-  missing `Yields:` on generators, and missing `Raises:` on uncaught exception raisers.
+  naive substring false-positives, missing `Yields:`, missing `Raises:`, and missing `Attributes:`.
   """
   nl = chr(10)
   sample_src = (
@@ -483,14 +566,19 @@ def _verify_google_docstring_parser_invariants() -> None:
     f"def raiser() -> None:{nl}"
     f'  """Raises without Raises section."""{nl}'
     f"  raise ValueError('bad'){nl}"
+    f"class SampleModel(BaseModel):{nl}"
+    f'  """Model missing Attributes and Field description."""{nl}'
+    f"  count: int = 0{nl}"
   )
   sample_tree = ast.parse(sample_src)
   fn_query = sample_tree.body[0]
   fn_gen = sample_tree.body[1]
   fn_raiser = sample_tree.body[2]
+  cls_sample = sample_tree.body[3]
   assert isinstance(fn_query, ast.FunctionDef)
   assert isinstance(fn_gen, ast.FunctionDef)
   assert isinstance(fn_raiser, ast.FunctionDef)
+  assert isinstance(cls_sample, ast.ClassDef)
 
   q_err = _collect_missing_arg_docs(fn_query, ast.get_docstring(fn_query) or "", Path("sample.py"))
   assert len(q_err) == 2
@@ -498,11 +586,17 @@ def _verify_google_docstring_parser_invariants() -> None:
   assert any("Yields:" in item for item in g_err)
   r_err = _collect_missing_arg_docs(fn_raiser, ast.get_docstring(fn_raiser) or "", Path("sample.py"))
   assert any("Raises:" in item for item in r_err)
+  c_err = _collect_missing_class_attr_docs(
+    cls_sample,
+    ast.get_docstring(cls_sample) or "",
+    Path("pulse-query-backend/src/app/schemas/sample.py"),
+  )
+  assert len(c_err) == 2
 
 
 def _check_python_file_docstrings(py_file: Path) -> list[str]:
   """
-  Parses `py_file` and collects any missing module, class, function, or structured section docstrings.
+  Parses `py_file` and collects any missing module, class, function, `Attributes:`, or section docstrings.
 
   Args:
       py_file (Path): Python source or test file path.
@@ -521,19 +615,17 @@ def _check_python_file_docstrings(py_file: Path) -> list[str]:
       class_doc = ast.get_docstring(parent)
       if not class_doc or not class_doc.strip():
         missing_docs.append(f"{rel}:{parent.lineno} {parent.name}: missing docstring")
+      else:
+        missing_docs.extend(_collect_missing_class_attr_docs(parent, class_doc, rel))
     if not isinstance(parent, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
       continue
-    is_proto = isinstance(parent, ast.ClassDef) and any(
-      (isinstance(b, ast.Name) and b.id == "Protocol") or (isinstance(b, ast.Attribute) and b.attr == "Protocol")
-      for b in parent.bases
-    )
     for node in parent.body:
       if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
         fn_doc = ast.get_docstring(node)
         if not fn_doc or not fn_doc.strip():
           missing_docs.append(f"{rel}:{node.lineno} {node.name}: missing docstring")
         else:
-          missing_docs.extend(_collect_missing_arg_docs(node, fn_doc, rel, is_protocol=is_proto))
+          missing_docs.extend(_collect_missing_arg_docs(node, fn_doc, rel))
   return missing_docs
 
 
@@ -561,6 +653,36 @@ def test_all_python_modules_classes_and_functions_have_docstrings() -> None:
   assert missing_docs == [], f"Found undocumented symbols or structured sections: {missing_docs}"
 
 
+def _collect_kdoc_stub_violations(kt_file: Path, text: str) -> list[str]:
+  """
+  Scans `text` of `kt_file` for forbidden mechanical echo KDoc stub patterns.
+
+  Args:
+      kt_file (Path): Kotlin source file under inspection.
+      text (str): Full raw file contents.
+
+  Returns:
+      list[str]: Diagnostic violation strings for any matched stub patterns.
+  """
+  if kt_file.name == "ComposeI18nAndKDocVerificationTest.kt":
+    return []
+  kdoc_stub_patterns: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("echo-property-stub", re.compile(r"/\*\*\s+[A-Z][^*\n]{0,60}\s+property\.\s+\*/")),
+    ("at-property-value-stub", re.compile(r"@property\s+\w+\s+`?\w+`?\s+property\s+value\.")),
+    ("executes-fn-stub", re.compile(r"/\*\*\s+Executes\s+[a-z0-9_ ]+\.\s+\*/")),
+    ("resulting-return-stub", re.compile(r"@return\s+Resulting\s+[^\n]+\s+value\.")),
+    ("echo-param-input-stub", re.compile(r"@param\s+\w+\s+[A-Z][A-Za-z0-9_ ]*\s+input\.")),
+    ("openapi-field-stub", re.compile(r"(?:Serialized|Optional|Required)\s+`[^`]+`\s+field\s+of\s+\[")),
+  )
+  rel = kt_file.relative_to(REPO_ROOT)
+  return [
+    f"{rel}: forbidden mechanical KDoc stub [{rule_id}]: {m.group(0)}"
+    for rule_id, rx in kdoc_stub_patterns
+    for m in [rx.search(text)]
+    if m is not None
+  ]
+
+
 def test_kotlin_kdoc_and_result_invariants() -> None:
   """
   Verifies 100% Kotlin file/declaration KDoc across `*Main` and `*Test`, `MODULE.md` package docs,
@@ -575,13 +697,14 @@ def test_kotlin_kdoc_and_result_invariants() -> None:
 
   module_md = (KMP_SRC_DIR.parent / "MODULE.md").read_text(encoding="utf-8")
   documented_pkgs = set(re.findall(r"^#\s+Package\s+(\S+)", module_md, re.M))
-  common_pkgs = {
+  all_main_pkgs = {
     m.group(1)
-    for kt in (KMP_SRC_DIR / "commonMain" / "kotlin").rglob("*.kt")
+    for kt in KMP_SRC_DIR.rglob("*.kt")
+    if "Main/" in kt.as_posix()
     for m in [re.search(r"^package\s+(\S+)", kt.read_text(encoding="utf-8"), re.M)]
     if m is not None
   }
-  assert common_pkgs <= documented_pkgs
+  assert all_main_pkgs <= documented_pkgs
 
   kt_files = sorted(KMP_SRC_DIR.rglob("*.kt"))
   assert len(kt_files) >= 270
@@ -592,6 +715,7 @@ def test_kotlin_kdoc_and_result_invariants() -> None:
     text = kt_file.read_text(encoding="utf-8")
     if not text.lstrip().startswith("/**"):
       violations.append(f"{rel}: missing file-level KDoc header")
+    violations.extend(_collect_kdoc_stub_violations(kt_file, text))
     sanitized = _strip_kotlin_comments_and_strings(text)
     if "!!" in sanitized:
       violations.append(f"{rel}: forbidden non-null assertion operator (!!) found")
@@ -608,14 +732,164 @@ def test_kotlin_kdoc_and_result_invariants() -> None:
   assert violations == [], f"Kotlin KDoc / Result invariants violated: {violations}"
 
 
+def _skip_string_or_comment(src: str, idx: int) -> int:
+  """
+  Advances `idx` past a string literal or `//` / `/* */` comment when present at `src[idx]`.
+
+  Args:
+      src (str): Full source text.
+      idx (int): Current character index.
+
+  Returns:
+      int: Updated index after skipping any string or comment, or `idx` if neither starts here.
+  """
+  nl = chr(10)
+  bs = chr(92)
+  length = len(src)
+  ch = src[idx]
+  if ch in ('"', "'", "`"):
+    idx += 1
+    while idx < length and src[idx] != ch:
+      idx += 2 if src[idx] == bs else 1
+    return idx + 1
+  if ch == "/" and idx + 1 < length and src[idx + 1] == "/":
+    end_nl = src.find(nl, idx + 2)
+    return length if end_nl == -1 else end_nl + 1
+  if ch == "/" and idx + 1 < length and src[idx + 1] == "*":
+    end_blk = src.find("*/", idx + 2)
+    return length if end_blk == -1 else end_blk + 2
+  return idx
+
+
+def _extract_balanced_brace_block(src: str, open_brace_idx: int) -> str:
+  """
+  Extracts a balanced `{ ... }` block starting at `open_brace_idx` while skipping strings and comments.
+
+  Args:
+      src (str): Full TypeScript or Kotlin source text.
+      open_brace_idx (int): Index of the opening `{` character.
+
+  Returns:
+      str: Balanced block substring starting at `open_brace_idx`.
+  """
+  depth = 0
+  idx = open_brace_idx
+  length = len(src)
+  while idx < length:
+    next_idx = _skip_string_or_comment(src, idx)
+    if next_idx > idx:
+      idx = next_idx
+      continue
+    if src[idx] == "{":
+      depth += 1
+    elif src[idx] == "}":
+      depth -= 1
+      if depth == 0:
+        return src[open_brace_idx : idx + 1]
+    idx += 1
+  return src[open_brace_idx:]
+
+
+_TS_IT_BLOCK_RE = re.compile(
+  r"\b(?:it|test)\s*\(\s*(['\"`])(.*?)\1\s*,\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z0-9_$]+)\s*=>\s*\{"
+)
+_TS_ASYNC_SELF_COUNT_RE = re.compile(r"expect\(\s*([A-Za-z0-9_$.]+)\s*\)\.toHaveCount\(\s*await\s+\1\.count\(\)")
+_TS_SPY_DECL_RE = re.compile(r"\b(?:const|let)\s+([A-Za-z0-9_$]+)\s*=\s*vi\.spyOn\(")
+_KT_TEST_FN_RE = re.compile(r"@Test\b[\s\S]*?\bfun\s+([A-Za-z0-9_`]+)\s*\([^)]*\)")
+_KT_ASSERT_CALL_RE = re.compile(
+  r"\b(?:assert[A-Za-z0-9_]*|expect[A-Za-z0-9_]*|check[A-Za-z0-9_]*|verify[A-Za-z0-9_]*|onNode[A-Za-z0-9_]*|onAllNodes[A-Za-z0-9_]*|failsWith)\b"
+)
+
+
+def analyze_typescript_spec_source(spec_text: str, rel_ts: str) -> list[str]:
+  """
+  Analyzes a TypeScript `.spec.ts` file for literal tautologies, self-equality,
+
+  async self-count tautologies (`expect(x).toHaveCount(await x.count())`), per-`it(...)`
+  zero-assertion blocks, and `vi.spyOn(...)` spies without assertion or stubbing usage.
+
+  Args:
+      spec_text (str): Raw TypeScript spec file text.
+      rel_ts (str): Relative file path for diagnostics.
+
+  Returns:
+      list[str]: Diagnostic violation messages.
+  """
+  nl = chr(10)
+  issues: list[str] = []
+  if "expect(true).toBe(true)" in spec_text or "expect(false).toBe(false)" in spec_text:
+    issues.append(f"{rel_ts}: tautological literal expect")
+  if _TS_SELF_EQ_RE.search(spec_text):
+    issues.append(f"{rel_ts}: self-equality expect(x).toBe(x)")
+  if _TS_ASYNC_SELF_COUNT_RE.search(spec_text):
+    issues.append(f"{rel_ts}: async self-count tautology expect(x).toHaveCount(await x.count())")
+  if "expect(" not in spec_text:
+    issues.append(f"{rel_ts}: spec file contains zero expect() assertions")
+
+  for match in _TS_IT_BLOCK_RE.finditer(spec_text):
+    body = _extract_balanced_brace_block(spec_text, match.end() - 1)
+    line_no = spec_text.count(nl, 0, match.start()) + 1
+    has_assertion = (
+      "expect(" in body or "checkAxeAccessibility(" in body or "assert" in body.lower() or "verify" in body.lower()
+    )
+    if not has_assertion:
+      issues.append(f"{rel_ts}:{line_no} '{match.group(2)}': zero expect() assertions in test block")
+
+    for spy_match in _TS_SPY_DECL_RE.finditer(body):
+      spy_name = spy_match.group(1)
+      spy_used = (
+        f"expect({spy_name})" in body
+        or f"{spy_name}.mock" in body
+        or "mockReturnValue" in body
+        or "mockImplementation" in body
+        or "mockResolvedValue" in body
+        or "mockRejectedValue" in body
+      )
+      if not spy_used:
+        issues.append(f"{rel_ts}:{line_no}: spy '{spy_name}' created via vi.spyOn without assertion")
+  return issues
+
+
+def analyze_kotlin_test_source(kt_text: str, rel_kt: str) -> list[str]:
+  """
+  Analyzes a Kotlin `*Test.kt` file for literal tautologies, self-equality,
+
+  and `@Test` functions containing zero assertion calls.
+
+  Args:
+      kt_text (str): Raw Kotlin test source text.
+      rel_kt (str): Relative file path for diagnostics.
+
+  Returns:
+      list[str]: Diagnostic violation messages.
+  """
+  nl = chr(10)
+  issues: list[str] = []
+  if re.search(r"\bassertTrue\(\s*true\s*\)|\bassertFalse\(\s*false\s*\)", kt_text):
+    issues.append(f"{rel_kt}: tautological literal assertTrue/assertFalse")
+  if _KT_SELF_EQ_RE.search(kt_text):
+    issues.append(f"{rel_kt}: self-equality assertEquals(x, x)")
+
+  for match in _KT_TEST_FN_RE.finditer(kt_text):
+    open_brace = kt_text.find("{", match.end())
+    if open_brace == -1:
+      continue
+    body = _extract_balanced_brace_block(kt_text, open_brace)
+    if not _KT_ASSERT_CALL_RE.search(body):
+      line_no = kt_text.count(nl, 0, match.start()) + 1
+      issues.append(f"{rel_kt}:{line_no} {match.group(1)}: @Test function has zero assertions")
+  return issues
+
+
 def test_zero_tautological_assertions_across_all_test_suites() -> None:
   """
   Runs the AST static analyzer (`analyze_python_test_module_ast`) across all test suites.
 
-  Also executes structural checks across Angular TypeScript and Kotlin Multiplatform test suites,
-  and verifies the analyzer detects synthetic zero-assertion, self-equality, mock-echo, and broad-status samples.
+  Also executes per-test structural analyzers across Angular/Playwright TypeScript specs and
+  Kotlin Multiplatform `*Test.kt` suites, verifying detection on synthetic bad inputs first.
   """
   nl = chr(10)
+  bs = chr(92)
   bad_sample = (
     f"from unittest.mock import MagicMock{nl}"
     f"def test_empty(): pass{nl}"
@@ -626,28 +900,50 @@ def test_zero_tautological_assertions_across_all_test_suites() -> None:
   detected = analyze_python_test_module_ast(bad_sample, Path("synthetic_bad_test.py"))
   assert len(detected) == 4
 
+  bad_ts = (
+    f"// line comment{nl}/* block comment */{nl}"
+    f"it('empty block', () => {{ const s = 'a{bs}'b'; void s; }});{nl}"
+    f"it('bad spy and count', async () => {{{nl}"
+    f"  const sp = vi.spyOn(obj, 'fn');{nl}"
+    f"  expect(true).toBe(true);{nl}"
+    f"  expect(val).toBe(val);{nl}"
+    f"  await expect(rows).toHaveCount(await rows.count());{nl}"
+    f"}});{nl}"
+  )
+  ts_detected = analyze_typescript_spec_source(bad_ts, "synthetic.spec.ts")
+  assert len(ts_detected) == 5
+  assert any("zero expect()" in d for d in analyze_typescript_spec_source("const x = 1;", "no_exp.spec.ts"))
+  assert _extract_balanced_brace_block("{ unclosed", 0) == "{ unclosed"
+
+  bad_kt = (
+    f"@Test fun testEmpty() {{ val x = 1 }}{nl}"
+    f"@Test fun testTaut() {{ assertTrue(true); assertEquals(a, a) }}{nl}"
+    f"@Test fun testNoBrace() = Unit{nl}"
+  )
+  kt_detected = analyze_kotlin_test_source(bad_kt, "SyntheticTest.kt")
+  assert len(kt_detected) == 3
+
   violations: list[str] = []
   for py_test in sorted(BACKEND_TESTS_DIR.glob("test_*.py")):
     rel = py_test.relative_to(REPO_ROOT)
     violations.extend(analyze_python_test_module_ast(py_test.read_text(encoding="utf-8"), rel))
 
-  for ts_spec in sorted(WEB_APP_DIR.rglob("*.spec.ts")):
-    spec_text = ts_spec.read_text(encoding="utf-8")
-    rel_ts = str(ts_spec.relative_to(REPO_ROOT))
-    if "expect(true).toBe(true)" in spec_text or "expect(false).toBe(false)" in spec_text:
-      violations.append(f"{rel_ts}: tautological literal expect")
-    if _TS_SELF_EQ_RE.search(spec_text):
-      violations.append(f"{rel_ts}: self-equality expect(x).toBe(x)")
-    if "expect(" not in spec_text:
-      violations.append(f"{rel_ts}: spec file contains zero expect() assertions")
+  all_ts_specs = sorted(list(WEB_APP_DIR.rglob("*.spec.ts")) + list((REPO_ROOT / "e2e" / "specs").glob("*.spec.ts")))
+  for ts_spec in all_ts_specs:
+    violations.extend(
+      analyze_typescript_spec_source(
+        ts_spec.read_text(encoding="utf-8"),
+        str(ts_spec.relative_to(REPO_ROOT)),
+      )
+    )
 
   for kt_test in sorted(KMP_SRC_DIR.rglob("*Test.kt")):
-    kt_text = kt_test.read_text(encoding="utf-8")
-    rel_kt = str(kt_test.relative_to(REPO_ROOT))
-    if re.search(r"\bassertTrue\(\s*true\s*\)|\bassertFalse\(\s*false\s*\)", kt_text):
-      violations.append(f"{rel_kt}: tautological literal assertTrue/assertFalse")
-    if _KT_SELF_EQ_RE.search(kt_text):
-      violations.append(f"{rel_kt}: self-equality assertEquals(x, x)")
+    violations.extend(
+      analyze_kotlin_test_source(
+        kt_test.read_text(encoding="utf-8"),
+        str(kt_test.relative_to(REPO_ROOT)),
+      )
+    )
 
   assert violations == [], f"Tautological or zero-assertion tests found: {violations}"
 

@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import contextlib
-from uuid import UUID
 
 import duckdb
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 import sqlglot
 
 from app.core.i18n import get_translated_message
@@ -21,9 +19,14 @@ from app.database.duckdb import (
 )
 from app.database.unit_of_work import UnitOfWork
 from app.models.dashboard import Dashboard, Widget
-from app.models.user import User
-from app.schemas.dashboard import WidgetReorderRequest
 from app.schemas.widget import WidgetCreate, WidgetUpdate, is_valid_processor_identifier, parse_sql_config_lenient
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.dashboard import WidgetReorderRequest
+  from app.models.user import User
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from uuid import UUID
 
 ConnFactoryCallable = Callable[[], AppResult[DuckDBReadableConnectionProtocol] | DuckDBReadableConnectionProtocol]
 
@@ -204,9 +207,10 @@ class DashboardWidgetService:
     Returns:
         AppResult[Widget]: `Ok(Widget)` on success, or `Err(AppError)` on SQL validation failure.
     """
-    if widget.type == "SQL" and widget_in.config:
-      parsed_sql_cfg = parse_sql_config_lenient(widget_in.config)
-      if "processor" in widget_in.config and not is_valid_processor_identifier(parsed_sql_cfg.processor):
+    patch_cfg = widget_in.config.to_patch_dict() if widget_in.config is not None else None
+    if widget.type == "SQL" and patch_cfg:
+      parsed_sql_cfg = parse_sql_config_lenient(patch_cfg)
+      if "processor" in patch_cfg and not is_valid_processor_identifier(parsed_sql_cfg.processor):
         return Err(
           AppError(
             code=ErrorCode.VALIDATION_ERROR,
@@ -226,8 +230,8 @@ class DashboardWidgetService:
     async with UnitOfWork(db):
       widget.title = widget_in.title if widget_in.title is not None else widget.title
       widget.visualization = widget_in.visualization if widget_in.visualization is not None else widget.visualization
-      if widget_in.config is not None:
-        merged_config = dict(widget_in.config)
+      if patch_cfg is not None:
+        merged_config = dict(patch_cfg)
         if (
           "subtitle" not in merged_config
           and widget_in.subtitle is None

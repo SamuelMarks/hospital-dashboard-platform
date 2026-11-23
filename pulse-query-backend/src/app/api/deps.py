@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, Query, status
+from fastapi import Depends, Query, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from pydantic import ValidationError
@@ -48,7 +48,8 @@ async def resolve_user_from_token_result(token: str, db: AsyncSession) -> AppRes
   cred_err_msg = get_translated_message(None, "error.credentials_validation_failed", "Could not validate credentials")
   try:
     payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-    user_id_str: str | None = payload.get("sub")
+    raw_sub = payload.get("sub")
+    user_id_str: str | None = raw_sub if isinstance(raw_sub, str) else None
     if user_id_str is None:
       return Err(
         AppError(
@@ -189,11 +190,18 @@ async def get_current_user(
   allowed_query_token = token if _is_query_token_permitted(connection) else None
   active_token = header_token or allowed_query_token
   if not active_token:
-    raise HTTPException(
-      status_code=status.HTTP_401_UNAUTHORIZED,
-      detail="Could not validate credentials",
-      headers={"WWW-Authenticate": "Bearer"},
+    accept_lang = connection.headers.get("accept-language") if connection is not None else None
+    cred_err_msg = get_translated_message(
+      accept_lang, "error.credentials_validation_failed", "Could not validate credentials"
     )
+    missing_res: AppResult[User] = Err(
+      AppError(
+        code=ErrorCode.AUTHENTICATION_ERROR,
+        message=cred_err_msg,
+        status_code=status.HTTP_401_UNAUTHORIZED,
+      )
+    )
+    return unwrap_or_raise_http(missing_res, headers={"WWW-Authenticate": "Bearer"})
   return await _resolve_user_from_token(active_token, db)
 
 

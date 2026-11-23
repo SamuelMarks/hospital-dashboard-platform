@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import duckdb
-import duckdb.sqltypes as sqltypes
+from duckdb import sqltypes
 import pytest
 
 from app.database import duckdb_init
@@ -182,9 +182,13 @@ def test_ensure_patients_view_and_preserve_base_table() -> None:
     ensure_patients_view(conn)
     row = conn.execute("SELECT COUNT(*), MIN(age), MAX(age), MIN(hba1c), MAX(time_in_range) FROM patients").fetchone()
     assert row is not None
-    assert int(row[0]) == 2
+    assert isinstance(row[0], int)
+    assert row[0] == 2
+    assert isinstance(row[1], (int, float))
     assert 18.0 <= float(row[1]) <= 85.0
+    assert isinstance(row[3], (int, float))
     assert 6.2 <= float(row[3]) <= 9.8
+    assert isinstance(row[4], (int, float))
     assert 45.0 <= float(row[4]) <= 85.0
   finally:
     conn.close()

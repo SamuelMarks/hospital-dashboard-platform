@@ -9,11 +9,15 @@ import {
   extractTabularExportRows,
   narrowRecordPayload,
   parseChartConfig,
+  parseMetricConfig,
   parseMetricData,
   parseScalarData,
   parseSqlWidgetConfig,
+  parseTableConfig,
   parseTableDataSet,
   parseTypedWidgetConfig,
+  readWidgetConfigBoolean,
+  readWidgetConfigString,
 } from './widget-data.guards';
 
 describe('widget-data.guards', () => {
@@ -204,6 +208,35 @@ describe('widget-data.guards', () => {
           { y: 100 },
         ],
       });
+    });
+  });
+
+  describe('parseTableConfig, parseMetricConfig, and readWidgetConfig* helpers', () => {
+    it('extracts threshold bounds and handles missing or non-string fields', () => {
+      expect(parseTableConfig(null)).toEqual({});
+      expect(parseMetricConfig(undefined)).toEqual({});
+      expect(parseTableConfig({ query: 'SELECT 1' })).toEqual({});
+      expect(
+        parseTableConfig({
+          thresholdColumn: 'occupancy',
+          thresholds: { warning: 80, critical: 95 },
+        }),
+      ).toEqual({
+        thresholdColumn: 'occupancy',
+        thresholds: { warning: 80, critical: 95 },
+      });
+      expect(parseTableConfig({ thresholds: {} })).toEqual({ thresholds: {} });
+      expect(parseMetricConfig({ thresholds: { warning: 75 } })).toEqual({
+        thresholds: { warning: 75 },
+      });
+
+      expect(readWidgetConfigString(null, 'query')).toBeUndefined();
+      expect(readWidgetConfigString({ x: 1 }, 'x')).toBeUndefined();
+      expect(readWidgetConfigString({ query: 'SELECT 1' }, 'query')).toBe('SELECT 1');
+      expect(readWidgetConfigBoolean(null, 'allow_natural_text')).toBe(false);
+      expect(readWidgetConfigBoolean({ allow_natural_text: true }, 'allow_natural_text')).toBe(
+        true,
+      );
     });
   });
 });

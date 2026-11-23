@@ -16,12 +16,12 @@ import kotlin.test.assertTrue
  */
 class KeyValueStorageTest {
 
-    /** Database property. */
+    /** Tracks database (`PulseQueryDatabase`) for `KeyValueStorageTest`. */
     private lateinit var database: PulseQueryDatabase
-    /** Storage property. */
+    /** Tracks storage (`KeyValueStorage`) for `KeyValueStorageTest`. */
     private lateinit var storage: KeyValueStorage
 
-    /** Executes setup. */
+    /** Initializes isolated test state and mock dependencies before each `KeyValueStorageTest` case. */
     @BeforeTest
     fun setup() {
         val driver: SqlDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)

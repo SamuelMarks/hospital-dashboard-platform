@@ -158,3 +158,38 @@ def test_polymorphic_invalid_http_method() -> None:
     WIDGET_CREATE_ADAPTER.validate_python(payload)
 
   assert "Input should be 'GET', 'POST'" in str(exc.value)
+
+
+def test_discriminated_widget_config_coercion_and_patch_dict() -> None:
+  """Verifies discriminated `WidgetConfig` coercion across SQL, HTTP, TEXT, explicit tags, and pre-built models."""
+  from app.schemas.template import JsonSchemaDefinition
+  from app.schemas.widget import HttpWidgetConfig, SqlWidgetConfig, TextWidgetConfig, WidgetUpdate
+
+  u_sql = WidgetUpdate.model_validate({"config": {"query": "SELECT 1", "w": 8}})
+  assert isinstance(u_sql.config, SqlWidgetConfig)
+  assert u_sql.config.to_patch_dict() == {"query": "SELECT 1", "w": 8}
+
+  u_http = WidgetUpdate.model_validate({"config": {"url": "https://example.org/metrics"}})
+  assert isinstance(u_http.config, HttpWidgetConfig)
+  assert u_http.config.to_patch_dict() == {"url": "https://example.org/metrics"}
+
+  u_text = WidgetUpdate.model_validate({"config": {"content": "## Notes"}})
+  assert isinstance(u_text.config, TextWidgetConfig)
+  assert u_text.config.to_patch_dict() == {"content": "## Notes"}
+
+  u_explicit = WidgetUpdate.model_validate({"config": {"widget_type": "text", "content": "Hi"}})
+  assert isinstance(u_explicit.config, TextWidgetConfig)
+
+  prebuilt = SqlWidgetConfig(query="SELECT 2")
+  u_prebuilt = WidgetUpdate(config=prebuilt)
+  assert u_prebuilt.config is prebuilt
+  assert WidgetUpdate.model_validate({"title": "Renamed", "config": None}).config is None
+
+  schema_with_req = JsonSchemaDefinition.model_validate(
+    {"type": "object", "properties": {"unit": {"type": "string"}}, "required": ["unit"]}
+  )
+  assert schema_with_req.to_json_dict() == {
+    "type": "object",
+    "properties": {"unit": {"type": "string"}},
+    "required": ["unit"],
+  }

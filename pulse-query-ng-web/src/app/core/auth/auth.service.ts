@@ -80,7 +80,7 @@ export class AuthService {
     }
 
     await firstValueFrom(
-      this.api.refreshAccessTokenApiV1AuthRefreshPost({}).pipe(
+      this.api.refreshAccessTokenApiV1AuthRefreshPost(undefined, {}).pipe(
         switchMap((rotated: Token) => {
           this._accessToken.set(rotated.access_token);
           this._hasSession.set(true);
@@ -139,7 +139,7 @@ export class AuthService {
       return throwError(() => new Error('No active refresh session available'));
     }
 
-    this.refreshInProgress$ = this.api.refreshAccessTokenApiV1AuthRefreshPost({}).pipe(
+    this.refreshInProgress$ = this.api.refreshAccessTokenApiV1AuthRefreshPost(undefined, {}).pipe(
       tap((token: Token) => this.handleAuthSuccess(token)),
       catchError((err: unknown) => {
         this.logout();
@@ -199,7 +199,7 @@ export class AuthService {
       safeStorage.removeItem(this.LEGACY_REFRESH_KEY);
       if (hadSession) {
         this.api
-          .revokeSessionApiV1AuthRevokePost({})
+          .revokeSessionApiV1AuthRevokePost(undefined, {})
           .pipe(catchError(() => of(null)))
           .subscribe();
       }

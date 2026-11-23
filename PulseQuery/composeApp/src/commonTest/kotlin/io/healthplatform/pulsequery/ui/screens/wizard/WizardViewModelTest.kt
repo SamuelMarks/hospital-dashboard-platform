@@ -3,10 +3,14 @@
  */
 package io.healthplatform.pulsequery.ui.screens.wizard
 
+import io.healthplatform.pulsequery.api.models.JsonSchemaDefinitionOutput
+import io.healthplatform.pulsequery.api.models.JsonSchemaProperty
+import io.healthplatform.pulsequery.api.models.LlmConnectionStatus
+import io.healthplatform.pulsequery.api.models.ModelInfo
+import io.healthplatform.pulsequery.api.models.ProcessorType
 import io.healthplatform.pulsequery.api.models.TemplateResponse
 import io.healthplatform.pulsequery.api.models.WidgetResponse
 import io.healthplatform.pulsequery.di.AppContainer
-import io.healthplatform.pulsequery.runAsyncTest
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -26,6 +30,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -47,14 +53,14 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class WizardViewModelTest {
 
-    /** Scheduler property. */
+    /** Holds test scheduler configured for `WizardViewModelTest`. */
     private val testScheduler = TestCoroutineScheduler()
-    /** Dispatcher property. */
+    /** Holds test dispatcher configured for `WizardViewModelTest`. */
     private val testDispatcher = StandardTestDispatcher(testScheduler)
-    /** Scope property. */
+    /** Holds test scope configured for `WizardViewModelTest`. */
     private val testScope = TestScope(testDispatcher)
 
-    /** Sample templates json property. */
+    /** Canned JSON payload fixture representing sample templates json. */
     private val sampleTemplatesJson = """
         [
           {
@@ -91,7 +97,7 @@ class WizardViewModelTest {
         ]
     """.trimIndent()
 
-    /** Sample widget response json property. */
+    /** Canned JSON payload fixture representing sample widget response json. */
     private val sampleWidgetResponseJson = """
         {
           "id": "wid-999",
@@ -108,8 +114,8 @@ class WizardViewModelTest {
     /**
      * Executes configure mock engine.
      *
-     * @param templatesStatusCode Templates status code input.
-     * @param widgetStatusCode Widget status code input.
+     * @param templatesStatusCode Optional HTTP status override (`HttpStatusCode`) injected into mock responses.
+     * @param widgetStatusCode Optional HTTP status override (`argument`) injected into mock responses.
      */
     private fun configureMockEngine(
         templatesStatusCode: HttpStatusCode = HttpStatusCode.OK,
@@ -139,6 +145,13 @@ class WizardViewModelTest {
                         respond("Creation failed", status = widgetStatusCode)
                     }
                 }
+                request.url.encodedPath.contains("ai/models") -> {
+                    respond(
+                        content = """[{"id":"SQL","name":"SQL [no model]","provider":"sql","is_local":true,"processor_type":"SQL","status":"connected"}]""",
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    )
+                }
                 else -> respond("Not Found", status = HttpStatusCode.NotFound)
             }
         }
@@ -151,14 +164,15 @@ class WizardViewModelTest {
         AppContainer.setHttpClientForTest(client)
     }
 
-    /** Executes set up. */
+    /** Configures test coroutine dispatcher and isolated mock HTTP client before each test. */
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         AppContainer.currentBaseUrl = "http://localhost"
+        configureMockEngine()
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `WizardViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         Dispatchers.resetMain()
@@ -169,7 +183,7 @@ class WizardViewModelTest {
     @Test
     fun testLoadTemplatesSuccess() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
-        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
+        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this, dependencies = AppContainer)
         val state = withTimeout(5000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
@@ -185,7 +199,7 @@ class WizardViewModelTest {
     @Test
     fun testLoadTemplatesFailure() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine(templatesStatusCode = HttpStatusCode.InternalServerError)
-        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
+        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this, dependencies = AppContainer)
         val state = withTimeout(5000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
@@ -198,7 +212,7 @@ class WizardViewModelTest {
     @Test
     fun testSelectCategoryAndSearchFilter() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
-        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
+        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this, dependencies = AppContainer)
         withTimeout(5000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
@@ -235,7 +249,7 @@ class WizardViewModelTest {
     @Test
     fun testSelectTemplateAndParameterConfiguration() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
-        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
+        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this, dependencies = AppContainer)
         val state = withTimeout(5000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
@@ -278,7 +292,7 @@ class WizardViewModelTest {
     @Test
     fun testSubmitWidgetValidationFailure() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
-        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
+        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this, dependencies = AppContainer)
         val state = withTimeout(5000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
@@ -304,7 +318,7 @@ class WizardViewModelTest {
     @Test
     fun testSubmitWidgetSuccess() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
-        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
+        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this, dependencies = AppContainer)
         val state = withTimeout(5000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
@@ -329,7 +343,7 @@ class WizardViewModelTest {
     @Test
     fun testSubmitWidgetFailure() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine(widgetStatusCode = HttpStatusCode.InternalServerError)
-        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
+        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this, dependencies = AppContainer)
         val state = withTimeout(5000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
@@ -349,19 +363,17 @@ class WizardViewModelTest {
         assertTrue(errorState.message.isNotEmpty())
     }
 
-    /** Verifies extract parameter fields variations. */
+    /** Verifies extract parameter fields variations across JsonObject and JsonSchemaDefinitionOutput overloads. */
     @Test
     fun testExtractParameterFieldsVariations() {
-        val viewModel = WizardViewModel(dashboardId = "test", scope = testScope)
+        val viewModel = WizardViewModel(dashboardId = "test", scope = testScope, dependencies = AppContainer)
 
-        // Null schema
-        assertTrue(viewModel.extractParameterFields(null).isEmpty())
+        // JsonObject? overload: null, empty, optional/defaulted, and required fields
+        assertTrue(viewModel.extractParameterFields(null as JsonObject?).isEmpty())
 
-        // Empty schema
         val emptySchema = buildJsonObject {}
         assertTrue(viewModel.extractParameterFields(emptySchema).isEmpty())
 
-        // Schema with missing optional fields
         val schemaWithoutRequired = buildJsonObject {
             putJsonObject("properties") {
                 putJsonObject("param1") {
@@ -378,12 +390,104 @@ class WizardViewModelTest {
         assertEquals("integer", fields[0].type)
         assertEquals("42", fields[0].defaultValue)
         assertFalse(fields[0].isRequired)
+
+        val schemaWithRequired = buildJsonObject {
+            putJsonObject("properties") {
+                putJsonObject("dept") {
+                    put("title", "Department")
+                    put("type", "string")
+                    put("default", "ICU")
+                }
+            }
+            putJsonArray("required") {
+                add(JsonPrimitive("dept"))
+            }
+        }
+        val reqFields = viewModel.extractParameterFields(schemaWithRequired)
+        assertEquals(1, reqFields.size)
+        assertTrue(reqFields[0].isRequired)
+        assertEquals("ICU", reqFields[0].defaultValue)
+
+        // JsonSchemaDefinitionOutput? overload: null, omitted/empty properties, optional/defaulted, and required fields
+        assertTrue(viewModel.extractParameterFields(null as JsonSchemaDefinitionOutput?).isEmpty())
+        assertTrue(
+            viewModel.extractParameterFields(
+                Json.decodeFromString<JsonSchemaDefinitionOutput>("""{"type":"object"}""")
+            ).isEmpty()
+        )
+        assertTrue(
+            viewModel.extractParameterFields(
+                JsonSchemaDefinitionOutput(type = "object", properties = emptyMap())
+            ).isEmpty()
+        )
+
+        val typedSchema = JsonSchemaDefinitionOutput(
+            type = "object",
+            properties = mapOf(
+                "dept" to JsonSchemaProperty(
+                    type = "string",
+                    title = "Department",
+                    default = JsonPrimitive("ICU")
+                ),
+                "capacity" to JsonSchemaProperty(
+                    type = "integer",
+                    title = "Ward Capacity",
+                    default = JsonPrimitive(20)
+                ),
+                "unit_code" to JsonSchemaProperty(
+                    type = "string"
+                ),
+                "complex_default" to JsonSchemaProperty(
+                    type = "string",
+                    title = "Complex",
+                    default = kotlinx.serialization.json.JsonNull
+                ),
+                "untyped" to JsonSchemaProperty(
+                    type = null,
+                    title = "Untyped"
+                )
+            ),
+            required = listOf("dept")
+        )
+        val typedFields = viewModel.extractParameterFields(typedSchema)
+        assertEquals(5, typedFields.size)
+        val deptField = typedFields.first { it.key == "dept" }
+        assertEquals("Department", deptField.title)
+        assertEquals("string", deptField.type)
+        assertEquals("ICU", deptField.defaultValue)
+        assertTrue(deptField.isRequired)
+
+        val capField = typedFields.first { it.key == "capacity" }
+        assertEquals("Ward Capacity", capField.title)
+        assertEquals("integer", capField.type)
+        assertEquals("20", capField.defaultValue)
+        assertFalse(capField.isRequired)
+
+        val unitCodeField = typedFields.first { it.key == "unit_code" }
+        assertEquals("unit_code", unitCodeField.title)
+        assertEquals("string", unitCodeField.type)
+        assertEquals("", unitCodeField.defaultValue)
+        assertFalse(unitCodeField.isRequired)
+
+        val complexDefField = typedFields.first { it.key == "complex_default" }
+        assertEquals("", complexDefField.defaultValue)
+        assertFalse(complexDefField.isRequired)
+
+        val minimalTypedSchema = Json.decodeFromString<JsonSchemaDefinitionOutput>(
+            """{"type":"object","properties":{"bare_prop":{}}}"""
+        )
+        val minimalTypedFields = viewModel.extractParameterFields(minimalTypedSchema)
+        assertEquals(1, minimalTypedFields.size)
+        assertEquals("bare_prop", minimalTypedFields[0].title)
+        assertEquals("string", minimalTypedFields[0].type)
+        assertEquals("", minimalTypedFields[0].defaultValue)
+        assertFalse(minimalTypedFields[0].isRequired)
     }
 
     /** Verifies substitute parameters. */
     @Test
     fun testSubstituteParameters() {
-        val viewModel = WizardViewModel(dashboardId = "test", scope = testScope)
+        val viewModel = WizardViewModel(dashboardId = "test", scope = testScope, dependencies = AppContainer)
         val sql = "SELECT * FROM data WHERE ward = '{{ward}}' AND cap > {{ cap }};"
         val params = mapOf("ward" to "ICU", "cap" to "10")
 
@@ -395,7 +499,7 @@ class WizardViewModelTest {
     @Test
     fun testCustomSqlWidgetCreation() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
-        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
+        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this, dependencies = AppContainer)
         withTimeout(15000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
@@ -425,7 +529,7 @@ class WizardViewModelTest {
     @Test
     fun testCustomHttpWidgetCreation() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
-        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
+        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this, dependencies = AppContainer)
         withTimeout(15000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
@@ -452,7 +556,7 @@ class WizardViewModelTest {
     @Test
     fun testCustomTextWidgetCreation() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
-        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
+        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this, dependencies = AppContainer)
         withTimeout(15000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
@@ -479,7 +583,7 @@ class WizardViewModelTest {
     @Test
     fun testCustomWidgetValidationErrors() = io.healthplatform.pulsequery.runAsyncTest {
         configureMockEngine()
-        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this)
+        val viewModel = WizardViewModel(dashboardId = "dash-123", scope = this, dependencies = AppContainer)
         withTimeout(15000) {
             viewModel.state.first { it !is WizardState.Loading }
         }
@@ -531,7 +635,7 @@ class WizardViewModelTest {
 
         val vm = WizardViewModel(
             dashboardId = "dash-explicit",
-            scope = this,
+            scope = this, dependencies = AppContainer,
             templatesApi = customTemplatesApi,
             dashboardsApi = customDashboardsApi
         )
@@ -634,12 +738,23 @@ class WizardViewModelTest {
                 }
             }
             putJsonArray("required") {
-                add(kotlinx.serialization.json.JsonPrimitive("int_prop"))
+                add(JsonPrimitive("int_prop"))
                 add(buildJsonObject {}) // non-primitive element in required array
             }
         }
         val extracted = vm.extractParameterFields(complexSchema)
         assertEquals(5, extracted.size)
+
+        val nonArrayRequiredSchema = buildJsonObject {
+            put("required", "not-an-array")
+            putJsonObject("properties") {
+                putJsonObject("opt_prop") {
+                    put("title", "Opt")
+                    put("type", "string")
+                }
+            }
+        }
+        assertFalse(vm.extractParameterFields(nonArrayRequiredSchema).single().isRequired)
 
         // Validate integer, number, and optional blank fields in submitWidget
         val tplValidation = TemplateResponse(
@@ -648,23 +763,14 @@ class WizardViewModelTest {
             description = null,
             category = "general",
             sqlTemplate = "SELECT {{int_prop}}, {{real_num_prop}}, '{{opt_str}}'",
-            parametersSchema = buildJsonObject {
-                put("required", "not-an-array")
-                putJsonObject("properties") {
-                    putJsonObject("int_prop") {
-                        put("title", "Count")
-                        put("type", "integer")
-                    }
-                    putJsonObject("real_num_prop") {
-                        put("title", "Ratio")
-                        put("type", "number")
-                    }
-                    putJsonObject("opt_str") {
-                        put("title", "Optional")
-                        put("type", "string")
-                    }
-                }
-            }
+            parametersSchema = JsonSchemaDefinitionOutput(
+                type = "object",
+                properties = mapOf(
+                    "int_prop" to JsonSchemaProperty(type = "integer", title = "Count"),
+                    "real_num_prop" to JsonSchemaProperty(type = "number", title = "Ratio"),
+                    "opt_str" to JsonSchemaProperty(type = "string", title = "Optional")
+                )
+            )
         )
         vm.selectTemplate(tplValidation)
         // Missing required int_prop (null in map if removed or blank) and invalid number
@@ -691,7 +797,7 @@ class WizardViewModelTest {
                 }
             }
         )
-        val vmNullDesc = WizardViewModel(dashboardId = "d-1", scope = this, templatesApi = customTemplatesWithNullDescApi)
+        val vmNullDesc = WizardViewModel(dashboardId = "d-1", scope = this, dependencies = AppContainer, templatesApi = customTemplatesWithNullDescApi)
         withTimeout(5000) {
             vmNullDesc.state.first { it !is WizardState.Loading }
         }
@@ -740,7 +846,7 @@ class WizardViewModelTest {
         )
         val vmNullFail = WizardViewModel(
             dashboardId = "d-fail",
-            scope = this,
+            scope = this, dependencies = AppContainer,
             templatesApi = nullFailTemplatesApi,
             dashboardsApi = nullFailDashboardsApi
         )
@@ -761,9 +867,9 @@ class WizardViewModelTest {
         // Test processor loading, mapModelInfoToProcessorSelection, and natural text mutations
         val modelsJson = """
             [
-              {"id":"SQL","name":"SQL [no model]","provider":"sql","is_local":true,"processor_type":"SQL"},
-              {"id":"ollama:llama3","name":"Llama 3","provider":"ollama","is_local":true,"processor_type":"OLLAMA"},
-              {"id":"openai:gpt-4o","name":"GPT-4o","provider":"openai","is_local":false,"processor_type":"ANY_LLM"}
+              {"id":"SQL","name":"SQL [no model]","provider":"sql","is_local":true,"processor_type":"SQL","status":"connected"},
+              {"id":"ollama:llama3","name":"Llama 3","provider":"ollama","is_local":true,"processor_type":"OLLAMA","status":"connected"},
+              {"id":"openai:gpt-4o","name":"GPT-4o","provider":"openai","is_local":false,"processor_type":"ANY_LLM","status":"connected"}
             ]
         """.trimIndent()
         val aiClientOk = HttpClient(MockEngine {
@@ -781,7 +887,7 @@ class WizardViewModelTest {
 
         val vmWithAi = WizardViewModel(
             dashboardId = "d-ai",
-            scope = this,
+            scope = this, dependencies = AppContainer,
             templatesApi = customTemplatesApi,
             dashboardsApi = customDashboardsApi,
             aiApi = aiApiOk
@@ -828,7 +934,7 @@ class WizardViewModelTest {
         // Test loadAvailableProcessors when SQL is omitted from response & when AI API fails
         val aiClientNoSql = HttpClient(MockEngine {
             respond(
-                content = """[{"id":"ollama/mistral","name":"","provider":"","is_local":false,"processor_type":"ANY_LLM"}]""",
+                content = """[{"id":"ollama/mistral","name":"","provider":"","is_local":false,"processor_type":"ANY_LLM","status":"degraded"}]""",
                 status = HttpStatusCode.OK,
                 headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
             )
@@ -839,7 +945,7 @@ class WizardViewModelTest {
         }
         val vmNoSql = WizardViewModel(
             dashboardId = "d-nosql",
-            scope = this,
+            scope = this, dependencies = AppContainer,
             templatesApi = customTemplatesApi,
             dashboardsApi = customDashboardsApi,
             aiApi = io.healthplatform.pulsequery.api.apis.AiApi(baseUrl = "http://localhost", httpClient = aiClientNoSql)
@@ -850,7 +956,7 @@ class WizardViewModelTest {
 
         val vmAiFail = WizardViewModel(
             dashboardId = "d-aifail",
-            scope = this,
+            scope = this, dependencies = AppContainer,
             templatesApi = customTemplatesApi,
             dashboardsApi = customDashboardsApi,
             aiApi = io.healthplatform.pulsequery.api.apis.AiApi(baseUrl = "http://localhost", httpClient = nullFailClient)
@@ -861,20 +967,81 @@ class WizardViewModelTest {
 
         // Direct mapModelInfoToProcessorSelection coverage for remaining branches
         val mSqlBlank = mapModelInfoToProcessorSelection(
-            io.healthplatform.pulsequery.api.models.ModelInfo(id = "other", name = "", provider = "", isLocal = false, processorType = "SQL")
+            ModelInfo(
+                id = "other",
+                name = "",
+                provider = "",
+                isLocal = false,
+                processorType = ProcessorType.SQL,
+                status = LlmConnectionStatus.connected
+            )
         )
         assertEquals(io.healthplatform.pulsequery.core.model.ProcessorId.SQL_NO_MODEL, mSqlBlank.id)
+        val mOllamaType = mapModelInfoToProcessorSelection(
+            ModelInfo(
+                id = "phi3-type",
+                name = "Phi3 Type",
+                provider = "custom",
+                isLocal = false,
+                processorType = ProcessorType.OLLAMA,
+                status = LlmConnectionStatus.connected
+            )
+        )
+        assertEquals(io.healthplatform.pulsequery.core.model.ProcessorCategory.OLLAMA, mOllamaType.category)
         val mOllamaPrefix = mapModelInfoToProcessorSelection(
-            io.healthplatform.pulsequery.api.models.ModelInfo(id = "ollama:phi3", name = "Phi3", provider = "custom", isLocal = false, processorType = "ANY_LLM")
+            ModelInfo(
+                id = "ollama:phi3",
+                name = "Phi3",
+                provider = "custom",
+                isLocal = false,
+                processorType = ProcessorType.ANY_LLM,
+                status = LlmConnectionStatus.connected
+            )
         )
         assertEquals(io.healthplatform.pulsequery.core.model.ProcessorCategory.OLLAMA, mOllamaPrefix.category)
         val mOllamaProvider = mapModelInfoToProcessorSelection(
-            io.healthplatform.pulsequery.api.models.ModelInfo(id = "phi3", name = "Phi3", provider = "ollama", isLocal = false, processorType = "ANY_LLM")
+            ModelInfo(
+                id = "phi3",
+                name = "Phi3",
+                provider = "ollama",
+                isLocal = false,
+                processorType = ProcessorType.ANY_LLM,
+                status = LlmConnectionStatus.connected
+            )
         )
         assertEquals(io.healthplatform.pulsequery.core.model.ProcessorCategory.OLLAMA, mOllamaProvider.category)
         val mLocal = mapModelInfoToProcessorSelection(
-            io.healthplatform.pulsequery.api.models.ModelInfo(id = "local:m", name = "Loc", provider = "loc", isLocal = true, processorType = "ANY_LLM")
+            ModelInfo(
+                id = "local:m",
+                name = "Loc",
+                provider = "loc",
+                isLocal = true,
+                processorType = ProcessorType.ANY_LLM,
+                status = LlmConnectionStatus.connected
+            )
         )
         assertEquals(io.healthplatform.pulsequery.core.model.ProcessorCategory.OLLAMA, mLocal.category)
+        val mGemmaSql = mapModelInfoToProcessorSelection(
+            ModelInfo(
+                id = "gemma4:sql",
+                name = "Gemma 4 SQL",
+                provider = "litert",
+                isLocal = true,
+                processorType = ProcessorType.GEMMA_4_SQL,
+                status = LlmConnectionStatus.connected
+            )
+        )
+        assertNotNull(mGemmaSql.id)
+        val mGemini = mapModelInfoToProcessorSelection(
+            ModelInfo(
+                id = "gemini-2.5-pro",
+                name = "Gemini 2.5 Pro",
+                provider = "google",
+                isLocal = false,
+                processorType = ProcessorType.GEMINI,
+                status = LlmConnectionStatus.offline
+            )
+        )
+        assertNotNull(mGemini.id)
     }
 }

@@ -61,9 +61,9 @@ Located in `pulse-query-ng-web/src/**/*.spec.ts`. Focuses on Signal-based state 
   - `dashboard.store.spec.ts`: Verifies the RxJS `switchMap` pipelines handling race conditions during data refreshing.
   - `global-error.handler.spec.ts`: Ensures the global error bus correctly captures and displays SnackBar notifications.
 
-### 3. Kotlin Multiplatform Tests (Gradle + Kover + Detekt)
+### 3. Mobile, Desktop & Web KMP Client Tests (Kotlin Multiplatform)
 
-Located in `PulseQuery/composeApp/src/commonTest` and `PulseQuery/composeApp/src/jvmTest`. Focuses on MVI/MVVM state flows, Ktor API integration, LiteRT ODML verification, and SQLDelight offline caching.
+Located in `PulseQuery/composeApp/src/` (`commonTest`, `androidUnitTest`, `iosTest`, `jvmTest`, `jsTest`, and `wasmJsTest`), with mobile UI flows in `PulseQuery/.maestro/`. Focuses on MVI/MVVM state flows, Ktor API integration, CSPRNG AES-256-GCM storage, LiteRT ODML verification, and SQLDelight offline caching.
 
 - **Command:**
   ```bash
@@ -75,11 +75,12 @@ Located in `PulseQuery/composeApp/src/commonTest` and `PulseQuery/composeApp/src
 
 ### 4. E2E Tests (Playwright)
 
-Located in `e2e/`. Simulates critical user journeys against a running full-stack environment.
+Located in `e2e/`. Simulates critical user journeys and WCAG 2.2 AA `AxeBuilder` audits against a running full-stack environment.
 
 - **Command:**
   ```bash
   # Ensure Backend (port 8000) and Frontend (port 4200) are running
+  cd e2e
   npx playwright test
   ```
 
@@ -130,21 +131,30 @@ Standard analytical templates are defined in `pulse-query-backend/data/initial_t
 
 The frontend uses a "Dumb Component" strategy for visualizations. To add a new type (e.g., `RadarChart`):
 
-1.  **Create Component:** `pulse-query-ng-web/src/app/shared/visualizations/viz-radar/viz-radar.component.ts`.
-2.  **Register in Switch:** Update `pulse-query-ng-web/src/app/widget/widget.component.ts`:
+1.  **Create Component:** `pulse-query-ng-web/src/app/shared/visualizations/viz-radar/viz-radar.component.ts` (plus compatibility validator in `pulse-query-ng-web/src/app/shared/visualizations/viz-compatibility.utils.ts`).
+2.  **Register in Widget Container:** Import `VizRadarComponent` in `pulse-query-ng-web/src/app/widget/widget.component.ts` and add its `@case` branch in `pulse-query-ng-web/src/app/widget/widget.component.html`:
 
     ```typescript
-    // Import
+    // widget.component.ts
     import { VizRadarComponent } from '../shared/visualizations/viz-radar/viz-radar.component';
 
-    // In @Component.imports
-    imports: [ ..., VizRadarComponent ]
-
-    // In Template @switch
-    @case ('radar') { <viz-radar [dataSet]="typedDataAsTable()"></viz-radar> }
+    @Component({
+      imports: [ ..., VizRadarComponent ],
+      // ...
+    })
     ```
 
-3.  **Update Wizard:** Add the option to `widget-creation.dialog.ts` so users can select it.
+    ```html
+    <!-- widget.component.html -->
+    @case ('radar') {
+    <viz-radar
+      [data]="typedDataAsTable()?.rows || []"
+      [config]="vizConfig()"
+    ></viz-radar>
+    }
+    ```
+
+3.  **Update Builder & Editor:** Add the visualization option to `pulse-query-ng-web/src/app/dashboard/widget-builder/widget-builder-visualize-step.component.ts` and `pulse-query-ng-web/src/app/widget/widget-editor.dialog.ts` so users can select and configure it.
 
 ### Zoneless Architecture
 

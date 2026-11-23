@@ -13,7 +13,7 @@ import io.healthplatform.pulsequery.core.model.ClinicalRole
 import io.healthplatform.pulsequery.core.model.UserId
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,17 +62,27 @@ sealed interface UserManagementUiState {
  * modifying clinical role assignments, and toggling active status.
  *
  * @property scope Coroutine scope used for launching asynchronous network requests.
- * @property adminUsersApi API client for invoking administrative user endpoints.
+ * @property adminUsersApi Constructor-injected [AdminUsersApi] client for administrative user endpoints.
  */
 class UserManagementViewModel(
     private val scope: CoroutineScope,
-    private val adminUsersApi: AdminUsersApi? = null
+    private val adminUsersApi: AdminUsersApi
 ) {
-    /** Current admin users api property. */
-    private val currentAdminUsersApi: AdminUsersApi
-        get() = adminUsersApi ?: AppContainer.adminUsersApi
+    /**
+     * Secondary constructor resolving [AdminUsersApi] from constructor-injected [AppDependencies].
+     *
+     * @param scope Coroutine scope used for launching asynchronous network requests.
+     * @param dependencies Active [AppDependencies] container provided via composition or DI.
+     */
+    constructor(
+        scope: CoroutineScope,
+        dependencies: AppDependencies
+    ) : this(
+        scope = scope,
+        adminUsersApi = dependencies.adminUsersApi
+    )
 
-    /** State property. */
+    /** Backing mutable state flow holding the active [UserManagementUiState]. */
     private val _state = MutableStateFlow<UserManagementUiState>(UserManagementUiState.Loading)
 
     /** Exposes read-only StateFlow of user management state for UI observation. */
@@ -98,7 +108,7 @@ class UserManagementViewModel(
     suspend fun performLoadUsers() {
         _state.value = UserManagementUiState.Loading
         runResultPulseAsync {
-            currentAdminUsersApi.listUsersApiV1AdminUsersGet(limit = 100)
+            adminUsersApi.listUsersApiV1AdminUsersGet(limit = 100)
         }.fold(
             onSuccess = { users ->
                 _state.value = UserManagementUiState.Success(
@@ -124,7 +134,7 @@ class UserManagementViewModel(
         val current = _state.value as? UserManagementUiState.Success ?: return
         scope.launch {
             runResultPulseAsync {
-                currentAdminUsersApi.updateUserRoleApiV1AdminUsersUserIdRolePut(
+                adminUsersApi.updateUserRoleApiV1AdminUsersUserIdRolePut(
                     userId = userId,
                     userRoleUpdate = UserRoleUpdate(role = newRole)
                 )
@@ -153,7 +163,7 @@ class UserManagementViewModel(
         val current = _state.value as? UserManagementUiState.Success ?: return
         scope.launch {
             runResultPulseAsync {
-                currentAdminUsersApi.updateUserStatusApiV1AdminUsersUserIdStatusPut(
+                adminUsersApi.updateUserStatusApiV1AdminUsersUserIdStatusPut(
                     userId = userId,
                     userStatusUpdate = UserStatusUpdate(isActive = newStatus)
                 )

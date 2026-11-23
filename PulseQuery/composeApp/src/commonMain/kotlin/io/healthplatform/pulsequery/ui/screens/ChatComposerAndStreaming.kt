@@ -81,7 +81,7 @@ internal fun ChatModelSelectorRow(
                             stringResource(
                                 Res.string.chat_model_status_fmt,
                                 model.name,
-                                model.status
+                                model.status?.value.orEmpty()
                             )
                         )
                     }

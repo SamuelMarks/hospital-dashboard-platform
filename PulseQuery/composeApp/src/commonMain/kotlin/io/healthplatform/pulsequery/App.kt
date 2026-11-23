@@ -4,6 +4,7 @@
 package io.healthplatform.pulsequery
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -18,6 +19,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,7 +31,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.components.BackendOfflineBanner
 import io.healthplatform.pulsequery.ui.screens.AdminScreen
 import io.healthplatform.pulsequery.ui.screens.AlertRulesScreen
@@ -44,6 +46,14 @@ import io.healthplatform.pulsequery.ui.screens.RegisterScreen
 import io.healthplatform.pulsequery.ui.screens.admin.UserManagementScreen
 import io.healthplatform.pulsequery.ui.screens.wizard.WizardScreen
 import io.healthplatform.pulsequery.ui.theme.PulseQueryTheme
+import org.jetbrains.compose.resources.stringResource
+import pulsequery.composeapp.generated.resources.Res
+import pulsequery.composeapp.generated.resources.nav_admin
+import pulsequery.composeapp.generated.resources.nav_analytics
+import pulsequery.composeapp.generated.resources.nav_chat
+import pulsequery.composeapp.generated.resources.nav_dashboard
+import pulsequery.composeapp.generated.resources.nav_editor
+import pulsequery.composeapp.generated.resources.nav_optimization
 
 /**
  * Strongly typed navigation routes for the PulseQuery Compose Multiplatform navigation graph.
@@ -179,101 +189,119 @@ internal fun isNavDestinationInRoute(currentDestination: NavDestination?, route:
 }
 
 /**
- * Root Compose entry point handling Theme injection and Jetpack Navigation routing.
+ * Resolves the initial navigation destination route from an explicit override or active bearer token.
  *
- * @param startDestination Initial navigation destination route (defaults to `login`).
+ * @param explicitStartDestination Explicit destination route override, or `null` to infer from session state.
+ * @param currentToken Restored or active JWT bearer token, or `null` when unauthenticated.
+ * @return [explicitStartDestination] when provided, [AppRoute.DASHBOARD] route when [currentToken] is non-blank,
+ *   or [AppRoute.LOGIN] route otherwise.
+ */
+internal fun resolveStartDestination(
+    explicitStartDestination: String?,
+    currentToken: String?
+): String = explicitStartDestination
+    ?: if (!currentToken.isNullOrBlank()) AppRoute.DASHBOARD.route else AppRoute.LOGIN.route
+
+/**
+ * Root Compose entry point handling Theme injection, [LocalAppDependencies] composition provisioning, and Jetpack Navigation routing.
+ *
+ * @param startDestination Optional explicit initial navigation destination route (inferred from session token when `null`).
  * @param externalNavController Optional externally-managed [NavHostController] for navigation testing.
  */
 @Composable
 fun App(
-    startDestination: String = AppRoute.LOGIN.route,
+    startDestination: String? = null,
     externalNavController: NavHostController? = null
 ) {
-    PulseQueryTheme {
-        val navController = externalNavController ?: rememberNavController()
-        val isOnline by AppContainer.networkHealthRepository.isOnline.collectAsState()
-        val isChecking by AppContainer.networkHealthRepository.isChecking.collectAsState()
+    val dependencies = LocalAppDependencies.current
+    val initialRoute = resolveStartDestination(startDestination, dependencies.currentToken)
+    CompositionLocalProvider(LocalAppDependencies provides dependencies) {
+        PulseQueryTheme {
+            val navController = externalNavController ?: rememberNavController()
+            val isOnline by dependencies.networkHealthRepository.isOnline.collectAsState()
+            val isChecking by dependencies.networkHealthRepository.isChecking.collectAsState()
 
-        LaunchedEffect(Unit) {
-            AppContainer.networkHealthRepository.checkHealth()
-        }
-
-        Scaffold(
-            topBar = {
-                if (!isOnline) {
-                    BackendOfflineBanner(
-                        onRetry = { AppContainer.networkHealthRepository.refreshHealth() },
-                        isRetrying = isChecking
-                    )
-                }
-            },
-            bottomBar = {
-                AppBottomNavigationBar(navController = navController)
+            LaunchedEffect(dependencies) {
+                dependencies.networkHealthRepository.checkHealth()
             }
-        ) { innerPadding ->
-            NavHost(
-                navController = navController,
-                startDestination = startDestination,
-                modifier = Modifier.padding(innerPadding).fillMaxSize()
-            ) {
-                composable(AppRoute.LOGIN.route) {
-                    LoginScreen(
-                        onLoginSuccess = {
-                            navigateAndPopInclusive(navController, AppRoute.DASHBOARD.route, AppRoute.LOGIN.route)
-                        },
-                        onNavigateToRegister = { navController.navigate(AppRoute.REGISTER.route) }
-                    )
+
+            Scaffold(
+                topBar = {
+                    if (!isOnline) {
+                        BackendOfflineBanner(
+                            onRetry = { dependencies.networkHealthRepository.refreshHealth() },
+                            isRetrying = isChecking
+                        )
+                    }
+                },
+                bottomBar = {
+                    AppBottomNavigationBar(navController = navController)
                 }
-                composable(AppRoute.REGISTER.route) {
-                    RegisterScreen(
-                        onRegisterSuccess = {
-                            navigateAndPopInclusive(navController, AppRoute.LOGIN.route, AppRoute.REGISTER.route)
-                        },
-                        onNavigateToLogin = { navController.popBackStack() }
-                    )
-                }
-                composable(AppRoute.DASHBOARD.route) {
-                    DashboardScreen(onAddWidget = { navController.navigate(AppRoute.wizardRoute(it)) })
-                }
-                composable(AppRoute.WIZARD_WITH_DASHBOARD.route) { backStackEntry ->
-                    val dashboardId = backStackEntry.savedStateHandle.get<String>("dashboardId").orEmpty()
-                    WizardScreen(
-                        dashboardId = dashboardId,
-                        onComplete = { navController.popBackStack() },
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-                composable(AppRoute.WIZARD.route) {
-                    WizardScreen(
-                        dashboardId = "",
-                        onComplete = { navController.popBackStack() },
-                        onBack = { navController.popBackStack() }
-                    )
-                }
-                composable(AppRoute.CHAT.route) { ChatScreen(conversationId = null) }
-                composable(AppRoute.ANALYTICS.route) {
-                    AnalyticsScreen(onNavigateToAlertRules = { navController.navigate(AppRoute.ALERT_RULES.route) })
-                }
-                composable(AppRoute.ALERT_RULES.route) { AlertRulesScreen() }
-                composable(AppRoute.EDITOR.route) { EditorScreen() }
-                composable(AppRoute.OPTIMIZATION.route) { OptimizationScreen() }
-                composable(AppRoute.OPTIMIZATION_WITH_PROMPT.route) { backStackEntry ->
-                    OptimizationScreen(initialPrompt = backStackEntry.savedStateHandle.get<String>("prompt"))
-                }
-                composable(AppRoute.BENCHMARKS.route) {
-                    BenchmarksScreen(onSimulateMpax = { navController.navigate(AppRoute.optimizationRoute(it)) })
-                }
-                composable(AppRoute.ADMIN.route) {
-                    AdminScreen(onNavigateToUserManagement = { navController.navigate(AppRoute.ADMIN_USERS.route) })
-                }
-                composable(AppRoute.ADMIN_USERS.route) {
-                    UserManagementScreen(onNavigateBack = { navController.popBackStack() })
-                }
-                composable(AppRoute.TV_DASHBOARD.route) {
-                    io.healthplatform.pulsequery.ui.screens.tv.TvDashboardScreen(onExit = { navController.popBackStack() })
-                }
-                composable(AppRoute.WEAR_CENSUS.route) {
-                    io.healthplatform.pulsequery.ui.screens.wear.WearCensusScreen(onExit = { navController.popBackStack() })
+            ) { innerPadding ->
+                NavHost(
+                    navController = navController,
+                    startDestination = initialRoute,
+                    modifier = Modifier.padding(innerPadding).imePadding().fillMaxSize()
+                ) {
+                    composable(AppRoute.LOGIN.route) {
+                        LoginScreen(
+                            onLoginSuccess = {
+                                navigateAndPopInclusive(navController, AppRoute.DASHBOARD.route, AppRoute.LOGIN.route)
+                            },
+                            onNavigateToRegister = { navController.navigate(AppRoute.REGISTER.route) }
+                        )
+                    }
+                    composable(AppRoute.REGISTER.route) {
+                        RegisterScreen(
+                            onRegisterSuccess = {
+                                navigateAndPopInclusive(navController, AppRoute.LOGIN.route, AppRoute.REGISTER.route)
+                            },
+                            onNavigateToLogin = { navController.popBackStack() }
+                        )
+                    }
+                    composable(AppRoute.DASHBOARD.route) {
+                        DashboardScreen(onAddWidget = { navController.navigate(AppRoute.wizardRoute(it)) })
+                    }
+                    composable(AppRoute.WIZARD_WITH_DASHBOARD.route) { backStackEntry ->
+                        val dashboardId = backStackEntry.savedStateHandle.get<String>("dashboardId").orEmpty()
+                        WizardScreen(
+                            dashboardId = dashboardId,
+                            onComplete = { navController.popBackStack() },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+                    composable(AppRoute.WIZARD.route) {
+                        WizardScreen(
+                            dashboardId = "",
+                            onComplete = { navController.popBackStack() },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+                    composable(AppRoute.CHAT.route) { ChatScreen(conversationId = null) }
+                    composable(AppRoute.ANALYTICS.route) {
+                        AnalyticsScreen(onNavigateToAlertRules = { navController.navigate(AppRoute.ALERT_RULES.route) })
+                    }
+                    composable(AppRoute.ALERT_RULES.route) { AlertRulesScreen() }
+                    composable(AppRoute.EDITOR.route) { EditorScreen() }
+                    composable(AppRoute.OPTIMIZATION.route) { OptimizationScreen() }
+                    composable(AppRoute.OPTIMIZATION_WITH_PROMPT.route) { backStackEntry ->
+                        OptimizationScreen(initialPrompt = backStackEntry.savedStateHandle.get<String>("prompt"))
+                    }
+                    composable(AppRoute.BENCHMARKS.route) {
+                        BenchmarksScreen(onSimulateMpax = { navController.navigate(AppRoute.optimizationRoute(it)) })
+                    }
+                    composable(AppRoute.ADMIN.route) {
+                        AdminScreen(onNavigateToUserManagement = { navController.navigate(AppRoute.ADMIN_USERS.route) })
+                    }
+                    composable(AppRoute.ADMIN_USERS.route) {
+                        UserManagementScreen(onNavigateBack = { navController.popBackStack() })
+                    }
+                    composable(AppRoute.TV_DASHBOARD.route) {
+                        io.healthplatform.pulsequery.ui.screens.tv.TvDashboardScreen(onExit = { navController.popBackStack() })
+                    }
+                    composable(AppRoute.WEAR_CENSUS.route) {
+                        io.healthplatform.pulsequery.ui.screens.wear.WearCensusScreen(onExit = { navController.popBackStack() })
+                    }
                 }
             }
         }
@@ -281,7 +309,7 @@ fun App(
 }
 
 /**
- * Renders the primary bottom navigation bar when the active route displays top-level tabs.
+ * Renders the primary bottom navigation bar with localized resource labels when the active route displays top-level tabs.
  *
  * @param navController Active [NavHostController] managing tab navigation.
  */
@@ -292,12 +320,12 @@ private fun AppBottomNavigationBar(navController: NavHostController) {
     if (!AppRoute.shouldShowBottomBar(currentDestination?.route)) return
 
     val items = listOf(
-        Triple(AppRoute.DASHBOARD.route, "Dashboard", Icons.Filled.Dashboard),
-        Triple(AppRoute.CHAT.route, "Chat", Icons.AutoMirrored.Filled.Chat),
-        Triple(AppRoute.ANALYTICS.route, "Analytics", Icons.Filled.Analytics),
-        Triple(AppRoute.EDITOR.route, "Editor", Icons.Filled.Edit),
-        Triple(AppRoute.OPTIMIZATION.route, "Optimization", Icons.Filled.Science),
-        Triple(AppRoute.ADMIN.route, "Admin", Icons.Filled.Settings)
+        Triple(AppRoute.DASHBOARD.route, stringResource(Res.string.nav_dashboard), Icons.Filled.Dashboard),
+        Triple(AppRoute.CHAT.route, stringResource(Res.string.nav_chat), Icons.AutoMirrored.Filled.Chat),
+        Triple(AppRoute.ANALYTICS.route, stringResource(Res.string.nav_analytics), Icons.Filled.Analytics),
+        Triple(AppRoute.EDITOR.route, stringResource(Res.string.nav_editor), Icons.Filled.Edit),
+        Triple(AppRoute.OPTIMIZATION.route, stringResource(Res.string.nav_optimization), Icons.Filled.Science),
+        Triple(AppRoute.ADMIN.route, stringResource(Res.string.nav_admin), Icons.Filled.Settings)
     )
     NavigationBar {
         items.forEach { (route, labelText, icon) ->

@@ -155,7 +155,7 @@ export class AlertRulesComponent implements OnInit {
   readonly dataSource = new MatTableDataSource<AlertRuleResponse>([]);
 
   /** Reference to the Material sort directive on the alert rules table. */
-  readonly sort = viewChild(MatSort);
+  readonly sort = viewChild<MatSort>('tableSort');
 
   /** Signal tracking asynchronous loading state. */
   readonly isLoading = signal<boolean>(false);
@@ -193,27 +193,27 @@ export class AlertRulesComponent implements OnInit {
 
   /** Signal form instance with validation rules for alert rule creation and editing. */
   readonly ruleForm = form(this.ruleFormModel, (f) => {
-    required(f.unit_category, { message: $localize`Unit category is required.` });
+    required(f.unit_category, {
+      message: $localize`:@@msg_unit_category_is_required_0fe697:Unit category is required.`,
+    });
     maxLength(f.unit_category, 100);
-    required(f.threshold_percentage, { message: $localize`Threshold is required.` });
+    required(f.threshold_percentage, {
+      message: $localize`:@@msg_threshold_is_required_812dbc:Threshold is required.`,
+    });
     min(f.threshold_percentage, 1, {
-      message: $localize`Threshold must be between 1% and 100%.`,
+      message: $localize`:@@msg_threshold_must_be_between_1_a3e5d9:Threshold must be between 1% and 100%.`,
     });
     max(f.threshold_percentage, 100, {
-      message: $localize`Threshold must be between 1% and 100%.`,
+      message: $localize`:@@msg_threshold_must_be_between_1_a3e5d9:Threshold must be between 1% and 100%.`,
     });
     required(f.severity);
   });
 
-  /**
-   * Synchronizes the Material table data source with `alertRules()` and `sort()`.
-   */
-  constructor() {
-    effect(() => {
-      this.dataSource.data = this.alertRules();
-      this.dataSource.sort = this.sort() ?? null;
-    });
-  }
+  /** Reactive effect synchronizing `dataSource` with `alertRules()` and `sort()`. */
+  private readonly syncDataSourceEffect = effect(() => {
+    this.dataSource.data = this.alertRules();
+    this.dataSource.sort = this.sort() ?? null;
+  });
 
   /**
    * Initializes component and triggers initial rule listing fetch.
@@ -234,7 +234,9 @@ export class AlertRulesComponent implements OnInit {
         this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage.set($localize`Failed to load alert rules.`);
+        this.errorMessage.set(
+          $localize`:@@msg_failed_to_load_alert_rules_cb862c:Failed to load alert rules.`,
+        );
         this.isLoading.set(false);
       },
     });
@@ -270,7 +272,9 @@ export class AlertRulesComponent implements OnInit {
             this.fetchRules();
           },
           error: () => {
-            this.errorMessage.set($localize`Failed to update alert rule.`);
+            this.errorMessage.set(
+              $localize`:@@msg_failed_to_update_alert_rule_3fad7b:Failed to update alert rule.`,
+            );
             this.isLoading.set(false);
           },
         });
@@ -293,7 +297,9 @@ export class AlertRulesComponent implements OnInit {
           this.fetchRules();
         },
         error: () => {
-          this.errorMessage.set($localize`Failed to create alert rule.`);
+          this.errorMessage.set(
+            $localize`:@@msg_failed_to_create_alert_rule_bef7b9:Failed to create alert rule.`,
+          );
           this.isLoading.set(false);
         },
       });
@@ -341,7 +347,10 @@ export class AlertRulesComponent implements OnInit {
       })
       .subscribe({
         next: () => this.fetchRules(),
-        error: () => this.errorMessage.set($localize`Failed to update rule status.`),
+        error: () =>
+          this.errorMessage.set(
+            $localize`:@@msg_failed_to_update_rule_status_999218:Failed to update rule status.`,
+          ),
       });
   }
 
@@ -355,7 +364,9 @@ export class AlertRulesComponent implements OnInit {
     this.alertRulesService.deleteAlertRuleApiV1AnalyticsAlertRulesRuleIdDelete(ruleId).subscribe({
       next: () => this.fetchRules(),
       error: () => {
-        this.errorMessage.set($localize`Failed to delete alert rule.`);
+        this.errorMessage.set(
+          $localize`:@@msg_failed_to_delete_alert_rule_fb3b66:Failed to delete alert rule.`,
+        );
         this.isLoading.set(false);
       },
     });

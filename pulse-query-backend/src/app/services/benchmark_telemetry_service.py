@@ -8,57 +8,20 @@ and dataset file loading (`benchmark_gold.json` and `optimization_benchmarks.jso
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from threading import Lock
-from typing import TypedDict
+from typing import TypedDict, TYPE_CHECKING
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import ValidationError
 
 from app.core.config import BACKEND_ROOT
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
-from app.schemas.json_types import JsonObject
+from app.schemas.optimization.benchmarks import BenchmarkScenarioSchema
+
+if TYPE_CHECKING:
+  from pathlib import Path
+  from app.schemas.json_types import JsonObject
 
 DATA_DIR = BACKEND_ROOT / "data"
-
-
-class BenchmarkScenarioSchema(BaseModel):
-  """
-  Strongly typed Pydantic schema for a Text-to-SQL or Hospital Optimization benchmark scenario entry.
-
-  Attributes:
-      id (str | None): Optional scenario UUID or slug string.
-      use_case (str | None): Optimization use case (`'service_unit'`, `'surgical_scheduling'`, `'staffing_optimization'`).
-      institution_id (str | None): Partner hospital profile identifier.
-      theme (str | None): Analytical or clinical optimization theme name.
-      question (str | None): Natural language clinical question (SQL benchmark).
-      gold_sql (str | None): Ground-truth DuckDB SQL query (SQL benchmark).
-      complexity (str | None): Complexity tier (`'Low'`, `'Medium'`, `'High'`, `'Easy'`, `'Hard'`).
-      prompt (str | None): Natural language scenario prompt (Optimization benchmark).
-      scenario (str | None): Optional scenario identifier or summary label.
-      expected_constraints_json (JsonObject | None): Gold-standard extracted constraint payload.
-      expert_baseline_metrics (dict[str, float] | None): Expert-attained DES baseline metrics for scoring.
-      demand_data (list[JsonObject] | None): Optional clinical service demand objects.
-      base_capacity (dict[str, float] | None): Optional unit capacity dictionary.
-      expected_metrics (dict[str, float] | None): Optional expected metrics dictionary.
-  """
-
-  model_config = ConfigDict(extra="allow")
-
-  id: str | None = None
-  use_case: str | None = None
-  institution_id: str | None = None
-  theme: str | None = None
-  question: str | None = None
-  gold_sql: str | None = None
-  complexity: str | None = None
-  prompt: str | None = None
-  scenario: str | None = None
-  expected_constraints_json: JsonObject | None = None
-  expert_baseline_metrics: dict[str, float] | None = None
-  demand_data: list[JsonObject] | None = None
-  base_capacity: dict[str, float] | None = None
-  expected_metrics: dict[str, float] | None = None
-
 
 SqlBenchmarkEntry = BenchmarkScenarioSchema
 OptimizationBenchmarkScenarioEntry = BenchmarkScenarioSchema
@@ -235,3 +198,16 @@ def read_benchmark_json_file(
         status_code=500,
       )
     )
+
+
+__all__ = [
+  "DATA_DIR",
+  "BenchmarkScenarioSchema",
+  "BenchmarkTelemetryService",
+  "BenchmarkTelemetryStateDict",
+  "OptimizationBenchmarkScenarioEntry",
+  "SqlBenchmarkEntry",
+  "benchmark_telemetry_service",
+  "read_benchmark_json_file",
+  "update_benchmark_progress",
+]

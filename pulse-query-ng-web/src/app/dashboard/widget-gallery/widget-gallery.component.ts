@@ -298,7 +298,7 @@ export class WidgetGalleryComponent implements OnInit {
     const groups: Record<string, TemplateResponse[]> = {};
 
     list.forEach((t) => {
-      const cat = t.category || $localize`General`;
+      const cat = t.category || $localize`:@@msg_general_45a37d:General`;
       if (!groups[cat]) groups[cat] = [];
       groups[cat].push(t);
     });

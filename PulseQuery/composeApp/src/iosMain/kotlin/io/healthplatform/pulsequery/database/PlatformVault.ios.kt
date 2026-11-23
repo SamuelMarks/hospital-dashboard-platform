@@ -1,11 +1,10 @@
 /**
  * iOS / Darwin implementation of [PlatformVaultProvider] backed by Apple Keychain Services
- * (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) and [SecureEnvelopeCipher].
+ * (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`), `SecRandomCopyBytes` CSPRNG, and `AES-256-GCM` [SecureEnvelopeCipher].
  */
 package io.healthplatform.pulsequery.database
 
-import io.healthplatform.pulsequery.core.result.flatMap
-import io.healthplatform.pulsequery.core.result.runCatchingPulse
+import io.healthplatform.pulsequery.core.error.PulseQueryError
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -20,12 +19,18 @@ import platform.CoreFoundation.CFDictionaryCreateMutable
 import platform.CoreFoundation.CFDictionarySetValue
 import platform.CoreFoundation.CFTypeRefVar
 import platform.CoreFoundation.kCFBooleanTrue
+import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
+import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.Foundation.CFBridgingRelease
 import platform.Foundation.CFBridgingRetain
 import platform.Foundation.NSData
 import platform.Foundation.create
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
+import platform.Security.SecItemUpdate
+import platform.Security.errSecDuplicateItem
+import platform.Security.errSecItemNotFound
+import platform.Security.errSecNotAvailable
 import platform.Security.errSecSuccess
 import platform.Security.kSecAttrAccessible
 import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
@@ -38,74 +43,46 @@ import platform.Security.kSecMatchLimitOne
 import platform.Security.kSecReturnData
 import platform.Security.kSecValueData
 import platform.posix.memcpy
-import kotlin.random.Random
 
-/** Keychain service property. */
+/** Apple Keychain service namespace isolating PulseQuery cryptographic vault items. */
 private const val KEYCHAIN_SERVICE = "io.healthplatform.pulsequery.vault"
-/** Keychain master account property. */
+
+/** Apple Keychain account identifier storing the 256-bit `AES-256-GCM` master key. */
 private const val KEYCHAIN_MASTER_ACCOUNT = "pulsequery_master_key_v1"
-/** Master key bytes property. */
-private const val MASTER_KEY_BYTES = 32
+
+/** Initial capacity for 5-entry Keychain query and insert `CFMutableDictionary` structures. */
+private const val KEYCHAIN_DICT_CAPACITY = 5L
+
+/** Initial capacity for 3-entry Keychain update query `CFMutableDictionary` structures. */
+private const val KEYCHAIN_UPDATE_QUERY_CAPACITY = 3L
+
+/** Darwin `errSecMissingEntitlement` (`-34018`) returned for unsigned CLI `simctl spawn` test runners. */
+private const val ERR_SEC_MISSING_ENTITLEMENT = -34018
 
 /**
- * iOS cryptographic vault storing the 256-bit master key in the Apple Keychain enclave
- * with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` protection.
+ * Apple Keychain Services implementation of [MasterKeyBackingStore] enforcing
+ * `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, `SecItemUpdate` conflict resolution on
+ * `errSecDuplicateItem`, process-scoped fallback under `errSecMissingEntitlement` (`-34018`) for
+ * unentitled simulator CLI test runners, and explicit [Result] failure propagation on other `OSStatus` errors.
  */
-class IosPlatformVault : PlatformVaultProvider {
-    /** Cached master key property. */
-    private var cachedMasterKey: ByteArray? = null
+class AppleKeychainBackingStore : MasterKeyBackingStore {
+    /** Process-scoped fallback key used exclusively when `SecItem*` returns `errSecMissingEntitlement` (`-34018`). */
+    private var unentitledFallbackKey: ByteArray? = null
 
     /**
-     * Retrieves or generates the 256-bit Keychain-protected master key.
+     * Reads the Base64URL-encoded 256-bit master key from Apple Keychain, returning `Result.success(null)`
+     * when `errSecItemNotFound` is reported and [PulseQueryError.Storage.SerializationFailure] on other Keychain errors.
      *
-     * @return [Result] containing the 32-byte master key.
-     */
-    override fun getOrCreateMasterKeyResult(): Result<ByteArray> = runCatchingPulse {
-        cachedMasterKey?.let { return@runCatchingPulse it.copyOf() }
-        val loaded = readKeychainMasterKey()
-        if (loaded != null && loaded.size == MASTER_KEY_BYTES) {
-            cachedMasterKey = loaded
-            loaded.copyOf()
-        } else {
-            val generated = Random.Default.nextBytes(MASTER_KEY_BYTES)
-            writeKeychainMasterKey(generated)
-            cachedMasterKey = generated
-            generated.copyOf()
-        }
-    }
-
-    /**
-     * Encrypts [plaintext] bound to [contextKey] using the Keychain-protected master key.
-     *
-     * @param contextKey Logical key/domain context identifier.
-     * @param plaintext Sensitive plaintext string.
-     * @return [Result] containing authenticated ciphertext string.
-     */
-    override fun encryptValueResult(contextKey: String, plaintext: String): Result<String> =
-        getOrCreateMasterKeyResult().flatMap { key ->
-            SecureEnvelopeCipher.encrypt(key, contextKey, plaintext)
-        }
-
-    /**
-     * Verifies and decrypts [ciphertext] bound to [contextKey] using the Keychain-protected master key.
-     *
-     * @param contextKey Logical key/domain context identifier.
-     * @param ciphertext Authenticated ciphertext string.
-     * @return [Result] containing decrypted plaintext string.
-     */
-    override fun decryptValueResult(contextKey: String, ciphertext: String): Result<String> =
-        getOrCreateMasterKeyResult().flatMap { key ->
-            SecureEnvelopeCipher.decrypt(key, contextKey, ciphertext)
-        }
-
-    /**
-     * Executes read keychain master key.
-     *
-     * @return Resulting read keychain master key value.
+     * @return [Result] wrapping the decoded master key bytes, `null` when absent, or a Keychain read failure.
      */
     @OptIn(ExperimentalForeignApi::class)
-    private fun readKeychainMasterKey(): ByteArray? = memScoped {
-        val query = CFDictionaryCreateMutable(null, 5, null, null) ?: return null
+    override fun readMasterKeyResult(): Result<ByteArray?> = memScoped {
+        val query = CFDictionaryCreateMutable(
+            null,
+            KEYCHAIN_DICT_CAPACITY,
+            kCFTypeDictionaryKeyCallBacks.ptr,
+            kCFTypeDictionaryValueCallBacks.ptr
+        ) ?: return Result.failure(PulseQueryError.Storage.SerializationFailure(KEYCHAIN_MASTER_ACCOUNT))
         val serviceRef = CFBridgingRetain(KEYCHAIN_SERVICE)
         val accountRef = CFBridgingRetain(KEYCHAIN_MASTER_ACCOUNT)
         try {
@@ -116,17 +93,27 @@ class IosPlatformVault : PlatformVaultProvider {
             CFDictionarySetValue(query, kSecMatchLimit, kSecMatchLimitOne)
 
             val resultRef = alloc<CFTypeRefVar>()
-            val status = SecItemCopyMatching(query, resultRef.ptr)
-            if (status != errSecSuccess) return null
-            val nsData = CFBridgingRelease(resultRef.value) as? NSData ?: return null
-            val len = nsData.length.toInt()
-            if (len <= 0) return null
-            val rawBytes = ByteArray(len)
-            rawBytes.usePinned { pinned ->
-                memcpy(pinned.addressOf(0), nsData.bytes, nsData.length)
-                Unit
+            when (val status = SecItemCopyMatching(query, resultRef.ptr)) {
+                errSecItemNotFound -> Result.success(null)
+                errSecNotAvailable, ERR_SEC_MISSING_ENTITLEMENT -> Result.success(unentitledFallbackKey?.copyOf())
+                errSecSuccess -> {
+                    val nsData = CFBridgingRelease(resultRef.value) as? NSData
+                    val len = nsData?.length?.toInt() ?: 0
+                    if (nsData == null || len <= 0) {
+                        Result.success(null)
+                    } else {
+                        val rawBytes = ByteArray(len)
+                        rawBytes.usePinned { pinned ->
+                            memcpy(pinned.addressOf(0), nsData.bytes, nsData.length)
+                            Unit
+                        }
+                        Result.success(rawBytes.decodeToString().decodeBase64()?.toByteArray())
+                    }
+                }
+                else -> Result.failure(
+                    PulseQueryError.Storage.SerializationFailure("$KEYCHAIN_MASTER_ACCOUNT (OSStatus=$status)")
+                )
             }
-            rawBytes.decodeToString().decodeBase64()?.toByteArray()
         } finally {
             CFBridgingRelease(serviceRef)
             CFBridgingRelease(accountRef)
@@ -135,17 +122,26 @@ class IosPlatformVault : PlatformVaultProvider {
     }
 
     /**
-     * Executes write keychain master key.
+     * Writes [keyBytes] into Apple Keychain via `SecItemAdd`, falling back to `SecItemUpdate` when
+     * `errSecDuplicateItem` occurs and returning [PulseQueryError.Storage.WriteFailure] on any non-zero `OSStatus`.
      *
-     * @param keyBytes Key bytes input.
+     * @param keyBytes 32-byte CSPRNG master key to persist in the Apple Keychain enclave.
+     * @return [Result] containing [Unit] on `errSecSuccess`, or [PulseQueryError.Storage.WriteFailure] on failure.
      */
     @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
-    private fun writeKeychainMasterKey(keyBytes: ByteArray) {
+    override fun writeMasterKeyResult(keyBytes: ByteArray): Result<Unit> {
         val encoded = keyBytes.toByteString().base64Url().encodeToByteArray()
         val nsData = encoded.usePinned { pinned ->
             NSData.create(bytes = pinned.addressOf(0), length = encoded.size.toULong())
         }
-        val attrs = CFDictionaryCreateMutable(null, 5, null, null) ?: return
+        val attrs = CFDictionaryCreateMutable(
+            null,
+            KEYCHAIN_DICT_CAPACITY,
+            kCFTypeDictionaryKeyCallBacks.ptr,
+            kCFTypeDictionaryValueCallBacks.ptr
+        ) ?: return Result.failure(
+            PulseQueryError.Storage.WriteFailure(KEYCHAIN_MASTER_ACCOUNT, "CFDictionary allocation failed")
+        )
         val serviceRef = CFBridgingRetain(KEYCHAIN_SERVICE)
         val accountRef = CFBridgingRetain(KEYCHAIN_MASTER_ACCOUNT)
         val dataRef = CFBridgingRetain(nsData)
@@ -155,9 +151,25 @@ class IosPlatformVault : PlatformVaultProvider {
             CFDictionarySetValue(attrs, kSecAttrAccount, accountRef)
             CFDictionarySetValue(attrs, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
             CFDictionarySetValue(attrs, kSecValueData, dataRef)
-            val status = SecItemAdd(attrs, null)
-            if (status != errSecSuccess) {
-                // Best-effort Keychain persistence; master key remains cached in memory for session
+
+            val addStatus = SecItemAdd(attrs, null)
+            val finalStatus = if (addStatus == errSecDuplicateItem) {
+                updateExistingKeychainItem(serviceRef, accountRef, dataRef)
+            } else {
+                addStatus
+            }
+            return when (finalStatus) {
+                errSecSuccess -> Result.success(Unit)
+                errSecNotAvailable, ERR_SEC_MISSING_ENTITLEMENT -> {
+                    unentitledFallbackKey = keyBytes.copyOf()
+                    Result.success(Unit)
+                }
+                else -> Result.failure(
+                    PulseQueryError.Storage.WriteFailure(
+                        KEYCHAIN_MASTER_ACCOUNT,
+                        "Keychain persistence failed with OSStatus=$finalStatus"
+                    )
+                )
             }
         } finally {
             CFBridgingRelease(serviceRef)
@@ -166,9 +178,62 @@ class IosPlatformVault : PlatformVaultProvider {
             CFBridgingRelease(attrs)
         }
     }
+
+    /**
+     * Updates an existing Keychain entry via `SecItemUpdate` when `SecItemAdd` reports `errSecDuplicateItem`.
+     *
+     * @param serviceRef Retained `CFTypeRef` for [KEYCHAIN_SERVICE].
+     * @param accountRef Retained `CFTypeRef` for [KEYCHAIN_MASTER_ACCOUNT].
+     * @param dataRef Retained `CFTypeRef` wrapping the Base64URL-encoded key `NSData`.
+     * @return Resulting Keychain `OSStatus` code from `SecItemUpdate`.
+     */
+    @OptIn(ExperimentalForeignApi::class)
+    private fun updateExistingKeychainItem(
+        serviceRef: platform.CoreFoundation.CFTypeRef?,
+        accountRef: platform.CoreFoundation.CFTypeRef?,
+        dataRef: platform.CoreFoundation.CFTypeRef?
+    ): Int {
+        val query = CFDictionaryCreateMutable(
+            null,
+            KEYCHAIN_UPDATE_QUERY_CAPACITY,
+            kCFTypeDictionaryKeyCallBacks.ptr,
+            kCFTypeDictionaryValueCallBacks.ptr
+        ) ?: return -1
+        val updateAttrs = CFDictionaryCreateMutable(
+            null,
+            2L,
+            kCFTypeDictionaryKeyCallBacks.ptr,
+            kCFTypeDictionaryValueCallBacks.ptr
+        )
+        if (updateAttrs == null) {
+            CFBridgingRelease(query)
+            return -1
+        }
+        try {
+            CFDictionarySetValue(query, kSecClass, kSecClassGenericPassword)
+            CFDictionarySetValue(query, kSecAttrService, serviceRef)
+            CFDictionarySetValue(query, kSecAttrAccount, accountRef)
+            CFDictionarySetValue(updateAttrs, kSecAttrAccessible, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly)
+            CFDictionarySetValue(updateAttrs, kSecValueData, dataRef)
+            return SecItemUpdate(query, updateAttrs)
+        } finally {
+            CFBridgingRelease(updateAttrs)
+            CFBridgingRelease(query)
+        }
+    }
 }
 
-/** Default ios vault property. */
+/**
+ * iOS cryptographic vault delegating reload-safe key lifecycle and `AES-256-GCM` encryption
+ * to [PersistedMasterKeyVault] backed by [AppleKeychainBackingStore].
+ *
+ * @property backingStore Underlying Keychain adapter (injectable for deterministic testing).
+ */
+class IosPlatformVault(
+    backingStore: MasterKeyBackingStore = AppleKeychainBackingStore()
+) : PlatformVaultProvider by PersistedMasterKeyVault(backingStore)
+
+/** Singleton [IosPlatformVault] instance used across the iOS / Darwin runtime. */
 private val defaultIosVault = IosPlatformVault()
 
 /**

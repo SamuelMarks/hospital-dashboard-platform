@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,9 +34,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.screens.auth.AuthViewModel
 import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
@@ -88,8 +95,9 @@ fun LoginScreen(
     viewModel: AuthViewModel? = null
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val vm = remember(viewModel, coroutineScope) {
-        viewModel ?: AuthViewModel(scope = coroutineScope)
+    val dependencies = LocalAppDependencies.current
+    val vm = remember(viewModel, coroutineScope, dependencies) {
+        viewModel ?: AuthViewModel(scope = coroutineScope, dependencies = dependencies)
     }
 
     val uiState by vm.state.collectAsState()
@@ -100,18 +108,27 @@ fun LoginScreen(
 
     if (uiState.showSettingsDialog) {
         LoginSettingsDialog(
-            initialUrl = AppContainer.currentBaseUrl,
+            initialUrl = dependencies.currentBaseUrl,
             onDismiss = { vm.setShowSettingsDialog(false) },
             onSave = { vm.saveBaseUrl(it) }
         )
     }
 
+    val settingsLabel = stringResource(Res.string.settings)
     Box(modifier = Modifier.fillMaxSize()) {
         IconButton(
             onClick = { vm.setShowSettingsDialog(true) },
-            modifier = Modifier.align(Alignment.TopEnd).padding(16.dp)
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(16.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .semantics { contentDescription = settingsLabel }
         ) {
-            Text(stringResource(Res.string.settings_icon), style = MaterialTheme.typography.headlineMedium)
+            Text(
+                text = stringResource(Res.string.settings_icon),
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
         }
 
         Column(
@@ -125,7 +142,9 @@ fun LoginScreen(
                 text = stringResource(Res.string.welcome_to_pulsequery),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(bottom = 32.dp)
+                modifier = Modifier
+                    .padding(bottom = 32.dp)
+                    .semantics { heading() }
             )
 
             OutlinedTextField(
@@ -150,7 +169,9 @@ fun LoginScreen(
                     text = msg,
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(bottom = 16.dp)
+                    modifier = Modifier
+                        .padding(bottom = 16.dp)
+                        .semantics { liveRegion = LiveRegionMode.Assertive }
                 )
             }
 
@@ -177,7 +198,9 @@ fun LoginScreen(
                 onClick = {
                     handleRegisterNavigationOrToggle(onNavigateToRegister, vm)
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             ) {
                 Text(
                     if (uiState.isRegisterMode) {
@@ -235,7 +258,12 @@ private fun LoginSettingsDialog(
     var tempUrl by remember { mutableStateOf(initialUrl) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.settings)) },
+        title = {
+            Text(
+                stringResource(Res.string.settings),
+                modifier = Modifier.semantics { heading() }
+            )
+        },
         text = {
             LoginSettingsDialogBody(
                 tempUrl = tempUrl,
@@ -243,12 +271,18 @@ private fun LoginSettingsDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSave(tempUrl) }) {
+            TextButton(
+                onClick = { onSave(tempUrl) },
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            ) {
                 Text(stringResource(Res.string.save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            ) {
                 Text(stringResource(Res.string.cancel))
             }
         }

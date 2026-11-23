@@ -256,6 +256,12 @@ describe('FocusTrapDirective', () => {
     styleHidden.style.visibility = 'hidden';
     container.appendChild(styleHidden);
 
+    const displayContents = document.createElement('button');
+    Object.defineProperty(displayContents, 'offsetWidth', { value: 0 });
+    Object.defineProperty(displayContents, 'offsetHeight', { value: 0 });
+    displayContents.style.display = 'contents';
+    container.appendChild(displayContents);
+
     const directiveEl = fixture.debugElement.query(By.directive(FocusTrapDirective));
     const directiveInstance = directiveEl.injector.get(FocusTrapDirective);
 
@@ -263,6 +269,7 @@ describe('FocusTrapDirective', () => {
     expect(focusable).not.toContain(zeroDim);
     expect(focusable).not.toContain(attrHidden);
     expect(focusable).not.toContain(styleHidden);
+    expect(focusable).toContain(displayContents);
     expect(focusable).toContain(first);
   });
 

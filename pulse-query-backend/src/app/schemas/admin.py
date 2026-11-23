@@ -18,14 +18,38 @@ class AdminSettingsResponse(BaseModel):
       gemma4_sql_api_base (str | None): Optional `gemma-4-sql serve` HTTP endpoint URL.
   """
 
-  api_keys: dict[str, str] = Field(default_factory=dict)
-  visible_models: list[str] = Field(default_factory=list)
-  configured_models: list[str] = Field(default_factory=list)
-  ollama_api_base: str | None = None
-  gemma4_sql_enabled: bool = True
-  gemma4_sql_backend: str = "mlx"
-  gemma4_sql_model_name: str = "google/gemma-4-sql-9b"
-  gemma4_sql_api_base: str | None = None
+  api_keys: dict[str, str] = Field(
+    default_factory=dict,
+    description="Map of LLM provider slugs to masked configured API keys.",
+  )
+  visible_models: list[str] = Field(
+    default_factory=list,
+    description="List of model identifiers visible in the Arena and Widget selectors.",
+  )
+  configured_models: list[str] = Field(
+    default_factory=list,
+    description="Additional provider/model entries registered for any-llm.",
+  )
+  ollama_api_base: str | None = Field(
+    default=None,
+    description="Optional custom Ollama HTTP base URL override.",
+  )
+  gemma4_sql_enabled: bool = Field(
+    default=True,
+    description="Whether the specialized gemma-4-sql text-to-SQL engine is enabled.",
+  )
+  gemma4_sql_backend: str = Field(
+    default="mlx",
+    description="Selected gemma-4-sql execution backend ('mlx', 'jax', 'pytorch', 'keras', 'maxtext', 'api').",
+  )
+  gemma4_sql_model_name: str = Field(
+    default="google/gemma-4-sql-9b",
+    description="Target gemma-4-sql model identifier.",
+  )
+  gemma4_sql_api_base: str | None = Field(
+    default=None,
+    description="Optional gemma-4-sql serve HTTP endpoint URL.",
+  )
 
 
 class AdminSettingsUpdateRequest(BaseModel):
@@ -43,11 +67,35 @@ class AdminSettingsUpdateRequest(BaseModel):
       gemma4_sql_api_base (str | None): Optional `gemma-4-sql serve` endpoint override.
   """
 
-  api_keys: dict[str, str] = Field(default_factory=dict)
-  visible_models: list[str] = Field(default_factory=list)
-  configured_models: list[str] | None = None
-  ollama_api_base: str | None = None
-  gemma4_sql_enabled: bool | None = None
-  gemma4_sql_backend: str | None = None
-  gemma4_sql_model_name: str | None = None
-  gemma4_sql_api_base: str | None = None
+  api_keys: dict[str, str] = Field(
+    default_factory=dict,
+    description="Map of LLM provider slugs to updated API keys.",
+  )
+  visible_models: list[str] = Field(
+    default_factory=list,
+    description="Updated list of visible model identifiers.",
+  )
+  configured_models: list[str] | None = Field(
+    default=None,
+    description="Optional updated list of any-llm provider/model identifiers.",
+  )
+  ollama_api_base: str | None = Field(
+    default=None,
+    description="Optional custom Ollama base URL override.",
+  )
+  gemma4_sql_enabled: bool | None = Field(
+    default=None,
+    description="Optional toggle enabling or disabling gemma-4-sql.",
+  )
+  gemma4_sql_backend: str | None = Field(
+    default=None,
+    description="Optional gemma-4-sql execution backend override.",
+  )
+  gemma4_sql_model_name: str | None = Field(
+    default=None,
+    description="Optional gemma-4-sql model identifier override.",
+  )
+  gemma4_sql_api_base: str | None = Field(
+    default=None,
+    description="Optional gemma-4-sql serve HTTP endpoint override.",
+  )

@@ -1,9 +1,10 @@
-@if "%DEBUG%"=="" @echo off
+@echo off
 :: ## Overview
 :: Gradle wrapper startup script for Windows in the PulseQuery Kotlin Multiplatform module.
 ::
 :: ## Usage
 :: gradlew.bat [tasks...]
+if not "%DEBUG%"=="" echo on
 @rem
 @rem Copyright 2015 the original author or authors.
 @rem
@@ -37,7 +38,7 @@ if defined JAVA_HOME goto findJavaFromJavaHome
 
 set JAVA_EXE=java.exe
 %JAVA_EXE% -version >NUL 2>&1
-if %ERRORLEVEL% equ 0 goto execute
+if "%ERRORLEVEL%"=="0" goto execute
 
 echo. 1>&2
 echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH. 1>&2
@@ -50,8 +51,9 @@ goto fail
 :: ## findJavaFromJavaHome
 :: Resolves java.exe from the configured JAVA_HOME environment variable.
 :findJavaFromJavaHome
-set JAVA_HOME=%JAVA_HOME:"=%
-set JAVA_EXE=%JAVA_HOME%/bin/java.exe
+setlocal EnableDelayedExpansion
+for /f "delims=" %%J in ("!JAVA_HOME!") do endlocal & set "JAVA_HOME=%%~J"
+set "JAVA_EXE=%JAVA_HOME%/bin/java.exe"
 
 if exist "%JAVA_EXE%" goto execute
 
@@ -69,25 +71,29 @@ goto fail
 set CLASSPATH=
 
 "%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -classpath "%CLASSPATH%" -jar "%APP_HOME%\gradle\wrapper\gradle-wrapper.jar" %*
+goto end
 
 :: ## end
 :: Branches to mainEnd when Gradle exits with status 0.
 :end
-if %ERRORLEVEL% equ 0 goto mainEnd
+if "%ERRORLEVEL%"=="0" goto mainEnd
+goto fail
 
 :: ## fail
 :: Propagates a non-zero exit code when Java discovery or Gradle execution fails.
 :fail
 set EXIT_CODE=%ERRORLEVEL%
-if %EXIT_CODE% equ 0 set EXIT_CODE=1
-if not ""=="%GRADLE_EXIT_CONSOLE%" exit %EXIT_CODE%
+if "%EXIT_CODE%"=="0" set EXIT_CODE=1
+if not ""=="%GRADLE_EXIT_CONSOLE%" exit /b %EXIT_CODE%
 exit /b %EXIT_CODE%
 
 :: ## mainEnd
 :: Restores local environment scope on Windows NT.
 :mainEnd
 if "%OS%"=="Windows_NT" endlocal
+goto omega
 
 :: ## omega
 :: Final terminal label for script exit.
 :omega
+exit /b 0

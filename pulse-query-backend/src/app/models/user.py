@@ -15,7 +15,17 @@ if TYPE_CHECKING:
 
 
 class Role(enum.StrEnum):
-  """Granular hospital clinical and administrative role hierarchy."""
+  """
+  Granular hospital clinical and administrative role hierarchy.
+
+  Attributes:
+      SUPER_ADMIN (str): Full system, LLM key, and RBAC administration privileges.
+      CHIEF_MEDICAL_OFFICER (str): Executive clinical oversight and institutional analytics role.
+      DEPARTMENT_CHAIR (str): Departmental leadership role with multi-unit dashboard permissions.
+      ATTENDING_PHYSICIAN (str): Clinical attending role with operational analytics access.
+      CHARGE_NURSE (str): Unit charge nurse role with staffing and census operational access.
+      DATA_ANALYST (str): Standard clinical data analyst role.
+  """
 
   SUPER_ADMIN = "SUPER_ADMIN"
   CHIEF_MEDICAL_OFFICER = "CHIEF_MEDICAL_OFFICER"

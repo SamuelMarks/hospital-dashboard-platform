@@ -3,7 +3,39 @@
  * and Angular web server for full-stack browser, RBAC, collaboration, and WCAG 2.2 AA accessibility verification.
  */
 
+import * as fs from "fs";
+import * as path from "path";
 import { defineConfig, devices } from "@playwright/test";
+
+/**
+ * Resolves a writable DuckDB file path for the E2E FastAPI server, falling back
+ * to `e2e_test.duckdb` when an inherited `DUCKDB_PATH` points to an inaccessible
+ * production mount (such as `/mnt/data/...`).
+ *
+ * @param explicitE2ePath - Optional `E2E_DUCKDB_PATH` override.
+ * @param inheritedPath - Optional `DUCKDB_PATH` inherited from the caller shell or `.env`.
+ * @returns Relative or writable filesystem path for the E2E DuckDB database.
+ */
+function resolveE2eDuckDbPath(
+  explicitE2ePath: string | undefined,
+  inheritedPath: string | undefined,
+): string {
+  if (explicitE2ePath?.trim()) {
+    return explicitE2ePath.trim();
+  }
+  const candidate = inheritedPath?.trim();
+  if (candidate) {
+    const backendRoot = path.resolve(__dirname, "../pulse-query-backend");
+    const resolvedParent = path.dirname(path.resolve(backendRoot, candidate));
+    try {
+      fs.accessSync(resolvedParent, fs.constants.W_OK);
+      return candidate;
+    } catch {
+      return "e2e_test.duckdb";
+    }
+  }
+  return "e2e_test.duckdb";
+}
 
 const frontendPort = process.env["E2E_FRONTEND_PORT"] ?? "4217";
 const backendPort = process.env["E2E_BACKEND_PORT"] ?? "8017";
@@ -43,14 +75,28 @@ export default defineConfig({
 
   webServer: [
     {
-      command: `cd ../pulse-query-backend && uv run --active alembic upgrade head && uv run --active uvicorn --app-dir src app.main:app --port ${backendPort}`,
+      command: `cd ../pulse-query-backend && uv run --active --no-sync alembic upgrade head && uv run --active --no-sync uvicorn --app-dir src app.main:app --port ${backendPort}`,
       url: `${backendUrl}/api/v1/openapi.json`,
       reuseExistingServer: !process.env["CI"],
       timeout: 120000,
       env: {
         USE_SQLITE_ALEMBIC:
           process.env["USE_SQLITE_ALEMBIC"] ?? (process.env["CI"] ? "0" : "1"),
-        DUCKDB_PATH: "e2e_test.duckdb",
+        ALLOW_SYNTHETIC_LLM_FALLBACK:
+          process.env["ALLOW_SYNTHETIC_LLM_FALLBACK"] ?? "true",
+        DUCKDB_PATH: resolveE2eDuckDbPath(
+          process.env["E2E_DUCKDB_PATH"],
+          process.env["DUCKDB_PATH"],
+        ),
+        OPENAI_API_KEY: process.env["E2E_OPENAI_API_KEY"] ?? "",
+        ANTHROPIC_API_KEY: process.env["E2E_ANTHROPIC_API_KEY"] ?? "",
+        GEMINI_API_KEY: process.env["E2E_GEMINI_API_KEY"] ?? "",
+        GOOGLE_API_KEY: process.env["E2E_GOOGLE_API_KEY"] ?? "",
+        MISTRAL_API_KEY: process.env["E2E_MISTRAL_API_KEY"] ?? "",
+        OLLAMA_MODELS: process.env["E2E_OLLAMA_MODELS"] ?? "",
+        OLLAMA_MODEL_LIST: process.env["E2E_OLLAMA_MODEL_LIST"] ?? "",
+        LLM_LOCAL_MODELS: process.env["E2E_LLM_LOCAL_MODELS"] ?? "",
+        GEMMA4_SQL_ENABLED: process.env["E2E_GEMMA4_SQL_ENABLED"] ?? "false",
         BACKEND_CORS_ORIGINS: `http://localhost:4200,http://127.0.0.1:4200,${frontendUrl},http://127.0.0.1:${frontendPort}`,
       },
     },

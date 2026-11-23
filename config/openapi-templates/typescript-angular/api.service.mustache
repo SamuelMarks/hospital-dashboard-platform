@@ -23,7 +23,7 @@ export class {{classname}} extends BaseService {
    * {{notes}}
    * @endpoint {{httpMethod}} {{{path}}}
 {{#allParams}}
-   * @param {{paramName}} {{#description}}{{{.}}}{{/description}}{{^description}}Parameter `{{paramName}}`.{{/description}}
+   * @param {{paramName}} {{#description}}{{{.}}}{{/description}}{{^description}}OpenAPI request argument `{{paramName}}` (`{{{dataType}}}`) passed to `{{nickname}}`.{{/description}}
 {{/allParams}}
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
@@ -47,7 +47,7 @@ export class {{classname}} extends BaseService {
    * {{notes}}
    * @endpoint {{httpMethod}} {{{path}}}
 {{#allParams}}
-   * @param {{paramName}} {{#description}}{{{.}}}{{/description}}{{^description}}Parameter `{{paramName}}`.{{/description}}
+   * @param {{paramName}} {{#description}}{{{.}}}{{/description}}{{^description}}OpenAPI request argument `{{paramName}}` (`{{{dataType}}}`) passed to `{{nickname}}`.{{/description}}
 {{/allParams}}
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
@@ -71,7 +71,7 @@ export class {{classname}} extends BaseService {
    * {{notes}}
    * @endpoint {{httpMethod}} {{{path}}}
 {{#allParams}}
-   * @param {{paramName}} {{#description}}{{{.}}}{{/description}}{{^description}}Parameter `{{paramName}}`.{{/description}}
+   * @param {{paramName}} {{#description}}{{{.}}}{{/description}}{{^description}}OpenAPI request argument `{{paramName}}` (`{{{dataType}}}`) passed to `{{nickname}}`.{{/description}}
 {{/allParams}}
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
@@ -95,7 +95,7 @@ export class {{classname}} extends BaseService {
    * {{notes}}
    * @endpoint {{httpMethod}} {{{path}}}
 {{#allParams}}
-   * @param {{paramName}} {{#description}}{{{.}}}{{/description}}{{^description}}Parameter `{{paramName}}`.{{/description}}
+   * @param {{paramName}} {{#description}}{{{.}}}{{/description}}{{^description}}OpenAPI request argument `{{paramName}}` (`{{{dataType}}}`) passed to `{{nickname}}`.{{/description}}
 {{/allParams}}
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
@@ -117,6 +117,7 @@ export class {{classname}} extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
+{{#hasQueryParams}}
     let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
 {{#queryParams}}
     localVarQueryParameters = this.addToHttpParams(
@@ -127,7 +128,16 @@ export class {{classname}} extends BaseService {
       {{isExplode}},
     );
 {{/queryParams}}
+{{/hasQueryParams}}
+    const localVarHttpHeaderAcceptSelected: string | undefined =
+      options?.httpHeaderAccept ??
+      this.configuration.selectHeaderAccept([
+        {{#produces}}'{{{mediaType}}}'{{^-last}}, {{/-last}}{{/produces}}
+      ]);
     let localVarHeaders = this.defaultHeaders;
+{{#headerParams}}
+    localVarHeaders = this.setHeaderIfPresent(localVarHeaders, '{{baseName}}', {{paramName}});
+{{/headerParams}}
 {{#authMethods}}
 {{#isOAuth}}
     localVarHeaders = this.configuration.addCredentialToHeaders(
@@ -138,33 +148,40 @@ export class {{classname}} extends BaseService {
     );
 {{/isOAuth}}
 {{/authMethods}}
-    const localVarHttpHeaderAcceptSelected: string | undefined =
-      options?.httpHeaderAccept ??
-      this.configuration.selectHeaderAccept([
-        {{#produces}}'{{{mediaType}}}'{{^-last}}, {{/-last}}{{/produces}}
-      ]);
-    if (localVarHttpHeaderAcceptSelected !== undefined) {
-      localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
-    }
-
-    const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
-    const localVarTransferCache: boolean = options?.transferCache ?? true;
+    localVarHeaders = this.setAcceptAndContentTypeHeaders(
+      localVarHeaders,
+      localVarHttpHeaderAcceptSelected,
+      [{{#consumes}}'{{{mediaType}}}'{{^-last}}, {{/-last}}{{/consumes}}],
+      {{#hasFormParams}}true{{/hasFormParams}}{{^hasFormParams}}false{{/hasFormParams}},
+    );
+{{#hasFormParams}}
+    let localVarFormParams = this.createFormContainer([
+      {{#consumes}}'{{{mediaType}}}'{{^-last}}, {{/-last}}{{/consumes}}
+    ]);
+{{#formParams}}
+    localVarFormParams = this.appendOptionalFormParam(
+      localVarFormParams,
+      '{{baseName}}',
+      {{paramName}},
+    );
+{{/formParams}}
+{{/hasFormParams}}
     const localVarPath = `{{{path}}}`;
-    const { basePath, withCredentials } = this.configuration;
 
     return this.executeRequest<{{#returnType}}{{{returnType}}}{{/returnType}}{{^returnType}}unknown{{/returnType}}>(
       this.httpClient,
       '{{httpMethod}}',
-      `${basePath}${localVarPath}`,
+      `${this.configuration.basePath}${localVarPath}`,
       {
         {{#bodyParam}}body: {{paramName}},{{/bodyParam}}
-        context: localVarHttpContext,
-        params: localVarQueryParameters.toHttpParams(),
-        responseType: 'json',
-        ...(withCredentials ? { withCredentials } : {}),
+        {{#hasFormParams}}body: localVarFormParams,{{/hasFormParams}}
+        context: options?.context ?? new HttpContext(),
+        {{#hasQueryParams}}params: localVarQueryParameters.toHttpParams(),{{/hasQueryParams}}
+        responseType: this.resolveResponseType(localVarHttpHeaderAcceptSelected),
+        withCredentials: this.configuration.withCredentials,
         headers: localVarHeaders,
         observe,
-        transferCache: localVarTransferCache,
+        transferCache: options?.transferCache ?? true,
         reportProgress,
       },
     );

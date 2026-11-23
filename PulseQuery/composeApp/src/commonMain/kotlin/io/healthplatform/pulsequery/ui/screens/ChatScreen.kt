@@ -44,6 +44,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.ConversationResponse
+import io.healthplatform.pulsequery.di.AppDependencies
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.components.asComposeString
 import io.healthplatform.pulsequery.ui.components.formatResolvedUiMessage
 import io.healthplatform.pulsequery.ui.components.toStringResource
@@ -63,14 +65,20 @@ import pulsequery.composeapp.generated.resources.new_conversation
  * @param viewModel Optional caller-supplied [ChatViewModel].
  * @param conversationId Optional initial conversation ID.
  * @param scope CoroutineScope used when constructing a default [ChatViewModel].
+ * @param dependencies Active [AppDependencies] container provided via composition.
  * @return Active [ChatViewModel] instance.
  */
 internal fun resolveChatViewModel(
     viewModel: ChatViewModel?,
     conversationId: String?,
-    scope: CoroutineScope
+    scope: CoroutineScope,
+    dependencies: AppDependencies
 ): ChatViewModel {
-    return viewModel ?: ChatViewModel(initialConversationId = conversationId, scope = scope)
+    return viewModel ?: ChatViewModel(
+        initialConversationId = conversationId,
+        scope = scope,
+        dependencies = dependencies
+    )
 }
 
 /**
@@ -114,8 +122,9 @@ fun ChatScreen(
     viewModel: ChatViewModel? = null
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val vm = remember(viewModel, conversationId, coroutineScope) {
-        resolveChatViewModel(viewModel, conversationId, coroutineScope)
+    val dependencies = LocalAppDependencies.current
+    val vm = remember(viewModel, conversationId, coroutineScope, dependencies) {
+        resolveChatViewModel(viewModel, conversationId, coroutineScope, dependencies)
     }
 
     val uiState by vm.state.collectAsState()

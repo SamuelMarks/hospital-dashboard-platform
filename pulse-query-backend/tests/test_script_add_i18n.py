@@ -1,4 +1,4 @@
-"""Unit tests for root `scripts/add_i18n.py` HTML i18n injection utility."""
+"""Unit tests for root `scripts/add_i18n.py` HTMLParser-backed Angular i18n utility."""
 
 from __future__ import annotations
 
@@ -15,65 +15,53 @@ sys.modules["root_add_i18n"] = add_i18n
 spec.loader.exec_module(add_i18n)
 
 
-def test_pop_closing_tag_matches_and_unmatched() -> None:
-  """Verifies `_pop_closing_tag` pops back to matching tag or leaves stack unchanged."""
-  stack = [("div", False), ("span", True), ("b", False)]
-  assert add_i18n._pop_closing_tag(stack, "span") == [("div", False)]
-  assert add_i18n._pop_closing_tag(stack, "nonexistent") == stack
-
-
-def test_transform_opening_tag_variants() -> None:
-  """Verifies `_transform_opening_tag` handles non-matching tokens, self-closing tags, and nested i18n."""
-  stack: list[tuple[str, bool]] = []
-  # Non-matching malformed token
-  assert add_i18n._transform_opening_tag("<>", stack) == "<>"
-
-  # Self-closing localizable tag
-  res_self = add_i18n._transform_opening_tag("<span/>", stack)
-  assert res_self == "<span i18n/>"
-  assert stack == []
-
-  # Opening localizable tag pushes to stack
-  res_open = add_i18n._transform_opening_tag('<h1 class="title">', stack)
-  assert res_open == '<h1 i18n class="title">'
-  assert stack == [("h1", True)]
-
-  # Child tag inside already localized parent is not double-localized
-  res_child = add_i18n._transform_opening_tag("<span>", stack)
-  assert res_child == "<span>"
-  assert stack[-1] == ("span", False)
-
-
-def test_process_html_attributes_and_nested_tags() -> None:
-  """Verifies `process_html` localizes attributes, normal tags, and respects closing tags."""
-  raw = '<div placeholder="Enter name"><p>Hello <span>World</span></p></unmatched></div ><br/>'
+def test_process_html_handles_static_text_interpolations_icons_entities_and_comments() -> None:
+  """Verifies `process_html` localizes static text while skipping pure interpolations and `<mat-icon>` wrappers."""
+  raw = (
+    '<!-- hdr --><div placeholder="Enter name" [title]="dyn">'
+    "<p>Hello &amp; &#160; <span>World</span></p>"
+    "<td><b>{{ row.col }}</b></td>"
+    "<td><b>Static Nested</b></td>"
+    "<button><mat-icon>leaderboard</mat-icon><span>Compendium</span></button>"
+    "<span><unclosed>Text</span></stray><br/></div>"
+  )
   processed = add_i18n.process_html(raw)
+  assert "<!-- hdr -->" in processed
   assert 'i18n-placeholder placeholder="Enter name"' in processed
-  assert "<p i18n>" in processed
-  assert "<span>World</span>" in processed
+  assert '[title]="dyn"' in processed
+  assert "<p i18n>Hello &amp; &#160; <span>World</span></p>" in processed
+  # Pure interpolation cell is NOT marked i18n, while nested static text cell IS marked i18n
+  assert "<td><b>{{ row.col }}</b></td>" in processed
+  assert "<td i18n><b>Static Nested</b></td>" in processed
+  # Button wrapping <mat-icon> is NOT marked i18n; inner <span> IS marked i18n
+  assert "<button><mat-icon>leaderboard</mat-icon><span i18n>Compendium</span></button>" in processed
+  assert "</stray>" in processed
+  assert "<br/>" in processed
 
 
-def test_main_scans_and_updates_html_files(tmp_path: Path) -> None:
+def test_main_scans_html_files_and_handles_missing_directory(tmp_path: Path) -> None:
   """
-  Verifies `main` updates eligible HTML files and skips `login.component.html` and unchanged files.
+  Verifies `main` updates all eligible `.html` files (including `login.component.html`) and handles missing dirs.
 
   Args:
-      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+      tmp_path (Path): Isolated temporary pytest directory.
   """
-  app_dir = tmp_path / "sub"
+  assert add_i18n.main(tmp_path / "nonexistent") == 0
+
+  app_dir = tmp_path / "app"
   app_dir.mkdir(parents=True)
 
   login_file = app_dir / "login.component.html"
-  login_file.write_text("<h1>Login</h1>", encoding="utf-8")
+  login_file.write_text("<h1>Sign In</h1>", encoding="utf-8")
 
-  comp_file = app_dir / "card.component.html"
-  comp_file.write_text("<h2>Card Title</h2>", encoding="utf-8")
+  interp_only = app_dir / "cell.component.html"
+  interp_only.write_text("<span>{{ value }}</span>", encoding="utf-8")
 
   already_file = app_dir / "already.component.html"
-  already_file.write_text("<h2 i18n>Already</h2>", encoding="utf-8")
+  already_file.write_text('<h2 i18n i18n-title title="Tip">Already</h2>', encoding="utf-8")
 
-  updated = add_i18n.main(str(tmp_path))
+  updated = add_i18n.main(app_dir)
   assert updated == 1
-  assert login_file.read_text(encoding="utf-8") == "<h1>Login</h1>"
-  assert comp_file.read_text(encoding="utf-8") == "<h2 i18n>Card Title</h2>"
-  assert already_file.read_text(encoding="utf-8") == "<h2 i18n>Already</h2>"
+  assert login_file.read_text(encoding="utf-8") == "<h1 i18n>Sign In</h1>"
+  assert interp_only.read_text(encoding="utf-8") == "<span>{{ value }}</span>"
+  assert already_file.read_text(encoding="utf-8") == '<h2 i18n i18n-title title="Tip">Already</h2>'

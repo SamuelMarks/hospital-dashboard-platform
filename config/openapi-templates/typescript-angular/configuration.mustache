@@ -115,7 +115,9 @@ export class Configuration {
     if (encoder) {
       this.encoder = encoder;
     }
-    this.encodeParam = encodeParam ?? ((param: Param) => this.defaultEncodeParam(param));
+    if (encodeParam) {
+      this.encodeParam = encodeParam;
+    }
     if (credentials) {
       this.credentials = credentials;
     }

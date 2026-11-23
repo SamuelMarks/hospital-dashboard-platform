@@ -10,7 +10,7 @@ import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.error.UiMessage
 import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,23 +40,33 @@ data class AdminUiState(
  * ViewModel managing platform configuration state and backend persistence for [io.healthplatform.pulsequery.ui.screens.AdminScreen].
  *
  * @property scope Coroutine scope used for asynchronous API requests.
- * @property adminApi Optional explicit [AdminApi] client for reading and writing platform admin settings.
+ * @property adminApi Constructor-injected [AdminApi] client for reading and writing platform admin settings.
  */
 class AdminViewModel(
     private val scope: CoroutineScope,
-    private val adminApi: AdminApi? = null
+    private val adminApi: AdminApi
 ) {
-    /** Current admin api property. */
-    private val currentAdminApi: AdminApi
-        get() = adminApi ?: AppContainer.adminApi
+    /**
+     * Secondary constructor resolving [AdminApi] from constructor-injected [AppDependencies].
+     *
+     * @param scope Coroutine scope used for asynchronous API requests.
+     * @param dependencies Active [AppDependencies] container provided via composition or DI.
+     */
+    constructor(
+        scope: CoroutineScope,
+        dependencies: AppDependencies
+    ) : this(
+        scope = scope,
+        adminApi = dependencies.adminApi
+    )
 
-    /** State property. */
+    /** Backing mutable state flow holding the current [AdminUiState]. */
     private val _state = MutableStateFlow(AdminUiState())
 
     /** Reactive [StateFlow] of the current [AdminUiState]. */
     val state: StateFlow<AdminUiState> = _state.asStateFlow()
 
-    /** Notifications property. */
+    /** Backing shared flow emitting transient administrative snackbar notifications. */
     private val _notifications = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
 
     /** Stream of user-facing localized snackbar notification messages. */
@@ -77,13 +87,13 @@ class AdminViewModel(
     suspend fun performLoadSettings() {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentAdminApi.readAdminSettingsApiV1AdminSettingsGet()
+            adminApi.readAdminSettingsApiV1AdminSettingsGet()
         }.fold(
             onSuccess = { settings ->
                 _state.update {
                     it.copy(
-                        apiKeys = settings.apiKeys.toMap(),
-                        visibleModels = settings.visibleModels.toList(),
+                        apiKeys = settings.apiKeys.orEmpty().toMap(),
+                        visibleModels = settings.visibleModels.orEmpty().toList(),
                         isLoading = false,
                         errorMessage = null
                     )
@@ -167,7 +177,7 @@ class AdminViewModel(
                     apiKeys = snapshot.apiKeys,
                     visibleModels = snapshot.visibleModels
                 )
-                currentAdminApi.writeAdminSettingsApiV1AdminSettingsPut(updateReq)
+                adminApi.writeAdminSettingsApiV1AdminSettingsPut(updateReq)
             }.fold(
                 onSuccess = {
                     _state.update { it.copy(isLoading = false, errorMessage = null) }

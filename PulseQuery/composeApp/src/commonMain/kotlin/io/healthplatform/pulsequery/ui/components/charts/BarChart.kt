@@ -50,15 +50,15 @@ import pulsequery.composeapp.generated.resources.a11y_show_data_table
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** Bar spacing dp property. */
+/** Layout dimension constant specifying bar spacing dp. */
 private val BAR_SPACING_DP = 12.dp
-/** Min bar width dp property. */
+/** Minimum horizontal width in dp assigned to each rendered bar column. */
 private val MIN_BAR_WIDTH_DP = 4.dp
-/** Top reserve dp property. */
+/** Vertical padding in dp reserved above the tallest bar for numeric value badges. */
 private val TOP_RESERVE_DP = 18.dp
-/** Bottom reserve dp property. */
+/** Vertical padding in dp reserved below the baseline for category axis labels. */
 private val BOTTOM_RESERVE_DP = 28.dp
-/** Focus node size dp property. */
+/** Minimal bounding box size in dp attached to focusable screen-reader semantics nodes. */
 private val FOCUS_NODE_SIZE_DP = 1.dp
 
 /**
@@ -66,8 +66,6 @@ private val FOCUS_NODE_SIZE_DP = 1.dp
  *
  * @param value Numeric value of the bar.
  * @return Compact display string for the bar value badge.
- *
- * @param ue Ue input.
  */
 internal fun formatBarValueBadge(value: Float): String {
     val roundedTenths = (value * 10f).roundToInt() / 10f

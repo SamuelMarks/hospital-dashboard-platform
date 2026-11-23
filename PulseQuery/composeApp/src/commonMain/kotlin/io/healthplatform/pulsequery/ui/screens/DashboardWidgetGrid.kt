@@ -29,7 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.DashboardResponse
 import io.healthplatform.pulsequery.api.models.WidgetResponse
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.components.DatabaseErrorCard
 import io.healthplatform.pulsequery.ui.components.FilterRibbon
 import io.healthplatform.pulsequery.ui.screens.dashboard.DashboardUiState
@@ -43,7 +43,7 @@ import pulsequery.composeapp.generated.resources.failed_to_delete_widget
 import pulsequery.composeapp.generated.resources.failed_to_load_dashboards
 import pulsequery.composeapp.generated.resources.offline_snapshot_mode
 
-/** Adaptive grid min column width property. */
+/** Layout dimension constant specifying adaptive grid min column width. */
 private val ADAPTIVE_GRID_MIN_COLUMN_WIDTH = 300.dp
 
 /**
@@ -123,8 +123,9 @@ internal fun DashboardScreenBody(
 ) {
     val onOpenCreateDashboard = creationActions.first
     val onAddWidget = creationActions.second
-    val isDatabaseHealthy by AppContainer.networkHealthRepository.isDatabaseHealthy.collectAsState()
-    val healthState by AppContainer.networkHealthRepository.healthState.collectAsState()
+    val dependencies = LocalAppDependencies.current
+    val isDatabaseHealthy by dependencies.networkHealthRepository.isDatabaseHealthy.collectAsState()
+    val healthState by dependencies.networkHealthRepository.healthState.collectAsState()
     val errLoadDb = stringResource(Res.string.failed_to_load_dashboards, "")
     val activeDashboard = uiState.activeDashboard
     val currentError = uiState.errorMessage

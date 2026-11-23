@@ -53,6 +53,7 @@ app.use(ssrMiddleware);
  *
  * @param port - Bound port number or string.
  * @param error - Optional startup error.
+ * @throws {Error} Re-throws `error` when Express fails to bind the listening port.
  */
 export function onServerListen(port: string | number, error?: Error): void {
   if (error) {

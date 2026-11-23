@@ -1,6 +1,7 @@
 /**
- * @fileoverview Generated OpenAPI model for Hospital Analytics Platform.
+ * @fileoverview Generated OpenAPI artifact for Hospital Analytics Platform.
  */
+
 import { FederatedNodeContributionSchema } from './federated-node-contribution-schema';
 
 /**
@@ -17,12 +18,12 @@ export interface FederatedAggregationResponse {
   dp_delta: number;
   /** Calibrated Gaussian mechanism standard deviation applied to aggregated priors. */
   noise_sigma: number;
-  /** Privacy-preserving consensus post-op/inpatient LOS priors (days). */
+  /** Privacy-preserving consensus post-op/inpatient LOS priors in days. */
   aggregated_los_priors_days: number[];
-  /** Consensus Winter/Spring-Fall/Summer seasonal multipliers. */
+  /** Consensus Winter/Spring-Fall/Summer seasonal demand multipliers. */
   aggregated_seasonal_multipliers: number[];
-  /** Guaranteed True because only aggregate operational priors are exchanged. */
+  /** True verifying that only non-PHI aggregate operational priors were exchanged. */
   zero_phi_verified?: boolean;
-  /** Per-institution weight and norm diagnostics. */
+  /** Per-institution aggregation weights and clipped L2 norm diagnostics. */
   node_contributions: FederatedNodeContributionSchema[];
 }

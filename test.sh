@@ -167,6 +167,7 @@ if [ "$MOCK_CLOUD" -eq 1 ]; then
         pytest -q
     fi
     echo 'Deployment and remote health verification passed successfully.'
+    mock_cleanup
     exit 0
 fi
 
@@ -294,7 +295,7 @@ fi
 
 # 2. Verify backend API health endpoint
 echo 'Verifying backend API health status on remote host...'
-if ! remote_exec 'HEALTH_JSON=$(curl -sf http://localhost:8000/api/v1/system/health || curl -sf http://127.0.0.1:8000/api/v1/system/health) && echo "$HEALTH_JSON" | jq -e '\''.status == "healthy" and .datasets.status == "ready" and .datasets.table_count >= 2 and (.datasets.row_counts.hospital_data // 0) > 0 and (.datasets.row_counts.Synthetic_hospital_data_transfers // 0) > 0 and .templates.status == "ready" and .templates.template_count >= 10'\'''; then
+if ! remote_exec '(curl -sf http://localhost:8000/api/v1/system/health || curl -sf http://127.0.0.1:8000/api/v1/system/health) | jq -e '\''.status == "healthy" and .datasets.status == "ready" and .datasets.table_count >= 2 and (.datasets.row_counts.hospital_data // 0) > 0 and (.datasets.row_counts.Synthetic_hospital_data_transfers // 0) > 0 and .templates.status == "ready" and .templates.template_count >= 10'\'''; then
     echo 'WARNING: Backend API health endpoint check failed. Gathering diagnostic logs...'
     remote_exec "${BACKEND_DIAG_LOG_CMD:-docker logs --tail 30 pulse-query-backend} 2>/dev/null || docker logs --tail 30 pulse-query-backend 2>/dev/null || true"
     exit 1

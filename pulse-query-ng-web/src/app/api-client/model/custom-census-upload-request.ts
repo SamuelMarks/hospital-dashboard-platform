@@ -1,18 +1,19 @@
 /**
- * @fileoverview Generated OpenAPI model for Hospital Analytics Platform.
+ * @fileoverview Generated OpenAPI artifact for Hospital Analytics Platform.
  */
+
 import { CustomCensusRowInput } from './custom-census-row-input';
 
 /**
- * Request payload allowing non-technical hospital/clinic staff to upload non-PHI census CSV or JSON rows.
+ * Request payload allowing non-technical hospital/clinic staff to upload non-PHI census CSV or JSON rows,  calibrate operational parameters, and immediately solve a Use Case 1 MPAX bed reassignment.
  */
 export interface CustomCensusUploadRequest {
-  /** Display name for the custom hospital/clinic dataset. */
+  /** Display name for the custom hospital or clinic dataset. */
   hospital_name?: string;
-  /** Optional CSV text with headers `unit,service,patient_days,licensed_beds,is_home_unit`. */
+  /** Serialized `csv_text` field (`string`) of `CustomCensusUploadRequest`. */
   csv_text?: string | null;
-  /** Optional structured census rows. */
+  /** Optional structured census rows used when csv_text is omitted. */
   rows?: CustomCensusRowInput[];
-  /** Optional natural-language constraint prompt applied to the custom census solve. */
+  /** Serialized `prompt` field (`string`) of `CustomCensusUploadRequest`. */
   prompt?: string | null;
 }

@@ -3,7 +3,12 @@
 from collections.abc import Generator
 from pathlib import Path
 import sys
+
+import duckdb as _duckdb_prewarm
+import mpax as _mpax_prewarm
 import pytest
+
+_ = (_duckdb_prewarm, _mpax_prewarm)
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 _SRC_DIR = str(BACKEND_ROOT / "src")

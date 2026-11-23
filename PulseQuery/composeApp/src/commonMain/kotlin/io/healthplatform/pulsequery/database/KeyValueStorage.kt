@@ -17,7 +17,7 @@ open class KeyValueStorage(
     private val database: PulseQueryDatabase? = null,
     private val vault: PlatformVaultProvider = getPlatformVault()
 ) {
-    /** Memory storage property. */
+    /** In-memory mutable lookup table storing memory storage. */
     private val memoryStorage: MutableMap<String, String> = mutableMapOf()
 
     /**

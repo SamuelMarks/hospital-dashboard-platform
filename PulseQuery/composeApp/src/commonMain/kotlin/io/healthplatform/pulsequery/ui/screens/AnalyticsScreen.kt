@@ -50,7 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.LlmOutputAnalyticsRow
 import io.healthplatform.pulsequery.api.models.SystemHealthResponse
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.components.DatabaseErrorCard
 import io.healthplatform.pulsequery.ui.components.asComposeString
 import io.healthplatform.pulsequery.ui.screens.analytics.AnalyticsUiState
@@ -92,11 +93,13 @@ internal fun resolveAnalyticsDatabaseErrorMessage(
  * Refreshes network/database health and reloads LLM analytics records.
  *
  * @param vm Target [AnalyticsViewModel] instance.
+ * @param dependencies Active [AppDependencies] providing [io.healthplatform.pulsequery.network.NetworkHealthRepository].
  */
 internal fun retryDatabaseAndLoadAnalytics(
-    vm: AnalyticsViewModel
+    vm: AnalyticsViewModel,
+    dependencies: AppDependencies
 ) {
-    AppContainer.networkHealthRepository.refreshHealth()
+    dependencies.networkHealthRepository.refreshHealth()
     vm.loadAnalytics()
 }
 
@@ -126,8 +129,9 @@ fun AnalyticsScreen(
 ) {
     val resolvedNavigateToAlerts = onNavigateToAlertRules ?: {}
     val scope = rememberCoroutineScope()
-    val vm = remember(viewModel, scope) {
-        viewModel ?: AnalyticsViewModel(scope = scope)
+    val dependencies = LocalAppDependencies.current
+    val vm = remember(viewModel, scope, dependencies) {
+        viewModel ?: AnalyticsViewModel(scope = scope, dependencies = dependencies)
     }
 
     val uiState by vm.state.collectAsState()
@@ -203,8 +207,9 @@ private fun AnalyticsScreenBody(
     vm: AnalyticsViewModel,
     onNavigateToAlertRules: () -> Unit
 ) {
-    val isDatabaseHealthy by AppContainer.networkHealthRepository.isDatabaseHealthy.collectAsState()
-    val healthState by AppContainer.networkHealthRepository.healthState.collectAsState()
+    val dependencies = LocalAppDependencies.current
+    val isDatabaseHealthy by dependencies.networkHealthRepository.isDatabaseHealthy.collectAsState()
+    val healthState by dependencies.networkHealthRepository.healthState.collectAsState()
 
     Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
         when {
@@ -216,7 +221,7 @@ private fun AnalyticsScreenBody(
                 DatabaseErrorCard(
                     title = stringResource(Res.string.database_misconfiguration),
                     message = dbMsg,
-                    onRetry = { retryDatabaseAndLoadAnalytics(vm) },
+                    onRetry = { retryDatabaseAndLoadAnalytics(vm, dependencies) },
                     modifier = Modifier.padding(16.dp)
                 )
             }

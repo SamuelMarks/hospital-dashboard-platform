@@ -1,0 +1,46 @@
+import kotlinx.serialization.Required
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+{{#discriminator}}
+import kotlinx.serialization.json.JsonClassDiscriminator
+{{/discriminator}}
+
+/**
+ * {{#description}}{{{.}}}{{/description}}{{^description}}Generated OpenAPI data transfer model [{{classname}}].{{/description}}
+{{#allVars}}
+ * @property {{{name}}} {{#description}}{{{.}}}{{/description}}{{^description}}Serialized `{{{baseName}}}` field of [{{classname}}].{{/description}}
+{{/allVars}}
+ */
+@Serializable
+{{#discriminator}}
+@OptIn(ExperimentalSerializationApi::class)
+@JsonClassDiscriminator(discriminator = "{{{discriminator.propertyName}}}")
+{{/discriminator}}
+{{#additionalProperties.discriminatorValue}}
+@SerialName(value = {{#lambda.doublequote}}{{{additionalProperties.discriminatorValue}}}{{/lambda.doublequote}})
+{{/additionalProperties.discriminatorValue}}
+{{#discriminator}}sealed class{{/discriminator}}{{^discriminator}}{{#hasVars}}data {{/hasVars}}class{{/discriminator}} {{classname}}{{^discriminator}}(
+{{#allVars}}
+{{#required}}{{>data_class_req_var}}{{/required}}{{^required}}{{>data_class_opt_var}}{{/required}}{{^-last}},{{/-last}}
+{{/allVars}}
+){{/discriminator}}{{#parent}} : {{{parent}}}(){{/parent}}{{#hasEnums}} {
+{{#vars}}
+{{#isEnum}}
+    /**
+     * {{#description}}{{{.}}}{{/description}}{{^description}}Enumerated values for [{{{name}}}].{{/description}}
+     *
+     * @property value Wire string representation of [{{{nameInPascalCase}}}].
+     */
+    @Serializable
+    enum class {{{nameInPascalCase}}}(/** Wire string representation of [{{{nameInPascalCase}}}]. */ val value: {{^isContainer}}{{dataType}}{{/isContainer}}{{#isContainer}}{{#mostInnerItems}}{{dataType}}{{/mostInnerItems}}{{/isContainer}}) {
+    {{#allowableValues}}
+    {{#enumVars}}
+        /** Serialized [{{{nameInPascalCase}}}] constant for `{{{value}}}`. */
+        @SerialName(value = {{#lambda.doublequote}}{{{value}}}{{/lambda.doublequote}}) {{&name}}({{{value}}}){{^-last}},{{/-last}}{{#-last}};{{/-last}}
+    {{/enumVars}}
+    {{/allowableValues}}
+    }
+{{/isEnum}}
+{{/vars}}
+}
+{{/hasEnums}}

@@ -480,6 +480,36 @@ describe('WidgetEditorDialog', () => {
 
     expect(mockDashApi.updateWidgetApiV1DashboardsWidgetsWidgetIdPut).not.toHaveBeenCalled();
     expect(mockDialogRef.close).not.toHaveBeenCalled();
+
+    mockDashApi.getDashboardApiV1DashboardsDashboardIdGet.mockReturnValue(
+      of({ id: 'd1', name: 'Dash', owner_id: 'u1' } satisfies DashboardResponse),
+    );
+    component.saveSettings();
+    expect(mockDashApi.updateWidgetApiV1DashboardsWidgetsWidgetIdPut).not.toHaveBeenCalled();
+
+    component.data.widget = {
+      ...sqlWidget,
+      type: 'TEXT',
+      visualization: 'markdown',
+      config: { content: '# Header' },
+    };
+    mockDashApi.getDashboardApiV1DashboardsDashboardIdGet.mockReturnValue(
+      of({
+        id: 'd1',
+        name: 'Dash',
+        owner_id: 'u1',
+        widgets: [component.data.widget],
+      } satisfies DashboardResponse),
+    );
+    component.subtitle.set('Note');
+    component.saveSettings();
+    expect(mockDashApi.updateWidgetApiV1DashboardsWidgetsWidgetIdPut).toHaveBeenCalledWith(
+      'w1',
+      expect.objectContaining({
+        subtitle: 'Note',
+        config: { content: '# Header', subtitle: 'Note' },
+      }),
+    );
   });
 
   it('should merge settings when fresh widget has no config', () => {

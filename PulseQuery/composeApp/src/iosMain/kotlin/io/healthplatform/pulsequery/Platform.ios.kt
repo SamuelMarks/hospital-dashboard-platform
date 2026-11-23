@@ -23,7 +23,7 @@ import platform.UIKit.UIDevice
  * Represents the iOS execution platform metadata.
  */
 class IOSPlatform : Platform {
-    /** Name property. */
+    /** Human-readable host OS and runtime version identifier. */
     override val name: String = UIDevice.currentDevice.systemName() + " " + UIDevice.currentDevice.systemVersion
 }
 

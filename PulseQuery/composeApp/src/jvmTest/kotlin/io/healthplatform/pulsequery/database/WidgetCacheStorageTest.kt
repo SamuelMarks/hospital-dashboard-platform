@@ -15,12 +15,12 @@ import kotlin.test.assertTrue
  */
 class WidgetCacheStorageTest {
 
-    /** Database property. */
+    /** Tracks database (`PulseQueryDatabase`) for `WidgetCacheStorageTest`. */
     private lateinit var database: PulseQueryDatabase
-    /** Cache storage property. */
+    /** Tracks cache storage (`WidgetCacheStorage`) for `WidgetCacheStorageTest`. */
     private lateinit var cacheStorage: WidgetCacheStorage
 
-    /** Executes setup. */
+    /** Initializes isolated test state and mock dependencies before each `WidgetCacheStorageTest` case. */
     @BeforeTest
     fun setup() {
         val driver: SqlDriver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)

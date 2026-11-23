@@ -82,10 +82,10 @@
         } @else {
           @switch (visualizationType()) {
             @case ('table') {
-              <viz-table [dataSet]="typedDataAsTable()" [config]="widgetInput().config"></viz-table>
+              <viz-table [dataSet]="typedDataAsTable()" [config]="tableConfig()"></viz-table>
             }
             @case ('metric') {
-              <viz-metric [data]="typedDataAsMetric()" [config]="widgetInput().config"></viz-metric>
+              <viz-metric [data]="typedDataAsMetric()" [config]="metricConfig()"></viz-metric>
             }
             @case ('scalar') {
               <viz-scalar [data]="typedDataAsScalar()"></viz-scalar>

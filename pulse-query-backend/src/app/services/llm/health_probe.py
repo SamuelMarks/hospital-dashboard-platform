@@ -72,7 +72,7 @@ def check_duckdb_readonly_ready() -> bool:
       return row is not None and row[0] == 1
     finally:
       conn.close()
-  except (OSError, RuntimeError, ValueError, TypeError, Exception):
+  except (OSError, RuntimeError, ValueError, TypeError):
     return False
 
 
@@ -106,10 +106,11 @@ async def probe_ollama_health_result(
   client = http_client if http_client is not None else httpx.AsyncClient(timeout=3.0)
   start = time.perf_counter()
 
+  http_ok = 200
   try:
     tags_resp = await client.get(f"{root_url}/api/tags")
     latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
-    if tags_resp.status_code != 200:
+    if tags_resp.status_code != http_ok:
       err = classify_llm_error("ollama", clean_model, f"HTTP {tags_resp.status_code}: {tags_resp.text}")
       return Ok(
         LlmProviderHealthResponse(
@@ -166,7 +167,7 @@ async def probe_ollama_health_result(
         json={"model": clean_model, "prompt": "SELECT 1;", "stream": False, "options": {"num_predict": 1}},
       )
       latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
-      if gen_resp.status_code != 200:
+      if gen_resp.status_code != http_ok:
         err = classify_llm_error("ollama", clean_model, f"HTTP {gen_resp.status_code}: {gen_resp.text}")
         return Ok(
           LlmProviderHealthResponse(
@@ -197,7 +198,7 @@ async def probe_ollama_health_result(
         checked_at=datetime.now(UTC),
       )
     )
-  except Exception as exc:
+  except (httpx.HTTPError, OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
     latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
     err = classify_llm_error("ollama", clean_model, exc)
     return Ok(
@@ -299,7 +300,7 @@ async def probe_gemma4_sql_health_result(
         checked_at=datetime.now(UTC),
       )
     )
-  except Exception as exc:
+  except (httpx.HTTPError, OSError, RuntimeError, ValueError, TypeError, KeyError) as exc:
     latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
     err = classify_llm_error("gemma4sql", target_model, exc)
     return Ok(

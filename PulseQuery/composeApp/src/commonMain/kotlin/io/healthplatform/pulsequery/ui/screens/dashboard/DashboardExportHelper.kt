@@ -7,17 +7,16 @@ package io.healthplatform.pulsequery.ui.screens.dashboard
 import io.healthplatform.pulsequery.api.apis.DashboardsApi
 import io.healthplatform.pulsequery.core.error.PulseQueryError
 import io.healthplatform.pulsequery.core.result.mapError
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.database.KeyValueStorage
 
 /**
  * Immutable artifact payload returned from a successful dashboard export operation.
  *
- *
- * @property format Format value.
- * @property content Content value.
- * @property bytes Bytes value.
- * @property filename Filename value.
- * @property mimeType Mime type value.
+ * @property format Export wire format (`"json"`, `"csv"`, or `"pdf"`).
+ * @property content Textual payload content for JSON or CSV exports.
+ * @property bytes Binary payload bytes for file saving across platforms.
+ * @property filename Suggested destination filename including file extension.
+ * @property mimeType Standard MIME content type for the exported file.
  */
 class DashboardExportArtifact(
     val format: String,
@@ -35,14 +34,14 @@ object DashboardExportHelper {
      * Fetches the exported dashboard data from the backend API wrapped in a [Result].
      *
      * @param dashboardId The UUID of the dashboard to export.
-     * @param format Export format: "json" or "csv".
-     * @param dashboardsApi Optional [DashboardsApi] override (defaults to [AppContainer.dashboardsApi]).
+     * @param format Export format: `"json"` or `"csv"`.
+     * @param dashboardsApi Constructor-injected [DashboardsApi] client.
      * @return [Result] containing [DashboardExportArtifact] on success or [PulseQueryError] on failure.
      */
     suspend fun exportDashboard(
         dashboardId: String,
         format: String = "json",
-        dashboardsApi: DashboardsApi = AppContainer.dashboardsApi
+        dashboardsApi: DashboardsApi
     ): Result<DashboardExportArtifact> {
         return dashboardsApi
             .exportDashboardApiV1DashboardsDashboardIdExportGet(dashboardId, format)
@@ -75,12 +74,12 @@ object DashboardExportHelper {
      * Fetches the exported dashboard clinical PDF report from the backend API wrapped in a [Result].
      *
      * @param dashboardId The UUID of the dashboard to export as a formatted clinical PDF.
-     * @param dashboardsApi Optional [DashboardsApi] override (defaults to [AppContainer.dashboardsApi]).
+     * @param dashboardsApi Constructor-injected [DashboardsApi] client.
      * @return [Result] containing binary [DashboardExportArtifact] on success or [PulseQueryError] on failure.
      */
     suspend fun exportDashboardPdf(
         dashboardId: String,
-        dashboardsApi: DashboardsApi = AppContainer.dashboardsApi
+        dashboardsApi: DashboardsApi
     ): Result<DashboardExportArtifact> {
         return dashboardsApi
             .exportDashboardPdfApiV1DashboardsDashboardIdExportPdfGet(dashboardId)
@@ -106,16 +105,22 @@ object DashboardExportHelper {
     }
 
     /**
-     * Persists or stages exported content into the local application storage.
+     * Persists or stages exported content into the supplied [keyValueStorage].
      *
      * @param filename Target filename.
      * @param content Exported payload string.
+     * @param keyValueStorage Encrypted [KeyValueStorage] instance, or null when offline storage is uninitialized.
      * @return [Result] of [Unit] on success, or a [PulseQueryError.Storage.WriteFailure] on failure.
      */
-    fun saveExportedFile(filename: String, content: String): Result<Unit> {
-        val storageResult = AppContainer.keyValueStorage?.saveResult("export_$filename", content)
-            ?: Result.success(Unit)
-        return storageResult.fold(
+    fun saveExportedFile(
+        filename: String,
+        content: String,
+        keyValueStorage: KeyValueStorage?
+    ): Result<Unit> {
+        if (keyValueStorage == null) {
+            return Result.success(Unit)
+        }
+        return keyValueStorage.saveResult("export_$filename", content).fold(
             onSuccess = { Result.success(Unit) },
             onFailure = { error ->
                 Result.failure(PulseQueryError.Storage.WriteFailure(filename, "keyValueStorage", error))

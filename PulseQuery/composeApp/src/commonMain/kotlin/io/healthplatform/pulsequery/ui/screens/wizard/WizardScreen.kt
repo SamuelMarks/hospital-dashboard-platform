@@ -31,6 +31,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.core.model.ProcessorId
 import io.healthplatform.pulsequery.core.model.ProcessorSelectionOption
+import io.healthplatform.pulsequery.di.AppDependencies
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import kotlinx.coroutines.CoroutineScope
 import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
@@ -40,19 +42,22 @@ import pulsequery.composeapp.generated.resources.custom_widget_builder
 import pulsequery.composeapp.generated.resources.template_marketplace
 
 /**
- * Resolves the active [WizardViewModel], returning [viewModel] when provided or creating a scoped instance.
+ * Resolves the active [WizardViewModel], returning [viewModel] when provided or creating a scoped instance
+ * wired to [dependencies].
  *
  * @param dashboardId Target dashboard ID.
  * @param viewModel Optional caller-supplied [WizardViewModel].
  * @param scope CoroutineScope used when constructing a default [WizardViewModel].
+ * @param dependencies Active [AppDependencies] providing backend API clients.
  * @return Active [WizardViewModel] instance.
  */
 internal fun resolveWizardViewModel(
     dashboardId: String,
     viewModel: WizardViewModel?,
-    scope: CoroutineScope
+    scope: CoroutineScope,
+    dependencies: AppDependencies
 ): WizardViewModel {
-    return viewModel ?: WizardViewModel(dashboardId = dashboardId, scope = scope)
+    return viewModel ?: WizardViewModel(dashboardId = dashboardId, scope = scope, dependencies = dependencies)
 }
 
 /**
@@ -117,9 +122,10 @@ fun WizardScreen(
     onBack: () -> Unit = {},
     viewModel: WizardViewModel? = null
 ) {
+    val dependencies = LocalAppDependencies.current
     val coroutineScope = rememberCoroutineScope()
-    val vm = remember(dashboardId, viewModel, coroutineScope) {
-        resolveWizardViewModel(dashboardId, viewModel, coroutineScope)
+    val vm = remember(dashboardId, viewModel, coroutineScope, dependencies) {
+        resolveWizardViewModel(dashboardId, viewModel, coroutineScope, dependencies)
     }
     val state by vm.state.collectAsState()
 

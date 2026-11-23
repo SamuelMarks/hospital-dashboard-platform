@@ -32,14 +32,14 @@ import kotlin.test.assertTrue
  */
 class WearCensusViewModelTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `WearCensusViewModelTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `WearCensusViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -48,7 +48,7 @@ class WearCensusViewModelTest {
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
@@ -103,7 +103,7 @@ class WearCensusViewModelTest {
         val client = createClient(engine)
         AppContainer.setHttpClientForTest(client)
 
-        val vmDefault = WearCensusViewModel(scope = this)
+        val vmDefault = WearCensusViewModel(scope = this, dependencies = AppContainer)
         vmDefault.loadWearData()
         val state1 = vmDefault.state.first { !it.isLoading }
         assertEquals(1, state1.alerts.size)

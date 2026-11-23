@@ -50,8 +50,8 @@ class AdminScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
     /**
      * Executes setup mock api.
      *
-     * @param successLoad Success load input.
-     * @param successSave Success save input.
+     * @param successLoad Target success load (`Boolean`) supplied to this operation.
+     * @param successSave Target success save (`Boolean`) supplied to this operation.
      */
     private fun setupMockApi(successLoad: Boolean = true, successSave: Boolean = true) {
         val mockEngine = createUnconfinedMockEngine { request ->
@@ -126,7 +126,7 @@ class AdminScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
             MaterialTheme {
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 val vm = androidx.compose.runtime.remember(scope) {
-                    io.healthplatform.pulsequery.ui.screens.admin.AdminViewModel(scope = scope)
+                    io.healthplatform.pulsequery.ui.screens.admin.AdminViewModel(scope = scope, dependencies = AppContainer)
                 }
                 val state by vm.state.collectAsState()
                 loadedKeyCount = state.apiKeys.size
@@ -205,7 +205,7 @@ class AdminScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
             MaterialTheme {
                 val scope = androidx.compose.runtime.rememberCoroutineScope()
                 val vm = androidx.compose.runtime.remember(scope) {
-                    io.healthplatform.pulsequery.ui.screens.admin.AdminViewModel(scope = scope)
+                    io.healthplatform.pulsequery.ui.screens.admin.AdminViewModel(scope = scope, dependencies = AppContainer)
                 }
                 val state by vm.state.collectAsState()
                 capturedError = state.errorMessage?.asComposeString()

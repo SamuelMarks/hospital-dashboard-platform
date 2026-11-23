@@ -108,7 +108,9 @@ export class LoginComponent implements OnInit {
   readonly hidePassword = signal(true);
   /** Localized accessible label for the password visibility toggle button. */
   readonly passwordToggleLabel = computed(() =>
-    this.hidePassword() ? $localize`Show password` : $localize`Hide password`,
+    this.hidePassword()
+      ? $localize`:@@msg_show_password_5aa1dd:Show password`
+      : $localize`:@@msg_hide_password_4b46a1:Hide password`,
   );
 
   /** Signal model backing the login form fields. */
@@ -119,11 +121,17 @@ export class LoginComponent implements OnInit {
 
   /** Signal form instance with email and password validation rules. */
   readonly loginForm = form(this.formModel, (f) => {
-    required(f.email, { message: $localize`Email is required` });
-    email(f.email, { message: $localize`Please enter a valid email address` });
+    required(f.email, { message: $localize`:@@msg_email_is_required_da0ed6:Email is required` });
+    email(f.email, {
+      message: $localize`:@@msg_please_enter_a_valid_email_e09b90:Please enter a valid email address`,
+    });
 
-    required(f.password, { message: $localize`Password is required` });
-    minLength(f.password, 4, { message: $localize`Password must be at least 4 characters` });
+    required(f.password, {
+      message: $localize`:@@msg_password_is_required_b56129:Password is required`,
+    });
+    minLength(f.password, 4, {
+      message: $localize`:@@msg_password_must_be_at_least_1bfd63:Password must be at least 4 characters`,
+    });
   });
 
   /** Redirects already authenticated users away from the login screen. */
@@ -166,7 +174,9 @@ export class LoginComponent implements OnInit {
       },
       error: (err: { error?: { detail?: string } }) => {
         this.isLoading.set(false);
-        const msg = err?.error?.detail || $localize`Invalid email or password. Please try again.`;
+        const msg =
+          err?.error?.detail ||
+          $localize`:@@msg_invalid_email_or_password_please_0ecdad:Invalid email or password. Please try again.`;
         this.errorMessage.set(msg);
       },
     });

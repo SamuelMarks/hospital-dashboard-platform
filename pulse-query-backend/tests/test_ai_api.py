@@ -352,7 +352,7 @@ async def test_generate_sql_generic_error() -> None:
   """Test general exception handling (500)."""
   with patch(
     "app.api.routers.ai.sql_generator.run_arena_experiment",
-    new=AsyncMock(side_effect=Exception("Unexpected failure")),
+    new=AsyncMock(side_effect=RuntimeError("Unexpected failure")),
   ):
     mock_user = AsyncMock()
     app.dependency_overrides[get_current_user] = lambda: mock_user
@@ -438,6 +438,41 @@ async def test_async_arena_generation_jobs_lifecycle_and_errors(client: AsyncCli
       assert completed_payload["experiment"] is not None
       assert completed_payload["experiment"]["prompt_text"] == "Count patients"
 
+      exp_poll_res = await client.get(f"/api/v1/ai/experiments/{job_id}")
+      assert exp_poll_res.status_code == 200
+      assert exp_poll_res.json()["status"] == "complete"
+
+      # Multi-worker verification: a brand-new SQLGeneratorService instance reads job state from PostgreSQL
+      from app.services.sql_generator import SQLGeneratorService
+
+      worker_two = SQLGeneratorService()
+      cross_worker_res = await worker_two.get_arena_experiment_job_result(
+        job_id,
+        job_user,
+        session_factory=_test_session_factory,
+      )
+      assert isinstance(cross_worker_res, Ok)
+      assert cross_worker_res.value.status == "complete"
+
+      # Also exercise create_arena_experiment_job_result without explicit db (using session_factory)
+      factory_job_res = await worker_two.create_arena_experiment_job_result(
+        user_query="Count ICU beds",
+        user=job_user,
+        dry_run=True,
+        session_factory=_test_session_factory,
+      )
+      assert isinstance(factory_job_res, Ok)
+      pending_check = await worker_two.get_arena_experiment_job_result(
+        factory_job_res.value.job_id,
+        job_user,
+        db=db_session,
+      )
+      assert isinstance(pending_check, Ok)
+      assert pending_check.value.status in ("pending", "complete")
+      factory_task = worker_two._arena_job_tasks.get(factory_job_res.value.job_id)
+      if factory_task is not None:
+        await factory_task
+
       # Other user cannot poll job_user's job (returns 404)
       app.dependency_overrides[get_current_user] = lambda: other_user
       other_poll = await client.get(f"/api/v1/ai/generate/jobs/{job_id}")
@@ -459,7 +494,11 @@ async def test_async_arena_generation_jobs_lifecycle_and_errors(client: AsyncCli
         user=job_user,
         session_factory=_test_session_factory,
       )
-    err_job_res = await sql_generator.get_arena_experiment_job_result(err_job_id, job_user)
+    err_job_res = await sql_generator.get_arena_experiment_job_result(
+      err_job_id,
+      job_user,
+      session_factory=_test_session_factory,
+    )
     assert isinstance(err_job_res, Ok)
     assert err_job_res.value.status == "failed"
     assert err_job_res.value.error == "No providers"
@@ -476,7 +515,11 @@ async def test_async_arena_generation_jobs_lifecycle_and_errors(client: AsyncCli
         user=job_user,
         session_factory=_test_session_factory,
       )
-    exc_job_res = await sql_generator.get_arena_experiment_job_result(exc_job_id, job_user)
+    exc_job_res = await sql_generator.get_arena_experiment_job_result(
+      exc_job_id,
+      job_user,
+      db=db_session,
+    )
     assert isinstance(exc_job_res, Ok)
     assert exc_job_res.value.status == "failed"
     assert "Background crash" in (exc_job_res.value.error or "")

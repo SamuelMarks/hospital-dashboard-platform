@@ -229,6 +229,16 @@ describe('VizPieComponent', () => {
     expect(slices.length).toBe(2);
     expect(slices[0]?.percentage).toBe(60);
     expect(slices[1]?.percentage).toBe(40);
+
+    expect(component.showDataTable()).toBe(false);
+    const toggleBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="btn-toggle-data-table"]',
+    ) as HTMLButtonElement;
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    toggleBtn.click();
+    fixture.detectChanges();
+    expect(component.showDataTable()).toBe(true);
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('should update palette from DOM with custom CSS variables and fallback colors', () => {

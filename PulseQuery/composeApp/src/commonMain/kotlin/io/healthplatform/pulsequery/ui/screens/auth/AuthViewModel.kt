@@ -11,7 +11,7 @@ import io.healthplatform.pulsequery.core.error.PulseQueryError
 import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,17 +21,32 @@ import kotlinx.coroutines.launch
 
 /**
  * Abstraction for mutating active authentication session state (`baseUrl`, `token`, `user`),
- * decoupling [AuthViewModel] from direct global [AppContainer] singleton mutations.
+ * decoupling [AuthViewModel] from direct global singleton mutations.
  *
  * @property onUpdateBaseUrl Callback updating the backend server base URL.
  * @property onUpdateToken Callback updating the active JWT bearer token.
  * @property onUpdateUser Callback updating the authenticated [UserResponse].
  */
 data class AuthSessionMutator(
-    val onUpdateBaseUrl: (String) -> Unit = { AppContainer.currentBaseUrl = it },
-    val onUpdateToken: (String?) -> Unit = { AppContainer.currentToken = it },
-    val onUpdateUser: (UserResponse?) -> Unit = { AppContainer.currentUser = it }
-)
+    val onUpdateBaseUrl: (String) -> Unit = {},
+    val onUpdateToken: (String?) -> Unit = {},
+    val onUpdateUser: (UserResponse?) -> Unit = {}
+) {
+    /** Companion factory functions for [AuthSessionMutator]. */
+    companion object {
+        /**
+         * Builds an [AuthSessionMutator] delegating session updates to constructor-injected [dependencies].
+         *
+         * @param dependencies Active [AppDependencies] container.
+         * @return Bound [AuthSessionMutator] instance.
+         */
+        fun fromDependencies(dependencies: AppDependencies): AuthSessionMutator = AuthSessionMutator(
+            onUpdateBaseUrl = { dependencies.currentBaseUrl = it },
+            onUpdateToken = { dependencies.currentToken = it },
+            onUpdateUser = { dependencies.currentUser = it }
+        )
+    }
+}
 
 /**
  * Immutable UI state for [io.healthplatform.pulsequery.ui.screens.LoginScreen]
@@ -63,19 +78,47 @@ data class AuthUiState(
  * ViewModel managing state and backend calls for authentication and registration screens.
  *
  * @property scope Coroutine scope used for asynchronous API requests.
- * @property authApi Optional explicit [AuthApi] client for authentication endpoints.
- * @property sessionMutator Session state mutator decoupling [AuthViewModel] from [AppContainer].
+ * @property authApiProvider Dynamic provider resolving the active [AuthApi] client (reflecting runtime server URL updates).
+ * @property sessionMutator Session state mutator updating base URL, bearer token, and authenticated user profile.
  */
 class AuthViewModel(
     private val scope: CoroutineScope,
-    private val authApi: AuthApi? = null,
+    private val authApiProvider: () -> AuthApi,
     private val sessionMutator: AuthSessionMutator = AuthSessionMutator()
 ) {
-    /** Current auth api property. */
-    private val currentAuthApi: AuthApi
-        get() = authApi ?: AppContainer.authApi
+    /**
+     * Secondary constructor binding [AuthViewModel] to constructor-injected [AppDependencies].
+     *
+     * @param scope Coroutine scope used for asynchronous API requests.
+     * @param dependencies Active [AppDependencies] container provided via composition or DI.
+     */
+    constructor(
+        scope: CoroutineScope,
+        dependencies: AppDependencies
+    ) : this(
+        scope = scope,
+        authApiProvider = { dependencies.authApi },
+        sessionMutator = AuthSessionMutator.fromDependencies(dependencies)
+    )
 
-    /** State property. */
+    /**
+     * Secondary constructor binding [AuthViewModel] to an explicit [AuthApi] client.
+     *
+     * @param scope Coroutine scope used for asynchronous API requests.
+     * @param authApi Explicit [AuthApi] client instance.
+     * @param sessionMutator Optional [AuthSessionMutator] override.
+     */
+    constructor(
+        scope: CoroutineScope,
+        authApi: AuthApi,
+        sessionMutator: AuthSessionMutator = AuthSessionMutator()
+    ) : this(
+        scope = scope,
+        authApiProvider = { authApi },
+        sessionMutator = sessionMutator
+    )
+
+    /** Backing mutable state flow holding the active [AuthUiState]. */
     private val _state = MutableStateFlow(AuthUiState())
 
     /** Reactive [StateFlow] of the current [AuthUiState]. */
@@ -187,13 +230,14 @@ class AuthViewModel(
         errFetchProfile: String,
         onLoginSuccess: () -> Unit
     ): Result<Unit> {
+        val activeAuthApi = authApiProvider()
         if (current.isRegisterMode) {
             val userCreate = UserCreate(email = current.email, password = current.password)
-            currentAuthApi.registerUserApiV1AuthRegisterPost(userCreate)
+            activeAuthApi.registerUserApiV1AuthRegisterPost(userCreate)
                 .onFailure { return Result.failure(it) }
         }
 
-        val tokenResponse = currentAuthApi.loginAccessTokenApiV1AuthLoginPost(
+        val tokenResponse = activeAuthApi.loginAccessTokenApiV1AuthLoginPost(
             grantType = "password",
             username = current.email,
             password = current.password,
@@ -203,7 +247,7 @@ class AuthViewModel(
         )
         return tokenResponse.map { tokenBody ->
             sessionMutator.onUpdateToken(tokenBody.accessToken)
-            val meResponse = currentAuthApi.readUsersMeApiV1AuthMeGet()
+            val meResponse = activeAuthApi.readUsersMeApiV1AuthMeGet()
             meResponse.fold(
                 onSuccess = { user ->
                     sessionMutator.onUpdateUser(user)
@@ -314,7 +358,7 @@ class AuthViewModel(
         onRegisterSuccess: () -> Unit
     ) {
         runResultPulseAsync {
-            currentAuthApi.registerUserApiV1AuthRegisterPost(req)
+            authApiProvider().registerUserApiV1AuthRegisterPost(req)
         }.fold(
             onSuccess = {
                 _state.update {

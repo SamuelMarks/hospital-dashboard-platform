@@ -262,12 +262,16 @@ export class AskDataComponent implements OnDestroy {
       next: (dashboards: DashboardResponse[]) => {
         const existing = dashboards.find((d) => d.name === this.SCRATCHPAD_NAME);
         if (existing) {
-          this.ensureWidget(existing.id, existing.widgets);
+          this.ensureWidget(existing.id, existing.widgets ?? []);
         } else {
           this.createDashboard();
         }
       },
-      error: (err) => this.handleError($localize`Failed to check existing scratchpads.`, err),
+      error: (err) =>
+        this.handleError(
+          $localize`:@@msg_failed_to_check_existing_scratchpads_c60cfa:Failed to check existing scratchpads.`,
+          err,
+        ),
     });
   }
 
@@ -276,7 +280,11 @@ export class AskDataComponent implements OnDestroy {
     const scratchDash: DashboardCreate = { name: this.SCRATCHPAD_NAME };
     this.dashboardsApi.createDashboardApiV1DashboardsPost(scratchDash).subscribe({
       next: (dash) => this.ensureWidget(dash.id, []),
-      error: (err) => this.handleError($localize`Failed to initialize scratchpad dashboard.`, err),
+      error: (err) =>
+        this.handleError(
+          $localize`:@@msg_failed_to_initialize_scratchpad_dashboard_2d30c1:Failed to initialize scratchpad dashboard.`,
+          err,
+        ),
     });
   }
 
@@ -301,7 +309,11 @@ export class AskDataComponent implements OnDestroy {
         })
         .subscribe({
           next: (widget) => this.setContext(dashboardId, widget.id),
-          error: (err) => this.handleError($localize`Failed to create scratchpad widget.`, err),
+          error: (err) =>
+            this.handleError(
+              $localize`:@@msg_failed_to_create_scratchpad_widget_2a29f2:Failed to create scratchpad widget.`,
+              err,
+            ),
         });
     }
   }
@@ -337,8 +349,8 @@ export class AskDataComponent implements OnDestroy {
   handleSaveToCart(sql: string): void {
     this.cart.add(sql);
     this.snackBar.open(
-      $localize`Query saved to Cart. Open dashboard editor to use.`,
-      $localize`OK`,
+      $localize`:@@msg_query_saved_to_cart_open_980eb0:Query saved to Cart. Open dashboard editor to use.`,
+      $localize`:@@msg_ok_66e67d:OK`,
       {
         duration: 3000,
       },

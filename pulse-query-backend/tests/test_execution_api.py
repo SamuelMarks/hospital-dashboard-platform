@@ -9,14 +9,12 @@ without mocking internal application services or database sessions.
 
 from __future__ import annotations
 
-from pathlib import Path
 import uuid
 
 import duckdb
 from httpx import AsyncClient, Response
 import pytest
 import respx
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
 from app.database.duckdb import duckdb_manager
@@ -24,6 +22,11 @@ from app.models.dashboard import Dashboard, Widget
 from app.models.user import User
 from app.services.cache_service import cache_service
 from app.services.runners.http import close_shared_http_client
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from pathlib import Path
 
 
 @pytest.mark.asyncio

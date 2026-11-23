@@ -5,6 +5,16 @@
  */
 package io.healthplatform.pulsequery.ui
 
+import io.github.detekt.parser.KtCompiler
+import org.jetbrains.kotlin.psi.KtBlockExpression
+import org.jetbrains.kotlin.psi.KtCallExpression
+import org.jetbrains.kotlin.psi.KtImportDirective
+import org.jetbrains.kotlin.psi.KtNamedFunction
+import org.jetbrains.kotlin.psi.KtSafeQualifiedExpression
+import org.jetbrains.kotlin.psi.KtStringTemplateExpression
+import org.jetbrains.kotlin.psi.KtThrowExpression
+import org.jetbrains.kotlin.psi.KtTreeVisitorVoid
+import org.jetbrains.kotlin.psi.KtWhenEntry
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.test.Test
@@ -233,8 +243,18 @@ class ComposeI18nAndKDocVerificationTest {
         return result
     }
 
+    /** Forbidden auto-generated mechanical KDoc stub patterns rejected across all Kotlin sources. */
+    private val mechanicalStubPatterns: List<Pair<String, Regex>> = listOf(
+        "echo-property-stub" to Regex("""/\*\*\s+[A-Z][^*\n]{0,60}\s+property\.\s+\*/"""),
+        "at-property-value-stub" to Regex("""@property\s+\w+\s+`?\w+`?\s+property\s+value\."""),
+        "executes-fn-stub" to Regex("""/\*\*\s+Executes\s+[a-z0-9_ ]+\.\s+\*/"""),
+        "resulting-return-stub" to Regex("""@return\s+Resulting\s+[^\n]+\s+value\."""),
+        "echo-param-input-stub" to Regex("""@param\s+\w+\s+[A-Z][A-Za-z0-9_ ]*\s+input\."""),
+        "openapi-field-stub" to Regex("""(?:Serialized|Optional|Required)\s+`[^`]+`\s+field\s+of\s+\[""")
+    )
+
     /**
-     * Collects KDoc violations (missing file header, declaration KDoc, `@param`, or non-`Unit` `@return`) for [file].
+     * Collects KDoc violations (missing file header, declaration KDoc, `@param`, non-`Unit` `@return`, or mechanical stub KDocs) for [file].
      *
      * @param file Kotlin source file under `*Main` or `*Test`.
      * @return List of violation descriptions.
@@ -245,8 +265,11 @@ class ComposeI18nAndKDocVerificationTest {
         if (!text.trimStart().startsWith("/**")) {
             violations.add("${file.path}:1 missing top-of-file KDoc header")
         }
-        if (file.path.contains("/api/models/")) {
-            return violations
+        for ((ruleId, stubRx) in mechanicalStubPatterns) {
+            val match = stubRx.find(text)
+            if (match != null) {
+                violations.add("${file.path} contains forbidden mechanical KDoc stub [$ruleId]: `${match.value}`")
+            }
         }
 
         val lines = text.lines()
@@ -383,11 +406,44 @@ class ComposeI18nAndKDocVerificationTest {
 
         val frKeys = extractStringKeys(frFile)
         assertEquals(enKeys, frKeys, "French strings.xml keys must match default strings.xml keys")
+
+        // Verify non-brand alphabetic strings are genuinely translated (not verbatim English copy-paste)
+        val cognateAllowlist = setOf(
+            "ok",
+            "error",
+            "delta_msg",
+            "pulse_watch",
+            "wear_occupancy_percent",
+            "chat_model_status_fmt",
+            "description_label",
+            "a11y_heatmap_cell_fmt"
+        )
+        val extractMap: (File) -> Map<String, String> = { xmlFile ->
+            val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xmlFile)
+            val nodes = doc.getElementsByTagName("string")
+            (0 until nodes.length).associate { idx ->
+                val el = nodes.item(idx) as org.w3c.dom.Element
+                el.getAttribute("name") to el.textContent
+            }
+        }
+        val placeholderRe = Regex("""%[0-9]+\$[sd]|%%""")
+        val enMap = extractMap(enFile)
+        val esUntranslated = extractMap(esFile).filter { (k, v) ->
+            val stripped = placeholderRe.replace(v, "")
+            k !in cognateAllowlist && v == enMap[k] && stripped.any { it.isLetter() }
+        }.keys
+        val frUntranslated = extractMap(frFile).filter { (k, v) ->
+            val stripped = placeholderRe.replace(v, "")
+            k !in cognateAllowlist && v == enMap[k] && stripped.any { it.isLetter() }
+        }.keys
+        assertTrue(esUntranslated.isEmpty(), "Untranslated Spanish strings: $esUntranslated")
+        assertTrue(frUntranslated.isEmpty(), "Untranslated French strings: $frUntranslated")
     }
 
     /**
-     * Verifies `MODULE.md` documents every package in `commonMain` and that 100% of `.kt` files
-     * across both `*Main` and `*Test` source sets document every declaration, `@param`, and non-`Unit` `@return`.
+     * Verifies `MODULE.md` documents every package across all `*Main` source sets, bans hardcoded
+     * `contentDescription = "..."` / `stateDescription = "..."` literals in `*Main` UI files, and
+     * verifies 100% of `.kt` files across `*Main` and `*Test` document every declaration, `@param`, and `@return`.
      */
     @Test
     fun testAllKotlinMainAndTestDeclarationsAndModulePackagesDocumented() {
@@ -398,15 +454,30 @@ class ComposeI18nAndKDocVerificationTest {
             .map { it.groupValues[1] }
             .toSet()
 
-        val commonPackages = File("src/commonMain/kotlin")
+        val allMainPackages = File("src")
             .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
+            .filter { it.isFile && it.extension == "kt" && it.path.contains("Main/") }
             .mapNotNull { kt ->
                 Regex("""^package\s+(\S+)""", RegexOption.MULTILINE).find(kt.readText())?.groupValues?.get(1)
             }
             .toSet()
-        val missingPackages = commonPackages - documentedPackages
+        val missingPackages = allMainPackages - documentedPackages
         assertTrue(missingPackages.isEmpty(), "Packages missing from MODULE.md: $missingPackages")
+
+        val hardcodedA11yRe = Regex("""\b(contentDescription|stateDescription)\s*=\s*"[^"]*"""")
+        val uiHardcodedViolations = File("src")
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.path.contains("Main/") && it.path.contains("/ui/") }
+            .flatMap { uiFile ->
+                uiFile.readLines().mapIndexedNotNull { idx, line ->
+                    if (hardcodedA11yRe.containsMatchIn(line)) "${uiFile.path}:${idx + 1}: $line" else null
+                }
+            }
+            .toList()
+        assertTrue(
+            uiHardcodedViolations.isEmpty(),
+            "Hardcoded a11y descriptions found in *Main UI files: $uiHardcodedViolations"
+        )
 
         val sourceSetsDir = File("src")
         val allKtFiles = sourceSetsDir.walkTopDown()
@@ -419,6 +490,145 @@ class ComposeI18nAndKDocVerificationTest {
         assertTrue(
             violations.isEmpty(),
             "Found ${violations.size} KDoc violations (showing up to 25): ${violations.take(25)}"
+        )
+    }
+
+    /**
+     * Parses every `*Main` Kotlin file into a real JetBrains Kotlin Compiler PSI AST (`KtFile`)
+     * via `KtCompiler` and enforces:
+     * 1. Zero `KtThrowExpression` nodes except `CancellationException` rethrows (`throw cancellation`).
+     * 2. Zero forbidden exception/unwrap calls (`runCatching`, `getOrThrow`, `require`, `check`, `error`).
+     * 3. Zero ignored `*Result(...)` calls via nullable `?.` safe-call statements.
+     * 4. Zero `AppContainer` Service Locator imports or references in `ui/` ViewModels and Screens.
+     * 5. Zero hardcoded `KtStringTemplateExpression` arguments to `Text(...)`, `contentDescription = ...`,
+     *    or `stateDescription = ...` inside `@Composable` functions in `ui/`.
+     */
+    @Test
+    fun testKotlinAstResultDiAndUiStringInvariants() {
+        val compiler = KtCompiler()
+        val basePath = File("src").toPath().toAbsolutePath()
+        val mainFiles = File("src")
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "kt" && it.path.contains("Main/") }
+            .sortedBy { it.path }
+            .toList()
+        assertTrue(mainFiles.size >= 150, "Expected at least 150 *Main Kotlin files")
+
+        val forbiddenCalls = setOf(
+            "runCatching",
+            "getOrThrow",
+            "require",
+            "requireNotNull",
+            "check",
+            "checkNotNull",
+            "error"
+        )
+        val violations = mutableListOf<String>()
+
+        for (file in mainFiles) {
+            val ktFile = compiler.compile(basePath, file.toPath().toAbsolutePath())
+            val isUiLayer = file.path.replace('\\', '/').contains("/ui/")
+
+            ktFile.accept(object : KtTreeVisitorVoid() {
+                /**
+                 * Verifies only `CancellationException` rethrows occur in `*Main` Kotlin sources.
+                 *
+                 * @param expression Inspected [KtThrowExpression] PSI node.
+                 */
+                override fun visitThrowExpression(expression: KtThrowExpression) {
+                    super.visitThrowExpression(expression)
+                    val thrownText = expression.thrownExpression?.text?.trim().orEmpty()
+                    val isCancellationRethrow =
+                        (file.name == "CoreResult.kt" || file.name == "ResultExtensions.kt") &&
+                            thrownText == "cancellation"
+                    if (!isCancellationRethrow) {
+                        violations.add("${file.path}: forbidden throw expression `${expression.text}`")
+                    }
+                }
+
+                /**
+                 * Verifies zero forbidden exception/unwrap helper calls occur in `*Main` Kotlin sources.
+                 *
+                 * @param expression Inspected [KtCallExpression] PSI node.
+                 */
+                override fun visitCallExpression(expression: KtCallExpression) {
+                    super.visitCallExpression(expression)
+                    val callee = expression.calleeExpression?.text?.trim().orEmpty()
+                    if (callee in forbiddenCalls) {
+                        violations.add("${file.path}: forbidden call `$callee(...)`")
+                    }
+                }
+
+                /**
+                 * Verifies `*Result(...)` return values are never silently discarded via `?.` safe-calls.
+                 *
+                 * @param expression Inspected [KtSafeQualifiedExpression] PSI node.
+                 */
+                override fun visitSafeQualifiedExpression(expression: KtSafeQualifiedExpression) {
+                    super.visitSafeQualifiedExpression(expression)
+                    val selectorCall = expression.selectorExpression as? KtCallExpression ?: return
+                    val callee = selectorCall.calleeExpression?.text?.trim().orEmpty()
+                    val parent = expression.parent
+                    val isIgnoredStatement = parent is KtBlockExpression || parent is KtWhenEntry
+                    if (isIgnoredStatement && callee.endsWith("Result")) {
+                        violations.add(
+                            "${file.path}: Result-returning call `$callee` ignored via `?.` safe-call statement"
+                        )
+                    }
+                }
+
+                /**
+                 * Verifies UI and ViewModel files inject [io.healthplatform.pulsequery.di.AppDependencies] rather than importing `AppContainer`.
+                 *
+                 * @param importDirective Inspected [KtImportDirective] PSI node.
+                 */
+                override fun visitImportDirective(importDirective: KtImportDirective) {
+                    super.visitImportDirective(importDirective)
+                    val importedFqName = importDirective.importedFqName?.asString().orEmpty()
+                    if (isUiLayer && importedFqName.endsWith(".AppContainer")) {
+                        violations.add("${file.path}: UI/ViewModel file must inject AppDependencies rather than importing AppContainer")
+                    }
+                }
+
+                /**
+                 * Verifies `@Composable` UI functions never pass raw string literals or templates to `Text` or a11y descriptions.
+                 *
+                 * @param function Inspected [KtNamedFunction] PSI node.
+                 */
+                override fun visitNamedFunction(function: KtNamedFunction) {
+                    super.visitNamedFunction(function)
+                    val isComposable = function.annotationEntries.any { it.shortName?.asString() == "Composable" }
+                    if (!isUiLayer || !isComposable) return
+
+                    function.accept(object : KtTreeVisitorVoid() {
+                        /**
+                         * Inspects call arguments inside `@Composable` UI functions for unlocalized string literals.
+                         *
+                         * @param call Inspected [KtCallExpression] PSI node.
+                         */
+                        override fun visitCallExpression(call: KtCallExpression) {
+                            super.visitCallExpression(call)
+                            val callee = call.calleeExpression?.text?.trim().orEmpty()
+                            for ((idx, arg) in call.valueArguments.withIndex()) {
+                                val argName = arg.getArgumentName()?.asName?.asString()
+                                val argExpr = arg.getArgumentExpression()
+                                val isTextPrimaryArg = callee == "Text" && (argName == "text" || (argName == null && idx == 0))
+                                val isA11yDescriptionArg = argName == "contentDescription" || argName == "stateDescription"
+                                if ((isTextPrimaryArg || isA11yDescriptionArg) && argExpr is KtStringTemplateExpression) {
+                                    violations.add(
+                                        "${file.path}: hardcoded UI string `${argExpr.text}` in @Composable `${function.name}`"
+                                    )
+                                }
+                            }
+                        }
+                    })
+                }
+            })
+        }
+
+        assertTrue(
+            violations.isEmpty(),
+            "Kotlin AST Result/DI/i18n invariant violations: $violations"
         )
     }
 }

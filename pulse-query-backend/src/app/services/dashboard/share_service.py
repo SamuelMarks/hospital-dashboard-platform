@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from uuid import UUID
 
 from sqlalchemy import and_, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
@@ -13,6 +11,11 @@ from app.database.unit_of_work import UnitOfWork
 from app.models.dashboard import DashboardShare
 from app.models.user import User
 from app.schemas.dashboard import DashboardShareCreate, DashboardShareResponse
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from uuid import UUID
 
 
 class DashboardShareService:

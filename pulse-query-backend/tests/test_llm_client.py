@@ -161,7 +161,7 @@ async def test_arena_partial_failure(mock_swarm_settings: None) -> None:
       mock_res_a = MagicMock()
       mock_res_a.choices = [MagicMock(message=MagicMock(content="SQL A"))]
 
-      mock_thread.side_effect = [mock_res_a, Exception("API Down")]
+      mock_thread.side_effect = [mock_res_a, RuntimeError("API Down")]
       results = await arena.generate_arena_competition([])
 
       assert len(results) == 2
@@ -222,7 +222,7 @@ async def test_arena_initialization_failure() -> None:
     mock_prop.return_value = bad_conf
 
     with patch("app.services.llm_client.AnyLLM.create") as mock_create:
-      mock_create.side_effect = [Exception("Unknown Provider"), MagicMock()]
+      mock_create.side_effect = [RuntimeError("Unknown Provider"), MagicMock()]
 
       arena = LLMArenaClient()
 
@@ -849,3 +849,120 @@ async def test_execute_provider_completion_lightweight_ollama_fallback(mock_swar
       ]
       joined_stream = "".join(streamed_crash_tokens)
       assert "FROM hospital_data" in joined_stream
+
+
+@pytest.mark.asyncio
+async def test_synthetic_fallback_opt_in_and_production_guard(
+  monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  """
+  Verifies `FallbackMockProvider` requires `ALLOW_SYNTHETIC_LLM_FALLBACK=True` in non-production
+
+  and returns `Err(AppError(code=ErrorCode.LLM_PROVIDER_ERROR, ...))` when disabled or in production.
+
+  Args:
+      monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch helper.
+  """
+  from typing import NoReturn
+
+  from app.core.config import settings
+  from app.core.result import Err, ErrorCode, Ok
+  from app.services.llm.arena_dispatcher import ArenaDispatcher
+  from app.services.llm.fallback_mock import resolve_synthetic_fallback_result
+
+  # 1. Opted-in non-production allows synthetic fallback
+  monkeypatch.setattr(settings, "ALLOW_SYNTHETIC_LLM_FALLBACK", True)
+  monkeypatch.setattr(settings, "ENVIRONMENT", "local")
+  assert isinstance(resolve_synthetic_fallback_result(), Ok)
+
+  # 2. Production environment blocks synthetic fallback even if flag is True
+  monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+  prod_res = resolve_synthetic_fallback_result()
+  assert isinstance(prod_res, Err)
+  assert prod_res.error.code == ErrorCode.LLM_PROVIDER_ERROR
+
+  # 3. Unconfigured (default False) blocks swarm auto-registration, dynamic fallback, and execution
+  monkeypatch.setattr(settings, "ENVIRONMENT", "local")
+  monkeypatch.setattr(settings, "ALLOW_SYNTHETIC_LLM_FALLBACK", False)
+  swarm, _ = ArenaDispatcher.initialize_swarm(raw_configs=[], keys={}, timeout=5)
+  assert swarm == []
+
+  comp_err = await ArenaDispatcher.generate_arena_competition_result(
+    swarm=[],
+    messages=[{"role": "user", "content": "SELECT 1"}],
+    temperature=0.0,
+    max_tokens=64,
+    stop=None,
+    target_model_ids=None,
+    admin_settings=None,
+    build_dynamic_fn=lambda _m, _a: None,
+    generate_single_fn=AsyncMock(),
+  )
+  assert isinstance(comp_err, Err)
+  assert comp_err.error.code == ErrorCode.LLM_PROVIDER_ERROR
+
+  def _fail_create(*_args: str, **_kwargs: str | int | None) -> NoReturn:
+    """
+    Raises RuntimeError to simulate AnyLLM initialization failure.
+
+    Args:
+        *_args (str): Positional provider creation arguments.
+        **_kwargs (str | int | None): Keyword provider creation arguments.
+
+    Returns:
+        NoReturn: Never returns normally.
+
+    Raises:
+        RuntimeError: Always raised to simulate unconfigured provider initialization.
+    """
+    raise RuntimeError("unconfigured provider")
+
+  assert ArenaDispatcher.build_dynamic_combatant("openai:gpt-4o", timeout=5, create_fn=_fail_create) is None
+
+  async def _noop_fb(
+    client: None,
+    failed_model_name: str,
+    messages: list[dict[str, str]],
+    temperature: float,
+    max_tokens: int,
+    stop: list[str] | None,
+    admin_settings: None,
+    **_kw: bool,
+  ) -> str | None:
+    """
+    No-op fallback callback returning `None`.
+
+    Args:
+        client (None): Unused provider client.
+        failed_model_name (str): Failed model name.
+        messages (list[dict[str, str]]): Prompt message list.
+        temperature (float): Sampling temperature.
+        max_tokens (int): Maximum completion tokens.
+        stop (list[str] | None): Optional stop sequences.
+        admin_settings (None): Optional admin settings.
+        **_kw (bool): Additional keyword flags.
+
+    Returns:
+        str | None: Always `None`.
+    """
+    _ = (client, failed_model_name, messages, temperature, max_tokens, stop, admin_settings)
+    return None
+
+  exec_resp = await ArenaDispatcher.execute_provider_completion(
+    combatant={
+      "client": None,
+      "name": "Unconfigured",
+      "id": "mock/none",
+      "model_name": "none",
+      "provider": "mock",
+      "is_local": False,
+    },
+    messages=[{"role": "user", "content": "hi"}],
+    temperature=0.0,
+    max_tokens=64,
+    stop=None,
+    fallback_handler=_noop_fb,
+  )
+  assert exec_resp.is_fallback is False
+  assert exec_resp.error is not None
+  assert "ALLOW_SYNTHETIC_LLM_FALLBACK" in exec_resp.error

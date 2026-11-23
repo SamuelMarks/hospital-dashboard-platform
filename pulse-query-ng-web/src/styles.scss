@@ -156,10 +156,30 @@ body {
   color: #b5cea8;
 }
 
-/* MatTabs Flex Growth */
+/* MatTabs Flex Growth (replaces ::ng-deep in SqlBuilderComponent) */
 .sidebar-tabs {
   flex: 1 1 auto;
   min-height: 0;
+}
+app-sql-builder .mat-mdc-tab-group {
+  min-height: 0;
+  height: 100%;
+}
+app-sql-builder .mat-mdc-tab-body-wrapper {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+app-sql-builder .mat-mdc-tab-body-content {
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Chat Message Card Overflow Containment (replaces ::ng-deep in ConversationComponent) */
+app-conversation .message-bubble .mat-mdc-card-content {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 /* Rendered Markdown Content Typography (replaces ::ng-deep in VizMarkdownComponent) */
@@ -300,7 +320,7 @@ body {
   white-space: nowrap;
 }
 .silhouette-badge {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
@@ -315,6 +335,37 @@ body {
   flex: 1 1 auto;
   min-height: 150px;
   opacity: 0.85;
+}
+
+.a11y-table-toggle {
+  align-self: flex-end;
+  min-height: 32px;
+  padding: 2px 10px;
+  margin-bottom: 4px;
+  border: 1px solid var(--sys-surface-border);
+  border-radius: 999px;
+  background-color: var(--sys-surface);
+  color: var(--sys-text-primary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.a11y-table-toggle:focus-visible {
+  outline: 2px solid var(--sys-primary);
+  outline-offset: 2px;
+}
+.visible-data-table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+  color: var(--sys-text-primary);
+}
+.visible-data-table th,
+.visible-data-table td {
+  padding: 4px 8px;
+  border: 1px solid var(--sys-surface-border);
+  text-align: left;
 }
 
 @media (prefers-reduced-motion: reduce) {

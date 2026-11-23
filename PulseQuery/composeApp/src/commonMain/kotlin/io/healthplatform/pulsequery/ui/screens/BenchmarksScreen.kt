@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.screens.benchmarks.BenchmarksViewModel
 import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
@@ -148,9 +149,11 @@ fun BenchmarksScreen(
 ) {
     val resolvedSimulate = onSimulateMpax ?: {}
     val coroutineScope = rememberCoroutineScope()
-    val vm = remember(viewModel, initialState, coroutineScope) {
+    val dependencies = LocalAppDependencies.current
+    val vm = remember(viewModel, initialState, coroutineScope, dependencies) {
         viewModel ?: BenchmarksViewModel(
             scope = coroutineScope,
+            dependencies = dependencies,
             initialState = initialState ?: BenchmarksUiState(isLoading = true)
         )
     }

@@ -8,7 +8,6 @@ import io.healthplatform.pulsequery.core.model.WireSafeEnumSerializer
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runCatchingPulse
 import io.healthplatform.pulsequery.core.result.runCatchingPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
 import io.ktor.client.HttpClient
 import io.ktor.client.request.headers
 import io.ktor.client.request.prepareGet
@@ -145,14 +144,16 @@ data class SsePacket(
 /**
  * Repository orchestrating Server-Sent Events token streaming for chat.
  *
- * @param httpClient Optional HTTP client override for testing.
- * @param baseUrlProvider Function resolving the active base URL.
+ * @property httpClient Injected Ktor [HttpClient] executing streaming HTTP requests.
+ * @property baseUrlProvider Function resolving the active backend base URL.
+ * @property defaultTokenProvider Function resolving the active JWT bearer token when omitted by callers.
  */
 class ChatStreamingRepository(
-    private val httpClient: HttpClient? = null,
-    private val baseUrlProvider: () -> String = { AppContainer.currentBaseUrl }
+    private val httpClient: HttpClient,
+    private val baseUrlProvider: () -> String = { "http://localhost" },
+    private val defaultTokenProvider: () -> String? = { null }
 ) {
-    /** Json property. */
+    /** Relaxed JSON parser used for incremental SSE payload deserialization. */
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     /**
@@ -165,14 +166,13 @@ class ChatStreamingRepository(
      */
     fun streamTokens(
         conversationId: String,
-        token: String? = AppContainer.currentToken,
+        token: String? = defaultTokenProvider(),
         modelId: String? = null
     ): Flow<ChatStreamEvent> = channelFlow {
-        val client = httpClient ?: AppContainer.httpClient
         val url = buildStreamUrl(conversationId, modelId)
 
         runCatchingPulseAsync {
-            client.prepareGet(url) {
+            httpClient.prepareGet(url) {
                 headers {
                     append(HttpHeaders.Accept, "text/event-stream")
                     if (!token.isNullOrBlank()) {

@@ -10,6 +10,10 @@ import respx
 from httpx import Response
 
 from app.services.runners.http import close_shared_http_client, get_shared_http_client, run_http_widget
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonObject
 
 
 @pytest.mark.asyncio
@@ -31,8 +35,6 @@ async def test_run_http_widget_success_get() -> None:
 @pytest.mark.asyncio
 async def test_run_http_widget_post_with_auth() -> None:
   """Test a POST request with JSON body and Auth Token forwarding."""
-  from app.schemas.json_types import JsonObject
-
   target_url = "https://api.example.com/update"
   token = "secret-token-123"
   req_body: JsonObject = {"key": "value"}
@@ -68,8 +70,6 @@ async def test_run_http_widget_timeout() -> None:
   target_url = "https://slow.api.com"
 
   with respx.mock:
-    from app.schemas.json_types import JsonObject
-
     respx.get(target_url).mock(side_effect=TimeoutError("Simulated Timeout"))
     config: JsonObject = {"url": target_url, "timeout": 1.0}
     result = await run_http_widget(config)
@@ -112,8 +112,6 @@ async def test_run_http_widget_non_json_response() -> None:
 @pytest.mark.asyncio
 async def test_run_http_widget_exception_safety() -> None:
   """Test that unexpected non-string URL types or dispatch exceptions are caught safely."""
-  from app.schemas.json_types import JsonObject
-
   config: JsonObject = {"url": 12345}
   result = await run_http_widget(config)
 
@@ -158,8 +156,6 @@ async def test_run_http_widget_respects_existing_auth_header() -> None:
   target_url = "https://api.example.com/secure"
 
   with respx.mock:
-    from app.schemas.json_types import JsonObject
-
     route = respx.get(target_url).mock(return_value=Response(200, json={"ok": True}))
     config: JsonObject = {"url": target_url, "headers": {"Authorization": "Bearer existing"}}
     result = await run_http_widget(config, forward_auth_token="new-token")

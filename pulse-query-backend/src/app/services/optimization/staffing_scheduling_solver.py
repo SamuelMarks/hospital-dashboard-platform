@@ -8,7 +8,6 @@ and operating costs vs. clinical revenues.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 import json
 import time
 
@@ -26,6 +25,10 @@ from app.services.optimization.mpax_lp_runner import (
   optimization_solution_cache,
   solve_mpax_linear_program_result,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from collections.abc import Sequence
 
 SEASON_WINDOWS: tuple[tuple[str, float, float], ...] = (
   ("Winter Respiratory Surge (Dec-Feb, Mon-Wed)", 1.18, 0.92),
@@ -61,8 +64,9 @@ def _extract_staffing_parameters(
           status_code=400,
         )
       )
+    max_rn_ratio = 1.5
     if c.constraint_type == "min_nurse_to_patient_ratio":
-      if c.value > 1.5:
+      if c.value > max_rn_ratio:
         return Err(
           AppError(
             code=ErrorCode.OPTIMIZATION_INFEASIBLE,
@@ -110,10 +114,11 @@ def _build_staffing_rows(
     cap = float(profile.unit_capacities[u_name])
     physicians = round(max(2.0, cap * 0.11), 1)
 
+    summer_window_idx = 2
     for w_idx, (window_label, season_factor, occ_factor) in enumerate(SEASON_WINDOWS):
       window_float = round(float_rn if w_idx == 0 else (float_rn * 0.45 if w_idx == 1 else 0.0), 1)
       window_ot = round(overtime_rn if w_idx == 0 else overtime_rn * 0.35, 2)
-      window_adays = round(adays_rn if w_idx == 2 else adays_rn * 0.25, 2)
+      window_adays = round(adays_rn if w_idx == summer_window_idx else adays_rn * 0.25, 2)
 
       patient_days_per_day = max(cap * occ_factor, 1.0)
       daily_rn_cost = (core_rn * 920.0) + (window_float * 1010.0) + (window_ot * 1480.0) + (window_adays * 410.0)

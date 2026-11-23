@@ -17,19 +17,25 @@ privacy-preserving federated parameter aggregation using JAX.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 
 import jax.numpy as jnp
 
-from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
+from app.core.i18n import get_translated_message
+from app.core.result import AppResult, Err, Ok
 from app.schemas.optimization import (
+  InstitutionId,
   InstitutionProfileSchema,
   ModelCompendiumEntrySchema,
   QuickActionDefinitionSchema,
+  parse_institution_id_result,
 )
+from typing import TYPE_CHECKING
 
-INSTITUTION_PROFILES: dict[str, InstitutionProfileSchema] = {
-  "stanford_childrens": InstitutionProfileSchema(
+if TYPE_CHECKING:
+  from collections.abc import Sequence
+
+INSTITUTION_PROFILES: dict[InstitutionId, InstitutionProfileSchema] = {
+  InstitutionId.STANFORD_CHILDRENS: InstitutionProfileSchema(
     institution_id="stanford_childrens",
     name="Stanford Medicine Children's Health (Lucile Packard Children's Hospital)",
     short_name="Stanford Children's",
@@ -62,7 +68,7 @@ INSTITUTION_PROFILES: dict[str, InstitutionProfileSchema] = {
     surgical_programs=["BEDS", "POINTS"],
     federated_node_enabled=True,
   ),
-  "stanford_health_care": InstitutionProfileSchema(
+  InstitutionId.STANFORD_HEALTH_CARE: InstitutionProfileSchema(
     institution_id="stanford_health_care",
     name="Stanford Health Care (Adult Hospital)",
     short_name="Stanford Health Care",
@@ -95,7 +101,7 @@ INSTITUTION_PROFILES: dict[str, InstitutionProfileSchema] = {
     surgical_programs=["BEDS", "POINTS"],
     federated_node_enabled=True,
   ),
-  "chop": InstitutionProfileSchema(
+  InstitutionId.CHOP: InstitutionProfileSchema(
     institution_id="chop",
     name="The Children's Hospital of Philadelphia",
     short_name="CHOP",
@@ -128,7 +134,7 @@ INSTITUTION_PROFILES: dict[str, InstitutionProfileSchema] = {
     surgical_programs=["BEDS", "POINTS"],
     federated_node_enabled=True,
   ),
-  "childrens_mercy_kc": InstitutionProfileSchema(
+  InstitutionId.CHILDRENS_MERCY_KC: InstitutionProfileSchema(
     institution_id="childrens_mercy_kc",
     name="Children's Mercy Kansas City",
     short_name="Children's Mercy KC",
@@ -161,7 +167,7 @@ INSTITUTION_PROFILES: dict[str, InstitutionProfileSchema] = {
     surgical_programs=["BEDS", "POINTS"],
     federated_node_enabled=True,
   ),
-  "rady_childrens_ucsd": InstitutionProfileSchema(
+  InstitutionId.RADY_CHILDRENS_UCSD: InstitutionProfileSchema(
     institution_id="rady_childrens_ucsd",
     name="Rady Children's Health (UCSD)",
     short_name="Rady Children's",
@@ -194,7 +200,7 @@ INSTITUTION_PROFILES: dict[str, InstitutionProfileSchema] = {
     surgical_programs=["BEDS", "POINTS"],
     federated_node_enabled=True,
   ),
-  "ucsd_health": InstitutionProfileSchema(
+  InstitutionId.UCSD_HEALTH: InstitutionProfileSchema(
     institution_id="ucsd_health",
     name="UCSD Health (Adult Hospital)",
     short_name="UCSD Health",
@@ -227,7 +233,7 @@ INSTITUTION_PROFILES: dict[str, InstitutionProfileSchema] = {
     surgical_programs=["BEDS", "POINTS"],
     federated_node_enabled=True,
   ),
-  "mgh": InstitutionProfileSchema(
+  InstitutionId.MGH: InstitutionProfileSchema(
     institution_id="mgh",
     name="Massachusetts General Hospital",
     short_name="Mass General (MGH)",
@@ -388,27 +394,20 @@ QUICK_ACTIONS: tuple[QuickActionDefinitionSchema, ...] = (
 )
 
 
-def get_institution_profile_result(institution_id: str) -> AppResult[InstitutionProfileSchema]:
+def get_institution_profile_result(institution_id: InstitutionId | str) -> AppResult[InstitutionProfileSchema]:
   """
   Retrieves a partner hospital institution profile by ID wrapped in an `AppResult`.
 
   Args:
-      institution_id (str): Target institution profile identifier.
+      institution_id (InstitutionId | str): Target institution profile identifier.
 
   Returns:
       AppResult[InstitutionProfileSchema]: `Ok(profile)` if found, else `Err(AppError)`.
   """
-  key = institution_id.strip().lower()
-  profile = INSTITUTION_PROFILES.get(key)
-  if profile is None:
-    return Err(
-      AppError(
-        code=ErrorCode.INSTITUTION_PROFILE_NOT_FOUND,
-        message=f"Institution profile '{institution_id}' not found. Available: {', '.join(INSTITUTION_PROFILES)}",
-        status_code=404,
-      )
-    )
-  return Ok(profile)
+  inst_res = parse_institution_id_result(str(institution_id))
+  if isinstance(inst_res, Err):
+    return inst_res
+  return Ok(INSTITUTION_PROFILES[inst_res.value])
 
 
 def list_institution_profiles() -> list[InstitutionProfileSchema]:
@@ -431,9 +430,14 @@ def list_model_compendium() -> list[ModelCompendiumEntrySchema]:
   return list(MODEL_COMPENDIUM)
 
 
-def list_quick_actions(use_case: str | None = None) -> list[QuickActionDefinitionSchema]:
+def list_quick_actions(
+  use_case: str | None = None,
+  accept_language: str | None = None,
+) -> list[QuickActionDefinitionSchema]:
   """
-  Returns the list of Quick Action definitions, optionally filtered by `use_case`.
+  Returns the list of Quick Action definitions, optionally filtered by `use_case` and
+
+  localized via `Accept-Language` (`en`, `es`, `fr`).
 
   Note that the 4 census analytics quick actions (`patient_days_by_unit`, `patient_days_by_service`,
   `combined_analysis`, `summary_statistics`) are always included so users can inspect census data
@@ -441,19 +445,33 @@ def list_quick_actions(use_case: str | None = None) -> list[QuickActionDefinitio
 
   Args:
       use_case (str | None): Optional use case filter string.
+      accept_language (str | None): Optional `Accept-Language` header or ISO locale code.
 
   Returns:
-      list[QuickActionDefinitionSchema]: Matching Quick Action definitions.
+      list[QuickActionDefinitionSchema]: Matching localized Quick Action definitions.
   """
-  if not use_case:
-    return list(QUICK_ACTIONS)
   core_census_ids = {
     "patient_days_by_unit",
     "patient_days_by_service",
     "combined_analysis",
     "summary_statistics",
   }
-  return [qa for qa in QUICK_ACTIONS if qa.use_case == use_case or qa.action_id in core_census_ids]
+  filtered = (
+    list(QUICK_ACTIONS)
+    if not use_case
+    else [qa for qa in QUICK_ACTIONS if qa.use_case == use_case or qa.action_id in core_census_ids]
+  )
+  if not accept_language:
+    return filtered
+  return [
+    qa.model_copy(
+      update={
+        "label": get_translated_message(accept_language, f"opt.qa.{qa.action_id}.label", qa.label),
+        "description": get_translated_message(accept_language, f"opt.qa.{qa.action_id}.description", qa.description),
+      }
+    )
+    for qa in filtered
+  ]
 
 
 def aggregate_federated_los_priors(

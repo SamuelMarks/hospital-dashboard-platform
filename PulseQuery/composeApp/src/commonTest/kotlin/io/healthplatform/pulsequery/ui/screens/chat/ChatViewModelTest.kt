@@ -5,6 +5,8 @@ package io.healthplatform.pulsequery.ui.screens.chat
 
 import io.healthplatform.pulsequery.api.apis.ChatApi
 import io.healthplatform.pulsequery.api.models.ConversationResponse
+import io.healthplatform.pulsequery.api.models.MessageResponse
+import io.healthplatform.pulsequery.api.models.ProcessorType
 import io.healthplatform.pulsequery.awaitIdle
 import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.error.UiMessage
@@ -40,14 +42,14 @@ import kotlin.time.Instant
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ChatViewModelTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `ChatViewModelTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `ChatViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -56,7 +58,7 @@ class ChatViewModelTest {
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
@@ -66,7 +68,7 @@ class ChatViewModelTest {
         }
     }
 
-    /** Conv1 json property. */
+    /** Canned JSON payload fixture representing conv1 json. */
     private val conv1Json = """
         {
             "id": "c-1",
@@ -77,7 +79,7 @@ class ChatViewModelTest {
         }
     """.trimIndent()
 
-    /** Msg1 json property. */
+    /** Canned JSON payload fixture representing msg1 json. */
     private val msg1Json = """
         {
             "id": "m-1",
@@ -132,7 +134,7 @@ class ChatViewModelTest {
         AppContainer.setHttpClientForTest(createClient(engine))
 
         // With matching initialConversationId -> resolves activeConversation and loads messages
-        val vmWithInitial = ChatViewModel(initialConversationId = "c-1", scope = this)
+        val vmWithInitial = ChatViewModel(initialConversationId = "c-1", scope = this, dependencies = AppContainer)
         vmWithInitial.loadConversations()
         awaitIdle()
         assertEquals("c-1", vmWithInitial.state.value.activeConversation?.id)
@@ -144,13 +146,13 @@ class ChatViewModelTest {
         assertEquals("c-1", vmWithInitial.state.value.activeConversation?.id)
 
         // With non-matching initialConversationId
-        val vmUnmatched = ChatViewModel(initialConversationId = "missing", scope = this)
+        val vmUnmatched = ChatViewModel(initialConversationId = "missing", scope = this, dependencies = AppContainer)
         vmUnmatched.loadConversations()
         awaitIdle()
         assertNull(vmUnmatched.state.value.activeConversation)
 
         // Without initialConversationId
-        val vmNoInitial = ChatViewModel(scope = this)
+        val vmNoInitial = ChatViewModel(scope = this, dependencies = AppContainer)
         vmNoInitial.loadConversations()
         awaitIdle()
         assertNull(vmNoInitial.state.value.activeConversation)
@@ -162,7 +164,7 @@ class ChatViewModelTest {
         var throwMsg: String? = "Network down"
         val engineFail = createUnconfinedMockEngine { throw RuntimeException(throwMsg) }
         val apiFail = ChatApi(baseUrl = "http://localhost", httpClient = createClient(engineFail))
-        val vm = ChatViewModel(scope = this, chatApi = apiFail)
+        val vm = ChatViewModel(scope = this, dependencies = AppContainer, chatApi = apiFail)
 
         val notifications = mutableListOf<UiMessage>()
         val job = launch { vm.notifications.collect { notifications.add(it) } }
@@ -231,7 +233,7 @@ class ChatViewModelTest {
             }
         }
         val api = ChatApi(baseUrl = "http://localhost", httpClient = createClient(engine))
-        val vm = ChatViewModel(scope = this, chatApi = api)
+        val vm = ChatViewModel(scope = this, dependencies = AppContainer, chatApi = api)
         // Delete when activeConversation is null
         vm.deleteConversation("c-other")
         awaitIdle()
@@ -262,7 +264,7 @@ class ChatViewModelTest {
             baseUrl = "http://localhost",
             httpClient = createClient(createUnconfinedMockEngine { throw RuntimeException(errMsg) })
         )
-        val vmFail = ChatViewModel(scope = this, chatApi = failApi)
+        val vmFail = ChatViewModel(scope = this, dependencies = AppContainer, chatApi = failApi)
         val failNotifications = mutableListOf<UiMessage>()
         val job = launch { vmFail.notifications.collect { failNotifications.add(it) } }
         kotlinx.coroutines.yield()
@@ -337,9 +339,8 @@ class ChatViewModelTest {
         AppContainer.currentToken = "jwt-token"
 
         val vm = ChatViewModel(
-            scope = this,
-            chatApi = ChatApi(baseUrl = "http://localhost", httpClient = client),
-            streamingRepository = null
+            scope = this, dependencies = AppContainer,
+            chatApi = ChatApi(baseUrl = "http://localhost", httpClient = client)
         )
 
         // Blank input does nothing
@@ -382,7 +383,7 @@ class ChatViewModelTest {
             baseUrlProvider = { throw IllegalStateException("Stream crash") }
         )
         val vmStreamCrash = ChatViewModel(
-            scope = this,
+            scope = this, dependencies = AppContainer,
             chatApi = ChatApi(baseUrl = "http://localhost", httpClient = client),
             streamingRepository = throwingStreamRepo,
             tokenProvider = { "jwt" }
@@ -399,7 +400,7 @@ class ChatViewModelTest {
             baseUrl = "http://localhost",
             httpClient = createClient(createUnconfinedMockEngine { throw RuntimeException(errMsg) })
         )
-        val vmFail = ChatViewModel(scope = this, chatApi = failApi)
+        val vmFail = ChatViewModel(scope = this, dependencies = AppContainer, chatApi = failApi)
         val sendNotifications = mutableListOf<UiMessage>()
         val job = launch { vmFail.notifications.collect { sendNotifications.add(it) } }
         kotlinx.coroutines.yield()
@@ -460,7 +461,7 @@ class ChatViewModelTest {
         }
         val cart = QueryCartRepository()
         val vm = ChatViewModel(
-            scope = this,
+            scope = this, dependencies = AppContainer,
             chatApi = ChatApi(baseUrl = "http://localhost", httpClient = createClient(engine)),
             queryCartRepository = cart
         )
@@ -499,7 +500,7 @@ class ChatViewModelTest {
             }
         }
         val vmVote = ChatViewModel(
-            scope = this,
+            scope = this, dependencies = AppContainer,
             chatApi = ChatApi(baseUrl = "http://localhost", httpClient = createClient(engineListAndVote)),
             queryCartRepository = cart
         )
@@ -525,7 +526,7 @@ class ChatViewModelTest {
         // Vote failure with message and null message
         var errMsg: String? = "Vote failed"
         val vmVoteFail = ChatViewModel(
-            scope = this,
+            scope = this, dependencies = AppContainer,
             chatApi = ChatApi(baseUrl = "http://localhost", httpClient = createClient(createUnconfinedMockEngine { throw RuntimeException(errMsg) }))
         )
         val voteNotifications = mutableListOf<UiMessage>()
@@ -598,14 +599,13 @@ class ChatViewModelTest {
         AppContainer.setHttpClientForTest(client)
 
         val vm = ChatViewModel(
-            scope = this,
-            chatApi = ChatApi(baseUrl = "http://localhost", httpClient = client),
-            aiApi = null
+            scope = this, dependencies = AppContainer,
+            chatApi = ChatApi(baseUrl = "http://localhost", httpClient = client)
         )
         vm.loadAvailableModels()
         awaitIdle()
         assertEquals(2, vm.state.value.availableModels.size)
-        assertEquals("GEMMA_4_SQL", vm.state.value.availableModels[1].processorType)
+        assertEquals(ProcessorType.GEMMA_4_SQL, vm.state.value.availableModels[1].processorType)
 
         // Toggle model selection on and off
         vm.toggleModelSelection("SQL")
@@ -630,7 +630,7 @@ class ChatViewModelTest {
             baseUrl = "http://localhost",
             httpClient = createClient(createUnconfinedMockEngine { throw RuntimeException("DuckDB error") })
         )
-        val vmFail = ChatViewModel(scope = this, aiApi = failAiApi)
+        val vmFail = ChatViewModel(scope = this, dependencies = AppContainer, aiApi = failAiApi)
         val aiFailNotifications = mutableListOf<UiMessage>()
         val job = launch { vmFail.notifications.collect { aiFailNotifications.add(it) } }
         kotlinx.coroutines.yield()
@@ -661,7 +661,7 @@ class ChatViewModelTest {
                 )
             })
         )
-        val vmNoSql = ChatViewModel(scope = this, aiApi = noSqlAiApi)
+        val vmNoSql = ChatViewModel(scope = this, dependencies = AppContainer, aiApi = noSqlAiApi)
         vmNoSql.loadAvailableModels()
         awaitIdle()
         assertEquals(2, vmNoSql.state.value.availableModels.size)
@@ -672,11 +672,12 @@ class ChatViewModelTest {
             columns = listOf("model"),
             data = listOf(kotlinx.serialization.json.buildJsonObject { put("model", kotlinx.serialization.json.JsonPrimitive("gemma:2b")) }),
             rowCount = 1,
-            executionMs = 2,
+            executionTimeMs = 2.0,
+            truncated = false,
             error = null
         )
         assertEquals(1, previewPayload.rowCount)
-        assertEquals(2, previewPayload.executionMs)
+        assertEquals(2.0, previewPayload.executionTimeMs)
         val msgWithPreview = io.healthplatform.pulsequery.api.models.MessageResponse(
             id = "msg-preview-1",
             conversationId = "c-1",
@@ -693,8 +694,27 @@ class ChatViewModelTest {
                     isSelected = true,
                     sqlSnippet = "SELECT 'gemma:2b' AS model;",
                     sqlPreview = previewPayload
+                ),
+                io.healthplatform.pulsequery.api.models.MessageCandidateResponse(
+                    id = "cand-preview-nulls",
+                    modelName = "gemma:2b",
+                    content = "SELECT 0;",
+                    isSelected = false,
+                    sqlSnippet = "SELECT 0;",
+                    sqlPreview = io.healthplatform.pulsequery.api.models.SqlPreviewPayload()
                 )
             )
+        )
+        val msgNullPreviewCols = msgWithPreview.copy(
+            id = "msg-preview-nulls",
+            sqlPreview = io.healthplatform.pulsequery.api.models.SqlPreviewPayload(),
+            candidates = null
+        )
+        assertTrue(
+            io.healthplatform.pulsequery.ui.screens.chat.mergeMessageSqlPreviews(
+                emptyMap(),
+                listOf(msgNullPreviewCols)
+            )["msg-preview-nulls"]?.columns?.isEmpty() == true
         )
         val msgWithoutCandidates = msgWithPreview.copy(
             id = "msg-preview-2",
@@ -767,7 +787,7 @@ class ChatViewModelTest {
         }
         val client = createClient(engine)
         val vm = ChatViewModel(
-            scope = this,
+            scope = this, dependencies = AppContainer,
             chatApi = ChatApi(baseUrl = "http://localhost", httpClient = client),
             tokenProvider = { null },
             pollIntervalMs = 0L
@@ -778,12 +798,12 @@ class ChatViewModelTest {
         vm.sendMessage()
         awaitIdle()
         vm.state.first { !it.isLoading }
-        assertEquals("complete", vm.state.value.messages.last().status)
+        assertEquals(MessageResponse.Status.complete, vm.state.value.messages.last().status)
         assertEquals("Completed SQL", vm.state.value.messages.last().content)
 
         // 2. Existing conversation with pending message polls until complete (with positive pollIntervalMs)
         val vmWithDelay = ChatViewModel(
-            scope = this,
+            scope = this, dependencies = AppContainer,
             chatApi = ChatApi(baseUrl = "http://localhost", httpClient = client),
             tokenProvider = { null },
             pollIntervalMs = 1L
@@ -802,7 +822,7 @@ class ChatViewModelTest {
         vmWithDelay.sendMessage()
         awaitIdle()
         vmWithDelay.state.first { !it.isLoading }
-        assertEquals("complete", vmWithDelay.state.value.messages.last().status)
+        assertEquals(MessageResponse.Status.complete, vmWithDelay.state.value.messages.last().status)
 
         // 3. Direct pollPendingMessagesForConversation edge cases: maxPolls=0, conversation mismatch, and null activeConversation
         vm.pollPendingMessagesForConversation("c-1", maxPolls = 0)

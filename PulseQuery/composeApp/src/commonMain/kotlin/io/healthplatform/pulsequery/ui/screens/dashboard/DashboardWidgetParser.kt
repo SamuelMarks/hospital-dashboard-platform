@@ -8,9 +8,12 @@
 package io.healthplatform.pulsequery.ui.screens.dashboard
 
 import io.healthplatform.pulsequery.api.models.DashboardResponse
+import io.healthplatform.pulsequery.api.models.GlobalFilterParams
 import io.healthplatform.pulsequery.api.models.HttpConfig
 import io.healthplatform.pulsequery.api.models.SqlConfig
 import io.healthplatform.pulsequery.api.models.TextConfig
+import io.healthplatform.pulsequery.api.models.TextWidgetConfig
+import io.healthplatform.pulsequery.api.models.WidgetConfig
 import io.healthplatform.pulsequery.api.models.WidgetIn
 import io.healthplatform.pulsequery.api.models.WidgetResponse
 import io.healthplatform.pulsequery.core.model.ProcessorId
@@ -36,15 +39,23 @@ internal fun extractConfigString(config: JsonObject, key: String): String? =
     readJsonConfigString(config, key)
 
 /**
+ * Extracts a string property from a discriminated [WidgetConfig] via its serialized JSON representation.
+ *
+ * @param config Strongly typed [WidgetConfig] model.
+ * @param key Property key to look up.
+ * @return String value or null if absent.
+ */
+internal fun extractConfigString(config: WidgetConfig, key: String): String? =
+    readJsonConfigString(config.toJsonObject(), key)
+
+/**
  * Extracts the Markdown text body from a `TEXT` [widget] configuration.
  *
  * @param widget Target [WidgetResponse].
  * @return Extracted text content string.
  */
 internal fun extractTextWidgetContent(widget: WidgetResponse): String =
-    extractConfigString(widget.config, "content")
-        ?: extractConfigString(widget.config, "text")
-            .orEmpty()
+    (widget.config as? TextWidgetConfig)?.content.orEmpty()
 
 /**
  * Builds [WidgetRenderState] entries for all static `TEXT` widgets in [widgets].
@@ -61,20 +72,16 @@ internal fun extractTextWidgetStates(widgets: List<WidgetResponse>): Map<String,
 }
 
 /**
- * Constructs the global filter request map from [state].
+ * Constructs the strongly-typed [GlobalFilterParams] request model from [state].
  *
  * @param state Current [DashboardUiState].
- * @return Map of filter keys to [JsonElement] values.
+ * @return Populated [GlobalFilterParams] model.
  */
-internal fun buildGlobalFilterPayload(state: DashboardUiState): Map<String, JsonElement> {
-    return buildMap {
-        state.filterDepartment?.takeIf { it.isNotBlank() }?.let {
-            put("department", JsonPrimitive(it))
-        }
-        state.filterTimeRange?.takeIf { it.isNotBlank() }?.let {
-            put("time_range", JsonPrimitive(it))
-        }
-    }
+internal fun buildGlobalFilterPayload(state: DashboardUiState): GlobalFilterParams {
+    return GlobalFilterParams(
+        department = state.filterDepartment?.takeIf { it.isNotBlank() },
+        timeRange = state.filterTimeRange?.takeIf { it.isNotBlank() }
+    )
 }
 
 /**

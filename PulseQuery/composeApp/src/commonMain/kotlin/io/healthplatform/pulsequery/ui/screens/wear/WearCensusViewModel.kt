@@ -10,7 +10,7 @@ import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.error.UiMessage
 import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,17 +39,27 @@ data class WearCensusUiState(
  * ViewModel managing state and backend calls for the Wearable Census companion screen.
  *
  * @property scope Coroutine scope used for asynchronous API requests.
- * @property alertRulesApi Optional explicit [AlertRulesApi] client for fetching alert rules.
+ * @property alertRulesApi Constructor-injected [AlertRulesApi] client for fetching alert rules.
  */
 class WearCensusViewModel(
     private val scope: CoroutineScope,
-    private val alertRulesApi: AlertRulesApi? = null
+    private val alertRulesApi: AlertRulesApi
 ) {
-    /** Current alert rules api property. */
-    private val currentAlertRulesApi: AlertRulesApi
-        get() = alertRulesApi ?: AppContainer.alertRulesApi
+    /**
+     * Secondary constructor resolving [AlertRulesApi] from constructor-injected [AppDependencies].
+     *
+     * @param scope Coroutine scope used for asynchronous API requests.
+     * @param dependencies Active [AppDependencies] container provided via composition or DI.
+     */
+    constructor(
+        scope: CoroutineScope,
+        dependencies: AppDependencies
+    ) : this(
+        scope = scope,
+        alertRulesApi = dependencies.alertRulesApi
+    )
 
-    /** State property. */
+    /** Backing mutable state flow holding the active [WearCensusUiState]. */
     private val _state = MutableStateFlow(WearCensusUiState())
 
     /** Reactive [StateFlow] of the current [WearCensusUiState]. */
@@ -70,7 +80,7 @@ class WearCensusViewModel(
     suspend fun performLoadWearData() {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentAlertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet()
+            alertRulesApi.listAlertRulesApiV1AnalyticsAlertRulesGet()
         }.fold(
             onSuccess = { rules ->
                 _state.update {

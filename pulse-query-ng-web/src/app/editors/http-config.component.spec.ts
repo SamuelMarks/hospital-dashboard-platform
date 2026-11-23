@@ -154,7 +154,7 @@ describe('HttpConfigComponent', () => {
       const emittedConfigs: unknown[] = [];
       component.config.subscribe((c) => emittedConfigs.push(c));
 
-      const validBody = '{ "test": true }';
+      const validBody = '{ "test": true, "label": "ok" }';
       component.formModel.update((m) => ({ ...m, body: validBody }));
       fixture.detectChanges();
 
@@ -167,7 +167,7 @@ describe('HttpConfigComponent', () => {
         url: 'https://api.test.com',
         params: { q: 'search' },
         headers: { 'X-Custom': '123' },
-        body: { test: true },
+        body: { test: 'true', label: 'ok' },
         meta_forward_auth: true,
       };
 
@@ -181,6 +181,13 @@ describe('HttpConfigComponent', () => {
 
       expect(component.result()).toEqual({ status: 200, data: { success: true } });
       expect(emittedConfigs).toEqual([expectedConfig]);
+
+      for (const verb of ['PUT', 'DELETE', 'GET'] as const) {
+        component.formModel.update((m) => ({ ...m, method: verb, body: '["array-body"]' }));
+        fixture.detectChanges();
+        component.saveAndTest();
+      }
+      expect(emittedConfigs.length).toBe(4);
     });
 
     it('should block execution if form is invalid', () => {

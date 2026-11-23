@@ -19,7 +19,7 @@ jobs:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: pulse_query_db
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U postgres"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -110,7 +110,7 @@ jobs:
           cache: gradle
 
       - name: Run KMP Lint, Docs, 100% Coverage & Tests
-        run: ./gradlew detekt ktlintCheck dokkaGenerate koverVerify
+        run: xvfb-run -a ./gradlew detekt ktlintCheck dokkaGenerate koverVerify
         working-directory: PulseQuery
 
   maestro_android:
@@ -141,8 +141,13 @@ jobs:
       - name: Start Python Backend
         run: |
           . "$GITHUB_WORKSPACE"/venv/bin/activate
-          USE_SQLITE_ALEMBIC=1 DUCKDB_PATH="data/hospital_analytics.duckdb" uvicorn app.main:app --host 0.0.0.0 --port 8000 &
-          sleep 5
+          USE_SQLITE_ALEMBIC=1 ALLOW_SYNTHETIC_LLM_FALLBACK=true DUCKDB_PATH="data/hospital_analytics.duckdb" uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/api/v1/system/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
         working-directory: pulse-query-backend
 
       - name: Enable KVM
@@ -172,14 +177,17 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
+            adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
             adb install ./PulseQuery/composeApp/build/outputs/apk/debug/composeApp-debug.apk
-            ${HOME}/.maestro/bin/maestro test ./PulseQuery/.maestro/
+            MAESTRO_CLI_NO_ANALYTICS=1 ${HOME}/.maestro/bin/maestro test ./PulseQuery/.maestro/
 
   maestro_ios:
     name: Maestro E2E iOS
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
@@ -204,8 +212,13 @@ jobs:
       - name: Start Python Backend
         run: |
           . "$GITHUB_WORKSPACE"/venv/bin/activate
-          USE_SQLITE_ALEMBIC=1 DUCKDB_PATH="data/hospital_analytics.duckdb" uvicorn app.main:app --host 0.0.0.0 --port 8000 &
-          sleep 5
+          USE_SQLITE_ALEMBIC=1 ALLOW_SYNTHETIC_LLM_FALLBACK=true DUCKDB_PATH="data/hospital_analytics.duckdb" uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/api/v1/system/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
         working-directory: pulse-query-backend
 
       - name: Set up JDK 17
@@ -227,12 +240,12 @@ jobs:
       - name: Start iOS Simulator and Run Maestro
         run: |
           xcrun simctl boot "iPhone 17" || true
-          sleep 30
+          xcrun simctl bootstatus "iPhone 17" -b
           APP_PATH=$(find ./PulseQuery/build/ios_simulator/Build/Products/Debug-iphonesimulator -name "*.app" | head -n 1)
           xcrun simctl install "iPhone 17" "$APP_PATH"
           export PATH="${HOME}/.maestro/bin:${PATH}"
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=900000
-          ${HOME}/.maestro/bin/maestro test ./PulseQuery/.maestro/
+          MAESTRO_CLI_NO_ANALYTICS=1 ${HOME}/.maestro/bin/maestro test ./PulseQuery/.maestro/
 
   playwright_e2e:
     name: Playwright E2E Tests
@@ -247,7 +260,7 @@ jobs:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: pulse_query_db
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U postgres"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -290,13 +303,13 @@ jobs:
         working-directory: pulse-query-backend
 
       - name: Angular dependencies install
-        run: npm install
+        run: npm ci
         working-directory: pulse-query-ng-web
 
       - name: Playwright dependencies install
         run: |
-          npm install
-          npx playwright install --with-deps
+          npm ci
+          npx playwright install --with-deps chromium
         working-directory: e2e
 
       - name: Run Playwright E2E Tests

@@ -34,14 +34,14 @@ import kotlin.test.assertTrue
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AdminViewModelTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `AdminViewModelTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `AdminViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -50,7 +50,7 @@ class AdminViewModelTest {
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
@@ -60,7 +60,7 @@ class AdminViewModelTest {
         }
     }
 
-    /** Settings json property. */
+    /** Canned JSON payload fixture representing settings json. */
     private val settingsJson = """
         {
             "api_keys": {"openai": "sk-123"},
@@ -96,7 +96,7 @@ class AdminViewModelTest {
         }
         AppContainer.setHttpClientForTest(createClient(engine))
 
-        val vm = AdminViewModel(scope = this)
+        val vm = AdminViewModel(scope = this, dependencies = AppContainer)
         vm.loadSettings()
         awaitIdle()
         assertEquals(mapOf("openai" to "sk-123"), vm.state.value.apiKeys)
@@ -153,6 +153,21 @@ class AdminViewModelTest {
             UiMessage.Resource(UiErrorKey.ADMIN_LOAD_SETTINGS_PREFIX),
             vm2.state.value.errorMessage
         )
+
+        val emptySettingsEngine = createUnconfinedMockEngine {
+            respond(
+                content = """{"api_keys":null,"visible_models":null}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+            )
+        }
+        val vmEmpty = AdminViewModel(
+            scope = this,
+            adminApi = AdminApi(baseUrl = "http://localhost", httpClient = createClient(emptySettingsEngine))
+        )
+        vmEmpty.loadSettings()
+        awaitIdle()
+        assertTrue(vmEmpty.state.value.apiKeys.isEmpty() && vmEmpty.state.value.visibleModels.isEmpty())
     }
 
     /** Verifies save settings success and failures. */

@@ -128,6 +128,7 @@ def test_volatility_calculation_and_ranking(db_conn: duckdb.DuckDBPyConnection, 
 
   # Check Statistics (Volatile Ward)
   # SD of sample [5, 25, 5] is approx 11.547
+  assert isinstance(first_place[2], (int, float))
   assert first_place[2] > 10.0, "Volatile SD should be high (>10)"
 
 

@@ -14,13 +14,12 @@
 
 <mat-dialog-content class="share-dialog-content">
   <!-- Add Collaborator Form -->
-  <form (submit)="$event.preventDefault(); addShare()" class="share-form">
+  <form [formRoot]="shareForm" (submit)="addShare()" class="share-form">
     <mat-form-field appearance="outline" class="share-email-field" subscriptSizing="dynamic">
       <mat-label i18n>Collaborator Email</mat-label>
       <input
         matInput
-        [value]="emailInput()"
-        (input)="onEmailInput($event)"
+        [formField]="shareForm"
         cdkFocusInitial
         placeholder="doctor@hospital.org"
         type="email"

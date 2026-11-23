@@ -58,6 +58,7 @@ class ModelCandidate(Base):
       is_selected (bool): Feedback flag. True if the user clicked "Use This Query" or "Run".
       execution_success (bool | None): Telemetry flag. True if DuckDB executed the SQL without error.
       error_message (str | None): If execution failed, the error returned by DuckDB/SqlGlot.
+      experiment (ExperimentLog): Parent `ExperimentLog` relationship.
   """
 
   __tablename__ = "model_candidates"
@@ -78,3 +79,43 @@ class ModelCandidate(Base):
 
   # Relationships
   experiment: Mapped["ExperimentLog"] = relationship("ExperimentLog", back_populates="candidates")
+
+
+class ExperimentJob(Base):
+  """
+  Persists asynchronous Multi-LLM Arena SQL generation job state across Uvicorn workers and restarts.
+
+  Attributes:
+      id (uuid.UUID): Unique Arena generation job identifier (`job_id`).
+      user_id (uuid.UUID): Foreign key to the owning `User`.
+      status (str): Lifecycle status (`'pending'`, `'complete'`, or `'failed'`).
+      prompt_text (str): Natural-language clinical analytics prompt submitted for the job.
+      prompt_strategy (str | None): Prompt engineering strategy identifier (e.g., `'zero-shot'`).
+      experiment_id (uuid.UUID | None): Optional foreign key to the completed `ExperimentLog`.
+      error_message (str | None): Diagnostic error message populated when `status == 'failed'`.
+      created_at (datetime): Creation timestamp.
+      updated_at (datetime): Last status transition timestamp.
+      experiment (ExperimentLog | None): Completed `ExperimentLog` relationship loaded on poll.
+  """
+
+  __tablename__ = "experiment_jobs"
+
+  id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+  user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+  status: Mapped[str] = mapped_column(String(32), default="pending", server_default="pending", nullable=False, index=True)
+  prompt_text: Mapped[str] = mapped_column(Text, nullable=False)
+  prompt_strategy: Mapped[str | None] = mapped_column(String(64), nullable=True)
+  experiment_id: Mapped[uuid.UUID | None] = mapped_column(
+    ForeignKey("experiment_logs.id", ondelete="SET NULL"),
+    nullable=True,
+  )
+  error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+  created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+  updated_at: Mapped[datetime] = mapped_column(
+    DateTime(timezone=True),
+    server_default=func.now(),
+    onupdate=func.now(),
+    nullable=False,
+  )
+
+  experiment: Mapped[ExperimentLog | None] = relationship("ExperimentLog", lazy="selectin")

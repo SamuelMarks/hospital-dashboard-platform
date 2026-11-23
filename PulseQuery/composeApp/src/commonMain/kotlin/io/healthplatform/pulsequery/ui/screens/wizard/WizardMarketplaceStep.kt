@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.TemplateResponse
 import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
+import pulsequery.composeapp.generated.resources.a11y_template_card
 import pulsequery.composeapp.generated.resources.all_categories
 import pulsequery.composeapp.generated.resources.creation_source
 import pulsequery.composeapp.generated.resources.no_templates_found
@@ -232,6 +233,10 @@ fun TemplateCard(
     template: TemplateResponse,
     onClick: () -> Unit
 ) {
+    val cardDescription = stringResource(
+        Res.string.a11y_template_card,
+        template.title
+    )
     Card(
         onClick = onClick,
         modifier = Modifier
@@ -239,7 +244,7 @@ fun TemplateCard(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .semantics {
                 role = Role.Button
-                contentDescription = "Template: ${template.title}"
+                contentDescription = cardDescription
             },
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant

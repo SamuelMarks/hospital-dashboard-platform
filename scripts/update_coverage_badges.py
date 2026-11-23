@@ -4,12 +4,15 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Iterable
 import ast
 import json
 from pathlib import Path
 import re
 import subprocess
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from collections.abc import Iterable
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "pulse-query-backend"

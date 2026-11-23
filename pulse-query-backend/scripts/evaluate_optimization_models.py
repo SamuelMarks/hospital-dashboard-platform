@@ -20,12 +20,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 import json
-from pathlib import Path
-from typing import TypedDict
+from typing import TypedDict, TYPE_CHECKING
 
 from app.core.result import Err
-from app.schemas.json_types import JsonObject, JsonValue
-from app.schemas.optimization import OptimizationSolveRequest, validate_use_case_result
+from app.schemas.optimization import InstitutionId, OptimizationSolveRequest, validate_use_case_result
 from app.services.optimization import (
   generate_clinical_explanation,
   get_institution_profile_result,
@@ -38,9 +36,24 @@ from scripts.generate_optimization_benchmarks import (
   generate_optimization_scenarios,
 )
 
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonObject, JsonValue
+  from pathlib import Path
+
 
 class ModelBenchmarkEvaluationRow(TypedDict):
-  """Typed dictionary representing one model's evaluation metrics on a benchmark scenario."""
+  """
+  Typed dictionary representing one model's evaluation metrics on a benchmark scenario.
+
+  Attributes:
+      scenario_id (str): Evaluated benchmark scenario identifier.
+      use_case (str): Evaluated clinical optimization use case.
+      model_id (str): Evaluated LLM or LiteRT model identifier.
+      constraint_f1_score (float): Constraint extraction accuracy score in `[0.0, 100.0]`.
+      expert_attainment_pct (float): Percentage of expert baseline objective attained.
+      explanation_faithfulness_score (float): Clinical explanation grounding score in `[0.0, 100.0]`.
+      composite_score (float): Weighted composite scorecard metric in `[0.0, 100.0]`.
+  """
 
   scenario_id: str
   use_case: str
@@ -162,7 +175,9 @@ def evaluate_all_models_on_benchmarks(
       c_score = score_constraint_translation(scen["expected_constraints_json"], actual_constraints)
       attainment = round(max(0.0, 100.0 - sol.des_evaluation.overall_expert_gap_pct), 2)
 
-      prof = get_institution_profile_result(scen["institution_id"]).unwrap_or(INSTITUTION_PROFILES["stanford_childrens"])
+      prof = get_institution_profile_result(scen["institution_id"]).unwrap_or(
+        INSTITUTION_PROFILES[InstitutionId.STANFORD_CHILDRENS]
+      )
       explanation, _ = generate_clinical_explanation(sol, prof, model_entry.model_id)
       f_score = score_explanation_faithfulness(
         explanation,

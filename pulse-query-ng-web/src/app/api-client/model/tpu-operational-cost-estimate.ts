@@ -1,19 +1,21 @@
 /**
- * @fileoverview Generated OpenAPI model for Hospital Analytics Platform.
+ * @fileoverview Generated OpenAPI artifact for Hospital Analytics Platform.
  */
 
+export {};
+
 /**
- * Annual operational data footprint and Google Cloud TFRC TPU spot-cost estimate.
+ * Annual operational data footprint and Google Cloud TFRC TPU spot-cost estimate  implementing the Cost formula in `MPAX_PROJECT_PLAN_ADDENDUM.md`.
  */
 export interface TpuOperationalCostEstimate {
   /** Total licensed inpatient beds. */
   licensed_beds: number;
-  /** `licensed_beds * 365 * 10` discrete operational data points per year. */
+  /** Annual discrete operational data points (licensed_beds * 365 * 10). */
   annual_discrete_data_points: number;
-  /** True when `< 3,000,000` discrete points/yr. */
+  /** True when annual discrete points remain under 3,000,000. */
   under_three_million_points_target: boolean;
-  /** Estimated annual TPU spot compute hours for MPAX + LoRA refreshes. */
+  /** Estimated annual TPU spot compute hours for MPAX and LoRA refreshes. */
   estimated_tfrc_spot_hours_per_year: number;
-  /** Estimated annual cloud compute/storage cost in USD. */
+  /** Estimated annual GCP storage and TPU compute cost in USD. */
   estimated_annual_gcp_storage_compute_usd: number;
 }

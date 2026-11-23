@@ -35,7 +35,7 @@ import kotlin.test.Test
  */
 class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
-    /** Healthy system response property. */
+    /** Canned JSON payload fixture representing healthy system response. */
     private val healthySystemResponse = """
         {
           "overall_status": "healthy",
@@ -43,13 +43,14 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
           "postgres": { "status": "connected" },
           "duckdb": { "status": "ready", "total_tables": 1, "tables": {} },
           "data": { "has_default_data": true, "fallback_generated": false, "missing_files": [], "row_counts": {} },
+          "datasets": { "has_default_data": true, "fallback_generated": false, "missing_files": [], "row_counts": {} },
           "templates": { "templates_loaded": 1, "has_templates": true, "missing_file": false },
           "llm": { "providers_count": 1, "mock_mode": false, "models": [] },
           "warnings": []
         }
     """.trimIndent()
 
-    /** Degraded database response property. */
+    /** Canned JSON payload fixture representing degraded database response. */
     private val degradedDatabaseResponse = """
         {
           "overall_status": "critical",
@@ -57,18 +58,19 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
           "postgres": { "status": "error", "error": "Postgres unavailable" },
           "duckdb": { "status": "error", "error": "DuckDB lock error" },
           "data": { "has_default_data": false, "fallback_generated": false, "missing_files": [], "row_counts": {} },
+          "datasets": { "has_default_data": false, "fallback_generated": false, "missing_files": [], "row_counts": {} },
           "templates": { "templates_loaded": 0, "has_templates": false, "missing_file": true },
           "llm": { "providers_count": 0, "mock_mode": true, "models": [] },
           "warnings": []
         }
     """.trimIndent()
 
-    /** Mock system status property. */
+    /** Holds mock system status configured for `SystemHealthOfflineBannerTest`. */
     private var mockSystemStatus = HttpStatusCode.OK
-    /** Mock system json property. */
+    /** Canned JSON payload fixture representing mock system json. */
     private var mockSystemJson = healthySystemResponse
 
-    /** Executes setup mock engine. */
+    /** Configures the Ktor `MockEngine` HTTP handler and binds it to `AppContainer` for `SystemHealthOfflineBannerTest`. */
     private fun setupMockEngine() {
         val mockEngine = createUnconfinedMockEngine { request ->
             when {
@@ -101,7 +103,7 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         AppContainer.setHttpClientForTest(client)
     }
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `SystemHealthOfflineBannerTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.currentBaseUrl = "http://localhost"
@@ -200,7 +202,7 @@ class SystemHealthOfflineBannerTest : io.healthplatform.pulsequery.testing.BaseC
         onNodeWithText("Database Misconfiguration").assertExists()
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `SystemHealthOfflineBannerTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()

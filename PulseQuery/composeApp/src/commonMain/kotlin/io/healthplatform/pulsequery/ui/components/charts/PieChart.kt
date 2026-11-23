@@ -44,28 +44,28 @@ import pulsequery.composeapp.generated.resources.a11y_pie_chart_summary
 import pulsequery.composeapp.generated.resources.a11y_show_data_table
 import kotlin.math.min
 
-/** Slice blue hex property. */
+/** Compile-time constant defining slice blue hex (`0xFF2563EB`). */
 private const val SLICE_BLUE_HEX = 0xFF2563EB
-/** Slice green hex property. */
+/** Compile-time constant defining slice green hex (`0xFF10B981`). */
 private const val SLICE_GREEN_HEX = 0xFF10B981
-/** Slice amber hex property. */
+/** Compile-time constant defining slice amber hex (`0xFFF59E0B`). */
 private const val SLICE_AMBER_HEX = 0xFFF59E0B
-/** Slice red hex property. */
+/** Compile-time constant defining slice red hex (`0xFFEF4444`). */
 private const val SLICE_RED_HEX = 0xFFEF4444
-/** Slice purple hex property. */
+/** Compile-time constant defining slice purple hex (`0xFF8B5CF6`). */
 private const val SLICE_PURPLE_HEX = 0xFF8B5CF6
-/** Slice pink hex property. */
+/** Compile-time constant defining slice pink hex (`0xFFEC4899`). */
 private const val SLICE_PINK_HEX = 0xFFEC4899
-/** Slice cyan hex property. */
+/** Compile-time constant defining slice cyan hex (`0xFF06B6D4`). */
 private const val SLICE_CYAN_HEX = 0xFF06B6D4
-/** Pie stroke ratio property. */
+/** Compile-time constant defining pie stroke ratio (`0.25f`). */
 private const val PIE_STROKE_RATIO = 0.25f
-/** Initial arc angle deg property. */
+/** Compile-time constant defining initial arc angle deg (`-90f`). */
 private const val INITIAL_ARC_ANGLE_DEG = -90f
-/** Pie canvas size property. */
+/** Layout dimension constant specifying pie canvas size. */
 private val PIE_CANVAS_SIZE = 140.dp
 
-/** Default pie slice colors property. */
+/** Tracks default pie slice colors (`List<Color>`) for `PieChart`. */
 private val DEFAULT_PIE_SLICE_COLORS: List<Color> = listOf(
     Color(SLICE_BLUE_HEX),
     Color(SLICE_GREEN_HEX),

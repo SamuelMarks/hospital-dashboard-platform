@@ -43,7 +43,26 @@
     <span i18n>High Load</span>
   </div>
 
-  <table class="sr-only-table" data-testid="viz-heatmap-a11y-table">
+  <button
+    type="button"
+    class="a11y-table-toggle"
+    data-testid="btn-toggle-data-table"
+    [attr.aria-expanded]="showDataTable()"
+    aria-controls="viz-heatmap-data-table"
+    (click)="toggleDataTable()"
+  >
+    @if (showDataTable()) {
+      <span i18n="@@a11yHideDataTable">Hide Data Table</span>
+    } @else {
+      <span i18n="@@a11yShowDataTable">Show Data Table</span>
+    }
+  </button>
+  <table
+    id="viz-heatmap-data-table"
+    [class.sr-only-table]="!showDataTable()"
+    [class.visible-data-table]="showDataTable()"
+    data-testid="viz-heatmap-a11y-table"
+  >
     <caption i18n>
       Heatmap matrix summary
     </caption>

@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.DashboardResponse
 import io.healthplatform.pulsequery.network.CollaboratorPresence
@@ -56,7 +57,7 @@ import pulsequery.composeapp.generated.resources.select_dashboard
 import pulsequery.composeapp.generated.resources.share_dashboard
 import pulsequery.composeapp.generated.resources.undo
 
-/** Collaborator avatar size property. */
+/** Layout dimension constant specifying collaborator avatar size. */
 private val COLLABORATOR_AVATAR_SIZE = 22.dp
 
 /**
@@ -86,7 +87,9 @@ internal fun DashboardTopBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = activeDashboard?.name ?: stringResource(Res.string.dashboards),
-                    modifier = Modifier.semantics { heading() }
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).semantics { heading() }
                 )
                 if (dashboards.isNotEmpty()) {
                     IconButton(onClick = { showDashboardMenu = true }) {

@@ -203,7 +203,7 @@ describe('AdminComponent', () => {
 
     it('should safely map missing API keys to empty strings', () => {
       adminServiceMock.readAdminSettingsApiV1AdminSettingsGet.mockReturnValue(
-        of({ api_keys: undefined, visible_models: ['model-1'] }),
+        of({ api_keys: undefined, visible_models: undefined }),
       );
 
       component.ngOnInit();
@@ -211,6 +211,7 @@ describe('AdminComponent', () => {
       const val = component.formModel();
       expect(val.openai).toBe('');
       expect(val.anthropic).toBe('');
+      expect(val.models.every((m) => !m.enabled)).toBe(true);
     });
 
     it('should render model items correctly', () => {

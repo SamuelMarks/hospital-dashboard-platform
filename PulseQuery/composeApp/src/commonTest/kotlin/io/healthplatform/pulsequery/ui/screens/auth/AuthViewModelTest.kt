@@ -28,14 +28,14 @@ import kotlin.test.assertTrue
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AuthViewModelTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `AuthViewModelTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `AuthViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -44,8 +44,8 @@ class AuthViewModelTest {
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
-     * @param expectSuccess Expect success input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
+     * @param expectSuccess Target expect success (`Boolean`) supplied to this operation.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine, expectSuccess: Boolean = true): HttpClient = HttpClient(engine) {
@@ -58,7 +58,7 @@ class AuthViewModelTest {
     /**
      * Executes await idle.
      *
-     * @param vm Vm input.
+     * @param vm Target vm (`AuthViewModel`) supplied to this operation.
      */
     private suspend fun awaitIdle(vm: AuthViewModel) {
         var attempts = 0
@@ -69,7 +69,7 @@ class AuthViewModelTest {
         kotlinx.coroutines.delay(10)
     }
 
-    /** User json property. */
+    /** Canned JSON payload fixture representing user json. */
     private val userJson = """
         {
             "id": "u-1",
@@ -80,7 +80,7 @@ class AuthViewModelTest {
         }
     """.trimIndent()
 
-    /** Token json property. */
+    /** Canned JSON payload fixture representing token json. */
     private val tokenJson = """
         {
             "access_token": "jwt-123",
@@ -116,7 +116,7 @@ class AuthViewModelTest {
     /** Verifies input mutations and settings dialog. */
     @Test
     fun testInputMutationsAndSettingsDialog() = io.healthplatform.pulsequery.runAsyncTest {
-        val vm = AuthViewModel(scope = this)
+        val vm = AuthViewModel(scope = this, dependencies = AppContainer)
         vm.updateEmail("doc@stanford.edu")
         vm.updatePassword("password123")
         vm.updateConfirmPassword("password123")
@@ -171,7 +171,7 @@ class AuthViewModelTest {
         }
         AppContainer.setHttpClientForTest(createClient(engine, expectSuccess = false))
 
-        val vm = AuthViewModel(scope = this)
+        val vm = AuthViewModel(scope = this, dependencies = AppContainer)
 
         // Blank email or password
         vm.login("Empty", "ProfileErr", "AuthErr") {}

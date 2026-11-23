@@ -74,6 +74,13 @@ class WasmPlatformAndMainTest {
                 mountedComposable = content
             }
             assertNotNull(mountedComposable)
+
+            // 4. Verify WasmPlatformVault decrypts ciphertexts across reload instances sharing WasmSessionMasterKeyStore
+            val sharedSessionStore = io.healthplatform.pulsequery.database.WasmSessionMasterKeyStore()
+            val vaultBeforeReload = io.healthplatform.pulsequery.database.WasmPlatformVault(sharedSessionStore)
+            val encrypted = vaultBeforeReload.encryptValueResult("auth", "wasm-reload-jwt").getOrNull().orEmpty()
+            val vaultAfterReload = io.healthplatform.pulsequery.database.WasmPlatformVault(sharedSessionStore)
+            assertEquals("wasm-reload-jwt", vaultAfterReload.decryptValueResult("auth", encrypted).getOrNull())
         } finally {
             AppContainer.resetForTest()
         }

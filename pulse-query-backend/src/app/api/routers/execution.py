@@ -17,7 +17,7 @@ from app.database.duckdb import duckdb_manager
 from app.database.postgres import get_db
 from app.models.user import User
 from app.schemas.execution import WidgetExecutionPayload, WidgetRefreshRequest
-from app.schemas.json_types import JsonObject
+from app.schemas.json_types import GlobalFilterParams
 from app.services.cache_service import WidgetCachePayload, cache_service
 from app.services.execution_service import execution_service
 from app.services.runners.http import run_http_widget
@@ -33,7 +33,7 @@ async def refresh_dashboard(
   db: Annotated[AsyncSession, Depends(get_db)],
   authorization: Annotated[str | None, Header()] = None,
   accept_language: Annotated[str | None, Header(alias="Accept-Language")] = None,
-  global_params: JsonObject = Body(default={}),
+  global_params: GlobalFilterParams = Body(default_factory=GlobalFilterParams),
 ) -> dict[UUID, WidgetCachePayload]:
   """
   Refreshes data for ALL widgets in a specific dashboard.
@@ -46,7 +46,7 @@ async def refresh_dashboard(
       db (AsyncSession): PostgreSQL async database session.
       authorization (str | None): Authorization header for token forwarding.
       accept_language (str | None): Preferred response language header.
-      global_params (JsonObject): Global filter parameters for queries.
+      global_params (GlobalFilterParams): Global filter parameters for queries.
 
   Returns:
       dict[UUID, WidgetCachePayload]: Map of widget UUID to execution results.
@@ -57,7 +57,7 @@ async def refresh_dashboard(
 
   res = await execution_service.refresh_dashboard_widgets(
     dashboard=dashboard,
-    global_params=global_params,
+    global_params=global_params.to_dict(),
     authorization=authorization,
     http_runner_fn=run_http_widget,
     sql_runner_fn=run_sql_widget,

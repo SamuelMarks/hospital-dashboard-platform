@@ -11,10 +11,12 @@ import io.healthplatform.pulsequery.api.apis.ChatApi
 import io.healthplatform.pulsequery.api.models.ConversationCreate
 import io.healthplatform.pulsequery.api.models.ConversationDetail
 import io.healthplatform.pulsequery.api.models.ConversationResponse
+import io.healthplatform.pulsequery.api.models.LlmConnectionStatus
 import io.healthplatform.pulsequery.api.models.MessageCreate
 import io.healthplatform.pulsequery.api.models.MessageResponse
 import io.healthplatform.pulsequery.api.models.MessageVoteRequest
 import io.healthplatform.pulsequery.api.models.ModelInfo
+import io.healthplatform.pulsequery.api.models.ProcessorType
 import io.healthplatform.pulsequery.api.models.SQLExecutionRequest
 import io.healthplatform.pulsequery.api.models.SQLExecutionResponse
 import io.healthplatform.pulsequery.core.error.UiErrorKey
@@ -27,7 +29,7 @@ import io.healthplatform.pulsequery.core.model.MessageId
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runCatchingPulseAsync
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
 import io.healthplatform.pulsequery.network.ChatStreamEvent
 import io.healthplatform.pulsequery.network.ChatStreamingRepository
 import io.healthplatform.pulsequery.network.QueryCartRepository
@@ -50,8 +52,8 @@ val DEFAULT_SQL_MODEL_INFO = ModelInfo(
     name = "SQL [no model]",
     provider = "sql",
     isLocal = true,
-    processorType = "SQL",
-    status = "connected",
+    processorType = ProcessorType.SQL,
+    status = LlmConnectionStatus.connected,
     supportsSqlGeneration = false,
     supportsStreaming = false,
     backendEngine = "duckdb"
@@ -99,11 +101,19 @@ internal fun mergeMessageSqlPreviews(
     val merged = existing.toMutableMap()
     messages.forEach { msg ->
         msg.sqlPreview?.let { p ->
-            merged[msg.id] = SQLExecutionResponse(data = p.data, columns = p.columns, error = p.error)
+            merged[msg.id] = SQLExecutionResponse(
+                data = p.data.orEmpty(),
+                columns = p.columns.orEmpty(),
+                error = p.error
+            )
         }
         msg.candidates?.forEach { cand ->
             cand.sqlPreview?.let { p ->
-                merged[cand.id] = SQLExecutionResponse(data = p.data, columns = p.columns, error = p.error)
+                merged[cand.id] = SQLExecutionResponse(
+                    data = p.data.orEmpty(),
+                    columns = p.columns.orEmpty(),
+                    error = p.error
+                )
             }
         }
     }
@@ -137,9 +147,10 @@ internal suspend fun pollPendingConversationLoop(
  *
  * @property initialConversationId Optional initial conversation UUID to select upon loading.
  * @property scope Coroutine scope used for asynchronous API and SSE streaming calls.
- * @property chatApi Optional explicit [ChatApi] client for conversation and message endpoints.
- * @property aiApi Optional explicit [AiApi] client for model discovery and read-only DuckDB SQL execution.
- * @property streamingRepository Optional explicit [ChatStreamingRepository] for live SSE token streaming.
+ * @property dependencies Constructor-injected [AppDependencies] container providing chat/AI APIs and streaming repository.
+ * @property chatApi [ChatApi] client for conversation and message endpoints.
+ * @property aiApi [AiApi] client for model discovery and read-only DuckDB SQL execution.
+ * @property streamingRepository [ChatStreamingRepository] for live SSE token streaming.
  * @property queryCartRepository Repository for staging SQL snippets to the query cart.
  * @property tokenProvider Provider returning the active JWT token for SSE streaming.
  * @property pollIntervalMs Delay in milliseconds between status polls when `status == "pending"`.
@@ -147,28 +158,21 @@ internal suspend fun pollPendingConversationLoop(
 class ChatViewModel(
     private val initialConversationId: String? = null,
     private val scope: CoroutineScope,
-    private val chatApi: ChatApi? = null,
-    private val aiApi: AiApi? = null,
-    private val streamingRepository: ChatStreamingRepository? = null,
-    private val queryCartRepository: QueryCartRepository = AppContainer.queryCartRepository,
-    private val tokenProvider: () -> String? = { AppContainer.currentToken },
+    private val dependencies: AppDependencies,
+    private val chatApi: ChatApi = dependencies.chatApi,
+    private val aiApi: AiApi = dependencies.aiApi,
+    private val streamingRepository: ChatStreamingRepository = dependencies.chatStreamingRepository,
+    private val queryCartRepository: QueryCartRepository = dependencies.queryCartRepository,
+    private val tokenProvider: () -> String? = { dependencies.currentToken },
     private val pollIntervalMs: Long = 800L
 ) {
-    /** Current chat api property. */
-    private val currentChatApi: ChatApi get() = chatApi ?: AppContainer.chatApi
-    /** Current ai api property. */
-    private val currentAiApi: AiApi get() = aiApi ?: AppContainer.aiApi
-    /** Current streaming repository property. */
-    private val currentStreamingRepository: ChatStreamingRepository
-        get() = streamingRepository ?: AppContainer.chatStreamingRepository
-
-    /** State property. */
+    /** Backing mutable state flow holding the active [ChatUiState]. */
     private val _state = MutableStateFlow(ChatUiState())
 
     /** Reactive [StateFlow] of the current [ChatUiState]. */
     val state: StateFlow<ChatUiState> = _state.asStateFlow()
 
-    /** Notifications property. */
+    /** Backing shared flow emitting localized snackbar notifications. */
     private val _notifications = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8)
 
     /** Stream of user-facing localized snackbar notification messages. */
@@ -187,7 +191,7 @@ class ChatViewModel(
     /** Executes the suspending retrieval of available LLM models and processors from `/api/v1/ai/models`. */
     suspend fun performLoadAvailableModels() {
         runResultPulseAsync {
-            currentAiApi.listAvailableModelsApiV1AiModelsGet(showAll = false, includeSql = true, discoverOllama = true)
+            aiApi.listAvailableModelsApiV1AiModelsGet(showAll = false, includeSql = true, discoverOllama = true)
         }.fold(
             onSuccess = { models ->
                 val hasSql = models.any { it.id.equals("SQL", ignoreCase = true) }
@@ -227,7 +231,7 @@ class ChatViewModel(
         if (sql.isBlank()) return
         scope.launch {
             runResultPulseAsync {
-                currentAiApi.executeSqlPreviewApiV1AiExecutePost(SQLExecutionRequest(sql = sql.trim(), maxRows = 100))
+                aiApi.executeSqlPreviewApiV1AiExecutePost(SQLExecutionRequest(sql = sql.trim(), maxRows = 100))
             }.fold(
                 onSuccess = { res ->
                     _state.update { it.copy(sqlExecutionResults = it.sqlExecutionResults + (key to res)) }
@@ -244,7 +248,7 @@ class ChatViewModel(
 
     /** Executes the suspending retrieval of the user's conversation history from the backend. */
     suspend fun performLoadConversations() {
-        runResultPulseAsync { currentChatApi.listConversationsApiV1ConversationsGet() }.fold(
+        runResultPulseAsync { chatApi.listConversationsApiV1ConversationsGet() }.fold(
             onSuccess = { list ->
                 val currentActive = _state.value.activeConversation
                 val resolvedActive = if (currentActive == null && initialConversationId != null) {
@@ -299,7 +303,7 @@ class ChatViewModel(
     suspend fun performLoadMessagesForConversation(conversationId: String) {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentChatApi.getMessagesApiV1ConversationsConversationIdMessagesGet(conversationId = conversationId)
+            chatApi.getMessagesApiV1ConversationsConversationIdMessagesGet(conversationId = conversationId)
         }.fold(
             onSuccess = { msgs ->
                 _state.update {
@@ -337,7 +341,7 @@ class ChatViewModel(
     fun deleteConversation(id: String) {
         scope.launch {
             runResultPulseAsync {
-                currentChatApi.deleteConversationApiV1ConversationsConversationIdDelete(id)
+                chatApi.deleteConversationApiV1ConversationsConversationIdDelete(id)
             }.fold(
                 onSuccess = {
                     if (_state.value.activeConversation?.id == id) {
@@ -368,7 +372,7 @@ class ChatViewModel(
             maxPolls = maxPolls,
             hasPendingAssistantFn = {
                 _state.value.activeConversation?.id == conversationId &&
-                    _state.value.messages.any { it.status == "pending" }
+                    _state.value.messages.any { it.status == MessageResponse.Status.pending }
             },
             loadMessagesFn = { performLoadMessagesForConversation(conversationId) }
         )
@@ -390,7 +394,7 @@ class ChatViewModel(
             val active = _state.value.activeConversation
             val convResult: Result<ConversationResponse> = runResultPulseAsync {
                 if (active == null) {
-                    currentChatApi.createConversationApiV1ConversationsPost(
+                    chatApi.createConversationApiV1ConversationsPost(
                         ConversationCreate(textToSend.take(20), textToSend, targets, asyncPoll = true)
                     ).map { detail: ConversationDetail ->
                         val created = ConversationResponse(detail.id, detail.userId, detail.createdAt, detail.updatedAt, detail.title)
@@ -406,11 +410,11 @@ class ChatViewModel(
                         created
                     }
                 } else {
-                    currentChatApi.sendMessageApiV1ConversationsConversationIdMessagesPost(
+                    chatApi.sendMessageApiV1ConversationsConversationIdMessagesPost(
                         conversationId = active.id,
                         messageCreate = MessageCreate(content = textToSend, targetModels = targets, asyncPoll = true)
                     ).map { sentMsg ->
-                        if (sentMsg.status == "pending") {
+                        if (sentMsg.status == MessageResponse.Status.pending) {
                             _state.update { it.copy(messages = it.messages + sentMsg) }
                         }
                         active
@@ -444,7 +448,7 @@ class ChatViewModel(
         if (token.isNullOrBlank()) return
         val buffer = StringBuilder()
         runCatchingPulseAsync {
-            currentStreamingRepository.streamTokens(conversationId = conversationId, token = token).collect { event ->
+            streamingRepository.streamTokens(conversationId = conversationId, token = token).collect { event ->
                 when (event) {
                     is ChatStreamEvent.StreamStarted -> Unit
                     is ChatStreamEvent.TokenChunk -> {
@@ -469,7 +473,7 @@ class ChatViewModel(
         val active = _state.value.activeConversation ?: return
         scope.launch {
             runResultPulseAsync {
-                currentChatApi.voteCandidateApiV1ConversationsConversationIdMessagesMessageIdVotePost(
+                chatApi.voteCandidateApiV1ConversationsConversationIdMessagesMessageIdVotePost(
                     conversationId = active.id,
                     messageId = messageId,
                     messageVoteRequest = MessageVoteRequest(candidateId = candidateId)

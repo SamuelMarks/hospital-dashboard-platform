@@ -13,10 +13,10 @@ from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, 
 import contextlib
 import logging
 
+import httpx
 from starlette.concurrency import run_in_threadpool
 
 from app.core.result import AppError, ErrorCode
-from app.schemas.admin import AdminSettingsResponse
 from app.services.llm.any_llm_adapter import (
   AnyLlmAdapter,
   ArenaResponse,
@@ -36,6 +36,10 @@ from app.services.llm.fallback_mock import (
 )
 from app.services.llm.gemma4_sql_provider import Gemma4SqlProvider
 from app.services.llm.ollama_adapter import OllamaAdapter, is_local_ollama_combatant
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.admin import AdminSettingsResponse
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +93,7 @@ def pump_stream_to_queue(
       if delta:
         loop.call_soon_threadsafe(queue.put_nowait, delta)
     loop.call_soon_threadsafe(queue.put_nowait, _DONE_SENTINEL)
-  except Exception as exc:
+  except (httpx.HTTPError, OSError, RuntimeError, ValueError, TypeError, LookupError) as exc:
     loop.call_soon_threadsafe(queue.put_nowait, exc)
 
 
@@ -265,7 +269,7 @@ class TokenStreamer:
       async for token in live_consumer(stream_result):
         yield token
 
-    except Exception as exc:
+    except (httpx.HTTPError, OSError, RuntimeError, ValueError, TypeError, LookupError) as exc:
       logger.warning(f"Streaming failed, falling back to standard generation: {exc}")
       res = await generate_single_fn(
         combatant,

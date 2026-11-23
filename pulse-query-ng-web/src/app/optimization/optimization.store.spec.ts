@@ -388,6 +388,15 @@ describe('OptimizationStore', () => {
     expect(isOptimizationUseCase('invalid')).toBe(false);
     expect(isOptimizationUseCase(null)).toBe(false);
 
+    store.selectInstitution('unknown_inst');
+    expect(store.selectedInstitutionId()).toBe('stanford_childrens');
+    store.selectModel('ollama:qwen2.5-coder:7b');
+    expect(store.selectedModelId()).toBe('ollama:qwen2.5-coder:7b');
+    store.selectModel('openai/gpt-4o');
+    expect(store.selectedModelId()).toBe('openai/gpt-4o');
+    store.selectModel('   ');
+    expect(store.selectedModelId()).toBe('gemini-2.5-pro');
+
     mockApi.submitOptimizationSurveyApiV1OptimizationSurveysPost.mockReturnValue(
       of({ id: 'surv-1' }),
     );

@@ -589,6 +589,10 @@ async def test_vote_candidate_not_found_cases(client: AsyncClient, chat_user: Us
   from app.schemas.chat import MessageVoteRequest
   from app.services.chat_service import chat_service
 
+  owned_missing = await chat_service.get_owned_conversation_result(uuid.uuid4(), chat_user, db_session)
+  assert isinstance(owned_missing, Err)
+  assert owned_missing.error.code == ErrorCode.CONVERSATION_NOT_FOUND
+
   missing_conv_res = await chat_service.vote_candidate_result(
     uuid.uuid4(),
     uuid.uuid4(),
@@ -1042,6 +1046,38 @@ async def test_async_poll_and_binder_error_self_correction_and_treatment_group_p
     await chat_service._hydrate_completed_message_previews(sent_pending)
     assert sent_pending.sql_snippet is not None
     assert sent_pending.sql_preview is not None
+
+    # Verify BoundedPreviewCache LRU eviction, TTL expiry, dataset version invalidation, and KeyError
+    from unittest.mock import patch
+    from app.schemas.chat import SqlPreviewPayload
+    from app.services.chat.self_correction_engine import BoundedPreviewCache, _current_duckdb_version
+
+    assert isinstance(_current_duckdb_version(), str)
+    fake_now = [100.0]
+    fake_ver = ["v1"]
+    bcache = BoundedPreviewCache(
+      max_entries=2,
+      ttl_seconds=10.0,
+      version_fn=lambda: fake_ver[0],
+      clock_fn=lambda: fake_now[0],
+    )
+    sample_prev = SqlPreviewPayload(columns=["c"], data=[], row_count=0, execution_time_ms=1.0, truncated=False)
+    k1, k2, k3 = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    bcache[k1] = sample_prev
+    bcache[k1] = sample_prev  # overwrite existing key branch
+    bcache[k2] = sample_prev
+    bcache[k3] = sample_prev  # evicts k1 (LRU)
+    assert k1 not in bcache
+    assert bcache[k2] == sample_prev
+    with pytest.raises(KeyError):
+      _ = bcache[k1]
+    fake_now[0] = 120.0  # expire TTL
+    assert k2 not in bcache
+    bcache[k3] = sample_prev
+    fake_ver[0] = "v2"  # dataset version bump flushes cache
+    assert k3 not in bcache
+    with patch("app.database.duckdb_manager.duckdb_manager.db_path", ":memory:"):
+      assert _current_duckdb_version() == "memory"
 
 
 @pytest.mark.asyncio

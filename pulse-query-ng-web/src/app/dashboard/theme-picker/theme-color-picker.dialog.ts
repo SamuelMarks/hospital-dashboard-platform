@@ -47,29 +47,29 @@ export interface ClinicalPalette {
  */
 export const CLINICAL_PALETTES: ClinicalPalette[] = [
   {
-    name: $localize`Stanford Cardinal`,
+    name: $localize`:@@msg_stanford_cardinal_cb1adb:Stanford Cardinal`,
     hex: '#8C1515',
-    description: $localize`Primary hospital brand`,
+    description: $localize`:@@msg_primary_hospital_brand_e8aad6:Primary hospital brand`,
   },
   {
-    name: $localize`Ocean Blue`,
+    name: $localize`:@@msg_ocean_blue_48e213:Ocean Blue`,
     hex: '#1565C0',
-    description: $localize`Critical care & ICU telemetry`,
+    description: $localize`:@@msg_critical_care_icu_telemetry_78a397:Critical care & ICU telemetry`,
   },
   {
-    name: $localize`Forest Health`,
+    name: $localize`:@@msg_forest_health_baa3cb:Forest Health`,
     hex: '#00796B',
-    description: $localize`General medicine & surgery`,
+    description: $localize`:@@msg_general_medicine_surgery_b9a5a5:General medicine & surgery`,
   },
   {
-    name: $localize`Amber Urgent`,
+    name: $localize`:@@msg_amber_urgent_195f37:Amber Urgent`,
     hex: '#EF6C00',
-    description: $localize`Urgent care & triage alerts`,
+    description: $localize`:@@msg_urgent_care_triage_alerts_b53f93:Urgent care & triage alerts`,
   },
   {
-    name: $localize`Royal Purple`,
+    name: $localize`:@@msg_royal_purple_47b24f:Royal Purple`,
     hex: '#7B1FA2',
-    description: $localize`Specialized inpatient units`,
+    description: $localize`:@@msg_specialized_inpatient_units_3942cb:Specialized inpatient units`,
   },
 ];
 
@@ -290,7 +290,7 @@ export class ThemeColorPickerDialogComponent {
    * @returns Localized ARIA label string.
    */
   getPaletteAriaLabel(palette: ClinicalPalette): string {
-    return $localize`Select ${palette.name} - ${palette.description} (${palette.hex})`;
+    return $localize`:@@msg_select_73aa8b:Select ${palette.name} - ${palette.description} (${palette.hex})`;
   }
 
   /**
@@ -336,8 +336,8 @@ export class ThemeColorPickerDialogComponent {
     const color = this.selectedColor();
     if (!isValidHex(color)) {
       this.snackBar.open(
-        $localize`Please specify a valid 6-digit hex color code`,
-        $localize`Close`,
+        $localize`:@@msg_please_specify_a_valid_6_1f72fe:Please specify a valid 6-digit hex color code`,
+        $localize`:@@msg_close_e8a138:Close`,
         {
           duration: 3000,
         },
@@ -345,9 +345,13 @@ export class ThemeColorPickerDialogComponent {
       return;
     }
     this.themeService.setSeedColor(color);
-    this.snackBar.open($localize`Theme color applied successfully`, $localize`OK`, {
-      duration: 2500,
-    });
+    this.snackBar.open(
+      $localize`:@@msg_theme_color_applied_successfully_1afe24:Theme color applied successfully`,
+      $localize`:@@msg_ok_66e67d:OK`,
+      {
+        duration: 2500,
+      },
+    );
     this.dialogRef.close({ applied: true, color });
   }
 
@@ -358,8 +362,8 @@ export class ThemeColorPickerDialogComponent {
     const color = this.selectedColor();
     if (!isValidHex(color)) {
       this.snackBar.open(
-        $localize`Please specify a valid 6-digit hex color code`,
-        $localize`Close`,
+        $localize`:@@msg_please_specify_a_valid_6_1f72fe:Please specify a valid 6-digit hex color code`,
+        $localize`:@@msg_close_e8a138:Close`,
         {
           duration: 3000,
         },
@@ -378,16 +382,20 @@ export class ThemeColorPickerDialogComponent {
         .subscribe({
           next: () => {
             this.isSaving.set(false);
-            this.snackBar.open($localize`Dashboard theme color saved permanently`, $localize`OK`, {
-              duration: 3000,
-            });
+            this.snackBar.open(
+              $localize`:@@msg_dashboard_theme_color_saved_permanently_5de088:Dashboard theme color saved permanently`,
+              $localize`:@@msg_ok_66e67d:OK`,
+              {
+                duration: 3000,
+              },
+            );
             this.dialogRef.close({ applied: true, saved: true, color });
           },
           error: () => {
             this.isSaving.set(false);
             this.snackBar.open(
-              $localize`Theme applied locally (dashboard sync failed)`,
-              $localize`OK`,
+              $localize`:@@msg_theme_applied_locally_dashboard_sync_76eb5f:Theme applied locally (dashboard sync failed)`,
+              $localize`:@@msg_ok_66e67d:OK`,
               {
                 duration: 3000,
               },

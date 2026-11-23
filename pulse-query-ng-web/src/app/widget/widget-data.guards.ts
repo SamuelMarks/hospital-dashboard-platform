@@ -3,8 +3,9 @@
  * (`TableDataSet`, `MetricData`, `ScalarData`, `ChartConfig`, `TypedWidgetConfig`).
  */
 
-import { TableDataSet } from '../shared/visualizations/viz-table/viz-table.component';
-import { MetricData } from '../shared/visualizations/viz-metric/viz-metric.component';
+import type { WidgetConfig as ApiWidgetConfig } from '../api-client';
+import { TableConfig, TableDataSet } from '../shared/visualizations/viz-table/viz-table.component';
+import { MetricConfig, MetricData } from '../shared/visualizations/viz-metric/viz-metric.component';
 import { ScalarData } from '../shared/visualizations/viz-scalar/viz-scalar.component';
 import {
   ChartConfig,
@@ -59,15 +60,49 @@ export interface TextWidgetConfig {
 export type TypedWidgetConfig = SqlWidgetConfig | HttpWidgetConfig | TextWidgetConfig;
 
 /**
+ * Safely reads a string property from a discriminated `ApiWidgetConfig` or plain record.
+ *
+ * @param config - Candidate widget configuration union or record.
+ * @param key - Property key name to read.
+ * @returns Trimmed/raw string value if `config[key]` is a string, otherwise `undefined`.
+ */
+export function readWidgetConfigString(
+  config: ApiWidgetConfig | Record<string, unknown> | null | undefined,
+  key: string,
+): string | undefined {
+  const rec = narrowRecordPayload(config);
+  if (!rec) {
+    return undefined;
+  }
+  const val = rec[key];
+  return typeof val === 'string' ? val : undefined;
+}
+
+/**
+ * Safely reads a boolean property from a discriminated `ApiWidgetConfig` or plain record.
+ *
+ * @param config - Candidate widget configuration union or record.
+ * @param key - Property key name to read.
+ * @returns Boolean coercion of `config[key]`.
+ */
+export function readWidgetConfigBoolean(
+  config: ApiWidgetConfig | Record<string, unknown> | null | undefined,
+  key: string,
+): boolean {
+  const rec = narrowRecordPayload(config);
+  return Boolean(rec?.[key]);
+}
+
+/**
  * Parses a raw widget configuration record into a strongly typed `SqlWidgetConfig`.
  *
- * @param config - Raw widget configuration record.
+ * @param config - Discriminated OpenAPI `WidgetConfig` or raw widget configuration record.
  * @returns Strongly typed `SqlWidgetConfig` value.
  */
 export function parseSqlWidgetConfig(
-  config: Record<string, unknown> | null | undefined,
+  config: ApiWidgetConfig | Record<string, unknown> | null | undefined,
 ): SqlWidgetConfig {
-  const safeConfig = config ?? {};
+  const safeConfig = narrowRecordPayload(config) ?? {};
   const rawProcessor = safeConfig['processor'];
   const rawPlaceholder = safeConfig['placeholder_text'];
   const rawTemplateId = safeConfig['template_id'];
@@ -94,15 +129,15 @@ export function parseSqlWidgetConfig(
  * Parses a raw widget `type` and `config` record into a strongly typed `TypedWidgetConfig` discriminated union.
  *
  * @param widgetType - Raw widget type string (`'SQL'`, `'HTTP'`, `'TEXT'`, or `'TEMPLATE'`).
- * @param config - Raw widget configuration record.
+ * @param config - Discriminated OpenAPI `WidgetConfig` or raw widget configuration record.
  * @returns Strongly typed `TypedWidgetConfig` union value.
  */
 export function parseTypedWidgetConfig(
   widgetType: string | null | undefined,
-  config: Record<string, unknown> | null | undefined,
+  config: ApiWidgetConfig | Record<string, unknown> | null | undefined,
 ): TypedWidgetConfig {
   const normalizedType = (widgetType || 'SQL').toUpperCase();
-  const safeConfig = config ?? {};
+  const safeConfig = narrowRecordPayload(config) ?? {};
 
   if (normalizedType === 'TEXT') {
     return {
@@ -164,17 +199,13 @@ export function extractExecutionErrorMessage(
 /**
  * Safely extracts the Markdown `content` string from a widget's configuration dictionary.
  *
- * @param config - Raw widget configuration dictionary.
+ * @param config - Discriminated OpenAPI `WidgetConfig` or raw widget configuration dictionary.
  * @returns Markdown string if present, or `undefined` otherwise.
  */
 export function extractMarkdownContent(
-  config: Record<string, unknown> | null | undefined,
+  config: ApiWidgetConfig | Record<string, unknown> | null | undefined,
 ): string | undefined {
-  if (!config) {
-    return undefined;
-  }
-  const content = config['content'];
-  return typeof content === 'string' ? content : undefined;
+  return readWidgetConfigString(config, 'content');
 }
 
 /**
@@ -266,25 +297,28 @@ export function parseScalarData(
 /**
  * Narrowing parser converting a raw widget configuration dictionary into a typed `ChartConfig`.
  *
- * @param config - Raw widget configuration dictionary or null/undefined.
+ * @param config - Discriminated OpenAPI `WidgetConfig` or raw widget configuration dictionary.
  * @returns Validated `ChartConfig` object.
  */
-export function parseChartConfig(config: Record<string, unknown> | null | undefined): ChartConfig {
-  if (!config) {
+export function parseChartConfig(
+  config: ApiWidgetConfig | Record<string, unknown> | null | undefined,
+): ChartConfig {
+  const rec = narrowRecordPayload(config);
+  if (!rec) {
     return {};
   }
   const parsed: ChartConfig = {};
-  if (typeof config['xKey'] === 'string') {
-    parsed.xKey = config['xKey'];
+  if (typeof rec['xKey'] === 'string') {
+    parsed.xKey = rec['xKey'];
   }
-  if (typeof config['yKey'] === 'string') {
-    parsed.yKey = config['yKey'];
+  if (typeof rec['yKey'] === 'string') {
+    parsed.yKey = rec['yKey'];
   }
-  if (typeof config['stackBy'] === 'string') {
-    parsed.stackBy = config['stackBy'];
+  if (typeof rec['stackBy'] === 'string') {
+    parsed.stackBy = rec['stackBy'];
   }
-  if (Array.isArray(config['referenceLines'])) {
-    const rawLines: unknown[] = config['referenceLines'];
+  if (Array.isArray(rec['referenceLines'])) {
+    const rawLines: unknown[] = rec['referenceLines'];
     const lines: ChartReferenceLine[] = [];
     for (const item of rawLines) {
       if (typeof item === 'object' && item !== null && 'y' in item && typeof item.y === 'number') {
@@ -307,4 +341,48 @@ export function parseChartConfig(config: Record<string, unknown> | null | undefi
     parsed.referenceLines = lines;
   }
   return parsed;
+}
+
+/**
+ * Narrowing parser extracting `TableConfig` threshold styling options from a widget configuration.
+ *
+ * @param config - Discriminated OpenAPI `WidgetConfig` or raw widget configuration dictionary.
+ * @returns Validated `TableConfig` object.
+ */
+export function parseTableConfig(
+  config: ApiWidgetConfig | Record<string, unknown> | null | undefined,
+): TableConfig {
+  const rec = narrowRecordPayload(config);
+  if (!rec) {
+    return {};
+  }
+  const out: TableConfig = {};
+  if (typeof rec['thresholdColumn'] === 'string') {
+    out.thresholdColumn = rec['thresholdColumn'];
+  }
+  const thresh = narrowRecordPayload(rec['thresholds']);
+  if (thresh) {
+    const tObj: { warning?: number; critical?: number } = {};
+    if (typeof thresh['warning'] === 'number') {
+      tObj.warning = thresh['warning'];
+    }
+    if (typeof thresh['critical'] === 'number') {
+      tObj.critical = thresh['critical'];
+    }
+    out.thresholds = tObj;
+  }
+  return out;
+}
+
+/**
+ * Narrowing parser extracting `MetricConfig` threshold styling options from a widget configuration.
+ *
+ * @param config - Discriminated OpenAPI `WidgetConfig` or raw widget configuration dictionary.
+ * @returns Validated `MetricConfig` object.
+ */
+export function parseMetricConfig(
+  config: ApiWidgetConfig | Record<string, unknown> | null | undefined,
+): MetricConfig {
+  const tableCfg = parseTableConfig(config);
+  return tableCfg.thresholds ? { thresholds: tableCfg.thresholds } : {};
 }

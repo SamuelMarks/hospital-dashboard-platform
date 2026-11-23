@@ -3,24 +3,33 @@
 from __future__ import annotations
 
 from enum import IntEnum
-from typing import Literal
-from uuid import UUID
+from typing import Literal, TYPE_CHECKING
 
 from sqlalchemy import and_, select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.models.dashboard import Dashboard, DashboardShare
-from app.models.user import User
+
+if TYPE_CHECKING:
+  from uuid import UUID
+  from app.models.user import User
+  from sqlalchemy.ext.asyncio import AsyncSession
 
 PermissionLevel = Literal["VIEW", "EDIT", "OWNER"]
 """Canonical literal union for dashboard RBAC permission levels."""
 
 
 class PermissionLevelEnum(IntEnum):
-  """Ordered numeric enumeration of dashboard permission levels (`VIEW < EDIT < OWNER`)."""
+  """
+  Ordered numeric enumeration of dashboard permission levels (`VIEW < EDIT < OWNER`).
+
+  Attributes:
+      VIEW (int): Read-only access to view and refresh dashboard widgets.
+      EDIT (int): Collaborator access to add, modify, reorder, and delete widgets.
+      OWNER (int): Full ownership access including dashboard deletion and share management.
+  """
 
   VIEW = 1
   EDIT = 2

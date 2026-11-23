@@ -1,5 +1,5 @@
 /**
- * Severity classification model for hospital bed occupancy alerts.
+ * Generated OpenAPI Multiplatform model definitions for PulseQuery.
  */
 @file:Suppress(
     "REDUNDANT_CALL_OF_CONVERSION_METHOD",
@@ -18,53 +18,52 @@ import kotlinx.serialization.Serializable
 
 /**
  * Severity classification for bed occupancy alerts.
- *
- * @property value Wire string representation of the severity level.
+ * @property value Wire string representation of [AlertSeverity].
  */
 @Serializable
-enum class AlertSeverity(/** Wire string representation. */ val value: kotlin.String) {
+enum class AlertSeverity(/** Wire string representation of [AlertSeverity]. */ val value: kotlin.String) {
 
-    /** Informational occupancy alert level. */
+    /** Serialized [AlertSeverity] constant for `"INFO"`. */
     @SerialName(value = "INFO")
     INFO("INFO"),
 
-    /** Warning occupancy alert level approaching capacity threshold. */
+    /** Serialized [AlertSeverity] constant for `"WARNING"`. */
     @SerialName(value = "WARNING")
     WARNING("WARNING"),
 
-    /** Critical occupancy alert level exceeding capacity threshold. */
+    /** Serialized [AlertSeverity] constant for `"CRITICAL"`. */
     @SerialName(value = "CRITICAL")
     CRITICAL("CRITICAL");
 
     /**
      * Returns the wire string representation of this [AlertSeverity].
      *
-     * @return Wire value string.
+     * @return Wire value string defined in the OpenAPI schema.
      */
     override fun toString(): kotlin.String = value
 
     /**
-     * Companion encoding and decoding utilities for [AlertSeverity].
+     * Companion encoding and case-insensitive decoding helpers for [AlertSeverity].
      */
     companion object {
         /**
-         * Converts the provided [data] to a [String] on success, null otherwise.
+         * Converts [data] to its wire string representation, or `null` when [data] is `null`.
          *
-         * @property data Candidate [AlertSeverity] instance.
-         * @return Wire string or null.
+         * @param data Optional [AlertSeverity] instance to encode.
+         * @return Wire string or `null`.
          */
-        fun encode(data: AlertSeverity?): kotlin.String? = data?.value
+        fun encode(data: AlertSeverity?): kotlin.String? = data?.toString()
 
         /**
-         * Returns a valid [AlertSeverity] for [data], null otherwise.
+         * Parses [data] into a matching [AlertSeverity] constant, or `null` if unrecognized.
          *
-         * @property data Raw wire string or enum representation.
-         * @return Matching [AlertSeverity] or null.
+         * @param data Raw wire string representation.
+         * @return Matching [AlertSeverity] entry or `null`.
          */
         fun decode(data: kotlin.String?): AlertSeverity? = data?.let { raw ->
             val normalizedData = raw.lowercase()
             entries.firstOrNull { entry ->
-                raw == entry.value || normalizedData == entry.value.lowercase()
+                raw == entry.toString() || normalizedData == entry.toString().lowercase()
             }
         }
     }

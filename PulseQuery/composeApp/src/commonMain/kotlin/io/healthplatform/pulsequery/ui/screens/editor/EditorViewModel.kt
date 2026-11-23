@@ -17,7 +17,7 @@ import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.error.UiMessage
 import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
 import io.healthplatform.pulsequery.network.QueryCartRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,31 +71,21 @@ data class SaveQueryCommand(
  * ViewModel managing state and operations for the SQL Editor screen.
  *
  * @property scope Coroutine scope used for asynchronous API calls.
- * @property aiApi Optional explicit [AiApi] client for executing ad-hoc SQL preview queries.
+ * @property dependencies Constructor-injected [AppDependencies] container providing APIs and query cart repository.
+ * @property aiApi [AiApi] client for executing ad-hoc SQL preview queries.
  * @property queryCartRepository Repository for staging SQL queries to the cart.
- * @property dashboardsApi Optional explicit [DashboardsApi] client for widget persistence.
- * @property templatesApi Optional explicit [TemplatesApi] client for template registration.
+ * @property dashboardsApi [DashboardsApi] client for widget persistence.
+ * @property templatesApi [TemplatesApi] client for template registration.
  */
 class EditorViewModel(
     private val scope: CoroutineScope,
-    private val aiApi: AiApi? = null,
-    private val queryCartRepository: QueryCartRepository = AppContainer.queryCartRepository,
-    private val dashboardsApi: DashboardsApi? = null,
-    private val templatesApi: TemplatesApi? = null
+    private val dependencies: AppDependencies,
+    private val aiApi: AiApi = dependencies.aiApi,
+    private val queryCartRepository: QueryCartRepository = dependencies.queryCartRepository,
+    private val dashboardsApi: DashboardsApi = dependencies.dashboardsApi,
+    private val templatesApi: TemplatesApi = dependencies.templatesApi
 ) {
-    /** Current ai api property. */
-    private val currentAiApi: AiApi
-        get() = aiApi ?: AppContainer.aiApi
-
-    /** Current dashboards api property. */
-    private val currentDashboardsApi: DashboardsApi
-        get() = dashboardsApi ?: AppContainer.dashboardsApi
-
-    /** Current templates api property. */
-    private val currentTemplatesApi: TemplatesApi
-        get() = templatesApi ?: AppContainer.templatesApi
-
-    /** State property. */
+    /** Backing mutable state flow holding the active [EditorUiState]. */
     private val _state = MutableStateFlow(EditorUiState())
 
     /** Reactive [StateFlow] of the current [EditorUiState]. */
@@ -121,7 +111,7 @@ class EditorViewModel(
             _state.update { it.copy(isLoading = true, errorMessage = null, result = null) }
             runResultPulseAsync {
                 val req = SQLExecutionRequest(sql = currentSql, maxRows = 50)
-                currentAiApi.executeSqlPreviewApiV1AiExecutePost(req)
+                aiApi.executeSqlPreviewApiV1AiExecutePost(req)
             }.fold(
                 onSuccess = { res ->
                     _state.update { it.copy(result = res, isLoading = false, errorMessage = null) }
@@ -157,7 +147,7 @@ class EditorViewModel(
      */
     suspend fun loadAvailableDashboards(): Result<List<DashboardResponse>> {
         return runResultPulseAsync {
-            currentDashboardsApi.listDashboardsApiV1DashboardsGet()
+            dashboardsApi.listDashboardsApiV1DashboardsGet()
         }
     }
 
@@ -175,7 +165,7 @@ class EditorViewModel(
                     visualization = command.visualization,
                     config = SqlConfig(query = command.sql)
                 )
-                currentDashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost(
+                dashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost(
                     command.dashboardId,
                     widgetIn
                 ).map { command.widgetSuccessMessage }
@@ -186,7 +176,7 @@ class EditorViewModel(
                     category = command.category.trim().ifBlank { "Clinical" },
                     description = command.description.trim()
                 )
-                currentTemplatesApi.createTemplateApiV1TemplatesPost(templateCreate).map {
+                templatesApi.createTemplateApiV1TemplatesPost(templateCreate).map {
                     command.templateSuccessMessage
                 }
             }

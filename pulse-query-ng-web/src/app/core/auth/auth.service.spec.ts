@@ -148,7 +148,10 @@ describe('AuthService', () => {
         expect(res).toEqual(rotatedToken);
       });
 
-      expect(mockApiClient.refreshAccessTokenApiV1AuthRefreshPost).toHaveBeenCalledWith({});
+      expect(mockApiClient.refreshAccessTokenApiV1AuthRefreshPost).toHaveBeenCalledWith(
+        undefined,
+        {},
+      );
       expect(service.getToken()).toBe('new-acc');
       expect(safeStorage.getItem('pulse_auth_token')).toBeNull();
       expect(safeStorage.getItem('pulse_refresh_token')).toBeNull();
@@ -189,7 +192,10 @@ describe('AuthService', () => {
           error: () => {
             expect(service.getToken()).toBeNull();
             expect(service.canAttemptRefresh()).toBe(false);
-            expect(mockApiClient.revokeSessionApiV1AuthRevokePost).toHaveBeenCalledWith({});
+            expect(mockApiClient.revokeSessionApiV1AuthRevokePost).toHaveBeenCalledWith(
+              undefined,
+              {},
+            );
             expect(mockRouter.navigate).toHaveBeenCalledWith(['/login']);
             done();
           },
@@ -206,7 +212,7 @@ describe('AuthService', () => {
 
       expect(service.getToken()).toBeNull();
       expect(service.currentUser()).toBeNull();
-      expect(mockApiClient.revokeSessionApiV1AuthRevokePost).toHaveBeenCalledWith({});
+      expect(mockApiClient.revokeSessionApiV1AuthRevokePost).toHaveBeenCalledWith(undefined, {});
       expect(mockRouter.navigate).toHaveBeenCalledWith(['/login']);
     });
 
@@ -257,7 +263,10 @@ describe('AuthService', () => {
 
       await service.initialize();
 
-      expect(mockApiClient.refreshAccessTokenApiV1AuthRefreshPost).toHaveBeenCalledWith({});
+      expect(mockApiClient.refreshAccessTokenApiV1AuthRefreshPost).toHaveBeenCalledWith(
+        undefined,
+        {},
+      );
       expect(service.getToken()).toBe('cookie-restored-jwt');
       expect(service.currentUser()).toEqual(mockUser);
     });

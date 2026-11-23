@@ -11,14 +11,12 @@ from __future__ import annotations
 import logging
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import _is_filesystem_path
 from app.core.result import AppResult, Err, Ok, unwrap_or_raise_http
 from app.database.unit_of_work import UnitOfWork
 from app.models.admin_setting import AdminSetting
 from app.schemas.admin import AdminSettingsResponse, AdminSettingsUpdateRequest
-from app.schemas.json_types import JsonValue
 from app.services.llm.discovery import (
   OLLAMA_CHOICE_MODEL_ALIASES,
   _parse_configured_model_entry,
@@ -26,6 +24,11 @@ from app.services.llm.discovery import (
   resolve_ollama_model_alias,
 )
 from app.services.llm_client import llm_client
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonValue
+  from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 

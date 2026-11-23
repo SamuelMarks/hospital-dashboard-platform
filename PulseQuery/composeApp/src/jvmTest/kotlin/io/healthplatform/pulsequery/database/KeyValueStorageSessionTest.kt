@@ -16,12 +16,12 @@ import kotlin.test.assertNull
  */
 class KeyValueStorageSessionTest {
 
-    /** Database property. */
+    /** Tracks database (`PulseQueryDatabase`) for `KeyValueStorageSessionTest`. */
     private lateinit var database: PulseQueryDatabase
-    /** Storage property. */
+    /** Tracks storage (`KeyValueStorage`) for `KeyValueStorageSessionTest`. */
     private lateinit var storage: KeyValueStorage
 
-    /** Executes setup. */
+    /** Initializes isolated test state and mock dependencies before each `KeyValueStorageSessionTest` case. */
     @BeforeTest
     fun setup() {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
@@ -32,7 +32,7 @@ class KeyValueStorageSessionTest {
         AppContainer.keyValueStorage = storage
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `KeyValueStorageSessionTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()

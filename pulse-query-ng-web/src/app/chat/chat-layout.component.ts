@@ -187,8 +187,9 @@ export class ChatLayoutComponent implements OnInit {
       else older.push(c);
     });
     const groups = [];
-    if (today.length) groups.push({ label: $localize`Today`, items: today });
-    if (older.length) groups.push({ label: $localize`Previous`, items: older });
+    if (today.length) groups.push({ label: $localize`:@@msg_today_9ac139:Today`, items: today });
+    if (older.length)
+      groups.push({ label: $localize`:@@msg_previous_ce065e:Previous`, items: older });
     return groups;
   });
 
@@ -225,7 +226,7 @@ export class ChatLayoutComponent implements OnInit {
    * @returns Localized ARIA label string.
    */
   getOptionsAriaLabel(chat: ConversationResponse): string {
-    return $localize`Conversation options for ${chat.title}`;
+    return $localize`:@@msg_conversation_options_for_db1551:Conversation options for ${chat.title}`;
   }
 
   /**
@@ -237,9 +238,9 @@ export class ChatLayoutComponent implements OnInit {
     this.dialog
       .open(PromptDialogComponent, {
         data: {
-          title: $localize`Rename Conversation`,
+          title: $localize`:@@msg_rename_conversation_2b12e8:Rename Conversation`,
           value: chat.title || '',
-          label: $localize`Topic Title`,
+          label: $localize`:@@msg_topic_title_641f2c:Topic Title`,
         },
       })
       .afterClosed()
@@ -259,10 +260,10 @@ export class ChatLayoutComponent implements OnInit {
     this.dialog
       .open(ConfirmDialogComponent, {
         data: {
-          title: $localize`Delete Chat`,
-          message: $localize`Permanently delete "${chat.title}"?`,
+          title: $localize`:@@msg_delete_chat_430834:Delete Chat`,
+          message: $localize`:@@msg_permanently_delete_4147a7:Permanently delete "${chat.title}"?`,
           isDestructive: true,
-          confirmJson: $localize`Delete`,
+          confirmJson: $localize`:@@msg_delete_f72c64:Delete`,
         },
       })
       .afterClosed()

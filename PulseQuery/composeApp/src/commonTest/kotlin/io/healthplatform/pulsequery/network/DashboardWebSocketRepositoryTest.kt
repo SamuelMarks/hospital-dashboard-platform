@@ -31,14 +31,14 @@ import kotlin.test.assertTrue
  */
 class DashboardWebSocketRepositoryTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `DashboardWebSocketRepositoryTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `DashboardWebSocketRepositoryTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()

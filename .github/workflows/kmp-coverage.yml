@@ -20,10 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
-          java-version: "17"
+          java-version: "21"
           distribution: "temurin"
           cache: gradle
 
@@ -31,4 +31,4 @@ jobs:
         run: chmod +x gradlew
 
       - name: Verify Lint, Docs, and 100% Coverage
-        run: ./gradlew detekt ktlintCheck dokkaGenerate koverVerify
+        run: xvfb-run -a ./gradlew detekt ktlintCheck dokkaGenerate koverVerify

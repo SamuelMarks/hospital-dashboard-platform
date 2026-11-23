@@ -38,7 +38,21 @@ _USE_CASE_INDEX: dict[str, int] = {
 
 
 class TpuTrainingConfigDict(TypedDict):
-  """Typed dictionary describing a JAX LoRA training configuration and convergence summary."""
+  """
+  Typed dictionary describing a JAX LoRA training configuration and convergence summary.
+
+  Attributes:
+      base_model (str): Foundation model identifier adapted with LoRA.
+      framework (str): JAX training framework descriptor.
+      tpu_topology (str): Target Cloud TPU slice topology.
+      per_device_batch_size (int): Training examples processed per TPU device step.
+      learning_rate (float): AdamW/SGD step size applied to LoRA factors.
+      lora_rank (int): Low-rank bottleneck dimension `r`.
+      differential_privacy_epsilon (float | None): Optional DP-SGD privacy budget epsilon.
+      dataset_examples (int): Number of instruction-tuning examples in the curriculum.
+      initial_loss (float): Pre-training regularized MSE loss.
+      final_loss (float): Converged post-training regularized MSE loss.
+  """
 
   base_model: str
   framework: str
@@ -53,7 +67,17 @@ class TpuTrainingConfigDict(TypedDict):
 
 
 class LiteRtExportManifestDict(TypedDict):
-  """Typed dictionary describing an exported LiteRT On-Device ML (ODML) model artifact."""
+  """
+  Typed dictionary describing an exported LiteRT On-Device ML (ODML) model artifact.
+
+  Attributes:
+      model_id (str): Canonical LiteRT model identifier.
+      quantization (str): Weight quantization format (e.g., `'int4_awq'`).
+      target_platforms (list[str]): Supported on-device runtime targets.
+      artifact_filename (str): Filename of the serialized `.litertlm` binary bundle.
+      sha256_checksum (str): Hex-encoded SHA-256 digest of the exported `.litertlm` file.
+      hot_load_compatible (bool): True when dynamically loadable without app recompilation.
+  """
 
   model_id: str
   quantization: str
@@ -312,7 +336,21 @@ def export_litert_manifest(
 
 
 class MaxTextTpuJobSpecDict(TypedDict):
-  """Typed dictionary describing a JAX MaxText TPU training & inference job specification."""
+  """
+  Typed dictionary describing a JAX MaxText TPU training & inference job specification.
+
+  Attributes:
+      run_name (str): Unique MaxText training run identifier.
+      base_model_family (str): Foundation model family (`gemma4:26b`, `medgemma`, `vaultgemma`).
+      maxtext_mesh_axes (list[str]): JAX logical device mesh axis names (`data`, `fsdp`, `tensor`).
+      ici_fsdp_parallelism (int): Intra-chip interconnect FSDP sharding degree.
+      ici_tensor_parallelism (int): Intra-chip interconnect tensor-parallel sharding degree.
+      tpu_accelerator_slice (str): Target Google Cloud TFRC TPU slice topology.
+      use_tfrc_spot (bool): True when scheduled on preemptible TFRC spot capacity.
+      lora_rank (int): Low-rank adapter bottleneck dimension `r`.
+      dp_epsilon (float | None): Optional DP-SGD differential privacy budget epsilon.
+      keras_eval_harness_enabled (bool): True when the Keras 3 / JAX benchmark harness runs post-epoch.
+  """
 
   run_name: str
   base_model_family: str

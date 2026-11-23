@@ -8,9 +8,8 @@ through typed `AppResult` boundary helpers.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 import logging
-from typing import Annotated, Literal
+from typing import Annotated, Literal, TYPE_CHECKING
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
@@ -21,17 +20,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api import deps
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.database.postgres import get_db
-from app.models.user import User
 from app.schemas.json_types import JsonObject, JsonValue
 from app.services.dashboard_service import dashboard_service
 from app.services.ws_manager import CollaboratorMetadataDict, ws_manager
+
+if TYPE_CHECKING:
+  from app.models.user import User
+  from collections.abc import Mapping
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
 class WsLayoutUpdatedMessage(BaseModel):
-  """WebSocket client message broadcasting a dashboard grid layout change."""
+  """
+  WebSocket client message broadcasting a dashboard grid layout change.
+
+  Attributes:
+      type (Literal["LAYOUT_UPDATED"]): Discriminator event type literal.
+      items (list[JsonObject]): Updated widget layout coordinate payloads.
+  """
 
   model_config = ConfigDict(extra="allow")
 
@@ -40,7 +48,13 @@ class WsLayoutUpdatedMessage(BaseModel):
 
 
 class WsWidgetUpdatedMessage(BaseModel):
-  """WebSocket client message broadcasting a widget create, update, reload, or delete event."""
+  """
+  WebSocket client message broadcasting a widget create, update, reload, or delete event.
+
+  Attributes:
+      type (Literal["WIDGET_UPDATED", "WIDGET_RELOAD", "WIDGET_CREATED", "WIDGET_DELETED"]): Discriminator event type literal.
+      widget_id (str | None): Optional target widget UUID string.
+  """
 
   model_config = ConfigDict(extra="allow")
 
@@ -49,7 +63,14 @@ class WsWidgetUpdatedMessage(BaseModel):
 
 
 class WsCursorMovedMessage(BaseModel):
-  """WebSocket client message broadcasting a collaborator cursor position update."""
+  """
+  WebSocket client message broadcasting a collaborator cursor position update.
+
+  Attributes:
+      type (Literal["CURSOR_MOVED"]): Discriminator event type literal.
+      x (float): Normalized horizontal cursor coordinate.
+      y (float): Normalized vertical cursor coordinate.
+  """
 
   model_config = ConfigDict(extra="allow")
 
@@ -59,7 +80,13 @@ class WsCursorMovedMessage(BaseModel):
 
 
 class WsPingMessage(BaseModel):
-  """WebSocket client heartbeat or generic typed collaboration event message."""
+  """
+  WebSocket client heartbeat or generic typed collaboration event message.
+
+  Attributes:
+      type (str): Collaboration message type identifier.
+      event (str | None): Optional secondary event sub-type label.
+  """
 
   model_config = ConfigDict(extra="allow")
 

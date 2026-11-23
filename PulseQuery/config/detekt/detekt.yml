@@ -101,6 +101,16 @@ style:
   UnusedPrivateMember:
     active: true
     ignoreAnnotated: ['Preview']
+  ForbiddenMethodCall:
+    active: true
+    methods:
+      - 'kotlin.runCatching'
+      - 'kotlin.Result.getOrThrow'
+      - 'kotlin.require'
+      - 'kotlin.requireNotNull'
+      - 'kotlin.check'
+      - 'kotlin.checkNotNull'
+      - 'kotlin.error'
 
 naming:
   active: true
@@ -131,6 +141,10 @@ potential-bugs:
     active: true
   UnsafeCast:
     active: true
+  IgnoredReturnValue:
+    active: true
+    returnValueTypes:
+      - 'kotlin.Result'
 
 comments:
   active: true

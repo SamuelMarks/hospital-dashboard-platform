@@ -20,14 +20,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.stringResource
+import pulsequery.composeapp.generated.resources.Res
+import pulsequery.composeapp.generated.resources.a11y_metric_card_fmt
 
 /**
  * Formats a metric numeric value, omitting trailing `.0` decimals for whole numbers.
  *
  * @param value Raw floating-point metric value.
  * @return Formatted metric string for display.
- *
- * @param ue Ue input.
  */
 internal fun formatMetricValue(value: Float): String {
     return if (value % 1.0f == 0.0f) {
@@ -38,7 +39,7 @@ internal fun formatMetricValue(value: Float): String {
 }
 
 /**
- * Constructs the accessibility content description for a primary KPI metric card.
+ * Constructs a fallback English accessibility content description for non-Composable unit tests.
  *
  * @param label Metric title label.
  * @param formattedValue Formatted numeric value string.
@@ -63,7 +64,7 @@ fun MetricCard(
 
     val primary = data.first()
     val valueFormatted = formatMetricValue(primary.second)
-    val metricDescription = buildMetricAccessibilityDescription(primary.first, valueFormatted)
+    val metricDescription = stringResource(Res.string.a11y_metric_card_fmt, primary.first, valueFormatted)
 
     Column(
         modifier = modifier

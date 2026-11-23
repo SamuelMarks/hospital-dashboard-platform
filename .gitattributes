@@ -1,0 +1,7 @@
+# Shell scripts must use POSIX LF line endings
+*.sh text eol=lf
+PulseQuery/gradlew text eol=lf
+
+# Windows batch scripts must use CRLF line endings for cmd.exe byte-offset seeking
+*.cmd text eol=crlf
+*.bat text eol=crlf

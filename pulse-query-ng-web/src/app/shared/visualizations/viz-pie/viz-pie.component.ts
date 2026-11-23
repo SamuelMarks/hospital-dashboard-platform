@@ -91,7 +91,7 @@ export interface PieSlice {
         position: absolute;
         right: 10px;
         top: 10px;
-        font-size: 11px;
+        font-size: 12px;
         background: var(--sys-surface);
         padding: 8px;
         border-radius: 4px;
@@ -165,6 +165,14 @@ export class VizPieComponent {
   /** Signal tracking the label of the currently hovered or focused slice. */
   readonly activeSlice = signal<string | null>(null);
 
+  /** Whether the accessible tabular data summary is expanded visibly. */
+  readonly showDataTable = signal<boolean>(false);
+
+  /** Toggles visibility of the accessible tabular data summary. */
+  toggleDataTable(): void {
+    this.showDataTable.update((open) => !open);
+  }
+
   /** Reactive signal storing the active hexadecimal color palette for slices. */
   readonly palette = signal<string[]>(['#1976d2', '#42a5f5', '#64b5f6']);
 
@@ -207,7 +215,7 @@ export class VizPieComponent {
   /** Accessibility Label. */
   readonly accessibilityLabel = computed(() => {
     const s = this.slices();
-    return $localize`Pie chart with ${s.length} slices. Use tab to navigate legend items for details.`;
+    return $localize`:@@msg_pie_chart_with_b351de:Pie chart with ${s.length} slices. Use tab to navigate legend items for details.`;
   });
 
   /** Computed SVG pie slices derived from `dataSet`, `config`, and `palette`. */

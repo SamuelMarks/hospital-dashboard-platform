@@ -32,7 +32,7 @@ import kotlin.test.assertTrue
  */
 class NetworkHealthRepositoryTest {
 
-    /** Healthy system response json property. */
+    /** Canned JSON payload fixture representing healthy system response json. */
     private val healthySystemResponseJson = """
         {
           "overall_status": "healthy",
@@ -52,6 +52,12 @@ class NetworkHealthRepositoryTest {
             "missing_files": [],
             "row_counts": { "hospital_data": 100 }
           },
+          "datasets": {
+            "has_default_data": true,
+            "fallback_generated": false,
+            "missing_files": [],
+            "row_counts": { "hospital_data": 100 }
+          },
           "templates": {
             "templates_loaded": 10,
             "has_templates": true,
@@ -66,7 +72,7 @@ class NetworkHealthRepositoryTest {
         }
     """.trimIndent()
 
-    /** Degraded database response json property. */
+    /** Canned JSON payload fixture representing degraded database response json. */
     private val degradedDatabaseResponseJson = """
         {
           "overall_status": "critical",
@@ -80,6 +86,12 @@ class NetworkHealthRepositoryTest {
             "error": "DuckDB lock error"
           },
           "data": {
+            "has_default_data": false,
+            "fallback_generated": false,
+            "missing_files": ["hospital_data.csv"],
+            "row_counts": {}
+          },
+          "datasets": {
             "has_default_data": false,
             "fallback_generated": false,
             "missing_files": ["hospital_data.csv"],
@@ -102,8 +114,8 @@ class NetworkHealthRepositoryTest {
     /**
      * Executes configure mock engine.
      *
-     * @param statusCode Status code input.
-     * @param responseJson Response json input.
+     * @param statusCode Optional HTTP status override (`HttpStatusCode`) injected into mock responses.
+     * @param responseJson Target response json (`argument`) supplied to this operation.
      */
     private fun configureMockEngine(
         statusCode: HttpStatusCode = HttpStatusCode.OK,
@@ -133,7 +145,7 @@ class NetworkHealthRepositoryTest {
         AppContainer.setHttpClientForTest(client)
     }
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `NetworkHealthRepositoryTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.currentBaseUrl = "http://localhost"

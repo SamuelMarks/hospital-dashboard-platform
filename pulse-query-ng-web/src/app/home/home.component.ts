@@ -193,7 +193,7 @@ export class HomeComponent implements OnInit {
    * @returns Localized ARIA label string.
    */
   getDashboardOptionsAriaLabel(dash: DashboardResponse): string {
-    return $localize`Options for ${dash.name}`;
+    return $localize`:@@msg_options_for_3995a7:Options for ${dash.name}`;
   }
 
   /** Fetches the list of dashboards from the backend API. */
@@ -207,7 +207,11 @@ export class HomeComponent implements OnInit {
         error: (err) => {
           console.error(err);
           this.snackBar
-            .open($localize`Failed to load dashboards`, $localize`Retry`, { duration: 5000 })
+            .open(
+              $localize`:@@msg_failed_to_load_dashboards_7b1e87:Failed to load dashboards`,
+              $localize`:@@msg_retry_f7325c:Retry`,
+              { duration: 5000 },
+            )
             .onAction()
             .subscribe(() => this.loadDashboards());
         },
@@ -238,13 +242,20 @@ export class HomeComponent implements OnInit {
         next: (newDash) => {
           this.dashboards.update((curr) => [newDash, ...curr]);
           this.router.navigate(['/dashboard', newDash.id]);
-          this.snackBar.open($localize`Default dashboard created.`, $localize`Close`, {
-            duration: 3000,
-          });
+          this.snackBar.open(
+            $localize`:@@msg_default_dashboard_created_57eebd:Default dashboard created.`,
+            $localize`:@@msg_close_e8a138:Close`,
+            {
+              duration: 3000,
+            },
+          );
         },
         error: (err) => {
           console.error(err);
-          this.snackBar.open($localize`Failed to restore defaults.`, $localize`Close`);
+          this.snackBar.open(
+            $localize`:@@msg_failed_to_restore_defaults_5cab23:Failed to restore defaults.`,
+            $localize`:@@msg_close_e8a138:Close`,
+          );
         },
       });
   }
@@ -258,9 +269,9 @@ export class HomeComponent implements OnInit {
     this.dialog
       .open(PromptDialogComponent, {
         data: {
-          title: $localize`Rename Dashboard`,
+          title: $localize`:@@msg_rename_dashboard_15c4ec:Rename Dashboard`,
           value: dash.name,
-          label: $localize`Name`,
+          label: $localize`:@@msg_name_13fded:Name`,
         },
       })
       .afterClosed()
@@ -278,9 +289,13 @@ export class HomeComponent implements OnInit {
                 this.dashboards.update((items) =>
                   items.map((d) => (d.id === dash.id ? { ...d, name: originalName } : d)),
                 );
-                this.snackBar.open($localize`Rename failed. Reverted.`, $localize`Close`, {
-                  duration: 5000,
-                });
+                this.snackBar.open(
+                  $localize`:@@msg_rename_failed_reverted_bcbfde:Rename failed. Reverted.`,
+                  $localize`:@@msg_close_e8a138:Close`,
+                  {
+                    duration: 5000,
+                  },
+                );
               },
             });
         }
@@ -296,13 +311,21 @@ export class HomeComponent implements OnInit {
     this.dashboardsApi.cloneDashboardApiV1DashboardsDashboardIdClonePost(dash.id).subscribe({
       next: (clonedDash) => {
         this.dashboards.update((curr) => [...curr, clonedDash]);
-        this.snackBar.open($localize`Cloned "${dash.name}" successfully`, $localize`Close`, {
-          duration: 3000,
-        });
+        this.snackBar.open(
+          $localize`:@@msg_cloned_ef2109:Cloned "${dash.name}" successfully`,
+          $localize`:@@msg_close_e8a138:Close`,
+          {
+            duration: 3000,
+          },
+        );
       },
       error: (err) => {
         console.error(err);
-        this.snackBar.open($localize`Failed to clone.`, $localize`Close`, { duration: 5000 });
+        this.snackBar.open(
+          $localize`:@@msg_failed_to_clone_21e2f5:Failed to clone.`,
+          $localize`:@@msg_close_e8a138:Close`,
+          { duration: 5000 },
+        );
       },
     });
   }
@@ -316,8 +339,8 @@ export class HomeComponent implements OnInit {
     this.dialog
       .open(ConfirmDialogComponent, {
         data: {
-          title: $localize`Delete Dashboard`,
-          message: $localize`Permanently delete "${dash.name}"?`,
+          title: $localize`:@@msg_delete_dashboard_510bcf:Delete Dashboard`,
+          message: $localize`:@@msg_permanently_delete_8a7731:Permanently delete "${dash.name}"?`,
           isDestructive: true,
         },
       })
@@ -330,9 +353,13 @@ export class HomeComponent implements OnInit {
             error: (err) => {
               console.error(err);
               this.dashboards.set(originalList);
-              this.snackBar.open($localize`Failed to delete. Restored item.`, $localize`Close`, {
-                duration: 5000,
-              });
+              this.snackBar.open(
+                $localize`:@@msg_failed_to_delete_restored_item_860c58:Failed to delete. Restored item.`,
+                $localize`:@@msg_close_e8a138:Close`,
+                {
+                  duration: 5000,
+                },
+              );
             },
           });
         }

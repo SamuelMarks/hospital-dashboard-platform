@@ -16,7 +16,7 @@ import org.w3c.files.BlobPropertyBag
  * Represents the Kotlin/JS execution platform environment metadata.
  */
 class JsPlatform : Platform {
-    /** Name property. */
+    /** Human-readable host OS and runtime version identifier. */
     override val name: String = "Web with Kotlin/JS"
 }
 

@@ -4,6 +4,8 @@ import json
 import logging
 from pathlib import Path
 
+from app.core.optimization_i18n import OPTIMIZATION_I18N_MESSAGES
+
 logger = logging.getLogger(__name__)
 
 # A simple fallback dictionary if no files are loaded
@@ -93,7 +95,9 @@ class Translator:
     Args:
         locales_dir (str | None): Optional directory path containing `*.json` locale files.
     """
-    self.messages: dict[str, dict[str, str]] = {k: dict(v) for k, v in _FALLBACK_MESSAGES.items()}
+    self.messages: dict[str, dict[str, str]] = {
+      lang: {**base_msgs, **OPTIMIZATION_I18N_MESSAGES.get(lang, {})} for lang, base_msgs in _FALLBACK_MESSAGES.items()
+    }
     if locales_dir:
       self.load_locales(locales_dir)
 
@@ -114,7 +118,7 @@ class Translator:
             if lang not in self.messages:
               self.messages[lang] = {}
             self.messages[lang].update(data)
-        except Exception as exc:
+        except (OSError, json.JSONDecodeError, ValueError, TypeError) as exc:
           logger.warning(f"Failed to load locale file {f}: {exc}")
 
   def get_message(self, lang: str, key: str, default: str | None = None) -> str:
@@ -155,3 +159,44 @@ def get_translated_message(accept_language: str | None, key: str, default: str |
     lang = accept_language.split(",")[0].split(";")[0].strip().split("-")[0].lower()
 
   return translator.get_message(lang, key, default)
+
+
+def resolve_accept_language(
+  accept_language_header: str | None,
+  user_preference: str | None = None,
+) -> str:
+  """
+  Resolves the effective locale string from an incoming `Accept-Language` header or user preference.
+
+  Args:
+      accept_language_header (str | None): Raw HTTP `Accept-Language` header value.
+      user_preference (str | None): Optional stored user `language_preference` fallback.
+
+  Returns:
+      str: Non-empty locale string (defaults to `'en'`).
+  """
+  if accept_language_header and accept_language_header.strip():
+    return accept_language_header.strip()
+  if user_preference and user_preference.strip():
+    return user_preference.strip()
+  return "en"
+
+
+def format_translated_message(
+  accept_language: str | None,
+  key: str,
+  **kwargs: str | int | float,
+) -> str:
+  """
+  Resolves a localized template from `Accept-Language` (`en`, `es`, `fr`) and interpolates `kwargs`.
+
+  Args:
+      accept_language (str | None): Raw HTTP `Accept-Language` header or ISO language code.
+      key (str): Canonical translation template key.
+      **kwargs (str | int | float): Named format arguments interpolated into the template.
+
+  Returns:
+      str: Localized and formatted string.
+  """
+  template = get_translated_message(accept_language, key)
+  return template.format(**kwargs) if kwargs else template

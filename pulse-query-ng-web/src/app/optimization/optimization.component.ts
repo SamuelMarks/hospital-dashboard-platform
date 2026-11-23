@@ -6,6 +6,7 @@
  */
 
 import { Component, computed, inject, linkedSignal, OnInit, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { FormField, FormRoot, form, required } from '@angular/forms/signals';
 import { MatButtonModule } from '@angular/material/button';
@@ -22,10 +23,14 @@ import { OptimizationQuickActionsBarComponent } from './optimization-quick-actio
 import { OptimizationSessionSidebarComponent } from './optimization-session-sidebar.component';
 import { OptimizationSurveyFormComponent } from './optimization-survey-form.component';
 import {
+  InstitutionId,
   isOptimizationUseCase,
+  OptimizationModelId,
   OptimizationStore,
   OptimizationUseCase,
   QuickActionType,
+  toInstitutionId,
+  toOptimizationModelId,
 } from './optimization.store';
 
 /** Reactive Signal Form model for the qualitative & quantitative UX evaluation survey. */
@@ -71,6 +76,26 @@ export class OptimizationComponent implements OnInit {
   readonly store = inject(OptimizationStore);
   /** Injected activated route for reading optional `prompt` or `useCase` query params. */
   private readonly route = inject(ActivatedRoute);
+  /** Injected DOM document for WAI-ARIA roving tab focus management. */
+  private readonly doc = inject(DOCUMENT);
+
+  /** Forward cyclic tab transition map for `ArrowRight` WAI-ARIA navigation. */
+  private static readonly NEXT_USE_CASE: Readonly<
+    Record<OptimizationUseCase, OptimizationUseCase>
+  > = {
+    service_unit: 'surgical_scheduling',
+    surgical_scheduling: 'staffing_optimization',
+    staffing_optimization: 'service_unit',
+  };
+
+  /** Backward cyclic tab transition map for `ArrowLeft` WAI-ARIA navigation. */
+  private static readonly PREV_USE_CASE: Readonly<
+    Record<OptimizationUseCase, OptimizationUseCase>
+  > = {
+    service_unit: 'staffing_optimization',
+    surgical_scheduling: 'service_unit',
+    staffing_optimization: 'surgical_scheduling',
+  };
 
   /** Underlying reactive signal model for the conversational optimization prompt form. */
   readonly promptModel = signal({
@@ -79,7 +104,7 @@ export class OptimizationComponent implements OnInit {
 
   /** Signal Form binding and schema validation for the conversational prompt input. */
   readonly promptForm = form(this.promptModel, (s) => {
-    required(s.prompt, { message: $localize`Prompt is required` });
+    required(s.prompt, { message: $localize`:@@msg_prompt_is_required_468cfb:Prompt is required` });
   });
 
   /** Synchronized Signal Form model for partner institution and optimization model selectors. */
@@ -160,13 +185,39 @@ export class OptimizationComponent implements OnInit {
   }
 
   /**
+   * Handles WAI-ARIA `role="tab"` keyboard navigation (`ArrowRight`, `ArrowLeft`, `Home`, `End`),
+   * activating and focusing the target use-case tab button.
+   *
+   * @param event - DOM `keydown` event fired on a use-case tab button.
+   * @param current - Currently focused `OptimizationUseCase` tab identifier.
+   */
+  onUseCaseTabKeydown(event: KeyboardEvent, current: OptimizationUseCase): void {
+    let targetUseCase: OptimizationUseCase | null = null;
+    if (event.key === 'ArrowRight') {
+      targetUseCase = OptimizationComponent.NEXT_USE_CASE[current];
+    } else if (event.key === 'ArrowLeft') {
+      targetUseCase = OptimizationComponent.PREV_USE_CASE[current];
+    } else if (event.key === 'Home') {
+      targetUseCase = 'service_unit';
+    } else if (event.key === 'End') {
+      targetUseCase = 'staffing_optimization';
+    }
+    if (targetUseCase === null) return;
+    event.preventDefault();
+    this.onSelectUseCase(targetUseCase);
+    const tabEl = this.doc.getElementById(`tab-${targetUseCase}`);
+    tabEl?.focus();
+  }
+
+  /**
    * Switches the active partner hospital institution profile.
    *
    * @param institutionId Target partner hospital institution ID.
    */
-  onSelectInstitution(institutionId: string): void {
-    this.workspaceConfigModel.update((m) => ({ ...m, institutionId }));
-    this.store.selectInstitution(institutionId);
+  onSelectInstitution(institutionId: InstitutionId | string): void {
+    const resolved = toInstitutionId(institutionId);
+    this.workspaceConfigModel.update((m) => ({ ...m, institutionId: resolved }));
+    this.store.selectInstitution(resolved);
   }
 
   /**
@@ -174,9 +225,10 @@ export class OptimizationComponent implements OnInit {
    *
    * @param modelId Target model identifier.
    */
-  onSelectModel(modelId: string): void {
-    this.workspaceConfigModel.update((m) => ({ ...m, modelId }));
-    this.store.selectModel(modelId);
+  onSelectModel(modelId: OptimizationModelId | string): void {
+    const resolved = toOptimizationModelId(modelId);
+    this.workspaceConfigModel.update((m) => ({ ...m, modelId: resolved }));
+    this.store.selectModel(resolved);
   }
 
   /**
@@ -265,7 +317,7 @@ export class OptimizationComponent implements OnInit {
    */
   onExportPayload(content: string): void {
     this.lastExportMessage.set(
-      $localize`Exported ${content.length} bytes of reproducible non-PHI operational data.`,
+      $localize`:@@msg_exported_14964d:Exported ${content.length} bytes of reproducible non-PHI operational data.`,
     );
   }
 

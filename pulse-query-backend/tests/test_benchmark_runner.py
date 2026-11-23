@@ -132,7 +132,7 @@ def test_execute_sql_safety(runner: BenchmarkRunner) -> None:
 
   with patch("scripts.run_benchmark.duckdb_manager.get_readonly_connection_result") as mock_get:
     mock_conn = MagicMock()
-    mock_conn.execute.side_effect = Exception("Syntax Error")
+    mock_conn.execute.side_effect = RuntimeError("Syntax Error")
     mock_get.return_value = Ok(mock_conn)
 
     rows, err = runner._execute_sql("BAD SQL")

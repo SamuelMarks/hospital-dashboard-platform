@@ -12,12 +12,10 @@ from collections.abc import Awaitable, Callable, Mapping
 import contextlib
 from dataclasses import dataclass
 import logging
-from typing import Protocol, TypeGuard
-from uuid import UUID
+from typing import Protocol, TypeGuard, TYPE_CHECKING
 
 import duckdb
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.database.duckdb import (
@@ -44,6 +42,10 @@ from app.services.runners.http import run_http_widget
 from app.services.runners.sql import DuckDBCursorProtocol, run_sql_widget, validate_query_ast_result
 from app.services.sql_generator import sql_generator
 from app.services.sql_utils import process_global_filters
+
+if TYPE_CHECKING:
+  from uuid import UUID
+  from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 

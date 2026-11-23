@@ -118,10 +118,7 @@ export class ProcessorCatalogService {
    */
   loadProcessors(): void {
     this.aiApi
-      .listAvailableModelsApiV1AiModelsGet(false, undefined, 'body', false, {
-        includeSql: true,
-        discoverOllama: true,
-      })
+      .listAvailableModelsApiV1AiModelsGet(false, true, true)
       .pipe(catchError(() => of<ModelInfo[]>([])))
       .subscribe((models) => {
         const connectedModels = (models ?? []).filter((m) => !m.status || m.status === 'connected');

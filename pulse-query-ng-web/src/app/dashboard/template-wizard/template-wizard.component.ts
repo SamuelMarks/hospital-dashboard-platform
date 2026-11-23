@@ -33,7 +33,7 @@ import {
   TemplateResponse,
   WidgetCreateSql,
 } from '../../api-client';
-import { DynamicFormComponent } from './dynamic-form.component';
+import { DynamicFormComponent, type JsonSchemaObject } from './dynamic-form.component';
 import {
   TemplatePreviewExecutionResult,
   TemplateWizardPreviewStepComponent,
@@ -226,7 +226,7 @@ export class TemplateWizardComponent implements OnInit {
   readonly searchQuery = signal<string>('');
 
   /** JSON Schema for the selected template's parameters. */
-  readonly paramsSchema = signal<Record<string, unknown>>({});
+  readonly paramsSchema = signal<JsonSchemaObject>({});
 
   /** Interpolated SQL query string ready for preview and saving. */
   readonly finalSql = signal<string>('');
@@ -418,7 +418,9 @@ export class TemplateWizardComponent implements OnInit {
           });
         },
         error: () => {
-          this.executionResult.set({ error: $localize`Failed to execute query` });
+          this.executionResult.set({
+            error: $localize`:@@msg_failed_to_execute_query_9fafc7:Failed to execute query`,
+          });
         },
       });
   }
@@ -432,7 +434,7 @@ export class TemplateWizardComponent implements OnInit {
       return;
     }
 
-    let title = $localize`Custom SQL Widget`;
+    let title = $localize`:@@msg_custom_sql_widget_62b0c4:Custom SQL Widget`;
     let visualization = 'table';
     if (this.formModel().mode === 'predefined') {
       const selected = this.templates().find((x) => x.id === this.formModel().templateId);

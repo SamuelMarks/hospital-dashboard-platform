@@ -17,7 +17,8 @@ import {
 } from '@angular/forms/signals';
 import { finalize } from 'rxjs/operators';
 
-import { DashboardsService, ExecutionService, WidgetUpdate } from '../api-client';
+import { DashboardsService, ExecutionService, WidgetConfig, WidgetUpdate } from '../api-client';
+import { narrowRecordPayload } from '../widget/widget-data.guards';
 import {
   extractWidgetExecutionPayload,
   type WidgetExecutionPayload,
@@ -59,24 +60,34 @@ interface HttpConfigForm {
 
 /** Strongly typed persisted HTTP widget configuration payload. */
 export interface HttpWidgetConfigPayload {
+  /** Horizontal grid X position. */
+  x?: number;
+  /** Vertical grid Y position. */
+  y?: number;
+  /** Widget width in grid columns. */
+  w?: number;
+  /** Widget height in grid rows. */
+  h?: number;
+  /** Optional subtitle or caption. */
+  subtitle?: string | null;
+  /** Optional description or guidance. */
+  description?: string | null;
   /** HTTP request method (`'GET'`, `'POST'`, `'PUT'`, `'DELETE'`). */
-  method?: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   /** Target HTTP endpoint URL. */
-  url?: string;
+  url?: string | null;
   /** Query string parameter map. */
   params?: Record<string, string>;
   /** Custom HTTP request headers map. */
   headers?: Record<string, string>;
   /** Parsed JSON request body payload. */
-  body?: unknown;
+  body?: Record<string, string> | null;
   /** Whether to forward the active session's Bearer JWT token. */
   meta_forward_auth?: boolean;
-  /** Additional widget configuration metadata keys. */
-  [key: string]: unknown;
 }
 
 /** Alias for strongly typed HTTP widget configuration model. */
-export type HttpWidgetConfig = HttpWidgetConfigPayload;
+export type HttpWidgetConfig = WidgetConfig | HttpWidgetConfigPayload;
 
 /** Result payload produced when testing or saving an HTTP widget configuration. */
 export type HttpTestResultPayload =
@@ -244,7 +255,10 @@ export class HttpConfigComponent {
         JSON.parse(value);
         return null;
       } catch {
-        return { kind: 'invalidJson', message: $localize`Invalid JSON format` };
+        return {
+          kind: 'invalidJson',
+          message: $localize`:@@msg_invalid_json_format_63480d:Invalid JSON format`,
+        };
       }
     });
   });
@@ -266,36 +280,37 @@ export class HttpConfigComponent {
    * @param config - The raw configuration object.
    * @returns The form model.
    */
-  parseConfig(config: Record<string, unknown> | null): HttpConfigForm {
-    if (!config)
+  parseConfig(config: HttpWidgetConfig | Record<string, unknown> | null): HttpConfigForm {
+    const rec = narrowRecordPayload(config);
+    if (!rec)
       return { method: 'GET', url: '', forward_auth: false, body: '', params: [], headers: [] };
     let bodyText = '';
-    if (config['body']) {
+    if (rec['body']) {
       try {
-        bodyText = JSON.stringify(config['body'], null, 2);
+        bodyText = JSON.stringify(rec['body'], null, 2);
       } catch {
-        bodyText = String(config['body']);
+        bodyText = String(rec['body']);
       }
     }
 
     const params: KeyValuePair[] = [];
-    if (config['params']) {
-      Object.entries(config['params']).forEach(([k, v]) => {
+    if (rec['params']) {
+      Object.entries(rec['params']).forEach(([k, v]) => {
         params.push({ key: k, value: String(v) });
       });
     }
 
     const headers: KeyValuePair[] = [];
-    if (config['headers']) {
-      Object.entries(config['headers']).forEach(([k, v]) => {
+    if (rec['headers']) {
+      Object.entries(rec['headers']).forEach(([k, v]) => {
         headers.push({ key: k, value: String(v) });
       });
     }
 
     return {
-      method: typeof config['method'] === 'string' && config['method'] ? config['method'] : 'GET',
-      url: typeof config['url'] === 'string' ? config['url'] : '',
-      forward_auth: !!config['meta_forward_auth'],
+      method: typeof rec['method'] === 'string' && rec['method'] ? rec['method'] : 'GET',
+      url: typeof rec['url'] === 'string' ? rec['url'] : '',
+      forward_auth: !!rec['meta_forward_auth'],
       body: bodyText,
       params,
       headers,
@@ -341,13 +356,27 @@ export class HttpConfigComponent {
 
     const f = this.formModel();
     const bodyObj: unknown = f.body ? JSON.parse(f.body) : null;
+    const stringBodyMap: Record<string, string> | null =
+      bodyObj !== null && typeof bodyObj === 'object' && !Array.isArray(bodyObj)
+        ? Object.fromEntries(
+            Object.entries(bodyObj).map(([k, v]) => [
+              k,
+              typeof v === 'string' ? v : JSON.stringify(v),
+            ]),
+          )
+        : null;
 
-    const newConfig = {
-      method: f.method,
+    const normalizedMethod: 'GET' | 'POST' | 'PUT' | 'DELETE' =
+      f.method === 'POST' || f.method === 'PUT' || f.method === 'DELETE' ? f.method : 'GET';
+
+    const paramsObj = this.arrToObj(f.params);
+    const headersObj = this.arrToObj(f.headers);
+    const newConfig: HttpWidgetConfigPayload = {
+      method: normalizedMethod,
       url: f.url,
-      params: this.arrToObj(f.params),
-      headers: this.arrToObj(f.headers),
-      body: bodyObj,
+      params: paramsObj,
+      headers: headersObj,
+      body: stringBodyMap,
       meta_forward_auth: f.forward_auth,
     };
 
@@ -355,8 +384,8 @@ export class HttpConfigComponent {
       this.config.set(newConfig);
       this.httpClient
         .request<HttpTestResultPayload>(f.method, f.url, {
-          params: new HttpParams({ fromObject: newConfig.params }),
-          headers: new HttpHeaders(newConfig.headers),
+          params: new HttpParams({ fromObject: paramsObj }),
+          headers: new HttpHeaders(headersObj),
           body: bodyObj,
         })
         .pipe(finalize(() => this.isRunning.set(false)))

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.DashboardResponse
 import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.result.messageOrDefault
+import io.healthplatform.pulsequery.di.AppDependencies
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -140,9 +144,9 @@ data class LocalizedSaveMessages(
 class SaveQueryDialogStateHolder(
     private val sql: String,
     private val scope: CoroutineScope,
-    private val editorViewModel: EditorViewModel = EditorViewModel(scope = scope)
+    private val editorViewModel: EditorViewModel
 ) {
-    /** State property. */
+    /** Backing mutable state flow holding the active [SaveQueryDialogUiState]. */
     private val _state = MutableStateFlow(SaveQueryDialogUiState())
 
     /** Reactive [StateFlow] of the current [SaveQueryDialogUiState]. */
@@ -288,16 +292,18 @@ class SaveQueryDialogStateHolder(
  * @param stateHolder Optional caller-supplied [SaveQueryDialogStateHolder].
  * @param scope CoroutineScope used when constructing a default [EditorViewModel].
  * @param viewModel Optional [EditorViewModel] override.
+ * @param dependencies Active [AppDependencies] container provided via composition.
  * @return Active [SaveQueryDialogStateHolder] instance.
  */
 internal fun resolveSaveQueryStateHolder(
     sql: String,
     stateHolder: SaveQueryDialogStateHolder?,
     scope: CoroutineScope,
-    viewModel: EditorViewModel?
+    viewModel: EditorViewModel?,
+    dependencies: AppDependencies
 ): SaveQueryDialogStateHolder {
     if (stateHolder != null) return stateHolder
-    val resolvedVm = viewModel ?: EditorViewModel(scope = scope)
+    val resolvedVm = viewModel ?: EditorViewModel(scope = scope, dependencies = dependencies)
     return SaveQueryDialogStateHolder(sql = sql, scope = scope, editorViewModel = resolvedVm)
 }
 
@@ -342,8 +348,9 @@ fun SaveQueryDialog(
     stateHolder: SaveQueryDialogStateHolder? = null
 ) {
     val scope = rememberCoroutineScope()
-    val holder = remember(sql, viewModel, stateHolder) {
-        resolveSaveQueryStateHolder(sql, stateHolder, scope, viewModel)
+    val dependencies = LocalAppDependencies.current
+    val holder = remember(sql, viewModel, stateHolder, dependencies) {
+        resolveSaveQueryStateHolder(sql, stateHolder, scope, viewModel, dependencies)
     }
     val state by holder.state.collectAsState()
 
@@ -362,7 +369,8 @@ fun SaveQueryDialog(
             Text(
                 text = stringResource(Res.string.save_analytical_query),
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { heading() }
             )
         },
         text = {
@@ -371,6 +379,7 @@ fun SaveQueryDialog(
         confirmButton = {
             Button(
                 enabled = !state.isSaving,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 onClick = {
                     holder.submit(
                         messages = LocalizedSaveMessages(
@@ -387,7 +396,11 @@ fun SaveQueryDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !state.isSaving) {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !state.isSaving,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            ) {
                 Text(stringResource(Res.string.cancel))
             }
         }
@@ -414,12 +427,14 @@ private fun SaveQueryDialogBodyContent(
             FilterChip(
                 selected = state.destination == SaveQueryDestination.DASHBOARD_WIDGET,
                 onClick = { holder.updateDestination(SaveQueryDestination.DASHBOARD_WIDGET) },
-                label = { Text(stringResource(Res.string.dashboard_widget_dest)) }
+                label = { Text(stringResource(Res.string.dashboard_widget_dest)) },
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             )
             FilterChip(
                 selected = state.destination == SaveQueryDestination.TEMPLATE,
                 onClick = { holder.updateDestination(SaveQueryDestination.TEMPLATE) },
-                label = { Text(stringResource(Res.string.template_library_dest)) }
+                label = { Text(stringResource(Res.string.template_library_dest)) },
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             )
         }
 

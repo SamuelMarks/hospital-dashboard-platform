@@ -37,13 +37,13 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
     catchError((error: HttpErrorResponse) => {
       // Skip 401s; Auth mechanism handles redirection/refresh logic.
       if (error.status !== 401) {
-        const troubleshootAction = $localize`Troubleshoot`;
-        let message = $localize`An unexpected error occurred.`;
-        let action = $localize`Close`;
+        const troubleshootAction = $localize`:@@msg_troubleshoot_f5ae46:Troubleshoot`;
+        let message = $localize`:@@msg_an_unexpected_error_occurred_6552e3:An unexpected error occurred.`;
+        let action = $localize`:@@msg_close_e8a138:Close`;
 
         if (error.status === 0) {
           connectionService.markBackendUnreachable();
-          message = $localize`Cannot reach Pulse Query Backend server. Please verify the API is running.`;
+          message = $localize`:@@msg_cannot_reach_pulse_query_backend_9f6b77:Cannot reach Pulse Query Backend server. Please verify the API is running.`;
           action = troubleshootAction;
 
           const now = dateNow().getTime();
@@ -52,7 +52,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           }
           lastNetworkToastTime = now;
         } else if (error.status === 503) {
-          message = $localize`Database service unavailable. Backend database may be misconfigured.`;
+          message = $localize`:@@msg_database_service_unavailable_backend_database_adb6bf:Database service unavailable. Backend database may be misconfigured.`;
           action = troubleshootAction;
         } else {
           const errObj = narrowRecordPayload(error.error);
@@ -64,7 +64,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
               }
             } else if (errObj['detail']) {
               message = Array.isArray(errObj['detail'])
-                ? $localize`Validation Error: Check input fields.`
+                ? $localize`:@@msg_validation_error_check_input_fields_938726:Validation Error: Check input fields.`
                 : String(errObj['detail']);
             }
           } else if (error.message) {

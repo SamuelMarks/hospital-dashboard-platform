@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.UserResponse
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
 import pulsequery.composeapp.generated.resources.all_roles
@@ -118,8 +119,9 @@ fun UserManagementScreen(
 ) {
     val resolvedBack = onNavigateBack ?: {}
     val coroutineScope = rememberCoroutineScope()
-    val vm = viewModel ?: remember(coroutineScope) {
-        UserManagementViewModel(scope = coroutineScope)
+    val dependencies = LocalAppDependencies.current
+    val vm = viewModel ?: remember(coroutineScope, dependencies) {
+        UserManagementViewModel(scope = coroutineScope, dependencies = dependencies)
     }
     val state by vm.state.collectAsState()
 

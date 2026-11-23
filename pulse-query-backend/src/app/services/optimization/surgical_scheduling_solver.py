@@ -10,10 +10,9 @@ recovery distributions) and the MPAX linear programming surgical master schedule
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 import json
 import time
-from typing import Literal, TypedDict
+from typing import Literal, TypedDict, TYPE_CHECKING
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.schemas.optimization import (
@@ -29,6 +28,9 @@ from app.services.optimization.mpax_lp_runner import (
   solve_mpax_linear_program_result,
 )
 
+if TYPE_CHECKING:
+  from collections.abc import Sequence
+
 DAYS_OF_WEEK: tuple[Literal["Mon", "Tue", "Wed", "Thu", "Fri"], ...] = (
   "Mon",
   "Tue",
@@ -39,7 +41,18 @@ DAYS_OF_WEEK: tuple[Literal["Mon", "Tue", "Wed", "Thu", "Fri"], ...] = (
 
 
 class SurgicalCohortSpec(TypedDict):
-  """Typed specification for an elective surgical cohort in BEDS or POINTS."""
+  """
+  Typed specification for an elective surgical cohort in BEDS or POINTS.
+
+  Attributes:
+      program (Literal["BEDS", "POINTS"]): Non-cardiovascular (`BEDS`) or cardiovascular (`POINTS`) surgical program.
+      procedure_group (str): Clinical procedure cohort label.
+      recovery_unit_role (Literal["PICU", "CVICU", "ACUTE"]): Primary post-operative recovery unit tier.
+      weekly_cases (float): Expected weekly elective surgical case volume.
+      baseline_day_shares (tuple[float, float, float, float, float]): Historical Mon-Fri case share distribution.
+      median_los_days (float): Median post-operative length of stay in days.
+      tail_sigma (float): Log-normal post-operative length-of-stay tail dispersion sigma.
+  """
 
   program: Literal["BEDS", "POINTS"]
   procedure_group: str
@@ -209,8 +222,9 @@ def _apply_single_surgical_constraint(
       )
     return Ok(None)
 
+  min_daily_admits_cap = 1.5
   if c.constraint_type == "max_daily_postop_admits":
-    if c.value < 1.5:
+    if c.value < min_daily_admits_cap:
       return Err(
         AppError(
           code=ErrorCode.OPTIMIZATION_INFEASIBLE,

@@ -15,9 +15,11 @@ from typing import Literal
 
 from pydantic import TypeAdapter, ValidationError
 
+from app.core.i18n import format_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.schemas.optimization import (
   InstitutionProfileSchema,
+  OptimizationSolverMode,
   OptimizationUseCase,
   ServiceUnitConstraint,
   StaffingConstraint,
@@ -327,6 +329,117 @@ def extract_staffing_constraints_from_prompt(prompt: str) -> list[StaffingConstr
   return extracted
 
 
+def build_constraint_translation_messages(
+  use_case: OptimizationUseCase,
+  prompt: str,
+  profile: InstitutionProfileSchema,
+) -> list[dict[str, str]]:
+  """
+  Builds OpenAI-compatible system and user messages instructing an LLM to translate
+
+  a natural-language hospital operations instruction into a strict JSON constraint array.
+
+  Args:
+      use_case (OptimizationUseCase): Target optimization use case (`'service_unit'`, `'surgical_scheduling'`, or `'staffing_optimization'`).
+      prompt (str): Natural-language clinical constraint instruction.
+      profile (InstitutionProfileSchema): Active partner hospital profile supplying services and units.
+
+  Returns:
+      list[dict[str, str]]: Ordered `[system, user]` message dictionaries for `LLMArenaClient`.
+  """
+  units_str = ", ".join(profile.unit_capacities.keys())
+  services_str = ", ".join(profile.clinical_services)
+  schema_hint_by_use_case: dict[OptimizationUseCase, str] = {
+    "service_unit": (
+      "Return ONLY a JSON array of objects matching ServiceUnitConstraint: "
+      '{"constraint_type": "lock_service_to_unit"|"prohibit_service_on_unit"|"unit_capacity_delta"|'
+      '"unit_capacity_override"|"min_service_beds"|"max_service_beds", '
+      '"service": string|null, "unit": string|null, "value": number, "rationale": string}.'
+    ),
+    "surgical_scheduling": (
+      "Return ONLY a JSON array of objects matching SurgicalScheduleConstraint: "
+      '{"constraint_type": "max_daily_postop_admits"|"lock_procedure_day"|"prohibit_procedure_day"|'
+      '"reserve_emergency_beds"|"surgeon_block_cap", '
+      '"program": "BEDS"|"POINTS"|"ALL", "procedure_group": string|null, "recovery_unit": string|null, '
+      '"day_of_week": "Mon"|"Tue"|"Wed"|"Thu"|"Fri"|null, "value": number, "rationale": string}.'
+    ),
+    "staffing_optimization": (
+      "Return ONLY a JSON array of objects matching StaffingConstraint: "
+      '{"constraint_type": "max_overtime_shifts"|"max_a_days"|"min_nurse_to_patient_ratio"|'
+      '"float_pool_cap"|"seasonality_surge_multiplier", '
+      '"unit": string|null, "provider_role": "RN"|"MD"|"NP_PA"|"FLOAT_RN", "value": number, "rationale": string}.'
+    ),
+  }
+  system_content = (
+    f"You are a hospital operations optimization constraint compiler for {profile.name}. "
+    f"Valid units: [{units_str}]. Valid clinical services: [{services_str}]. "
+    f"{schema_hint_by_use_case[use_case]} Output `[]` if no quantitative or structural constraint is requested."
+  )
+  return [
+    {"role": "system", "content": system_content},
+    {"role": "user", "content": prompt.strip()},
+  ]
+
+
+ParsedConstraintUnion = list[ServiceUnitConstraint] | list[SurgicalScheduleConstraint] | list[StaffingConstraint]
+
+
+def parse_llm_constraints_json_with_mode_result(
+  use_case: OptimizationUseCase,
+  raw_llm_output: str,
+  fallback_prompt: str,
+  profile: InstitutionProfileSchema,
+  model_id: str = "gemini-2.5-pro",
+) -> AppResult[tuple[ParsedConstraintUnion, OptimizationSolverMode]]:
+  """
+  Parses raw or markdown-fenced JSON constraint arrays returned by an LLM using `pydantic.TypeAdapter`,
+
+  or falls back to deterministic regex extraction explicitly tagged with its `OptimizationSolverMode`.
+
+  Args:
+      use_case (OptimizationUseCase): Target optimization use case (`'service_unit'`, `'surgical_scheduling'`, or `'staffing_optimization'`).
+      raw_llm_output (str): Raw text or JSON response from the LLM constraint translator.
+      fallback_prompt (str): Original user prompt used for deterministic fallback extraction.
+      profile (InstitutionProfileSchema): Active partner hospital profile.
+      model_id (str): Active LLM or LiteRT model identifier.
+
+  Returns:
+      AppResult[tuple[ParsedConstraintUnion, OptimizationSolverMode]]:
+          `Ok((constraints, solver_mode))` when valid JSON or fallback succeeds, or `Err(AppError)` when JSON is malformed.
+  """
+  cleaned = raw_llm_output.strip()
+  fenced = re.search(r"```(?:json)?\s*(\[.*?\])\s*```", cleaned, flags=re.DOTALL | re.IGNORECASE)
+  json_candidate = fenced.group(1).strip() if fenced else (cleaned if cleaned.startswith("[") else "")
+
+  if json_candidate:
+    try:
+      if use_case == "service_unit":
+        return Ok((_SERVICE_CONSTRAINTS_ADAPTER.validate_json(json_candidate), "llm_structured_json"))
+      if use_case == "surgical_scheduling":
+        return Ok((_SURGICAL_CONSTRAINTS_ADAPTER.validate_json(json_candidate), "llm_structured_json"))
+      return Ok((_STAFFING_CONSTRAINTS_ADAPTER.validate_json(json_candidate), "llm_structured_json"))
+    except ValidationError as exc:
+      return Err(
+        AppError(
+          code=ErrorCode.OPTIMIZATION_INVALID_CONSTRAINT,
+          message=f"Invalid LLM constraint JSON for {use_case}: {exc}",
+          status_code=400,
+        )
+      )
+
+  if not fallback_prompt.strip():
+    return Ok(([], "explicit_constraints"))
+
+  fallback_mode: OptimizationSolverMode = (
+    "litert_on_device" if model_id.strip().lower() == "litert-medgemma-4b-int4" else "deterministic_regex_fallback"
+  )
+  if use_case == "service_unit":
+    return Ok((extract_service_unit_constraints_from_prompt(fallback_prompt, profile), fallback_mode))
+  if use_case == "surgical_scheduling":
+    return Ok((extract_surgical_constraints_from_prompt(fallback_prompt, profile), fallback_mode))
+  return Ok((extract_staffing_constraints_from_prompt(fallback_prompt), fallback_mode))
+
+
 def parse_llm_constraints_json_result(
   use_case: OptimizationUseCase,
   raw_llm_output: str,
@@ -348,31 +461,12 @@ def parse_llm_constraints_json_result(
       AppResult[list[ServiceUnitConstraint] | list[SurgicalScheduleConstraint] | list[StaffingConstraint]]:
           `Ok(constraints)` when valid JSON or fallback succeeds, or `Err(AppError)` when JSON is explicitly invalid against the schema.
   """
-  cleaned = raw_llm_output.strip()
-  fenced = re.search(r"```(?:json)?\s*(\[.*?\])\s*```", cleaned, flags=re.DOTALL | re.IGNORECASE)
-  json_candidate = fenced.group(1).strip() if fenced else (cleaned if cleaned.startswith("[") else "")
-
-  if json_candidate:
-    try:
-      if use_case == "service_unit":
-        return Ok(_SERVICE_CONSTRAINTS_ADAPTER.validate_json(json_candidate))
-      if use_case == "surgical_scheduling":
-        return Ok(_SURGICAL_CONSTRAINTS_ADAPTER.validate_json(json_candidate))
-      return Ok(_STAFFING_CONSTRAINTS_ADAPTER.validate_json(json_candidate))
-    except ValidationError as exc:
-      return Err(
-        AppError(
-          code=ErrorCode.OPTIMIZATION_INVALID_CONSTRAINT,
-          message=f"Invalid LLM constraint JSON for {use_case}: {exc}",
-          status_code=400,
-        )
-      )
-
-  if use_case == "service_unit":
-    return Ok(extract_service_unit_constraints_from_prompt(fallback_prompt, profile))
-  if use_case == "surgical_scheduling":
-    return Ok(extract_surgical_constraints_from_prompt(fallback_prompt, profile))
-  return Ok(extract_staffing_constraints_from_prompt(fallback_prompt))
+  return parse_llm_constraints_json_with_mode_result(
+    use_case=use_case,
+    raw_llm_output=raw_llm_output,
+    fallback_prompt=fallback_prompt,
+    profile=profile,
+  ).map(lambda pair: pair[0])
 
 
 def detect_clarifying_questions(
@@ -380,20 +474,22 @@ def detect_clarifying_questions(
   prompt: str | None,
   profile: InstitutionProfileSchema,
   extracted_count: int,
+  accept_language: str | None = None,
 ) -> list[str]:
   """
   Detects underspecified or ambiguous operational requests from non-technical hospital leaders
 
-  and synthesizes concise clarifying questions replacing manual graduate-student email back-and-forth.
+  and synthesizes concise localized clarifying questions replacing manual graduate-student email back-and-forth.
 
   Args:
       use_case (OptimizationUseCase): Active optimization use case.
       prompt (str | None): Submitted natural-language prompt.
       profile (InstitutionProfileSchema): Active partner hospital profile.
       extracted_count (int): Number of concrete constraints extracted from `prompt`.
+      accept_language (str | None): Optional HTTP `Accept-Language` header (`en`, `es`, `fr`).
 
   Returns:
-      list[str]: Actionable clarifying questions (empty when `prompt` is concrete or omitted).
+      list[str]: Actionable localized clarifying questions (empty when `prompt` is concrete or omitted).
   """
   text = (prompt or "").strip().lower()
   if not text or extracted_count > 0:
@@ -406,17 +502,17 @@ def detect_clarifying_questions(
 
   if use_case == "service_unit":
     return [
-      f"Which hospital unit should expand or contract capacity (e.g., 'Open {u1} with 10 additional beds')?",
-      f"Should a clinical service be co-located on a dedicated home unit (e.g., 'Place all {s0} patients on {u0}')?",
+      format_translated_message(accept_language, "opt.clarify.service_unit.1", u1=u1),
+      format_translated_message(accept_language, "opt.clarify.service_unit.2", s0=s0, u0=u0),
     ]
   if use_case == "surgical_scheduling":
     return [
-      "Which surgical program (`BEDS` non-cardiac or `POINTS` cardiac) and daily recovery admission cap should apply?",
-      f"How many emergency post-operative beds should remain reserved on {u0} (e.g., 'Reserve 3 emergency beds')?",
+      format_translated_message(accept_language, "opt.clarify.surgical.1"),
+      format_translated_message(accept_language, "opt.clarify.surgical.2", u0=u0),
     ]
   return [
-    "What maximum weekly unexpected RN overtime cap should be enforced (e.g., 'Cap overtime shifts at 2')?",
-    "Should Administrative Days (A-days) or float-pool FTE shifts also be bounded (e.g., 'Limit A-days to 2')?",
+    format_translated_message(accept_language, "opt.clarify.staffing.1"),
+    format_translated_message(accept_language, "opt.clarify.staffing.2"),
   ]
 
 
@@ -428,10 +524,10 @@ def apply_model_domain_calibration(
   staff_constraints: list[StaffingConstraint],
 ) -> tuple[list[ServiceUnitConstraint], list[SurgicalScheduleConstraint], list[StaffingConstraint]]:
   """
-  Applies model-tier domain calibration across JAX/TPU fine-tuned healthcare models,
+  Preserves all extracted constraints symmetrically across every model in `MODEL_COMPENDIUM`
 
-  regulatory-compliant cloud Gemini 2.5 Pro, LiteRT INT4 on-device adapters, and out-of-the-box
-  open-weight comparators (`llama-3.3-70b`, `deepseek-r1`).
+  without artificial comparator handicapping, and attaches on-device `.litertlm` INT4 AWQ
+  use-case classification logit telemetry when `litert-medgemma-4b-int4` is active.
 
   Args:
       model_id (str): Selected model identifier from `MODEL_COMPENDIUM`.
@@ -442,30 +538,19 @@ def apply_model_domain_calibration(
 
   Returns:
       tuple[list[ServiceUnitConstraint], list[SurgicalScheduleConstraint], list[StaffingConstraint]]:
-          Domain-calibrated constraint lists for MPAX execution.
+          Unmodified constraint lists (with LiteRT INT4 telemetry rationale on on-device runs).
   """
   norm_id = model_id.strip().lower()
   if norm_id == "litert-medgemma-4b-int4":
-    _ = score_litert_int4_prompt(prompt)
+    litert_res = score_litert_int4_prompt(prompt)
+    if isinstance(litert_res, Ok) and svc_constraints:
+      peak_logit = round(max(litert_res.value), 3)
+      first = svc_constraints[0]
+      base_rat = first.rationale or "LiteRT INT4 constraint"
+      enriched_first = first.model_copy(update={"rationale": f"{base_rat} [LiteRT INT4 logit={peak_logit}]"})
+      return [enriched_first, *svc_constraints[1:]], list(surg_constraints), list(staff_constraints)
 
-  # Out-of-the-box generalist comparators without hospital-domain fine-tuning miss institution-specific
-  # acronyms such as "POINTS" (mapping to generic ALL) and "A-days" (hospital administrative nurse home-calls).
-  if norm_id == "llama-3.3-70b":
-    degraded_surg = [
-      c.model_copy(update={"program": "ALL"}) if c.program == "POINTS" and "cardiac" not in prompt.lower() else c
-      for c in surg_constraints
-      if c.constraint_type != "prohibit_procedure_day"
-    ]
-    degraded_staff = [c for c in staff_constraints if c.constraint_type != "max_a_days"]
-    return svc_constraints[:2], degraded_surg, degraded_staff
-
-  if norm_id == "deepseek-r1":
-    degraded_staff_ds = [
-      c for c in staff_constraints if not (c.constraint_type == "max_a_days" and "administrative" not in prompt.lower())
-    ]
-    return svc_constraints, surg_constraints, degraded_staff_ds
-
-  return svc_constraints, surg_constraints, staff_constraints
+  return list(svc_constraints), list(surg_constraints), list(staff_constraints)
 
 
 __all__ = [

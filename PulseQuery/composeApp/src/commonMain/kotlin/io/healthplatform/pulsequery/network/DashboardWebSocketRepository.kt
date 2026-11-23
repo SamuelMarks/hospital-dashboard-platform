@@ -169,7 +169,7 @@ interface CollaborationSocketSession {
 /**
  * Wraps a Ktor [WebSocketSession] as a [CollaborationSocketSession].
  *
- * @return Resulting as collaboration socket session value.
+ * @return Computed `CollaborationSocketSession` produced by as collaboration socket session.
  */
 fun WebSocketSession.asCollaborationSocketSession(): CollaborationSocketSession {
     val delegate = this
@@ -204,34 +204,34 @@ class DashboardWebSocketRepository(
     private val sessionFactory: suspend (HttpClient, String) -> CollaborationSocketSession =
         { client, url -> client.webSocketSession(urlString = url).asCollaborationSocketSession() }
 ) {
-    /** Json property. */
+    /** Holds json configured for `DashboardWebSocketRepository`. */
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    /** Active collaborators property. */
+    /** Backing mutable state flow broadcasting updates for active collaborators. */
     private val _activeCollaborators = MutableStateFlow<List<CollaboratorPresence>>(emptyList())
     /** StateFlow emitting currently connected collaborator profiles. */
     val activeCollaborators: StateFlow<List<CollaboratorPresence>> = _activeCollaborators.asStateFlow()
 
-    /** Is connected property. */
+    /** Backing mutable state flow broadcasting updates for is connected. */
     private val _isConnected = MutableStateFlow(false)
     /** StateFlow indicating if real-time collaboration channel is active. */
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
 
-    /** Remote widget updates property. */
+    /** Backing shared event stream emitting remote widget updates. */
     private val _remoteWidgetUpdates = MutableSharedFlow<String>(replay = 1, extraBufferCapacity = 16)
     /** SharedFlow emitting widget IDs triggered for refresh by remote peers. */
     val remoteWidgetUpdates: SharedFlow<String> = _remoteWidgetUpdates.asSharedFlow()
 
-    /** Connection errors property. */
+    /** Backing shared event stream emitting connection errors. */
     private val _connectionErrors = MutableSharedFlow<PulseQueryError>(replay = 1, extraBufferCapacity = 16)
     /** SharedFlow emitting typed [PulseQueryError] events when WebSocket connection or frame parsing fails. */
     val connectionErrors: SharedFlow<PulseQueryError> = _connectionErrors.asSharedFlow()
 
-    /** Active dashboard id property. */
+    /** Tracks active dashboard id (`String?`) for `DashboardWebSocketRepository`. */
     private var activeDashboardId: String? = null
-    /** Session job property. */
+    /** Tracks session job (`Job?`) for `DashboardWebSocketRepository`. */
     private var sessionJob: Job? = null
-    /** Active session property. */
+    /** Tracks active session (`CollaborationSocketSession?`) for `DashboardWebSocketRepository`. */
     private var activeSession: CollaborationSocketSession? = null
 
     /**

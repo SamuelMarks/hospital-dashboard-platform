@@ -1,9 +1,9 @@
 /**
- * @fileoverview Generated OpenAPI scalar value union model for Hospital Analytics Platform.
+ * @fileoverview Generated OpenAPI union model for Hospital Analytics Platform.
  */
 export {};
 
 /**
- * Scalar or structured JSON cell value returned in DuckDB SQL preview rows.
+ * Scalar cell value returned from DuckDB or PostgreSQL analytical queries.
  */
-export type SqlScalar = string | number | boolean | Record<string, unknown> | null;
+export type SqlScalar = string | number | boolean | null;

@@ -247,19 +247,15 @@ export function invokeSingleWidgetRefresh(
       dashboardId,
       widgetId,
       forceRefresh,
+      options.naturalText,
+      options.processor,
       undefined,
       undefined,
       undefined,
-      'body',
-      false,
       {
-        ...(options.naturalText !== undefined ? { naturalText: options.naturalText } : {}),
+        global_params: globalParams,
+        ...(options.naturalText !== undefined ? { natural_text: options.naturalText } : {}),
         ...(options.processor !== undefined ? { processor: options.processor } : {}),
-        requestBody: {
-          ...globalParams,
-          ...(options.naturalText !== undefined ? { natural_text: options.naturalText } : {}),
-          ...(options.processor !== undefined ? { processor: options.processor } : {}),
-        },
       },
     );
   }

@@ -6,7 +6,7 @@ import { createMemoryStorage, getSafeStorage, safeStorage } from './storage.util
 import { describe, expect, it } from 'vitest';
 
 describe('storage.utils', () => {
-  it('should support in-memory storage fallback', () => {
+  it('should support full in-memory Storage round-trips', () => {
     const mem = createMemoryStorage();
     expect(mem.getItem('unknown')).toBeNull();
     mem.setItem('a', 'valA');
@@ -17,38 +17,69 @@ describe('storage.utils', () => {
 
     mem.removeItem('a');
     expect(mem.getItem('a')).toBeNull();
+    expect(mem.length).toBe(0);
 
     mem.setItem('b', 'valB');
     mem.clear();
     expect(mem.length).toBe(0);
+    expect(mem.getItem('b')).toBeNull();
   });
 
-  it('should resolve getSafeStorage and handle exceptions', () => {
+  it('should perform browser round-trips via getSafeStorage and fall back on SecurityError or QuotaExceededError', () => {
     const storage = getSafeStorage();
-    expect(storage).toBeDefined();
+    storage.setItem('pulse_probe_key', 'probe_val');
+    expect(storage.getItem('pulse_probe_key')).toBe('probe_val');
+    storage.removeItem('pulse_probe_key');
+    expect(storage.getItem('pulse_probe_key')).toBeNull();
 
-    // Mock localStorage throwing
     const originalLocalStorage = window.localStorage;
-    Object.defineProperty(window, 'localStorage', {
-      get: () => {
-        throw new Error('Access denied');
-      },
-      configurable: true,
-    });
+    try {
+      // Simulate SecurityError when accessing window.localStorage getter
+      Object.defineProperty(window, 'localStorage', {
+        get: () => {
+          throw new DOMException('Blocked by sandbox policy', 'SecurityError');
+        },
+        configurable: true,
+      });
 
-    const fallbackStorage = getSafeStorage();
-    expect(fallbackStorage).toBeDefined();
-    fallbackStorage.setItem('fallback_k', '123');
-    expect(fallbackStorage.getItem('fallback_k')).toBe('123');
+      const securityFallback = getSafeStorage();
+      securityFallback.setItem('fallback_k', '123');
+      expect(securityFallback.getItem('fallback_k')).toBe('123');
+      securityFallback.removeItem('fallback_k');
+      expect(securityFallback.getItem('fallback_k')).toBeNull();
 
-    // Restore
-    Object.defineProperty(window, 'localStorage', {
-      value: originalLocalStorage,
-      configurable: true,
-    });
+      // Simulate QuotaExceededError during setItem probe
+      Object.defineProperty(window, 'localStorage', {
+        value: {
+          getItem: () => null,
+          setItem: () => {
+            throw new DOMException('Storage quota exceeded', 'QuotaExceededError');
+          },
+          removeItem: () => undefined,
+          clear: () => undefined,
+          key: () => null,
+          length: 0,
+        } satisfies Storage,
+        configurable: true,
+      });
+
+      const quotaFallback = getSafeStorage();
+      quotaFallback.setItem('quota_k', 'recovered');
+      expect(quotaFallback.getItem('quota_k')).toBe('recovered');
+      quotaFallback.clear();
+      expect(quotaFallback.length).toBe(0);
+    } finally {
+      Object.defineProperty(window, 'localStorage', {
+        value: originalLocalStorage,
+        configurable: true,
+      });
+    }
   });
 
-  it('should export singleton safeStorage instance', () => {
-    expect(safeStorage).toBeDefined();
+  it('should persist and clear entries through the exported safeStorage singleton', () => {
+    safeStorage.setItem('singleton_k', 'v1');
+    expect(safeStorage.getItem('singleton_k')).toBe('v1');
+    safeStorage.removeItem('singleton_k');
+    expect(safeStorage.getItem('singleton_k')).toBeNull();
   });
 });

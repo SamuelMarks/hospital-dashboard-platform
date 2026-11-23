@@ -149,5 +149,15 @@ describe('VizHeatmapComponent', () => {
     fixture.detectChanges();
     expect(component.matrix()?.xHeaders).toEqual(['12']);
     expect(component.matrix()?.max).toBe(0);
+
+    expect(component.showDataTable()).toBe(false);
+    const toggleBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="btn-toggle-data-table"]',
+    ) as HTMLButtonElement;
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    toggleBtn.click();
+    fixture.detectChanges();
+    expect(component.showDataTable()).toBe(true);
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
   });
 });

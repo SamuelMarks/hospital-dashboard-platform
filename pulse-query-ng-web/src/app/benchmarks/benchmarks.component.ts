@@ -272,7 +272,10 @@ export class BenchmarksComponent implements OnInit, OnDestroy {
           this.optimizationCount.set(optimization.length);
         },
         error: (err: { message?: string }) => {
-          this.error.set(err.message || $localize`Failed to load benchmarks.`);
+          this.error.set(
+            err.message ||
+              $localize`:@@msg_failed_to_load_benchmarks_eb88f0:Failed to load benchmarks.`,
+          );
         },
       });
   }

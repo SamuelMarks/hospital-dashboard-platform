@@ -15,7 +15,6 @@ from uuid import UUID
 from jose import JWTError, jwt
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
 from app.core.config import settings
@@ -31,9 +30,13 @@ from app.schemas.token import (
   ResetPasswordRequest,
   Token,
 )
-from app.schemas.user import UserCreate
-from app.services.email import EmailNotificationService
 from app.services.provisioning import provisioning_service
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.services.email import EmailNotificationService
+  from app.schemas.user import UserCreate
+  from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 

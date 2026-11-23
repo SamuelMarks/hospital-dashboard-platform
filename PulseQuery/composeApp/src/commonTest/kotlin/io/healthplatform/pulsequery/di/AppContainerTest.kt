@@ -297,5 +297,46 @@ class AppContainerTest {
         )
         jobFail.join()
         assertEquals("Optimization failed", errorMsg)
+
+        // Verify AuthSessionManager Result propagation & lastStorageError recording on failing vault storage
+        val failingVault = object : io.healthplatform.pulsequery.database.PlatformVaultProvider {
+            /** Simulates master key lookup failure. */
+            override fun getOrCreateMasterKeyResult(): Result<ByteArray> =
+                Result.failure(PulseQueryError.Storage.SerializationFailure("vault"))
+
+            /** Simulates vault encryption failure. */
+            override fun encryptValueResult(contextKey: String, plaintext: String): Result<String> =
+                Result.failure(PulseQueryError.Storage.WriteFailure(contextKey, "vault write error"))
+
+            /** Simulates vault decryption failure. */
+            override fun decryptValueResult(contextKey: String, ciphertext: String): Result<String> =
+                Result.failure(PulseQueryError.Storage.SerializationFailure(contextKey))
+        }
+        val failingKv = io.healthplatform.pulsequery.database.KeyValueStorage(null, failingVault)
+        val mgr = AuthSessionManager()
+        kotlin.test.assertTrue(mgr.updateAccessToken("tok", failingKv).isFailure)
+        assertNotNull(mgr.sessionState.value.lastStorageError)
+        kotlin.test.assertTrue(mgr.updateRefreshToken("ref", failingKv).isFailure)
+
+        // Pre-seed raw corrupted value in memory-backed KV with decrypt-failing vault to trigger restoreFromStorage failure
+        val corruptVault = object : io.healthplatform.pulsequery.database.PlatformVaultProvider {
+            /** Returns dummy 32-byte key. */
+            override fun getOrCreateMasterKeyResult(): Result<ByteArray> = Result.success(ByteArray(32))
+
+            /** Stores encrypted prefix that fails on decrypt. */
+            override fun encryptValueResult(contextKey: String, plaintext: String): Result<String> =
+                Result.success("enc:v1:corrupt")
+
+            /** Fails decryption to test restoreFromStorage error propagation. */
+            override fun decryptValueResult(contextKey: String, ciphertext: String): Result<String> =
+                Result.failure(PulseQueryError.Storage.SerializationFailure(contextKey))
+        }
+        val corruptKv = io.healthplatform.pulsequery.database.KeyValueStorage(null, corruptVault)
+        kotlin.test.assertTrue(corruptKv.saveResult(AppContainer.KEY_AUTH_TOKEN, "x").isSuccess)
+        val mgrRestore = AuthSessionManager()
+        kotlin.test.assertTrue(mgrRestore.restoreFromStorage(corruptKv).isFailure)
+        assertNotNull(mgrRestore.sessionState.value.lastStorageError)
+        kotlin.test.assertTrue(mgrRestore.clear(corruptKv).isSuccess)
+        kotlin.test.assertTrue(AppContainer.logoutResult().isSuccess)
     }
 }

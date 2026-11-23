@@ -87,6 +87,7 @@ def test_udf_error_handling(db_conn: duckdb.DuckDBPyConnection) -> None:
   """
   bad_json_row = db_conn.execute("SELECT OPTIMIZE_SERVICE_UNIT_BEDS('stanford_childrens', '{bad')").fetchone()
   assert bad_json_row is not None
+  assert isinstance(bad_json_row[0], str)
   assert "error" in json.loads(bad_json_row[0])
 
   not_list_payload = json.dumps({"a": 1})
@@ -94,10 +95,12 @@ def test_udf_error_handling(db_conn: duckdb.DuckDBPyConnection) -> None:
     f"SELECT OPTIMIZE_SERVICE_UNIT_BEDS('stanford_childrens', '{not_list_payload}')"
   ).fetchone()
   assert not_list_row is not None
+  assert isinstance(not_list_row[0], str)
   assert "must be a JSON list" in json.loads(not_list_row[0])["error"]
 
   unknown_inst_row = db_conn.execute("SELECT OPTIMIZE_SERVICE_UNIT_BEDS('unknown_hospital', '[]')").fetchone()
   assert unknown_inst_row is not None
+  assert isinstance(unknown_inst_row[0], str)
   assert "error" in json.loads(unknown_inst_row[0])
 
   # Direct Python invocations to ensure deterministic main-thread coverage tracing

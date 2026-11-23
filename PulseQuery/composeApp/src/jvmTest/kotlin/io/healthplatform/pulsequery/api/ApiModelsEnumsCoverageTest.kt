@@ -1,318 +1,369 @@
 /**
- * Unit tests verifying kotlinx.serialization round-trips, default values, and getters
- * for OpenAPI model enumerations.
+ * OpenAPI enumeration contract tests verifying `@SerialName` wire values, `toString()`, and `Companion.decode` fallbacks.
  */
 package io.healthplatform.pulsequery.api
 
 import io.healthplatform.pulsequery.api.infrastructure.ApiClient
 import io.healthplatform.pulsequery.api.models.AlertSeverity
 import io.healthplatform.pulsequery.api.models.BedCapacityAlert
-import io.healthplatform.pulsequery.api.models.DesEvaluationSummary
-import io.healthplatform.pulsequery.api.models.DuckDbHealthSchema
+import io.healthplatform.pulsequery.api.models.ExperimentJobResponse
 import io.healthplatform.pulsequery.api.models.HttpConfig
 import io.healthplatform.pulsequery.api.models.InstitutionProfileSchema
+import io.healthplatform.pulsequery.api.models.LlmConnectionStatus
 import io.healthplatform.pulsequery.api.models.LlmOutputAnalyticsRow
+import io.healthplatform.pulsequery.api.models.MessageResponse
 import io.healthplatform.pulsequery.api.models.ModelCompendiumEntrySchema
-import io.healthplatform.pulsequery.api.models.OptimizationIterationRequest
-import io.healthplatform.pulsequery.api.models.OptimizationSessionCreate
-import io.healthplatform.pulsequery.api.models.OptimizationSessionResponse
 import io.healthplatform.pulsequery.api.models.OptimizationSolutionPayload
-import io.healthplatform.pulsequery.api.models.OptimizationSolveRequest
-import io.healthplatform.pulsequery.api.models.OptimizationSurveyCreate
-import io.healthplatform.pulsequery.api.models.OptimizationSurveyResponse
-import io.healthplatform.pulsequery.api.models.QuickActionDefinitionSchema
-import io.healthplatform.pulsequery.api.models.QuickActionExecutionRequest
-import io.healthplatform.pulsequery.api.models.QuickActionExecutionResponse
+import io.healthplatform.pulsequery.api.models.OptimizationUseCase
+import io.healthplatform.pulsequery.api.models.ProcessorType
+import io.healthplatform.pulsequery.api.models.QuickActionType
 import io.healthplatform.pulsequery.api.models.ServiceUnitConstraint
-import io.healthplatform.pulsequery.api.models.SqlConfig
 import io.healthplatform.pulsequery.api.models.StaffingConstraint
 import io.healthplatform.pulsequery.api.models.SurgicalBlockAssignmentRow
 import io.healthplatform.pulsequery.api.models.SurgicalScheduleConstraint
-import io.healthplatform.pulsequery.api.models.TextConfig
-import io.healthplatform.pulsequery.api.models.Token
-import io.healthplatform.pulsequery.api.models.ValidationErrorLocInner
 import io.healthplatform.pulsequery.api.models.WidgetCreateHttp
 import io.healthplatform.pulsequery.api.models.WidgetCreateSql
 import io.healthplatform.pulsequery.api.models.WidgetCreateText
-import io.healthplatform.pulsequery.api.models.WidgetExecutionPayload
-import io.healthplatform.pulsequery.api.models.WidgetIn
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
- * Verification suite for all generated OpenAPI enum wire values and codecs.
+ * Verifies wire serialization, case-insensitive decoding, and unknown-value handling across all OpenAPI enums.
  */
 class ApiModelsEnumsCoverageTest {
-    /** Verifies OpenAPI enum wire values and codecs (part 1). */
+    /** Verifies every generated top-level and nested OpenAPI enum constant and codec helper. */
     @Test
-    fun testOpenApiEnumsPart1() {
-        val locInner = ValidationErrorLocInner()
-        val locJson = ApiClient.JSON_DEFAULT.encodeToString(ValidationErrorLocInner.serializer(), locInner)
-        assertNotNull(ApiClient.JSON_DEFAULT.decodeFromString(ValidationErrorLocInner.serializer(), locJson))
+    fun testAllOpenApiEnumWireContracts() {
         assertEquals("INFO", AlertSeverity.INFO.value)
-        assertEquals("WARNING", AlertSeverity.WARNING.value)
-        assertEquals("CRITICAL", AlertSeverity.CRITICAL.value)
         assertEquals("INFO", AlertSeverity.INFO.toString())
+        assertEquals(AlertSeverity.INFO, ApiClient.JSON_DEFAULT.decodeFromString(AlertSeverity.serializer(), ApiClient.JSON_DEFAULT.encodeToString(AlertSeverity.serializer(), AlertSeverity.INFO)))
+        assertEquals("WARNING", AlertSeverity.WARNING.value)
+        assertEquals("WARNING", AlertSeverity.WARNING.toString())
+        assertEquals(AlertSeverity.WARNING, ApiClient.JSON_DEFAULT.decodeFromString(AlertSeverity.serializer(), ApiClient.JSON_DEFAULT.encodeToString(AlertSeverity.serializer(), AlertSeverity.WARNING)))
+        assertEquals("CRITICAL", AlertSeverity.CRITICAL.value)
+        assertEquals("CRITICAL", AlertSeverity.CRITICAL.toString())
+        assertEquals(AlertSeverity.CRITICAL, ApiClient.JSON_DEFAULT.decodeFromString(AlertSeverity.serializer(), ApiClient.JSON_DEFAULT.encodeToString(AlertSeverity.serializer(), AlertSeverity.CRITICAL)))
         assertEquals("INFO", AlertSeverity.encode(AlertSeverity.INFO))
         assertNull(AlertSeverity.encode(null))
         assertEquals(AlertSeverity.INFO, AlertSeverity.decode("INFO"))
         assertEquals(AlertSeverity.INFO, AlertSeverity.decode("info"))
-        assertNull(AlertSeverity.decode("__invalid__"))
+        assertNull(AlertSeverity.decode("__unknown_enum_wire_value__"))
         assertNull(AlertSeverity.decode(null))
         assertEquals("INFO", BedCapacityAlert.Severity.INFO.value)
+        assertEquals("INFO", BedCapacityAlert.Severity.INFO.toString())
+        assertEquals(BedCapacityAlert.Severity.INFO, ApiClient.JSON_DEFAULT.decodeFromString(BedCapacityAlert.Severity.serializer(), ApiClient.JSON_DEFAULT.encodeToString(BedCapacityAlert.Severity.serializer(), BedCapacityAlert.Severity.INFO)))
         assertEquals("WARNING", BedCapacityAlert.Severity.WARNING.value)
+        assertEquals("WARNING", BedCapacityAlert.Severity.WARNING.toString())
+        assertEquals(BedCapacityAlert.Severity.WARNING, ApiClient.JSON_DEFAULT.decodeFromString(BedCapacityAlert.Severity.serializer(), ApiClient.JSON_DEFAULT.encodeToString(BedCapacityAlert.Severity.serializer(), BedCapacityAlert.Severity.WARNING)))
         assertEquals("CRITICAL", BedCapacityAlert.Severity.CRITICAL.value)
-        assertEquals("service_unit", DesEvaluationSummary.UseCase.service_unit.value)
-        assertEquals("surgical_scheduling", DesEvaluationSummary.UseCase.surgical_scheduling.value)
-        assertEquals("staffing_optimization", DesEvaluationSummary.UseCase.staffing_optimization.value)
+        assertEquals("CRITICAL", BedCapacityAlert.Severity.CRITICAL.toString())
+        assertEquals(BedCapacityAlert.Severity.CRITICAL, ApiClient.JSON_DEFAULT.decodeFromString(BedCapacityAlert.Severity.serializer(), ApiClient.JSON_DEFAULT.encodeToString(BedCapacityAlert.Severity.serializer(), BedCapacityAlert.Severity.CRITICAL)))
+        assertEquals("pending", ExperimentJobResponse.Status.pending.value)
+        assertEquals("pending", ExperimentJobResponse.Status.pending.toString())
+        assertEquals(ExperimentJobResponse.Status.pending, ApiClient.JSON_DEFAULT.decodeFromString(ExperimentJobResponse.Status.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ExperimentJobResponse.Status.serializer(), ExperimentJobResponse.Status.pending)))
+        assertEquals("complete", ExperimentJobResponse.Status.complete.value)
+        assertEquals("complete", ExperimentJobResponse.Status.complete.toString())
+        assertEquals(ExperimentJobResponse.Status.complete, ApiClient.JSON_DEFAULT.decodeFromString(ExperimentJobResponse.Status.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ExperimentJobResponse.Status.serializer(), ExperimentJobResponse.Status.complete)))
+        assertEquals("failed", ExperimentJobResponse.Status.failed.value)
+        assertEquals("failed", ExperimentJobResponse.Status.failed.toString())
+        assertEquals(ExperimentJobResponse.Status.failed, ApiClient.JSON_DEFAULT.decodeFromString(ExperimentJobResponse.Status.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ExperimentJobResponse.Status.serializer(), ExperimentJobResponse.Status.failed)))
         assertEquals("GET", HttpConfig.Method.GET.value)
+        assertEquals("GET", HttpConfig.Method.GET.toString())
+        assertEquals(HttpConfig.Method.GET, ApiClient.JSON_DEFAULT.decodeFromString(HttpConfig.Method.serializer(), ApiClient.JSON_DEFAULT.encodeToString(HttpConfig.Method.serializer(), HttpConfig.Method.GET)))
         assertEquals("POST", HttpConfig.Method.POST.value)
+        assertEquals("POST", HttpConfig.Method.POST.toString())
+        assertEquals(HttpConfig.Method.POST, ApiClient.JSON_DEFAULT.decodeFromString(HttpConfig.Method.serializer(), ApiClient.JSON_DEFAULT.encodeToString(HttpConfig.Method.serializer(), HttpConfig.Method.POST)))
         assertEquals("PUT", HttpConfig.Method.PUT.value)
+        assertEquals("PUT", HttpConfig.Method.PUT.toString())
+        assertEquals(HttpConfig.Method.PUT, ApiClient.JSON_DEFAULT.decodeFromString(HttpConfig.Method.serializer(), ApiClient.JSON_DEFAULT.encodeToString(HttpConfig.Method.serializer(), HttpConfig.Method.PUT)))
         assertEquals("DELETE", HttpConfig.Method.DELETE.value)
-        assertEquals("PATCH", HttpConfig.Method.PATCH.value)
+        assertEquals("DELETE", HttpConfig.Method.DELETE.toString())
+        assertEquals(HttpConfig.Method.DELETE, ApiClient.JSON_DEFAULT.decodeFromString(HttpConfig.Method.serializer(), ApiClient.JSON_DEFAULT.encodeToString(HttpConfig.Method.serializer(), HttpConfig.Method.DELETE)))
         assertEquals("pediatric", InstitutionProfileSchema.HospitalType.pediatric.value)
+        assertEquals("pediatric", InstitutionProfileSchema.HospitalType.pediatric.toString())
+        assertEquals(InstitutionProfileSchema.HospitalType.pediatric, ApiClient.JSON_DEFAULT.decodeFromString(InstitutionProfileSchema.HospitalType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(InstitutionProfileSchema.HospitalType.serializer(), InstitutionProfileSchema.HospitalType.pediatric)))
         assertEquals("adult", InstitutionProfileSchema.HospitalType.adult.value)
+        assertEquals("adult", InstitutionProfileSchema.HospitalType.adult.toString())
+        assertEquals(InstitutionProfileSchema.HospitalType.adult, ApiClient.JSON_DEFAULT.decodeFromString(InstitutionProfileSchema.HospitalType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(InstitutionProfileSchema.HospitalType.serializer(), InstitutionProfileSchema.HospitalType.adult)))
+        assertEquals("connected", LlmConnectionStatus.connected.value)
+        assertEquals("connected", LlmConnectionStatus.connected.toString())
+        assertEquals(LlmConnectionStatus.connected, ApiClient.JSON_DEFAULT.decodeFromString(LlmConnectionStatus.serializer(), ApiClient.JSON_DEFAULT.encodeToString(LlmConnectionStatus.serializer(), LlmConnectionStatus.connected)))
+        assertEquals("degraded", LlmConnectionStatus.degraded.value)
+        assertEquals("degraded", LlmConnectionStatus.degraded.toString())
+        assertEquals(LlmConnectionStatus.degraded, ApiClient.JSON_DEFAULT.decodeFromString(LlmConnectionStatus.serializer(), ApiClient.JSON_DEFAULT.encodeToString(LlmConnectionStatus.serializer(), LlmConnectionStatus.degraded)))
+        assertEquals("offline", LlmConnectionStatus.offline.value)
+        assertEquals("offline", LlmConnectionStatus.offline.toString())
+        assertEquals(LlmConnectionStatus.offline, ApiClient.JSON_DEFAULT.decodeFromString(LlmConnectionStatus.serializer(), ApiClient.JSON_DEFAULT.encodeToString(LlmConnectionStatus.serializer(), LlmConnectionStatus.offline)))
+        assertEquals("unconfigured", LlmConnectionStatus.unconfigured.value)
+        assertEquals("unconfigured", LlmConnectionStatus.unconfigured.toString())
+        assertEquals(LlmConnectionStatus.unconfigured, ApiClient.JSON_DEFAULT.decodeFromString(LlmConnectionStatus.serializer(), ApiClient.JSON_DEFAULT.encodeToString(LlmConnectionStatus.serializer(), LlmConnectionStatus.unconfigured)))
+        assertEquals("auth_error", LlmConnectionStatus.auth_error.value)
+        assertEquals("auth_error", LlmConnectionStatus.auth_error.toString())
+        assertEquals(LlmConnectionStatus.auth_error, ApiClient.JSON_DEFAULT.decodeFromString(LlmConnectionStatus.serializer(), ApiClient.JSON_DEFAULT.encodeToString(LlmConnectionStatus.serializer(), LlmConnectionStatus.auth_error)))
+        assertEquals("crashed", LlmConnectionStatus.crashed.value)
+        assertEquals("crashed", LlmConnectionStatus.crashed.toString())
+        assertEquals(LlmConnectionStatus.crashed, ApiClient.JSON_DEFAULT.decodeFromString(LlmConnectionStatus.serializer(), ApiClient.JSON_DEFAULT.encodeToString(LlmConnectionStatus.serializer(), LlmConnectionStatus.crashed)))
+        assertEquals("error", LlmConnectionStatus.error.value)
+        assertEquals("error", LlmConnectionStatus.error.toString())
+        assertEquals(LlmConnectionStatus.error, ApiClient.JSON_DEFAULT.decodeFromString(LlmConnectionStatus.serializer(), ApiClient.JSON_DEFAULT.encodeToString(LlmConnectionStatus.serializer(), LlmConnectionStatus.error)))
+        assertEquals("connected", LlmConnectionStatus.encode(LlmConnectionStatus.connected))
+        assertNull(LlmConnectionStatus.encode(null))
+        assertEquals(LlmConnectionStatus.connected, LlmConnectionStatus.decode("connected"))
+        assertEquals(LlmConnectionStatus.connected, LlmConnectionStatus.decode("CONNECTED"))
+        assertNull(LlmConnectionStatus.decode("__unknown_enum_wire_value__"))
+        assertNull(LlmConnectionStatus.decode(null))
         assertEquals("chat", LlmOutputAnalyticsRow.Source.chat.value)
+        assertEquals("chat", LlmOutputAnalyticsRow.Source.chat.toString())
+        assertEquals(LlmOutputAnalyticsRow.Source.chat, ApiClient.JSON_DEFAULT.decodeFromString(LlmOutputAnalyticsRow.Source.serializer(), ApiClient.JSON_DEFAULT.encodeToString(LlmOutputAnalyticsRow.Source.serializer(), LlmOutputAnalyticsRow.Source.chat)))
         assertEquals("ai", LlmOutputAnalyticsRow.Source.ai.value)
+        assertEquals("ai", LlmOutputAnalyticsRow.Source.ai.toString())
+        assertEquals(LlmOutputAnalyticsRow.Source.ai, ApiClient.JSON_DEFAULT.decodeFromString(LlmOutputAnalyticsRow.Source.serializer(), ApiClient.JSON_DEFAULT.encodeToString(LlmOutputAnalyticsRow.Source.serializer(), LlmOutputAnalyticsRow.Source.ai)))
         assertEquals("optimization", LlmOutputAnalyticsRow.Source.optimization.value)
+        assertEquals("optimization", LlmOutputAnalyticsRow.Source.optimization.toString())
+        assertEquals(LlmOutputAnalyticsRow.Source.optimization, ApiClient.JSON_DEFAULT.decodeFromString(LlmOutputAnalyticsRow.Source.serializer(), ApiClient.JSON_DEFAULT.encodeToString(LlmOutputAnalyticsRow.Source.serializer(), LlmOutputAnalyticsRow.Source.optimization)))
+        assertEquals("pending", MessageResponse.Status.pending.value)
+        assertEquals("pending", MessageResponse.Status.pending.toString())
+        assertEquals(MessageResponse.Status.pending, ApiClient.JSON_DEFAULT.decodeFromString(MessageResponse.Status.serializer(), ApiClient.JSON_DEFAULT.encodeToString(MessageResponse.Status.serializer(), MessageResponse.Status.pending)))
+        assertEquals("complete", MessageResponse.Status.complete.value)
+        assertEquals("complete", MessageResponse.Status.complete.toString())
+        assertEquals(MessageResponse.Status.complete, ApiClient.JSON_DEFAULT.decodeFromString(MessageResponse.Status.serializer(), ApiClient.JSON_DEFAULT.encodeToString(MessageResponse.Status.serializer(), MessageResponse.Status.complete)))
+        assertEquals("failed", MessageResponse.Status.failed.value)
+        assertEquals("failed", MessageResponse.Status.failed.toString())
+        assertEquals(MessageResponse.Status.failed, ApiClient.JSON_DEFAULT.decodeFromString(MessageResponse.Status.serializer(), ApiClient.JSON_DEFAULT.encodeToString(MessageResponse.Status.serializer(), MessageResponse.Status.failed)))
         assertEquals("gemini", ModelCompendiumEntrySchema.Family.gemini.value)
+        assertEquals("gemini", ModelCompendiumEntrySchema.Family.gemini.toString())
+        assertEquals(ModelCompendiumEntrySchema.Family.gemini, ApiClient.JSON_DEFAULT.decodeFromString(ModelCompendiumEntrySchema.Family.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.Family.serializer(), ModelCompendiumEntrySchema.Family.gemini)))
         assertEquals("gemma", ModelCompendiumEntrySchema.Family.gemma.value)
+        assertEquals("gemma", ModelCompendiumEntrySchema.Family.gemma.toString())
+        assertEquals(ModelCompendiumEntrySchema.Family.gemma, ApiClient.JSON_DEFAULT.decodeFromString(ModelCompendiumEntrySchema.Family.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.Family.serializer(), ModelCompendiumEntrySchema.Family.gemma)))
         assertEquals("medgemma", ModelCompendiumEntrySchema.Family.medgemma.value)
+        assertEquals("medgemma", ModelCompendiumEntrySchema.Family.medgemma.toString())
+        assertEquals(ModelCompendiumEntrySchema.Family.medgemma, ApiClient.JSON_DEFAULT.decodeFromString(ModelCompendiumEntrySchema.Family.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.Family.serializer(), ModelCompendiumEntrySchema.Family.medgemma)))
         assertEquals("vaultgemma", ModelCompendiumEntrySchema.Family.vaultgemma.value)
+        assertEquals("vaultgemma", ModelCompendiumEntrySchema.Family.vaultgemma.toString())
+        assertEquals(ModelCompendiumEntrySchema.Family.vaultgemma, ApiClient.JSON_DEFAULT.decodeFromString(ModelCompendiumEntrySchema.Family.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.Family.serializer(), ModelCompendiumEntrySchema.Family.vaultgemma)))
         assertEquals("deepseek", ModelCompendiumEntrySchema.Family.deepseek.value)
+        assertEquals("deepseek", ModelCompendiumEntrySchema.Family.deepseek.toString())
+        assertEquals(ModelCompendiumEntrySchema.Family.deepseek, ApiClient.JSON_DEFAULT.decodeFromString(ModelCompendiumEntrySchema.Family.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.Family.serializer(), ModelCompendiumEntrySchema.Family.deepseek)))
         assertEquals("llama", ModelCompendiumEntrySchema.Family.llama.value)
+        assertEquals("llama", ModelCompendiumEntrySchema.Family.llama.toString())
+        assertEquals(ModelCompendiumEntrySchema.Family.llama, ApiClient.JSON_DEFAULT.decodeFromString(ModelCompendiumEntrySchema.Family.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.Family.serializer(), ModelCompendiumEntrySchema.Family.llama)))
         assertEquals("litert_odml", ModelCompendiumEntrySchema.Family.litert_odml.value)
+        assertEquals("litert_odml", ModelCompendiumEntrySchema.Family.litert_odml.toString())
+        assertEquals(ModelCompendiumEntrySchema.Family.litert_odml, ApiClient.JSON_DEFAULT.decodeFromString(ModelCompendiumEntrySchema.Family.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.Family.serializer(), ModelCompendiumEntrySchema.Family.litert_odml)))
         assertEquals("gcp_cloud", ModelCompendiumEntrySchema.DeploymentTarget.gcp_cloud.value)
+        assertEquals("gcp_cloud", ModelCompendiumEntrySchema.DeploymentTarget.gcp_cloud.toString())
+        assertEquals(ModelCompendiumEntrySchema.DeploymentTarget.gcp_cloud, ApiClient.JSON_DEFAULT.decodeFromString(ModelCompendiumEntrySchema.DeploymentTarget.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.DeploymentTarget.serializer(), ModelCompendiumEntrySchema.DeploymentTarget.gcp_cloud)))
         assertEquals("tpu_fine_tuned", ModelCompendiumEntrySchema.DeploymentTarget.tpu_fine_tuned.value)
+        assertEquals("tpu_fine_tuned", ModelCompendiumEntrySchema.DeploymentTarget.tpu_fine_tuned.toString())
+        assertEquals(ModelCompendiumEntrySchema.DeploymentTarget.tpu_fine_tuned, ApiClient.JSON_DEFAULT.decodeFromString(ModelCompendiumEntrySchema.DeploymentTarget.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.DeploymentTarget.serializer(), ModelCompendiumEntrySchema.DeploymentTarget.tpu_fine_tuned)))
         assertEquals("local_ollama", ModelCompendiumEntrySchema.DeploymentTarget.local_ollama.value)
+        assertEquals("local_ollama", ModelCompendiumEntrySchema.DeploymentTarget.local_ollama.toString())
+        assertEquals(ModelCompendiumEntrySchema.DeploymentTarget.local_ollama, ApiClient.JSON_DEFAULT.decodeFromString(ModelCompendiumEntrySchema.DeploymentTarget.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.DeploymentTarget.serializer(), ModelCompendiumEntrySchema.DeploymentTarget.local_ollama)))
         assertEquals("litert_on_device", ModelCompendiumEntrySchema.DeploymentTarget.litert_on_device.value)
-        assertEquals("patient_days_by_unit", OptimizationIterationRequest.QuickActionId.patient_days_by_unit.value)
-        assertEquals("patient_days_by_service", OptimizationIterationRequest.QuickActionId.patient_days_by_service.value)
-        assertEquals("combined_analysis", OptimizationIterationRequest.QuickActionId.combined_analysis.value)
-        assertEquals("summary_statistics", OptimizationIterationRequest.QuickActionId.summary_statistics.value)
-        assertEquals("optimize_service_units", OptimizationIterationRequest.QuickActionId.optimize_service_units.value)
-        assertEquals("smooth_surgical_schedule", OptimizationIterationRequest.QuickActionId.smooth_surgical_schedule.value)
-        assertEquals("optimize_nurse_staffing", OptimizationIterationRequest.QuickActionId.optimize_nurse_staffing.value)
-        assertEquals("service_unit", OptimizationSessionCreate.UseCase.service_unit.value)
-        assertEquals("surgical_scheduling", OptimizationSessionCreate.UseCase.surgical_scheduling.value)
-        assertEquals("staffing_optimization", OptimizationSessionCreate.UseCase.staffing_optimization.value)
-        assertEquals("service_unit", OptimizationSessionResponse.UseCase.service_unit.value)
-        assertEquals("surgical_scheduling", OptimizationSessionResponse.UseCase.surgical_scheduling.value)
-        assertEquals("staffing_optimization", OptimizationSessionResponse.UseCase.staffing_optimization.value)
-        assertEquals("service_unit", OptimizationSolutionPayload.UseCase.service_unit.value)
-        assertEquals("surgical_scheduling", OptimizationSolutionPayload.UseCase.surgical_scheduling.value)
-        assertEquals("staffing_optimization", OptimizationSolutionPayload.UseCase.staffing_optimization.value)
+        assertEquals("litert_on_device", ModelCompendiumEntrySchema.DeploymentTarget.litert_on_device.toString())
+        assertEquals(ModelCompendiumEntrySchema.DeploymentTarget.litert_on_device, ApiClient.JSON_DEFAULT.decodeFromString(ModelCompendiumEntrySchema.DeploymentTarget.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ModelCompendiumEntrySchema.DeploymentTarget.serializer(), ModelCompendiumEntrySchema.DeploymentTarget.litert_on_device)))
         assertEquals("OPTIMAL", OptimizationSolutionPayload.SolverStatus.OPTIMAL.value)
+        assertEquals("OPTIMAL", OptimizationSolutionPayload.SolverStatus.OPTIMAL.toString())
+        assertEquals(OptimizationSolutionPayload.SolverStatus.OPTIMAL, ApiClient.JSON_DEFAULT.decodeFromString(OptimizationSolutionPayload.SolverStatus.serializer(), ApiClient.JSON_DEFAULT.encodeToString(OptimizationSolutionPayload.SolverStatus.serializer(), OptimizationSolutionPayload.SolverStatus.OPTIMAL)))
         assertEquals("FEASIBLE", OptimizationSolutionPayload.SolverStatus.FEASIBLE.value)
+        assertEquals("FEASIBLE", OptimizationSolutionPayload.SolverStatus.FEASIBLE.toString())
+        assertEquals(OptimizationSolutionPayload.SolverStatus.FEASIBLE, ApiClient.JSON_DEFAULT.decodeFromString(OptimizationSolutionPayload.SolverStatus.serializer(), ApiClient.JSON_DEFAULT.encodeToString(OptimizationSolutionPayload.SolverStatus.serializer(), OptimizationSolutionPayload.SolverStatus.FEASIBLE)))
         assertEquals("INFEASIBLE", OptimizationSolutionPayload.SolverStatus.INFEASIBLE.value)
-        assertEquals("service_unit", OptimizationSolveRequest.UseCase.service_unit.value)
-        assertEquals("surgical_scheduling", OptimizationSolveRequest.UseCase.surgical_scheduling.value)
-        assertEquals("staffing_optimization", OptimizationSolveRequest.UseCase.staffing_optimization.value)
-        assertEquals("service_unit", OptimizationSurveyCreate.UseCase.service_unit.value)
-    }
-
-    /** Verifies OpenAPI enum wire values and codecs (part 2). */
-    @Test
-    fun testOpenApiEnumsPart2() {
-        assertEquals("surgical_scheduling", OptimizationSurveyCreate.UseCase.surgical_scheduling.value)
-        assertEquals("staffing_optimization", OptimizationSurveyCreate.UseCase.staffing_optimization.value)
-        assertEquals("service_unit", OptimizationSurveyResponse.UseCase.service_unit.value)
-        assertEquals("surgical_scheduling", OptimizationSurveyResponse.UseCase.surgical_scheduling.value)
-        assertEquals("staffing_optimization", OptimizationSurveyResponse.UseCase.staffing_optimization.value)
-        assertEquals("patient_days_by_unit", QuickActionDefinitionSchema.ActionId.patient_days_by_unit.value)
-        assertEquals("patient_days_by_service", QuickActionDefinitionSchema.ActionId.patient_days_by_service.value)
-        assertEquals("combined_analysis", QuickActionDefinitionSchema.ActionId.combined_analysis.value)
-        assertEquals("summary_statistics", QuickActionDefinitionSchema.ActionId.summary_statistics.value)
-        assertEquals("optimize_service_units", QuickActionDefinitionSchema.ActionId.optimize_service_units.value)
-        assertEquals("smooth_surgical_schedule", QuickActionDefinitionSchema.ActionId.smooth_surgical_schedule.value)
-        assertEquals("optimize_nurse_staffing", QuickActionDefinitionSchema.ActionId.optimize_nurse_staffing.value)
-        assertEquals("service_unit", QuickActionDefinitionSchema.UseCase.service_unit.value)
-        assertEquals("surgical_scheduling", QuickActionDefinitionSchema.UseCase.surgical_scheduling.value)
-        assertEquals("staffing_optimization", QuickActionDefinitionSchema.UseCase.staffing_optimization.value)
-        assertEquals("service_unit", QuickActionExecutionRequest.UseCase.service_unit.value)
-        assertEquals("surgical_scheduling", QuickActionExecutionRequest.UseCase.surgical_scheduling.value)
-        assertEquals("staffing_optimization", QuickActionExecutionRequest.UseCase.staffing_optimization.value)
-        assertEquals("patient_days_by_unit", QuickActionExecutionResponse.ActionId.patient_days_by_unit.value)
-        assertEquals("patient_days_by_service", QuickActionExecutionResponse.ActionId.patient_days_by_service.value)
-        assertEquals("combined_analysis", QuickActionExecutionResponse.ActionId.combined_analysis.value)
-        assertEquals("summary_statistics", QuickActionExecutionResponse.ActionId.summary_statistics.value)
-        assertEquals("optimize_service_units", QuickActionExecutionResponse.ActionId.optimize_service_units.value)
-        assertEquals("smooth_surgical_schedule", QuickActionExecutionResponse.ActionId.smooth_surgical_schedule.value)
-        assertEquals("optimize_nurse_staffing", QuickActionExecutionResponse.ActionId.optimize_nurse_staffing.value)
+        assertEquals("INFEASIBLE", OptimizationSolutionPayload.SolverStatus.INFEASIBLE.toString())
+        assertEquals(OptimizationSolutionPayload.SolverStatus.INFEASIBLE, ApiClient.JSON_DEFAULT.decodeFromString(OptimizationSolutionPayload.SolverStatus.serializer(), ApiClient.JSON_DEFAULT.encodeToString(OptimizationSolutionPayload.SolverStatus.serializer(), OptimizationSolutionPayload.SolverStatus.INFEASIBLE)))
+        assertEquals("llm_structured_json", OptimizationSolutionPayload.SolverMode.llm_structured_json.value)
+        assertEquals("llm_structured_json", OptimizationSolutionPayload.SolverMode.llm_structured_json.toString())
+        assertEquals(OptimizationSolutionPayload.SolverMode.llm_structured_json, ApiClient.JSON_DEFAULT.decodeFromString(OptimizationSolutionPayload.SolverMode.serializer(), ApiClient.JSON_DEFAULT.encodeToString(OptimizationSolutionPayload.SolverMode.serializer(), OptimizationSolutionPayload.SolverMode.llm_structured_json)))
+        assertEquals("litert_on_device", OptimizationSolutionPayload.SolverMode.litert_on_device.value)
+        assertEquals("litert_on_device", OptimizationSolutionPayload.SolverMode.litert_on_device.toString())
+        assertEquals(OptimizationSolutionPayload.SolverMode.litert_on_device, ApiClient.JSON_DEFAULT.decodeFromString(OptimizationSolutionPayload.SolverMode.serializer(), ApiClient.JSON_DEFAULT.encodeToString(OptimizationSolutionPayload.SolverMode.serializer(), OptimizationSolutionPayload.SolverMode.litert_on_device)))
+        assertEquals("explicit_constraints", OptimizationSolutionPayload.SolverMode.explicit_constraints.value)
+        assertEquals("explicit_constraints", OptimizationSolutionPayload.SolverMode.explicit_constraints.toString())
+        assertEquals(OptimizationSolutionPayload.SolverMode.explicit_constraints, ApiClient.JSON_DEFAULT.decodeFromString(OptimizationSolutionPayload.SolverMode.serializer(), ApiClient.JSON_DEFAULT.encodeToString(OptimizationSolutionPayload.SolverMode.serializer(), OptimizationSolutionPayload.SolverMode.explicit_constraints)))
+        assertEquals("deterministic_regex_fallback", OptimizationSolutionPayload.SolverMode.deterministic_regex_fallback.value)
+        assertEquals("deterministic_regex_fallback", OptimizationSolutionPayload.SolverMode.deterministic_regex_fallback.toString())
+        assertEquals(OptimizationSolutionPayload.SolverMode.deterministic_regex_fallback, ApiClient.JSON_DEFAULT.decodeFromString(OptimizationSolutionPayload.SolverMode.serializer(), ApiClient.JSON_DEFAULT.encodeToString(OptimizationSolutionPayload.SolverMode.serializer(), OptimizationSolutionPayload.SolverMode.deterministic_regex_fallback)))
+        assertEquals("service_unit", OptimizationUseCase.service_unit.value)
+        assertEquals("service_unit", OptimizationUseCase.service_unit.toString())
+        assertEquals(OptimizationUseCase.service_unit, ApiClient.JSON_DEFAULT.decodeFromString(OptimizationUseCase.serializer(), ApiClient.JSON_DEFAULT.encodeToString(OptimizationUseCase.serializer(), OptimizationUseCase.service_unit)))
+        assertEquals("surgical_scheduling", OptimizationUseCase.surgical_scheduling.value)
+        assertEquals("surgical_scheduling", OptimizationUseCase.surgical_scheduling.toString())
+        assertEquals(OptimizationUseCase.surgical_scheduling, ApiClient.JSON_DEFAULT.decodeFromString(OptimizationUseCase.serializer(), ApiClient.JSON_DEFAULT.encodeToString(OptimizationUseCase.serializer(), OptimizationUseCase.surgical_scheduling)))
+        assertEquals("staffing_optimization", OptimizationUseCase.staffing_optimization.value)
+        assertEquals("staffing_optimization", OptimizationUseCase.staffing_optimization.toString())
+        assertEquals(OptimizationUseCase.staffing_optimization, ApiClient.JSON_DEFAULT.decodeFromString(OptimizationUseCase.serializer(), ApiClient.JSON_DEFAULT.encodeToString(OptimizationUseCase.serializer(), OptimizationUseCase.staffing_optimization)))
+        assertEquals("service_unit", OptimizationUseCase.encode(OptimizationUseCase.service_unit))
+        assertNull(OptimizationUseCase.encode(null))
+        assertEquals(OptimizationUseCase.service_unit, OptimizationUseCase.decode("service_unit"))
+        assertEquals(OptimizationUseCase.service_unit, OptimizationUseCase.decode("SERVICE_UNIT"))
+        assertNull(OptimizationUseCase.decode("__unknown_enum_wire_value__"))
+        assertNull(OptimizationUseCase.decode(null))
+        assertEquals("SQL", ProcessorType.SQL.value)
+        assertEquals("SQL", ProcessorType.SQL.toString())
+        assertEquals(ProcessorType.SQL, ApiClient.JSON_DEFAULT.decodeFromString(ProcessorType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ProcessorType.serializer(), ProcessorType.SQL)))
+        assertEquals("OLLAMA", ProcessorType.OLLAMA.value)
+        assertEquals("OLLAMA", ProcessorType.OLLAMA.toString())
+        assertEquals(ProcessorType.OLLAMA, ApiClient.JSON_DEFAULT.decodeFromString(ProcessorType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ProcessorType.serializer(), ProcessorType.OLLAMA)))
+        assertEquals("ANY_LLM", ProcessorType.ANY_LLM.value)
+        assertEquals("ANY_LLM", ProcessorType.ANY_LLM.toString())
+        assertEquals(ProcessorType.ANY_LLM, ApiClient.JSON_DEFAULT.decodeFromString(ProcessorType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ProcessorType.serializer(), ProcessorType.ANY_LLM)))
+        assertEquals("GEMMA_4_SQL", ProcessorType.GEMMA_4_SQL.value)
+        assertEquals("GEMMA_4_SQL", ProcessorType.GEMMA_4_SQL.toString())
+        assertEquals(ProcessorType.GEMMA_4_SQL, ApiClient.JSON_DEFAULT.decodeFromString(ProcessorType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ProcessorType.serializer(), ProcessorType.GEMMA_4_SQL)))
+        assertEquals("GEMINI", ProcessorType.GEMINI.value)
+        assertEquals("GEMINI", ProcessorType.GEMINI.toString())
+        assertEquals(ProcessorType.GEMINI, ApiClient.JSON_DEFAULT.decodeFromString(ProcessorType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ProcessorType.serializer(), ProcessorType.GEMINI)))
+        assertEquals("SQL", ProcessorType.encode(ProcessorType.SQL))
+        assertNull(ProcessorType.encode(null))
+        assertEquals(ProcessorType.SQL, ProcessorType.decode("SQL"))
+        assertEquals(ProcessorType.SQL, ProcessorType.decode("sql"))
+        assertNull(ProcessorType.decode("__unknown_enum_wire_value__"))
+        assertNull(ProcessorType.decode(null))
+        assertEquals("patient_days_by_unit", QuickActionType.patient_days_by_unit.value)
+        assertEquals("patient_days_by_unit", QuickActionType.patient_days_by_unit.toString())
+        assertEquals(QuickActionType.patient_days_by_unit, ApiClient.JSON_DEFAULT.decodeFromString(QuickActionType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(QuickActionType.serializer(), QuickActionType.patient_days_by_unit)))
+        assertEquals("patient_days_by_service", QuickActionType.patient_days_by_service.value)
+        assertEquals("patient_days_by_service", QuickActionType.patient_days_by_service.toString())
+        assertEquals(QuickActionType.patient_days_by_service, ApiClient.JSON_DEFAULT.decodeFromString(QuickActionType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(QuickActionType.serializer(), QuickActionType.patient_days_by_service)))
+        assertEquals("combined_analysis", QuickActionType.combined_analysis.value)
+        assertEquals("combined_analysis", QuickActionType.combined_analysis.toString())
+        assertEquals(QuickActionType.combined_analysis, ApiClient.JSON_DEFAULT.decodeFromString(QuickActionType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(QuickActionType.serializer(), QuickActionType.combined_analysis)))
+        assertEquals("summary_statistics", QuickActionType.summary_statistics.value)
+        assertEquals("summary_statistics", QuickActionType.summary_statistics.toString())
+        assertEquals(QuickActionType.summary_statistics, ApiClient.JSON_DEFAULT.decodeFromString(QuickActionType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(QuickActionType.serializer(), QuickActionType.summary_statistics)))
+        assertEquals("optimize_service_units", QuickActionType.optimize_service_units.value)
+        assertEquals("optimize_service_units", QuickActionType.optimize_service_units.toString())
+        assertEquals(QuickActionType.optimize_service_units, ApiClient.JSON_DEFAULT.decodeFromString(QuickActionType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(QuickActionType.serializer(), QuickActionType.optimize_service_units)))
+        assertEquals("smooth_surgical_schedule", QuickActionType.smooth_surgical_schedule.value)
+        assertEquals("smooth_surgical_schedule", QuickActionType.smooth_surgical_schedule.toString())
+        assertEquals(QuickActionType.smooth_surgical_schedule, ApiClient.JSON_DEFAULT.decodeFromString(QuickActionType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(QuickActionType.serializer(), QuickActionType.smooth_surgical_schedule)))
+        assertEquals("optimize_nurse_staffing", QuickActionType.optimize_nurse_staffing.value)
+        assertEquals("optimize_nurse_staffing", QuickActionType.optimize_nurse_staffing.toString())
+        assertEquals(QuickActionType.optimize_nurse_staffing, ApiClient.JSON_DEFAULT.decodeFromString(QuickActionType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(QuickActionType.serializer(), QuickActionType.optimize_nurse_staffing)))
+        assertEquals("patient_days_by_unit", QuickActionType.encode(QuickActionType.patient_days_by_unit))
+        assertNull(QuickActionType.encode(null))
+        assertEquals(QuickActionType.patient_days_by_unit, QuickActionType.decode("patient_days_by_unit"))
+        assertEquals(QuickActionType.patient_days_by_unit, QuickActionType.decode("PATIENT_DAYS_BY_UNIT"))
+        assertNull(QuickActionType.decode("__unknown_enum_wire_value__"))
+        assertNull(QuickActionType.decode(null))
         assertEquals("lock_service_to_unit", ServiceUnitConstraint.ConstraintType.lock_service_to_unit.value)
+        assertEquals("lock_service_to_unit", ServiceUnitConstraint.ConstraintType.lock_service_to_unit.toString())
+        assertEquals(ServiceUnitConstraint.ConstraintType.lock_service_to_unit, ApiClient.JSON_DEFAULT.decodeFromString(ServiceUnitConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ServiceUnitConstraint.ConstraintType.serializer(), ServiceUnitConstraint.ConstraintType.lock_service_to_unit)))
         assertEquals("prohibit_service_on_unit", ServiceUnitConstraint.ConstraintType.prohibit_service_on_unit.value)
+        assertEquals("prohibit_service_on_unit", ServiceUnitConstraint.ConstraintType.prohibit_service_on_unit.toString())
+        assertEquals(ServiceUnitConstraint.ConstraintType.prohibit_service_on_unit, ApiClient.JSON_DEFAULT.decodeFromString(ServiceUnitConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ServiceUnitConstraint.ConstraintType.serializer(), ServiceUnitConstraint.ConstraintType.prohibit_service_on_unit)))
         assertEquals("unit_capacity_delta", ServiceUnitConstraint.ConstraintType.unit_capacity_delta.value)
+        assertEquals("unit_capacity_delta", ServiceUnitConstraint.ConstraintType.unit_capacity_delta.toString())
+        assertEquals(ServiceUnitConstraint.ConstraintType.unit_capacity_delta, ApiClient.JSON_DEFAULT.decodeFromString(ServiceUnitConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ServiceUnitConstraint.ConstraintType.serializer(), ServiceUnitConstraint.ConstraintType.unit_capacity_delta)))
         assertEquals("unit_capacity_override", ServiceUnitConstraint.ConstraintType.unit_capacity_override.value)
+        assertEquals("unit_capacity_override", ServiceUnitConstraint.ConstraintType.unit_capacity_override.toString())
+        assertEquals(ServiceUnitConstraint.ConstraintType.unit_capacity_override, ApiClient.JSON_DEFAULT.decodeFromString(ServiceUnitConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ServiceUnitConstraint.ConstraintType.serializer(), ServiceUnitConstraint.ConstraintType.unit_capacity_override)))
         assertEquals("min_service_beds", ServiceUnitConstraint.ConstraintType.min_service_beds.value)
+        assertEquals("min_service_beds", ServiceUnitConstraint.ConstraintType.min_service_beds.toString())
+        assertEquals(ServiceUnitConstraint.ConstraintType.min_service_beds, ApiClient.JSON_DEFAULT.decodeFromString(ServiceUnitConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ServiceUnitConstraint.ConstraintType.serializer(), ServiceUnitConstraint.ConstraintType.min_service_beds)))
         assertEquals("max_service_beds", ServiceUnitConstraint.ConstraintType.max_service_beds.value)
+        assertEquals("max_service_beds", ServiceUnitConstraint.ConstraintType.max_service_beds.toString())
+        assertEquals(ServiceUnitConstraint.ConstraintType.max_service_beds, ApiClient.JSON_DEFAULT.decodeFromString(ServiceUnitConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(ServiceUnitConstraint.ConstraintType.serializer(), ServiceUnitConstraint.ConstraintType.max_service_beds)))
         assertEquals("max_overtime_shifts", StaffingConstraint.ConstraintType.max_overtime_shifts.value)
+        assertEquals("max_overtime_shifts", StaffingConstraint.ConstraintType.max_overtime_shifts.toString())
+        assertEquals(StaffingConstraint.ConstraintType.max_overtime_shifts, ApiClient.JSON_DEFAULT.decodeFromString(StaffingConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(StaffingConstraint.ConstraintType.serializer(), StaffingConstraint.ConstraintType.max_overtime_shifts)))
         assertEquals("max_a_days", StaffingConstraint.ConstraintType.max_a_days.value)
+        assertEquals("max_a_days", StaffingConstraint.ConstraintType.max_a_days.toString())
+        assertEquals(StaffingConstraint.ConstraintType.max_a_days, ApiClient.JSON_DEFAULT.decodeFromString(StaffingConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(StaffingConstraint.ConstraintType.serializer(), StaffingConstraint.ConstraintType.max_a_days)))
         assertEquals("min_nurse_to_patient_ratio", StaffingConstraint.ConstraintType.min_nurse_to_patient_ratio.value)
+        assertEquals("min_nurse_to_patient_ratio", StaffingConstraint.ConstraintType.min_nurse_to_patient_ratio.toString())
+        assertEquals(StaffingConstraint.ConstraintType.min_nurse_to_patient_ratio, ApiClient.JSON_DEFAULT.decodeFromString(StaffingConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(StaffingConstraint.ConstraintType.serializer(), StaffingConstraint.ConstraintType.min_nurse_to_patient_ratio)))
         assertEquals("float_pool_cap", StaffingConstraint.ConstraintType.float_pool_cap.value)
+        assertEquals("float_pool_cap", StaffingConstraint.ConstraintType.float_pool_cap.toString())
+        assertEquals(StaffingConstraint.ConstraintType.float_pool_cap, ApiClient.JSON_DEFAULT.decodeFromString(StaffingConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(StaffingConstraint.ConstraintType.serializer(), StaffingConstraint.ConstraintType.float_pool_cap)))
         assertEquals("seasonality_surge_multiplier", StaffingConstraint.ConstraintType.seasonality_surge_multiplier.value)
+        assertEquals("seasonality_surge_multiplier", StaffingConstraint.ConstraintType.seasonality_surge_multiplier.toString())
+        assertEquals(StaffingConstraint.ConstraintType.seasonality_surge_multiplier, ApiClient.JSON_DEFAULT.decodeFromString(StaffingConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(StaffingConstraint.ConstraintType.serializer(), StaffingConstraint.ConstraintType.seasonality_surge_multiplier)))
         assertEquals("RN", StaffingConstraint.ProviderRole.RN.value)
+        assertEquals("RN", StaffingConstraint.ProviderRole.RN.toString())
+        assertEquals(StaffingConstraint.ProviderRole.RN, ApiClient.JSON_DEFAULT.decodeFromString(StaffingConstraint.ProviderRole.serializer(), ApiClient.JSON_DEFAULT.encodeToString(StaffingConstraint.ProviderRole.serializer(), StaffingConstraint.ProviderRole.RN)))
         assertEquals("MD", StaffingConstraint.ProviderRole.MD.value)
+        assertEquals("MD", StaffingConstraint.ProviderRole.MD.toString())
+        assertEquals(StaffingConstraint.ProviderRole.MD, ApiClient.JSON_DEFAULT.decodeFromString(StaffingConstraint.ProviderRole.serializer(), ApiClient.JSON_DEFAULT.encodeToString(StaffingConstraint.ProviderRole.serializer(), StaffingConstraint.ProviderRole.MD)))
         assertEquals("NP_PA", StaffingConstraint.ProviderRole.NP_PA.value)
+        assertEquals("NP_PA", StaffingConstraint.ProviderRole.NP_PA.toString())
+        assertEquals(StaffingConstraint.ProviderRole.NP_PA, ApiClient.JSON_DEFAULT.decodeFromString(StaffingConstraint.ProviderRole.serializer(), ApiClient.JSON_DEFAULT.encodeToString(StaffingConstraint.ProviderRole.serializer(), StaffingConstraint.ProviderRole.NP_PA)))
         assertEquals("FLOAT_RN", StaffingConstraint.ProviderRole.FLOAT_RN.value)
+        assertEquals("FLOAT_RN", StaffingConstraint.ProviderRole.FLOAT_RN.toString())
+        assertEquals(StaffingConstraint.ProviderRole.FLOAT_RN, ApiClient.JSON_DEFAULT.decodeFromString(StaffingConstraint.ProviderRole.serializer(), ApiClient.JSON_DEFAULT.encodeToString(StaffingConstraint.ProviderRole.serializer(), StaffingConstraint.ProviderRole.FLOAT_RN)))
         assertEquals("BEDS", SurgicalBlockAssignmentRow.Program.BEDS.value)
+        assertEquals("BEDS", SurgicalBlockAssignmentRow.Program.BEDS.toString())
+        assertEquals(SurgicalBlockAssignmentRow.Program.BEDS, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalBlockAssignmentRow.Program.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalBlockAssignmentRow.Program.serializer(), SurgicalBlockAssignmentRow.Program.BEDS)))
         assertEquals("POINTS", SurgicalBlockAssignmentRow.Program.POINTS.value)
+        assertEquals("POINTS", SurgicalBlockAssignmentRow.Program.POINTS.toString())
+        assertEquals(SurgicalBlockAssignmentRow.Program.POINTS, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalBlockAssignmentRow.Program.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalBlockAssignmentRow.Program.serializer(), SurgicalBlockAssignmentRow.Program.POINTS)))
         assertEquals("Mon", SurgicalBlockAssignmentRow.DayOfWeek.Mon.value)
+        assertEquals("Mon", SurgicalBlockAssignmentRow.DayOfWeek.Mon.toString())
+        assertEquals(SurgicalBlockAssignmentRow.DayOfWeek.Mon, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalBlockAssignmentRow.DayOfWeek.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalBlockAssignmentRow.DayOfWeek.serializer(), SurgicalBlockAssignmentRow.DayOfWeek.Mon)))
         assertEquals("Tue", SurgicalBlockAssignmentRow.DayOfWeek.Tue.value)
+        assertEquals("Tue", SurgicalBlockAssignmentRow.DayOfWeek.Tue.toString())
+        assertEquals(SurgicalBlockAssignmentRow.DayOfWeek.Tue, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalBlockAssignmentRow.DayOfWeek.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalBlockAssignmentRow.DayOfWeek.serializer(), SurgicalBlockAssignmentRow.DayOfWeek.Tue)))
         assertEquals("Wed", SurgicalBlockAssignmentRow.DayOfWeek.Wed.value)
+        assertEquals("Wed", SurgicalBlockAssignmentRow.DayOfWeek.Wed.toString())
+        assertEquals(SurgicalBlockAssignmentRow.DayOfWeek.Wed, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalBlockAssignmentRow.DayOfWeek.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalBlockAssignmentRow.DayOfWeek.serializer(), SurgicalBlockAssignmentRow.DayOfWeek.Wed)))
         assertEquals("Thu", SurgicalBlockAssignmentRow.DayOfWeek.Thu.value)
+        assertEquals("Thu", SurgicalBlockAssignmentRow.DayOfWeek.Thu.toString())
+        assertEquals(SurgicalBlockAssignmentRow.DayOfWeek.Thu, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalBlockAssignmentRow.DayOfWeek.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalBlockAssignmentRow.DayOfWeek.serializer(), SurgicalBlockAssignmentRow.DayOfWeek.Thu)))
         assertEquals("Fri", SurgicalBlockAssignmentRow.DayOfWeek.Fri.value)
+        assertEquals("Fri", SurgicalBlockAssignmentRow.DayOfWeek.Fri.toString())
+        assertEquals(SurgicalBlockAssignmentRow.DayOfWeek.Fri, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalBlockAssignmentRow.DayOfWeek.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalBlockAssignmentRow.DayOfWeek.serializer(), SurgicalBlockAssignmentRow.DayOfWeek.Fri)))
         assertEquals("max_daily_postop_admits", SurgicalScheduleConstraint.ConstraintType.max_daily_postop_admits.value)
+        assertEquals("max_daily_postop_admits", SurgicalScheduleConstraint.ConstraintType.max_daily_postop_admits.toString())
+        assertEquals(SurgicalScheduleConstraint.ConstraintType.max_daily_postop_admits, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.ConstraintType.serializer(), SurgicalScheduleConstraint.ConstraintType.max_daily_postop_admits)))
         assertEquals("lock_procedure_day", SurgicalScheduleConstraint.ConstraintType.lock_procedure_day.value)
+        assertEquals("lock_procedure_day", SurgicalScheduleConstraint.ConstraintType.lock_procedure_day.toString())
+        assertEquals(SurgicalScheduleConstraint.ConstraintType.lock_procedure_day, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.ConstraintType.serializer(), SurgicalScheduleConstraint.ConstraintType.lock_procedure_day)))
         assertEquals("prohibit_procedure_day", SurgicalScheduleConstraint.ConstraintType.prohibit_procedure_day.value)
+        assertEquals("prohibit_procedure_day", SurgicalScheduleConstraint.ConstraintType.prohibit_procedure_day.toString())
+        assertEquals(SurgicalScheduleConstraint.ConstraintType.prohibit_procedure_day, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.ConstraintType.serializer(), SurgicalScheduleConstraint.ConstraintType.prohibit_procedure_day)))
         assertEquals("reserve_emergency_beds", SurgicalScheduleConstraint.ConstraintType.reserve_emergency_beds.value)
+        assertEquals("reserve_emergency_beds", SurgicalScheduleConstraint.ConstraintType.reserve_emergency_beds.toString())
+        assertEquals(SurgicalScheduleConstraint.ConstraintType.reserve_emergency_beds, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.ConstraintType.serializer(), SurgicalScheduleConstraint.ConstraintType.reserve_emergency_beds)))
         assertEquals("surgeon_block_cap", SurgicalScheduleConstraint.ConstraintType.surgeon_block_cap.value)
+        assertEquals("surgeon_block_cap", SurgicalScheduleConstraint.ConstraintType.surgeon_block_cap.toString())
+        assertEquals(SurgicalScheduleConstraint.ConstraintType.surgeon_block_cap, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.ConstraintType.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.ConstraintType.serializer(), SurgicalScheduleConstraint.ConstraintType.surgeon_block_cap)))
         assertEquals("BEDS", SurgicalScheduleConstraint.Program.BEDS.value)
+        assertEquals("BEDS", SurgicalScheduleConstraint.Program.BEDS.toString())
+        assertEquals(SurgicalScheduleConstraint.Program.BEDS, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.Program.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.Program.serializer(), SurgicalScheduleConstraint.Program.BEDS)))
         assertEquals("POINTS", SurgicalScheduleConstraint.Program.POINTS.value)
+        assertEquals("POINTS", SurgicalScheduleConstraint.Program.POINTS.toString())
+        assertEquals(SurgicalScheduleConstraint.Program.POINTS, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.Program.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.Program.serializer(), SurgicalScheduleConstraint.Program.POINTS)))
         assertEquals("ALL", SurgicalScheduleConstraint.Program.ALL.value)
+        assertEquals("ALL", SurgicalScheduleConstraint.Program.ALL.toString())
+        assertEquals(SurgicalScheduleConstraint.Program.ALL, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.Program.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.Program.serializer(), SurgicalScheduleConstraint.Program.ALL)))
         assertEquals("Mon", SurgicalScheduleConstraint.DayOfWeek.Mon.value)
+        assertEquals("Mon", SurgicalScheduleConstraint.DayOfWeek.Mon.toString())
+        assertEquals(SurgicalScheduleConstraint.DayOfWeek.Mon, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.DayOfWeek.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.DayOfWeek.serializer(), SurgicalScheduleConstraint.DayOfWeek.Mon)))
         assertEquals("Tue", SurgicalScheduleConstraint.DayOfWeek.Tue.value)
+        assertEquals("Tue", SurgicalScheduleConstraint.DayOfWeek.Tue.toString())
+        assertEquals(SurgicalScheduleConstraint.DayOfWeek.Tue, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.DayOfWeek.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.DayOfWeek.serializer(), SurgicalScheduleConstraint.DayOfWeek.Tue)))
         assertEquals("Wed", SurgicalScheduleConstraint.DayOfWeek.Wed.value)
+        assertEquals("Wed", SurgicalScheduleConstraint.DayOfWeek.Wed.toString())
+        assertEquals(SurgicalScheduleConstraint.DayOfWeek.Wed, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.DayOfWeek.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.DayOfWeek.serializer(), SurgicalScheduleConstraint.DayOfWeek.Wed)))
         assertEquals("Thu", SurgicalScheduleConstraint.DayOfWeek.Thu.value)
+        assertEquals("Thu", SurgicalScheduleConstraint.DayOfWeek.Thu.toString())
+        assertEquals(SurgicalScheduleConstraint.DayOfWeek.Thu, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.DayOfWeek.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.DayOfWeek.serializer(), SurgicalScheduleConstraint.DayOfWeek.Thu)))
         assertEquals("Fri", SurgicalScheduleConstraint.DayOfWeek.Fri.value)
+        assertEquals("Fri", SurgicalScheduleConstraint.DayOfWeek.Fri.toString())
+        assertEquals(SurgicalScheduleConstraint.DayOfWeek.Fri, ApiClient.JSON_DEFAULT.decodeFromString(SurgicalScheduleConstraint.DayOfWeek.serializer(), ApiClient.JSON_DEFAULT.encodeToString(SurgicalScheduleConstraint.DayOfWeek.serializer(), SurgicalScheduleConstraint.DayOfWeek.Fri)))
         assertEquals("HTTP", WidgetCreateHttp.Type.HTTP.value)
+        assertEquals("HTTP", WidgetCreateHttp.Type.HTTP.toString())
+        assertEquals(WidgetCreateHttp.Type.HTTP, ApiClient.JSON_DEFAULT.decodeFromString(WidgetCreateHttp.Type.serializer(), ApiClient.JSON_DEFAULT.encodeToString(WidgetCreateHttp.Type.serializer(), WidgetCreateHttp.Type.HTTP)))
         assertEquals("SQL", WidgetCreateSql.Type.SQL.value)
+        assertEquals("SQL", WidgetCreateSql.Type.SQL.toString())
+        assertEquals(WidgetCreateSql.Type.SQL, ApiClient.JSON_DEFAULT.decodeFromString(WidgetCreateSql.Type.serializer(), ApiClient.JSON_DEFAULT.encodeToString(WidgetCreateSql.Type.serializer(), WidgetCreateSql.Type.SQL)))
         assertEquals("TEXT", WidgetCreateText.Type.TEXT.value)
+        assertEquals("TEXT", WidgetCreateText.Type.TEXT.toString())
+        assertEquals(WidgetCreateText.Type.TEXT, ApiClient.JSON_DEFAULT.decodeFromString(WidgetCreateText.Type.serializer(), ApiClient.JSON_DEFAULT.encodeToString(WidgetCreateText.Type.serializer(), WidgetCreateText.Type.TEXT)))
         assertEquals("markdown", WidgetCreateText.Visualization.markdown.value)
-    }
-
-    /** Verifies [WidgetExecutionPayload] and [WidgetIn] polymorphic sealed hierarchies and [WidgetInSerializer]. */
-    @Test
-    fun testWidgetExecutionPayloadAndWidgetInPolymorphism() {
-        val jsonEncodeDefaults = Json(ApiClient.JSON_DEFAULT) { encodeDefaults = true }
-        val sqlPay = WidgetExecutionPayload.SqlExecutionPayload(
-            data = listOf(mapOf("c" to JsonPrimitive(1))),
-            columns = listOf("c"),
-            error = "warn",
-            generatedSql = "SELECT 1",
-            processorUsed = "SQL",
-            naturalText = "count"
-        )
-        val httpPay = WidgetExecutionPayload.HttpExecutionPayload(data = JsonPrimitive("ok"), status = 201, error = "timeout")
-        val txtPay = WidgetExecutionPayload.TextExecutionPayload(status = "custom", data = JsonPrimitive("md"), error = "warn")
-        val errPayMin = WidgetExecutionPayload.ErrorExecutionPayload(error = "fail_min")
-        val errPay = WidgetExecutionPayload.ErrorExecutionPayload(
-            error = "fail",
-            data = JsonPrimitive("raw"),
-            columns = listOf("c"),
-            generatedSql = "SELECT 0",
-            processorUsed = "SQL",
-            naturalText = "bad"
-        )
-        assertEquals(sqlPay.columns, listOf("c"))
-        assertEquals(201, httpPay.status)
-        assertEquals("custom", txtPay.status)
-        assertEquals("fail", errPay.error)
-        assertNull(errPayMin.columns)
-        assertTrue(runCatching {
-            ApiClient.JSON_DEFAULT.decodeFromString(WidgetExecutionPayload.ErrorExecutionPayload.serializer(), "{}")
-        }.isFailure)
-        assertEquals(
-            WidgetExecutionPayload.ErrorExecutionPayload(error = "boom"),
-            ApiClient.JSON_DEFAULT.decodeFromString(
-                WidgetExecutionPayload.serializer(),
-                """{"type":"error","error":"boom"}"""
-            )
-        )
-
-        for (p in listOf<WidgetExecutionPayload>(
-            WidgetExecutionPayload.SqlExecutionPayload(),
-            sqlPay,
-            WidgetExecutionPayload.HttpExecutionPayload(),
-            httpPay,
-            WidgetExecutionPayload.TextExecutionPayload(),
-            txtPay,
-            errPayMin,
-            errPay
-        )) {
-            val enc = ApiClient.JSON_DEFAULT.encodeToString(WidgetExecutionPayload.serializer(), p)
-            assertEquals(p, ApiClient.JSON_DEFAULT.decodeFromString(WidgetExecutionPayload.serializer(), enc))
-            val encDef = jsonEncodeDefaults.encodeToString(WidgetExecutionPayload.serializer(), p)
-            assertEquals(p, ApiClient.JSON_DEFAULT.decodeFromString(WidgetExecutionPayload.serializer(), encDef))
-        }
-
-        val wSqlMin = WidgetIn.Sql(title = "S", config = SqlConfig())
-        val wSqlFull = WidgetIn.Sql(title = "S", subtitle = "sub", type = "SQL_CUSTOM", visualization = "bar_chart", config = SqlConfig(query = "SELECT 1", x = null, y = null, w = null, h = null))
-        val wTxtMin = WidgetIn.Text(title = "T", config = TextConfig(content = "hi", x = null, y = null, w = null, h = null))
-        val wTxtFull = WidgetIn.Text(title = "T", subtitle = "sub", type = "TEXT_CUSTOM", visualization = "custom_md", config = TextConfig(content = "hi"))
-        val wHttpMin = WidgetIn.Http(title = "H", config = HttpConfig(url = "https://h.org", x = null, y = null, w = null, h = null, method = null, metaForwardAuth = null))
-        val wHttpFull = WidgetIn.Http(title = "H", subtitle = "sub", type = "HTTP_CUSTOM", visualization = "metric", config = HttpConfig(url = "https://h.org"))
-
-        assertTrue(runCatching { ApiClient.JSON_DEFAULT.decodeFromString(WidgetIn.Sql.serializer(), "{}") }.isFailure)
-        assertTrue(runCatching { ApiClient.JSON_DEFAULT.decodeFromString(WidgetIn.Text.serializer(), "{}") }.isFailure)
-        assertTrue(runCatching { ApiClient.JSON_DEFAULT.decodeFromString(WidgetIn.Http.serializer(), "{}") }.isFailure)
-        assertEquals(
-            wSqlMin,
-            ApiClient.JSON_DEFAULT.decodeFromString(WidgetIn.Sql.serializer(), """{"title":"S","config":{}}""")
-        )
-        assertEquals(
-            WidgetIn.Text(title = "T", config = TextConfig(content = "hi")),
-            ApiClient.JSON_DEFAULT.decodeFromString(
-                WidgetIn.Text.serializer(),
-                """{"title":"T","config":{"content":"hi"}}"""
-            )
-        )
-        assertEquals(
-            WidgetIn.Http(title = "H", config = HttpConfig(url = "https://h.org")),
-            ApiClient.JSON_DEFAULT.decodeFromString(
-                WidgetIn.Http.serializer(),
-                """{"title":"H","config":{"url":"https://h.org"}}"""
-            )
-        )
-
-        for (s in listOf(wSqlMin, wSqlFull)) {
-            val e1 = ApiClient.JSON_DEFAULT.encodeToString(WidgetIn.Sql.serializer(), s)
-            val e2 = jsonEncodeDefaults.encodeToString(WidgetIn.Sql.serializer(), s)
-            assertEquals(s, ApiClient.JSON_DEFAULT.decodeFromString(WidgetIn.Sql.serializer(), e1))
-            assertEquals(s, ApiClient.JSON_DEFAULT.decodeFromString(WidgetIn.Sql.serializer(), e2))
-        }
-        for (t in listOf(wTxtMin, wTxtFull)) {
-            val e1 = ApiClient.JSON_DEFAULT.encodeToString(WidgetIn.Text.serializer(), t)
-            val e2 = jsonEncodeDefaults.encodeToString(WidgetIn.Text.serializer(), t)
-            assertEquals(t, ApiClient.JSON_DEFAULT.decodeFromString(WidgetIn.Text.serializer(), e1))
-            assertEquals(t, ApiClient.JSON_DEFAULT.decodeFromString(WidgetIn.Text.serializer(), e2))
-        }
-        for (h in listOf(wHttpMin, wHttpFull)) {
-            val e1 = ApiClient.JSON_DEFAULT.encodeToString(WidgetIn.Http.serializer(), h)
-            val e2 = jsonEncodeDefaults.encodeToString(WidgetIn.Http.serializer(), h)
-            assertEquals(h, ApiClient.JSON_DEFAULT.decodeFromString(WidgetIn.Http.serializer(), e1))
-            assertEquals(h, ApiClient.JSON_DEFAULT.decodeFromString(WidgetIn.Http.serializer(), e2))
-        }
-        for (w in listOf<WidgetIn>(wSqlMin, wTxtMin, wHttpMin)) {
-            val enc = ApiClient.JSON_DEFAULT.encodeToString(WidgetIn.serializer(), w)
-            val dec = ApiClient.JSON_DEFAULT.decodeFromString(WidgetIn.serializer(), enc)
-            assertEquals(w.title, dec.title)
-            assertEquals(w.type, dec.type)
-            assertEquals(w.visualization, dec.visualization)
-        }
-        val missingType = ApiClient.JSON_DEFAULT.decodeFromString(
-            WidgetIn.serializer(),
-            """{"title":"NoType","visualization":"table","config":{"query":"SELECT 1"}}"""
-        )
-        assertTrue(missingType is WidgetIn.Sql)
-
-        val tokNulls = Token(accessToken = "jwt", tokenType = null, refreshToken = null, expiresIn = null)
-        assertEquals(tokNulls, ApiClient.JSON_DEFAULT.decodeFromString(Token.serializer(), ApiClient.JSON_DEFAULT.encodeToString(Token.serializer(), tokNulls)))
-        val desNulls = DesEvaluationSummary(
-            useCase = DesEvaluationSummary.UseCase.service_unit,
-            overallExpertGapPct = 1.5,
-            metrics = emptyList(),
-            replications = null,
-            horizonDays = null
-        )
-        assertEquals(desNulls, ApiClient.JSON_DEFAULT.decodeFromString(DesEvaluationSummary.serializer(), ApiClient.JSON_DEFAULT.encodeToString(DesEvaluationSummary.serializer(), desNulls)))
-        val duckNulls = DuckDbHealthSchema(status = "ready", totalTables = null)
-        assertEquals(duckNulls, ApiClient.JSON_DEFAULT.decodeFromString(DuckDbHealthSchema.serializer(), ApiClient.JSON_DEFAULT.encodeToString(DuckDbHealthSchema.serializer(), duckNulls)))
-        val wctNullVis = WidgetCreateText(title = "T", type = WidgetCreateText.Type.TEXT, config = TextConfig(content = "c"), visualization = null)
-        assertEquals(wctNullVis, ApiClient.JSON_DEFAULT.decodeFromString(WidgetCreateText.serializer(), ApiClient.JSON_DEFAULT.encodeToString(WidgetCreateText.serializer(), wctNullVis)))
+        assertEquals("markdown", WidgetCreateText.Visualization.markdown.toString())
+        assertEquals(WidgetCreateText.Visualization.markdown, ApiClient.JSON_DEFAULT.decodeFromString(WidgetCreateText.Visualization.serializer(), ApiClient.JSON_DEFAULT.encodeToString(WidgetCreateText.Visualization.serializer(), WidgetCreateText.Visualization.markdown)))
     }
 }

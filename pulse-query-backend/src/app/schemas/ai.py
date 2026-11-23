@@ -11,11 +11,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.json_types import JsonObject, SqlRow
+from app.schemas.json_types import GlobalFilterParams, SqlRow
 
-ProcessorType = Literal["SQL", "OLLAMA", "ANY_LLM", "GEMMA_4_SQL", "GEMINI"]
+type ProcessorType = Literal["SQL", "OLLAMA", "ANY_LLM", "GEMMA_4_SQL", "GEMINI"]
 
-LlmConnectionStatus = Literal[
+type LlmConnectionStatus = Literal[
   "connected",
   "degraded",
   "offline",
@@ -27,33 +27,65 @@ LlmConnectionStatus = Literal[
 
 
 class SQLGenerationRequest(BaseModel):
-  """Request model for generating SQL from natural language."""
+  """
+  Request model for generating SQL from natural language.
 
-  prompt: str
+  Attributes:
+      prompt (str): Natural-language clinical question to translate into DuckDB SQL.
+  """
+
+  prompt: str = Field(..., description="Natural-language clinical question to translate into DuckDB SQL.")
 
 
 class SQLGenerationResponse(BaseModel):
-  """Response model containing the generated SQL query."""
+  """
+  Response model containing the generated SQL query.
 
-  sql: str
+  Attributes:
+      sql (str): Generated DuckDB SQL query string.
+  """
+
+  sql: str = Field(..., description="Generated DuckDB SQL query string.")
 
   model_config = ConfigDict(from_attributes=True)
 
 
 class SQLExecutionRequest(BaseModel):
-  """Request model for executing SQL and returning a preview result."""
+  """
+  Request model for executing read-only SQL and returning a tabular preview result.
 
-  sql: str
-  max_rows: int | None = Field(default=100, ge=1, le=1000)
-  global_params: JsonObject = Field(default_factory=dict)
+  Attributes:
+      sql (str): Read-only DuckDB SQL query string to execute.
+      max_rows (int | None): Maximum number of preview rows to return (`1`-`1000`).
+      global_params (GlobalFilterParams): Strongly typed global dashboard filter parameters.
+  """
+
+  sql: str = Field(..., description="Read-only DuckDB SQL query string to execute.")
+  max_rows: int | None = Field(
+    default=100,
+    ge=1,
+    le=1000,
+    description="Maximum number of preview rows to return (1-1000).",
+  )
+  global_params: GlobalFilterParams = Field(
+    default_factory=GlobalFilterParams,
+    description="Strongly typed global dashboard filter parameters injected into {{global_*}} placeholders.",
+  )
 
 
 class SQLExecutionResponse(BaseModel):
-  """Response model containing SQL execution results."""
+  """
+  Response model containing read-only SQL execution preview results.
 
-  data: list[SqlRow]
-  columns: list[str]
-  error: str | None = None
+  Attributes:
+      data (list[SqlRow]): Tabular preview rows returned by DuckDB.
+      columns (list[str]): Ordered result column names.
+      error (str | None): Validation or execution error message if execution failed.
+  """
+
+  data: list[SqlRow] = Field(..., description="Tabular preview rows returned by DuckDB.")
+  columns: list[str] = Field(..., description="Ordered result column names.")
+  error: str | None = Field(default=None, description="Validation or execution error message if execution failed.")
 
 
 class ModelInfo(BaseModel):
@@ -75,28 +107,52 @@ class ModelInfo(BaseModel):
       backend_engine (str | None): Underlying execution engine (e.g. `'duckdb'`, `'mlx'`, `'jax'`, `'any-llm'`).
   """
 
-  id: str
-  name: str
-  provider: str
-  is_local: bool
-  processor_type: ProcessorType = "ANY_LLM"
-  status: LlmConnectionStatus = "connected"
-  latency_ms: float | None = None
-  error_message: str | None = None
-  remediation: str | None = None
-  supports_sql_generation: bool = True
-  supports_streaming: bool = True
-  backend_engine: str | None = None
+  id: str = Field(..., description="Unique processor identifier (e.g. 'SQL', 'ollama/llama3', 'openai/gpt-4o').")
+  name: str = Field(..., description="Human-readable display label (e.g. 'SQL [no model]', 'GPT-4o').")
+  provider: str = Field(..., description="Provider slug ('sql', 'ollama', 'openai', 'gemini', 'gemma4sql').")
+  is_local: bool = Field(..., description="True if the processor executes locally without external cloud calls.")
+  processor_type: ProcessorType = Field(
+    default="ANY_LLM",
+    description="High-level processor category ('SQL', 'OLLAMA', 'ANY_LLM', 'GEMMA_4_SQL', or 'GEMINI').",
+  )
+  status: LlmConnectionStatus = Field(
+    default="connected",
+    description="Current connection health status of the model or provider.",
+  )
+  latency_ms: float | None = Field(
+    default=None,
+    description="Last measured probe or generation latency in milliseconds.",
+  )
+  error_message: str | None = Field(
+    default=None,
+    description="Diagnostic error message when connection status is unhealthy.",
+  )
+  remediation: str | None = Field(
+    default=None,
+    description="Actionable remediation guidance when connection status is unhealthy.",
+  )
+  supports_sql_generation: bool = Field(
+    default=True,
+    description="True if the processor translates natural-language prompts into SQL.",
+  )
+  supports_streaming: bool = Field(
+    default=True,
+    description="True if the processor supports incremental SSE token streaming.",
+  )
+  backend_engine: str | None = Field(
+    default=None,
+    description="Underlying execution runtime ('duckdb', 'mlx', 'jax', 'any-llm').",
+  )
 
 
 class LlmProviderHealthResponse(BaseModel):
   """
-  Live connection validation result for a single LLM provider or model combatant.
+  Live connection probe result for a single LLM provider/model.
 
   Attributes:
       provider (str): Provider slug (`'ollama'`, `'gemini'`, `'gemma4sql'`, `'openai'`, etc.).
-      model_id (str): Canonical model identifier (`'ollama:llama3'`, `'gemma4sql:google/gemma-4-sql-9b'`).
-      display_name (str): Human-friendly display name.
+      model_id (str): Probed model identifier.
+      display_name (str): Friendly UI display label.
       processor_type (ProcessorType): Processor classification category.
       is_local (bool): True if hosted locally.
       status (LlmConnectionStatus): Connection validity status (`'connected'`, `'offline'`, `'auth_error'`, `'crashed'`, etc.).
@@ -107,17 +163,23 @@ class LlmProviderHealthResponse(BaseModel):
       checked_at (datetime): UTC timestamp when the health probe completed.
   """
 
-  provider: str
-  model_id: str
-  display_name: str
-  processor_type: ProcessorType = "ANY_LLM"
-  is_local: bool = False
-  status: LlmConnectionStatus = "connected"
-  latency_ms: float | None = None
-  message: str = "Connection healthy"
-  error_code: str | None = None
-  remediation: str | None = None
-  checked_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+  provider: str = Field(..., description="Provider slug ('ollama', 'gemini', 'gemma4sql', 'openai').")
+  model_id: str = Field(..., description="Probed model identifier.")
+  display_name: str = Field(..., description="Friendly UI display label for the model.")
+  processor_type: ProcessorType = Field(default="ANY_LLM", description="Processor classification category.")
+  is_local: bool = Field(default=False, description="True if hosted on a local runtime.")
+  status: LlmConnectionStatus = Field(default="connected", description="Connection health status.")
+  latency_ms: float | None = Field(default=None, description="Round-trip probe latency in milliseconds.")
+  message: str = Field(default="Connection healthy", description="Human-readable connection status summary.")
+  error_code: str | None = Field(default=None, description="Canonical ErrorCode string when probe failed.")
+  remediation: str | None = Field(
+    default=None,
+    description="Recommended remediation command or configuration guidance.",
+  )
+  checked_at: datetime = Field(
+    default_factory=lambda: datetime.now(UTC),
+    description="UTC timestamp when the health probe completed.",
+  )
 
 
 class LlmConnectionTestRequest(BaseModel):
@@ -133,12 +195,18 @@ class LlmConnectionTestRequest(BaseModel):
       run_inference_smoke_test (bool): If True, executes a minimal 1-token/SQL smoke generation to detect crashes.
   """
 
-  provider: str
-  model_id: str | None = None
-  api_key: str | None = None
-  api_base: str | None = None
-  gemma4_sql_backend: str | None = None
-  run_inference_smoke_test: bool = False
+  provider: str = Field(..., description="Provider slug ('ollama', 'gemini', 'gemma4sql', 'openai').")
+  model_id: str | None = Field(default=None, description="Optional target model identifier to verify.")
+  api_key: str | None = Field(default=None, description="Optional API key override to test prior to saving.")
+  api_base: str | None = Field(default=None, description="Optional custom API base URL override to test.")
+  gemma4_sql_backend: str | None = Field(
+    default=None,
+    description="Optional gemma-4-sql backend engine ('mlx', 'jax', 'pytorch', 'api').",
+  )
+  run_inference_smoke_test: bool = Field(
+    default=False,
+    description="True to execute a minimal 1-token inference smoke test.",
+  )
 
 
 class LlmHealthSummaryResponse(BaseModel):
@@ -155,10 +223,22 @@ class LlmHealthSummaryResponse(BaseModel):
       providers (list[LlmProviderHealthResponse]): Per-model connection probe results.
   """
 
-  overall_status: LlmConnectionStatus = "connected"
-  active_count: int = 0
-  healthy_count: int = 0
-  unhealthy_count: int = 0
-  mock_mode: bool = False
-  duckdb_readonly_ready: bool = True
-  providers: list[LlmProviderHealthResponse] = Field(default_factory=list)
+  overall_status: LlmConnectionStatus = Field(
+    default="connected",
+    description="Aggregate connection status across configured models.",
+  )
+  active_count: int = Field(default=0, description="Total number of configured or discovered models evaluated.")
+  healthy_count: int = Field(default=0, description="Number of models reporting 'connected' status.")
+  unhealthy_count: int = Field(default=0, description="Number of models with offline, auth, or crash errors.")
+  mock_mode: bool = Field(
+    default=False,
+    description="True if no live LLM providers are configured and synthetic fallback mode is active.",
+  )
+  duckdb_readonly_ready: bool = Field(
+    default=True,
+    description="True if the read-only DuckDB analytics connection is healthy.",
+  )
+  providers: list[LlmProviderHealthResponse] = Field(
+    default_factory=list,
+    description="Per-model connection probe results.",
+  )

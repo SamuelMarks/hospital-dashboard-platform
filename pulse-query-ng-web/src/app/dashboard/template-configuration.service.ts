@@ -7,6 +7,10 @@ import { Service } from '@angular/core';
 import { TemplateResponse } from '../api-client';
 import { narrowRecordPayload } from '../widget/widget-data.guards';
 
+/** Supported JSON Schema input types accepted by `TemplateConfigurationService`. */
+export type TemplateParametersSchemaInput =
+  TemplateResponse['parameters_schema'] | Record<string, unknown> | null | undefined;
+
 /**
  * Stateless helper service shared by `TemplateWizardComponent` and `ProvisioningService`.
  */
@@ -15,14 +19,15 @@ export class TemplateConfigurationService {
   /**
    * Returns `true` when a JSON Schema object defines at least one property in `properties`.
    *
-   * @param schema - Optional JSON Schema dictionary from a `TemplateResponse`.
+   * @param schema - Optional JSON Schema model or dictionary from a `TemplateResponse`.
    * @returns `true` if `schema.properties` is a non-empty object.
    */
-  hasSchemaParameters(schema?: Record<string, unknown> | null): boolean {
-    if (!schema || typeof schema !== 'object') {
+  hasSchemaParameters(schema?: TemplateParametersSchemaInput): boolean {
+    const rec = narrowRecordPayload(schema);
+    if (!rec) {
       return false;
     }
-    const props = narrowRecordPayload(schema['properties']);
+    const props = narrowRecordPayload(rec['properties']);
     if (!props) {
       return false;
     }
@@ -32,15 +37,16 @@ export class TemplateConfigurationService {
   /**
    * Extracts default parameter values declared inside a JSON Schema `properties` block.
    *
-   * @param schema - Optional JSON Schema dictionary from a `TemplateResponse`.
+   * @param schema - Optional JSON Schema model or dictionary from a `TemplateResponse`.
    * @returns Map of parameter names to their schema `default` values.
    */
-  extractDefaultParameters(schema?: Record<string, unknown> | null): Record<string, unknown> {
+  extractDefaultParameters(schema?: TemplateParametersSchemaInput): Record<string, unknown> {
     const defaults: Record<string, unknown> = {};
-    if (!schema || typeof schema !== 'object') {
+    const rec = narrowRecordPayload(schema);
+    if (!rec) {
       return defaults;
     }
-    const props = narrowRecordPayload(schema['properties']);
+    const props = narrowRecordPayload(rec['properties']);
     if (!props) {
       return defaults;
     }

@@ -15,7 +15,7 @@ import logging
 from typing import Protocol, runtime_checkable
 
 import duckdb
-import duckdb.sqltypes as sqltypes
+from duckdb import sqltypes
 
 from app.core.result import unwrap_or_raise_http
 from app.database.duckdb import (
@@ -486,7 +486,8 @@ def _ensure_enriched_view_over_hospital_data(
     if tbl_res is None:
       return
     rows = tbl_res.fetchall()
-    table_types = {str(r[0]): str(r[1]) for r in rows if len(r) >= 2}
+    min_cols = 2
+    table_types = {str(r[0]): str(r[1]) for r in rows if len(r) >= min_cols}
     if "hospital_data" not in table_types or table_types.get(view_name.lower()) == "BASE TABLE":
       return
     desc_res = conn.execute('DESCRIBE "hospital_data"')
@@ -514,7 +515,8 @@ def ensure_hospital_data_view(
     if tbl_res is None:
       return
     rows = tbl_res.fetchall()
-    table_types = {str(r[0]): str(r[1]) for r in rows if len(r) >= 2}
+    min_cols = 2
+    table_types = {str(r[0]): str(r[1]) for r in rows if len(r) >= min_cols}
     if table_types.get("hospital_data") == "BASE TABLE":
       return
     base_source = (

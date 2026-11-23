@@ -59,7 +59,9 @@ export class ThemeToggleComponent {
    * Computed localized tooltip label for the theme toggle button.
    */
   readonly tooltipLabel = computed(() =>
-    this.isDark() ? $localize`Switch to light mode` : $localize`Switch to dark mode`,
+    this.isDark()
+      ? $localize`:@@msg_switch_to_light_mode_50bbd9:Switch to light mode`
+      : $localize`:@@msg_switch_to_dark_mode_80e9b9:Switch to dark mode`,
   );
 
   /**

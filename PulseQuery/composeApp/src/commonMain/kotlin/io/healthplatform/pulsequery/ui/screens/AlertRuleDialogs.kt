@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.AlertRuleResponse
 import io.healthplatform.pulsequery.api.models.AlertSeverity
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.components.asComposeString
 import io.healthplatform.pulsequery.ui.screens.alertrules.AlertRulesViewModel
 import org.jetbrains.compose.resources.stringResource
@@ -81,8 +82,9 @@ fun EditAlertRuleDialog(
     viewModel: AlertRulesViewModel? = null
 ) {
     val scope = rememberCoroutineScope()
-    val vm = remember(viewModel, scope) {
-        viewModel ?: AlertRulesViewModel(scope = scope)
+    val dependencies = LocalAppDependencies.current
+    val vm = remember(viewModel, scope, dependencies) {
+        viewModel ?: AlertRulesViewModel(scope = scope, dependencies = dependencies)
     }
     val uiState by vm.state.collectAsState()
 

@@ -38,22 +38,22 @@ interface DashboardCommand {
  */
 class UndoRedoManager(private val maxHistory: Int = 50) {
 
-    /** Undo stack property. */
+    /** In-memory mutable list tracking undo stack. */
     private val undoStack: MutableList<DashboardCommand> = mutableListOf()
-    /** Redo stack property. */
+    /** In-memory mutable list tracking redo stack. */
     private val redoStack: MutableList<DashboardCommand> = mutableListOf()
 
-    /** Can undo property. */
+    /** Backing mutable state flow broadcasting updates for can undo. */
     private val _canUndo: MutableStateFlow<Boolean> = MutableStateFlow(false)
     /** Exposes whether an action is currently available to undo. */
     val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
 
-    /** Can redo property. */
+    /** Backing mutable state flow broadcasting updates for can redo. */
     private val _canRedo: MutableStateFlow<Boolean> = MutableStateFlow(false)
     /** Exposes whether an action is currently available to redo. */
     val canRedo: StateFlow<Boolean> = _canRedo.asStateFlow()
 
-    /** Last action description property. */
+    /** Backing mutable state flow broadcasting updates for last action description. */
     private val _lastActionDescription: MutableStateFlow<String?> = MutableStateFlow(null)
     /** Exposes the human-readable description of the most recent action. */
     val lastActionDescription: StateFlow<String?> = _lastActionDescription.asStateFlow()

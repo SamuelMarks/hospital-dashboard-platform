@@ -4,7 +4,11 @@
 package io.healthplatform.pulsequery.ui.screens.dashboard
 
 import io.healthplatform.pulsequery.api.apis.DashboardsApi
+import io.healthplatform.pulsequery.api.models.HttpWidgetConfig
 import io.healthplatform.pulsequery.api.models.ModelInfo
+import io.healthplatform.pulsequery.api.models.SqlWidgetConfig
+import io.healthplatform.pulsequery.api.models.TextWidgetConfig
+import io.healthplatform.pulsequery.api.models.WidgetConfig
 import io.healthplatform.pulsequery.api.models.WidgetResponse
 import io.healthplatform.pulsequery.api.models.WidgetUpdate
 import io.healthplatform.pulsequery.core.model.ProcessorId
@@ -13,8 +17,6 @@ import io.healthplatform.pulsequery.core.model.TypedWidgetConfig
 import io.healthplatform.pulsequery.core.model.parseTypedWidgetConfig
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.ui.screens.wizard.mapModelInfoToProcessorSelection
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Standard visualization options available for dashboard widgets.
@@ -67,7 +69,7 @@ data class EditWidgetUiState(
  * @return Initial editable content string.
  */
 internal fun extractInitialWidgetContent(widget: WidgetResponse): String {
-    return when (val parsed = parseTypedWidgetConfig(widget.type, widget.config)) {
+    return when (val parsed = parseTypedWidgetConfig(widget.type, widget.config.toJsonObject())) {
         is TypedWidgetConfig.Text -> parsed.content
         is TypedWidgetConfig.Http -> parsed.url
         is TypedWidgetConfig.Sql -> parsed.query
@@ -154,41 +156,92 @@ internal fun buildWidgetUpdatePayload(
     selectedViz: String,
     sqlConfig: TypedWidgetConfig.Sql
 ): WidgetUpdate {
-    val newConfigMap = widget.config.toMutableMap()
-    val queryOrContent = sqlConfig.query
-    when (widget.type.uppercase()) {
-        "TEXT" -> {
-            newConfigMap["content"] = JsonPrimitive(queryOrContent)
-        }
-        "HTTP" -> {
-            newConfigMap["url"] = JsonPrimitive(queryOrContent)
-        }
-        else -> {
-            newConfigMap["query"] = JsonPrimitive(queryOrContent)
-            if (
-                sqlConfig.allowNaturalText ||
-                sqlConfig.processor != ProcessorId.SQL_NO_MODEL ||
-                newConfigMap.containsKey("allow_natural_text")
-            ) {
-                newConfigMap["allow_natural_text"] = JsonPrimitive(sqlConfig.allowNaturalText)
-                newConfigMap["processor"] = JsonPrimitive(sqlConfig.processor.value)
-                if (sqlConfig.naturalTextPrompt.isNotBlank()) {
-                    newConfigMap["natural_text_prompt"] = JsonPrimitive(sqlConfig.naturalTextPrompt.trim())
-                }
-            }
-        }
-    }
+    val srcCfg = widget.config
     val trimmedSub = subtitle.trim().takeIf { it.isNotEmpty() }
-    if (trimmedSub != null) {
-        newConfigMap["subtitle"] = JsonPrimitive(trimmedSub)
-    } else {
-        newConfigMap.remove("subtitle")
+    val typedCfg: WidgetConfig = when (widget.type.uppercase()) {
+        "TEXT" -> TextWidgetConfig(
+            x = srcCfg.x,
+            y = srcCfg.y,
+            w = srcCfg.w,
+            h = srcCfg.h,
+            subtitle = trimmedSub,
+            description = srcCfg.description,
+            order = srcCfg.order,
+            group = srcCfg.group,
+            content = sqlConfig.query
+        )
+        "HTTP" -> buildHttpUpdateConfig(srcCfg, trimmedSub, sqlConfig.query)
+        else -> buildSqlUpdateConfig(srcCfg, trimmedSub, sqlConfig)
     }
     return WidgetUpdate(
         title = title,
         subtitle = trimmedSub,
         visualization = selectedViz,
-        config = JsonObject(newConfigMap)
+        config = typedCfg
+    )
+}
+
+/**
+ * Constructs an updated [HttpWidgetConfig] preserving existing headers, params, and layout metadata.
+ *
+ * @param srcCfg Current [WidgetConfig] attached to the widget.
+ * @param trimmedSub Sanitized subtitle string or null.
+ * @param url Updated HTTP endpoint URL.
+ * @return Populated [HttpWidgetConfig] instance.
+ */
+private fun buildHttpUpdateConfig(
+    srcCfg: WidgetConfig,
+    trimmedSub: String?,
+    url: String
+): HttpWidgetConfig {
+    val base = (srcCfg as? HttpWidgetConfig) ?: HttpWidgetConfig(
+        x = srcCfg.x,
+        y = srcCfg.y,
+        w = srcCfg.w,
+        h = srcCfg.h,
+        description = srcCfg.description,
+        order = srcCfg.order,
+        group = srcCfg.group
+    )
+    return base.copy(subtitle = trimmedSub, url = url)
+}
+
+/**
+ * Constructs an updated [SqlWidgetConfig] preserving natural-language and axis-mapping metadata.
+ *
+ * @param srcCfg Current [WidgetConfig] attached to the widget.
+ * @param trimmedSub Sanitized subtitle string or null.
+ * @param sqlConfig Validated [TypedWidgetConfig.Sql] draft values.
+ * @return Populated [SqlWidgetConfig] instance.
+ */
+private fun buildSqlUpdateConfig(
+    srcCfg: WidgetConfig,
+    trimmedSub: String?,
+    sqlConfig: TypedWidgetConfig.Sql
+): SqlWidgetConfig {
+    val base = (srcCfg as? SqlWidgetConfig) ?: SqlWidgetConfig(
+        x = srcCfg.x,
+        y = srcCfg.y,
+        w = srcCfg.w,
+        h = srcCfg.h,
+        description = srcCfg.description,
+        order = srcCfg.order,
+        group = srcCfg.group
+    )
+    val includeNatural = sqlConfig.allowNaturalText ||
+        sqlConfig.processor != ProcessorId.SQL_NO_MODEL ||
+        base.allowNaturalText
+    val resolvedPrompt = if (includeNatural && sqlConfig.naturalTextPrompt.isNotBlank()) {
+        sqlConfig.naturalTextPrompt.trim()
+    } else {
+        base.naturalTextPrompt
+    }
+    return base.copy(
+        subtitle = trimmedSub,
+        query = sqlConfig.query,
+        allowNaturalText = includeNatural && sqlConfig.allowNaturalText,
+        processor = if (includeNatural) sqlConfig.processor.value else "SQL",
+        naturalTextPrompt = resolvedPrompt
     )
 }
 

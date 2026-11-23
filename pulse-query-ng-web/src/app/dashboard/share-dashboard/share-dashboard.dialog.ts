@@ -3,7 +3,7 @@
  */
 
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { form, required } from '@angular/forms/signals';
+import { FormField, FormRoot, form, required } from '@angular/forms/signals';
 import { HttpClient } from '@angular/common/http';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
@@ -14,7 +14,6 @@ import { MatListModule } from '@angular/material/list';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { extractEventInputValue } from '../../shared/utils/dom-event.utils';
 
 /**
  * Data payload injected into [ShareDashboardDialog].
@@ -48,6 +47,8 @@ export interface DashboardShareItem {
 @Component({
   selector: 'app-share-dashboard-dialog',
   imports: [
+    FormRoot,
+    FormField,
     MatDialogModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -165,15 +166,6 @@ export class ShareDashboardDialog implements OnInit {
   }
 
   /**
-   * Updates the collaborator email signal from an input event.
-   *
-   * @param event - DOM input event from the email field.
-   */
-  onEmailInput(event: Event): void {
-    this.emailInput.set(extractEventInputValue(event));
-  }
-
-  /**
    * Fetches active shares from the backend API.
    */
   loadShares(): void {
@@ -188,7 +180,10 @@ export class ShareDashboardDialog implements OnInit {
         },
         error: (err: { error?: { detail?: string } }) => {
           this.isLoading.set(false);
-          this.errorMessage.set(err?.error?.detail || $localize`Failed to load collaborators`);
+          this.errorMessage.set(
+            err?.error?.detail ||
+              $localize`:@@msg_failed_to_load_collaborators_dda4e6:Failed to load collaborators`,
+          );
         },
       });
   }
@@ -225,7 +220,10 @@ export class ShareDashboardDialog implements OnInit {
         },
         error: (err: { error?: { detail?: string } }) => {
           this.isSubmitting.set(false);
-          this.errorMessage.set(err?.error?.detail || $localize`Failed to share dashboard`);
+          this.errorMessage.set(
+            err?.error?.detail ||
+              $localize`:@@msg_failed_to_share_dashboard_e4f544:Failed to share dashboard`,
+          );
         },
       });
   }
@@ -241,7 +239,10 @@ export class ShareDashboardDialog implements OnInit {
         this.shares.set(this.shares().filter((s) => s.id !== shareId));
       },
       error: (err: { error?: { detail?: string } }) => {
-        this.errorMessage.set(err?.error?.detail || $localize`Failed to revoke share`);
+        this.errorMessage.set(
+          err?.error?.detail ||
+            $localize`:@@msg_failed_to_revoke_share_ec34a8:Failed to revoke share`,
+        );
       },
     });
   }

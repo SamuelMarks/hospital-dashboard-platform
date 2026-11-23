@@ -7,12 +7,14 @@ widget runner outputs and dashboard execution responses.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import Annotated, Literal, NotRequired, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict, TYPE_CHECKING
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
-from app.schemas.json_types import JsonObject, JsonValue, SqlRow
+from app.schemas.json_types import GlobalFilterParams, JsonObject, JsonValue, SqlRow
+
+if TYPE_CHECKING:
+  from collections.abc import Mapping
 
 WidgetTypeLiteral = Literal["SQL", "HTTP", "TEXT"]
 """Canonical literal union for supported dashboard widget types."""
@@ -28,9 +30,14 @@ class ResolvedSqlQuery(BaseModel):
       effective_natural_text (str | None): Resolved natural language prompt or SQL text.
   """
 
-  run_config: JsonObject
-  effective_processor: str = "SQL"
-  effective_natural_text: str | None = None
+  run_config: JsonObject = Field(..., description="Interpolated widget execution configuration dictionary.")
+  effective_processor: str = Field(
+    default="SQL", description="Processor identifier used ('SQL' or '<provider>:<model>')."
+  )
+  effective_natural_text: str | None = Field(
+    default=None,
+    description="Resolved natural-language prompt or SQL text.",
+  )
 
 
 class SqlExecutionPayload(BaseModel):
@@ -49,13 +56,16 @@ class SqlExecutionPayload(BaseModel):
 
   model_config = ConfigDict(extra="allow")
 
-  kind: Literal["sql"] = "sql"
-  data: list[SqlRow | JsonValue] = Field(default_factory=list)
-  columns: list[str] = Field(default_factory=list)
-  error: str | None = None
-  generated_sql: str | None = None
-  processor_used: str | None = None
-  natural_text: str | None = None
+  kind: Literal["sql"] = Field(default="sql", description="Discriminator tag identifying a SQL widget execution payload.")
+  data: list[SqlRow | JsonValue] = Field(
+    default_factory=list,
+    description="Tabular row dictionaries returned by DuckDB.",
+  )
+  columns: list[str] = Field(default_factory=list, description="Ordered list of column names.")
+  error: str | None = Field(default=None, description="Error message if SQL execution failed, else null.")
+  generated_sql: str | None = Field(default=None, description="Optional generated or executed SQL string.")
+  processor_used: str | None = Field(default=None, description="Optional processor identifier used.")
+  natural_text: str | None = Field(default=None, description="Optional natural-language input processed.")
 
 
 class HttpExecutionPayload(BaseModel):
@@ -71,10 +81,16 @@ class HttpExecutionPayload(BaseModel):
 
   model_config = ConfigDict(extra="allow")
 
-  kind: Literal["http"] = "http"
-  data: JsonValue = None
-  status: int | str = 200
-  error: str | None = None
+  kind: Literal["http"] = Field(
+    default="http",
+    description="Discriminator tag identifying an HTTP widget execution payload.",
+  )
+  data: JsonValue = Field(
+    default=None,
+    description="Parsed JSON or text payload returned by the target HTTP endpoint.",
+  )
+  status: int | str = Field(default=200, description="HTTP response status code or status label.")
+  error: str | None = Field(default=None, description="Error message if the HTTP request failed, else null.")
 
 
 class TextExecutionPayload(BaseModel):
@@ -84,16 +100,19 @@ class TextExecutionPayload(BaseModel):
   Attributes:
       kind (Literal["text"]): Discriminator tag identifying a static text widget payload.
       status (Literal["success"]): Fixed success status string.
-      data (None): Always None for static text widgets.
+      data (str | None): Always None for static text widgets.
       error (str | None): Always None for static text widgets.
   """
 
   model_config = ConfigDict(extra="allow")
 
-  kind: Literal["text"] = "text"
-  status: Literal["success"] = "success"
-  data: None = None
-  error: str | None = None
+  kind: Literal["text"] = Field(
+    default="text",
+    description="Discriminator tag identifying a static text widget payload.",
+  )
+  status: Literal["success"] = Field(default="success", description="Fixed success status literal.")
+  data: str | None = Field(default=None, description="Always null for static text widgets.")
+  error: str | None = Field(default=None, description="Always null for static text widgets.")
 
 
 class ErrorExecutionPayload(BaseModel):
@@ -112,13 +131,16 @@ class ErrorExecutionPayload(BaseModel):
 
   model_config = ConfigDict(extra="allow")
 
-  kind: Literal["error"] = "error"
-  error: str
-  data: list[SqlRow | JsonValue] | JsonValue = None
-  columns: list[str] | None = None
-  generated_sql: str | None = None
-  processor_used: str | None = None
-  natural_text: str | None = None
+  kind: Literal["error"] = Field(default="error", description="Discriminator tag identifying an execution error payload.")
+  error: str = Field(..., description="Human-readable execution error message.")
+  data: list[SqlRow | JsonValue] | JsonValue = Field(
+    default=None,
+    description="Optional empty data array for client compatibility.",
+  )
+  columns: list[str] | None = Field(default=None, description="Optional empty columns array for client compatibility.")
+  generated_sql: str | None = Field(default=None, description="Optional generated SQL snippet if available.")
+  processor_used: str | None = Field(default=None, description="Optional processor identifier used.")
+  natural_text: str | None = Field(default=None, description="Optional natural-language input processed.")
 
 
 class PreparedSqlQuery(BaseModel):
@@ -130,8 +152,11 @@ class PreparedSqlQuery(BaseModel):
       resolved_query (ResolvedSqlQuery): Resolved SQL configuration and processor metadata.
   """
 
-  outcome_kind: Literal["prepared"] = "prepared"
-  resolved_query: ResolvedSqlQuery
+  outcome_kind: Literal["prepared"] = Field(
+    default="prepared",
+    description="Discriminator tag identifying a prepared SQL query outcome.",
+  )
+  resolved_query: ResolvedSqlQuery = Field(..., description="Resolved SQL configuration and processor metadata.")
 
 
 class EarlyWidgetErrorPayload(BaseModel):
@@ -144,9 +169,12 @@ class EarlyWidgetErrorPayload(BaseModel):
       error_payload (ErrorExecutionPayload): Strongly typed widget error payload model.
   """
 
-  outcome_kind: Literal["early_error"] = "early_error"
-  resolved_query: ResolvedSqlQuery
-  error_payload: ErrorExecutionPayload
+  outcome_kind: Literal["early_error"] = Field(
+    default="early_error",
+    description="Discriminator tag identifying an early widget error outcome.",
+  )
+  resolved_query: ResolvedSqlQuery = Field(..., description="Resolved SQL configuration context.")
+  error_payload: ErrorExecutionPayload = Field(..., description="Strongly typed widget error payload model.")
 
 
 type SingleWidgetPreparationOutcome = PreparedSqlQuery | EarlyWidgetErrorPayload
@@ -176,7 +204,7 @@ def coerce_execution_payload(val: Mapping[str, JsonValue]) -> JsonObject:
   return d
 
 
-WidgetExecutionPayload = Annotated[
+type WidgetExecutionPayload = Annotated[
   Annotated[
     SqlExecutionPayload | HttpExecutionPayload | TextExecutionPayload | ErrorExecutionPayload,
     Field(discriminator="kind"),
@@ -201,7 +229,7 @@ class WidgetRefreshRequest(BaseModel):
   Strongly typed request payload for refreshing a single widget (`POST /dashboards/{id}/widgets/{wid}/refresh`).
 
   Attributes:
-      global_params (JsonObject | None): Optional nested global filter parameters dictionary.
+      global_params (GlobalFilterParams | None): Optional nested global filter parameters model.
       natural_text (str | None): Optional user-entered natural language prompt or raw SQL query.
       processor (str | None): Optional processor override (`'SQL'`, `'ollama:<model>'`, or `'<provider>:<model>'`).
       dept (str | None): Optional clinical department filter shorthand.
@@ -214,9 +242,9 @@ class WidgetRefreshRequest(BaseModel):
 
   model_config = ConfigDict(extra="allow")
 
-  global_params: JsonObject | None = Field(
+  global_params: GlobalFilterParams | None = Field(
     default=None,
-    description="Optional global dashboard filter parameters dictionary.",
+    description="Optional global dashboard filter parameters.",
   )
   natural_text: str | None = Field(
     default=None,
@@ -241,8 +269,8 @@ class WidgetRefreshRequest(BaseModel):
         JsonObject | None: Merged filter parameter dictionary, or None if no filters were provided.
     """
     merged: JsonObject = {}
-    if isinstance(self.global_params, dict):
-      merged.update(self.global_params)
+    if self.global_params is not None:
+      merged.update(self.global_params.to_dict())
     shorthand_fields: dict[str, str | None] = {
       "dept": self.dept,
       "department": self.department,
@@ -342,12 +370,15 @@ class WidgetExecutionRequest(BaseModel):
   Request payload for refreshing/executing a single widget with optional natural text and processor override.
 
   Attributes:
-      global_params (JsonObject): Global dashboard filter parameters.
+      global_params (GlobalFilterParams): Global dashboard filter parameters.
       natural_text (str | None): User-entered natural language prompt or raw SQL query.
       processor (str | None): Optional processor override (`'SQL'`, `'ollama:<model>'`, or `'<provider>:<model>'`).
   """
 
-  global_params: JsonObject = Field(default_factory=dict, description="Global dashboard filter parameters.")
+  global_params: GlobalFilterParams = Field(
+    default_factory=GlobalFilterParams,
+    description="Global dashboard filter parameters.",
+  )
   natural_text: str | None = Field(
     default=None,
     description="User-entered natural language prompt or raw SQL query submitted from the widget.",

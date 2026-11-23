@@ -169,7 +169,12 @@ export class TextEditorComponent {
         next: () => this.content.set(val),
         error: (err: unknown) => {
           this.logger.error('Failed to save text widget', err);
-          this.saveError.set(extractApiErrorMessage(err, $localize`Failed to save text widget`));
+          this.saveError.set(
+            extractApiErrorMessage(
+              err,
+              $localize`:@@msg_failed_to_save_text_widget_66d75e:Failed to save text widget`,
+            ),
+          );
         },
       });
   }

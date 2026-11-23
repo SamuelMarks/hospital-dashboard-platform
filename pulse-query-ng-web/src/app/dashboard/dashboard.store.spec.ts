@@ -467,13 +467,13 @@ describe('DashboardStore', () => {
         'd1',
         'w3',
         true,
+        'Count rows',
+        'ollama:llama3',
         undefined,
         undefined,
         undefined,
-        'body',
-        false,
         expect.objectContaining({
-          naturalText: 'Count rows',
+          natural_text: 'Count rows',
           processor: 'ollama:llama3',
         }),
       );
@@ -633,7 +633,7 @@ describe('DashboardStore', () => {
           title: 'Copy of Original',
           type: 'SQL',
           visualization: 'table',
-          config: { query: 'SELECT 1', x: 3, y: 4 },
+          config: { query: 'SELECT 1', x: 3, y: 4, w: 6, h: 4 },
         },
       );
     });

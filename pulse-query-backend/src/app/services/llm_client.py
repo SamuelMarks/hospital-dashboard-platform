@@ -10,7 +10,6 @@ Ollama discovery, and SSE token streaming.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator
 import logging
 
 from any_llm import AnyLLM
@@ -19,9 +18,6 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.result import AppResult, Ok
-from app.schemas.admin import AdminSettingsResponse
-from app.schemas.ai import ModelInfo
-from app.schemas.json_types import JsonPrimitive
 from app.services.llm.any_llm_adapter import (
   ArenaResponse,
   CompletionChunkProtocol,
@@ -61,6 +57,13 @@ from app.services.llm.token_streamer import (
   extract_chunk_delta as _extract_chunk_delta,
   pump_stream_to_queue as _pump_stream_to_queue,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonPrimitive
+  from app.schemas.ai import ModelInfo
+  from app.schemas.admin import AdminSettingsResponse
+  from collections.abc import AsyncGenerator
 
 logger = logging.getLogger(__name__)
 

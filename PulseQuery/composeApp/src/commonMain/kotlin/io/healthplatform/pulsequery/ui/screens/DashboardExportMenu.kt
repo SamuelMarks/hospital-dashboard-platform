@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import io.healthplatform.pulsequery.di.AppDependencies
 import io.healthplatform.pulsequery.saveFileToDevice
 import io.healthplatform.pulsequery.ui.screens.dashboard.DashboardExportHelper
 import org.jetbrains.compose.resources.stringResource
@@ -49,6 +50,7 @@ internal fun resolveExportErrorMessage(
  * @param dashboardId Target dashboard ID.
  * @param format Export format (`pdf`, `csv`, or `json`).
  * @param fallbackErrorMsg Localized fallback error string when export fails without a message.
+ * @param dependencies Active [AppDependencies] providing [io.healthplatform.pulsequery.api.apis.DashboardsApi] and [io.healthplatform.pulsequery.database.KeyValueStorage].
  * @param deviceSaver Function persisting bytes to the device file system.
  * @return Status message to display in the snackbar.
  */
@@ -56,19 +58,24 @@ internal suspend fun performDashboardExportAction(
     dashboardId: String,
     format: String,
     fallbackErrorMsg: String,
+    dependencies: AppDependencies,
     deviceSaver: (String, String, ByteArray) -> Result<String> = ::saveFileToDevice
 ): String {
     val label = format.uppercase()
     val isPdf = format.equals("pdf", ignoreCase = true)
     val exportResult = if (isPdf) {
-        DashboardExportHelper.exportDashboardPdf(dashboardId)
+        DashboardExportHelper.exportDashboardPdf(dashboardId, dependencies.dashboardsApi)
     } else {
-        DashboardExportHelper.exportDashboard(dashboardId, format)
+        DashboardExportHelper.exportDashboard(dashboardId, format, dependencies.dashboardsApi)
     }
     return exportResult.fold(
         onSuccess = { artifact ->
             val cachePayload = if (isPdf) "binary_pdf_cached" else artifact.content
-            val cacheRes = DashboardExportHelper.saveExportedFile(artifact.filename, cachePayload)
+            val cacheRes = DashboardExportHelper.saveExportedFile(
+                artifact.filename,
+                cachePayload,
+                dependencies.keyValueStorage
+            )
             cacheRes.fold(onSuccess = {}, onFailure = {})
             val saveRes = deviceSaver(artifact.filename, artifact.mimeType, artifact.bytes)
             val prefix = if (isPdf) "Report" else label

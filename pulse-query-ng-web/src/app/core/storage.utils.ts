@@ -86,10 +86,13 @@ export function createMemoryStorage(): Storage {
 export function getSafeStorage(): Storage {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
+      const probeKey = '__pulse_storage_probe__';
+      window.localStorage.setItem(probeKey, '1');
+      window.localStorage.removeItem(probeKey);
       return window.localStorage;
     }
   } catch {
-    // Fallback on security/access error
+    // Fallback on SecurityError or QuotaExceededError
   }
   return createMemoryStorage();
 }

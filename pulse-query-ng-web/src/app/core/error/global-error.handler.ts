@@ -60,12 +60,16 @@ export class GlobalErrorHandler implements ErrorHandler {
 
     // In a Zoneless environment, we can trigger UI updates directly without NgZone.run()
     snackBar
-      .open($localize`Application Error: ${message}`, $localize`Reload`, {
-        duration: 8000,
-        // Accessibility: 'assertive' ensures screen readers announce the crash immediately.
-        politeness: 'assertive',
-        panelClass: ['snackbar-critical'],
-      })
+      .open(
+        $localize`:@@msg_application_error_b4a188:Application Error: ${message}`,
+        $localize`:@@msg_reload_18bdf7:Reload`,
+        {
+          duration: 8000,
+          // Accessibility: 'assertive' ensures screen readers announce the crash immediately.
+          politeness: 'assertive',
+          panelClass: ['snackbar-critical'],
+        },
+      )
       .onAction()
       .subscribe(() => this.reloadApp());
   }
@@ -100,6 +104,6 @@ export class GlobalErrorHandler implements ErrorHandler {
     // Handle Promise rejections
     if (error && typeof error === 'object' && 'rejection' in error)
       return this.extractMessage(error.rejection);
-    return $localize`Unknown runtime exception`;
+    return $localize`:@@msg_unknown_runtime_exception_d6ec22:Unknown runtime exception`;
   }
 }

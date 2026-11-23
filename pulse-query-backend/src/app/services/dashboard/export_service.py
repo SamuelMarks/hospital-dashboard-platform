@@ -10,18 +10,20 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 import io
 import json
-from typing import Literal
+from typing import Literal, TYPE_CHECKING
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.database.duckdb import duckdb_manager, resolve_duckdb_connection_result
-from app.models.dashboard import Dashboard, Widget
 from app.schemas.execution import SqlRunnerResultDict
 from app.schemas.json_types import JsonObject, JsonValue, SqlRow, SqlScalar
 from app.schemas.widget import parse_sql_config_lenient
-from app.services.dashboard.widget_service import ConnFactoryCallable
 from app.services.pdf_export import WidgetPdfSnapshot, generate_clinical_pdf_report
 from app.services.runners.sql import DuckDBCursorProtocol, run_sql_widget
 from app.services.sql_utils import process_global_filters
+
+if TYPE_CHECKING:
+  from app.models.dashboard import Dashboard, Widget
+  from app.services.dashboard.widget_service import ConnFactoryCallable
 
 SqlRunnerCallable = Callable[[DuckDBCursorProtocol, Mapping[str, JsonValue]], SqlRunnerResultDict]
 

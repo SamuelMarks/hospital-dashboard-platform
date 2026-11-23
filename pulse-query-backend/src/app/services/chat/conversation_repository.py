@@ -8,19 +8,22 @@ calls so callers control atomic transaction boundaries via `UnitOfWork`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import datetime
-from uuid import UUID
 
 from sqlalchemy import and_, desc, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import noload, selectinload
 
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.models.chat import Conversation, Message, MessageCandidate
-from app.models.user import User
-from app.schemas.chat import ConversationCreate, MessageVoteRequest
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.chat import ConversationCreate, MessageVoteRequest
+  from app.models.user import User
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from uuid import UUID
+  from datetime import datetime
+  from collections.abc import Sequence
 
 
 class ConversationRepository:
@@ -113,7 +116,12 @@ class ConversationRepository:
     title = payload.title
     if not title:
       if payload.message:
-        title = payload.message[:40].strip() + "..." if len(payload.message) > 40 else payload.message
+        max_auto_title_len = 40
+        title = (
+          payload.message[:max_auto_title_len].strip() + "..."
+          if len(payload.message) > max_auto_title_len
+          else payload.message
+        )
       else:
         title = "New Chat"
 

@@ -75,6 +75,12 @@ class JsPlatformAndMainTest {
                 mountedComposable = content
             }
             assertNotNull(mountedComposable)
+
+            // 4. Verify JsPlatformVault decrypts persisted ciphertexts across fresh vault instances (page reload)
+            val vaultBeforeReload = io.healthplatform.pulsequery.database.JsPlatformVault()
+            val encrypted = vaultBeforeReload.encryptValueResult("auth", "reload-safe-jwt").getOrNull().orEmpty()
+            val vaultAfterReload = io.healthplatform.pulsequery.database.JsPlatformVault()
+            assertEquals("reload-safe-jwt", vaultAfterReload.decryptValueResult("auth", encrypted).getOrNull())
         } finally {
             AppContainer.resetForTest()
         }

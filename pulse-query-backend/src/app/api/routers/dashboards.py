@@ -9,7 +9,7 @@ import asyncio
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Query, Response, status
+from fastapi import APIRouter, Body, Depends, Header, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import deps
@@ -201,7 +201,7 @@ async def delete_dashboard(
 @router.post("/{dashboard_id}/widgets", response_model=WidgetResponse)
 async def create_widget(
   dashboard_id: UUID,
-  widget_in: WidgetCreate,
+  widget_in: Annotated[WidgetCreate, Body()],
   current_user: Annotated[User, Depends(deps.get_current_user)],
   db: Annotated[AsyncSession, Depends(get_db)],
   accept_language: str | None = Header(None, alias="Accept-Language"),

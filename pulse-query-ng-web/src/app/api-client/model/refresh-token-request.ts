@@ -1,12 +1,13 @@
 /**
- * @fileoverview Generated OpenAPI model for Hospital Analytics Platform.
+ * @fileoverview Generated OpenAPI artifact for Hospital Analytics Platform.
  */
+
 export {};
 
 /**
- * Payload requesting rotation or revocation of an active refresh token (optional when sent via `HttpOnly` cookie).
+ * Payload requesting rotation or revocation of an active refresh token.
  */
 export interface RefreshTokenRequest {
-  /** Optional explicit refresh token string for non-cookie native clients. */
+  /** Serialized `refresh_token` field (`string`) of `RefreshTokenRequest`. */
   refresh_token?: string | null;
 }

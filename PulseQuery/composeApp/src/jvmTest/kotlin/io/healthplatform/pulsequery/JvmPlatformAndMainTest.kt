@@ -172,8 +172,68 @@ class JvmPlatformAndMainTest {
             }
             assertEquals(32, vaultThrowing.getOrCreateMasterKeyResult().getOrNull()?.size)
             assertTrue(vaultThrowing.decryptValueResult("ctx", "enc:v1:YWJj.@@@").isFailure)
+            assertTrue(vaultThrowing.decryptValueResult("ctx", "jgcm:v1:@@@.YWJj").isFailure)
+            assertTrue(vaultThrowing.decryptValueResult("ctx", "jgcm:v1:YWJj.@@@").isFailure)
         } finally {
             prefs.removeNode()
+        }
+    }
+
+    /**
+     * Cross-verifies [io.healthplatform.pulsequery.database.SecureEnvelopeCipher] `AES-256-GCM` output
+     * byte-for-byte against Java Cryptography Architecture (`javax.crypto.Cipher` `AES/GCM/NoPadding`)
+     * and exercises offscreen [DesktopWindowHost] composition.
+     */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    @Test
+    fun testAes256GcmJcaCrossCompatibilityAndDesktopWindowHost() {
+        val key = ByteArray(32) { (0xA0 + it).toByte() }
+        val iv = ByteArray(12) { (0x10 + it).toByte() }
+        val aad = "pulse_auth_token"
+        val plaintext = "eyJhbGciOiJIUzI1NiJ9.clinical_session_payload_stanford"
+
+        val envelope = io.healthplatform.pulsequery.database.SecureEnvelopeCipher
+            .encryptWithIv(key, aad, plaintext, iv)
+            .getOrNull()
+            .orEmpty()
+        val segments = envelope.removePrefix("enc:v1:").split('.')
+        val cipherBytes = okio.ByteString.Companion.run { segments[1].decodeBase64()?.toByteArray() ?: ByteArray(0) }
+        val tagBytes = okio.ByteString.Companion.run { segments[2].decodeBase64()?.toByteArray() ?: ByteArray(0) }
+
+        val jcaCipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        jcaCipher.init(
+            javax.crypto.Cipher.DECRYPT_MODE,
+            javax.crypto.spec.SecretKeySpec(key, "AES"),
+            javax.crypto.spec.GCMParameterSpec(128, iv)
+        )
+        jcaCipher.updateAAD(aad.encodeToByteArray())
+        val jcaDecrypted = jcaCipher.doFinal(cipherBytes + tagBytes).decodeToString()
+        assertEquals(plaintext, jcaDecrypted)
+
+        // Verify offscreen DesktopWindowHost composition without displaying a visible OS window
+        AppContainer.resetForTest()
+        AppContainer.setHttpClientForTest(createMockClient())
+        DesktopWindowHost.windowVisible = false
+        try {
+            assertFalse(DesktopWindowHost.windowVisible)
+            androidx.compose.ui.test.runComposeUiTest {
+                val fakeAppScope = object : androidx.compose.ui.window.ApplicationScope {
+                    /** No-op exit handler for offscreen window host test. */
+                    override fun exitApplication() = Unit
+                }
+                setContent {
+                    DesktopWindowHost.content.invoke(fakeAppScope)
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        io.healthplatform.pulsequery.di.LocalAppDependencies provides AppContainer
+                    ) {
+                        App()
+                    }
+                }
+                waitForIdle()
+            }
+        } finally {
+            DesktopWindowHost.windowVisible = true
+            AppContainer.resetForTest()
         }
     }
 }

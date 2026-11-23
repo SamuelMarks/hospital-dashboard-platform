@@ -8,7 +8,7 @@
 
 ## 1. System Overview
 
-The platform uses a decoupled interaction model where the Frontend communicates exclusively via a REST API. The Backend acts as an orchestration layer, routing requests to either a transactional metadata store (PostgreSQL), an analytical engine (DuckDB), or a mathematical solver (MPAX).
+The platform uses a decoupled interaction model where client applications communicate via REST, Server-Sent Events (SSE) for real-time chat streaming, and WebSockets (`/api/v1/ws`) for live multi-user presence and collaboration. The Backend acts as an orchestration layer, routing requests to either a transactional metadata store (PostgreSQL), an analytical engine (DuckDB), or a mathematical solver (MPAX).
 
 ### High-Level Components
 
@@ -17,9 +17,9 @@ flowchart TD
     %% Node Definitions
     User([End User])
 
-    subgraph Client ["Frontend (Angular)"]
-        UI["UI Layer<br>(Signals & Material)"]
-        SDK["Generated SDK<br>(OpenAPI)"]
+    subgraph Client ["Multi-Platform Clients"]
+        UI["UI Layer<br>(Angular Signals & Compose KMP)"]
+        SDK["Generated SDKs<br>(OpenAPI)"]
     end
 
     subgraph Server ["Backend (FastAPI)"]
@@ -86,32 +86,32 @@ flowchart TD
 
 Pulse Query supports multiple target client form factors with clear separation of concerns:
 
-| Subsystem            | Tech Stack                                      | Supported Targets                             | Primary Focus                                                                                |
-| -------------------- | ----------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `pulse-query-ng-web` | Angular 22, Material 3, RxJS, Signals           | Desktop & Mobile Web Browsers                 | Primary web enterprise SPA; live collaboration, SSE streaming, full admin & builder suites   |
-| `PulseQuery`         | Kotlin Multiplatform, Compose, Ktor, SQLDelight | Android, iOS, Desktop (JVM), Kotlin/Wasm & JS | Native mobile & desktop clinical dashboards; offline SQLite caching, MVI/MVVM reactive flows |
+| Subsystem            | Tech Stack                                      | Supported Targets                                       | Primary Focus                                                                              |
+| -------------------- | ----------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `pulse-query-ng-web` | Angular 22, Material 3, RxJS, Signals           | Desktop & Mobile Web Browsers                           | Primary web enterprise SPA; live collaboration, SSE streaming, full admin & builder suites |
+| `PulseQuery`         | Kotlin Multiplatform, Compose, Ktor, SQLDelight | Android, iOS, Desktop (JVM), Kotlin/Wasm & JS, TV, Wear | Native mobile, desktop, TV & wearable dashboards; offline SQLite + AES-256-GCM caching     |
 
 ---
 
 ## 2. Backend Architecture (`/pulse-query-backend`)
 
-The backend is built on **FastAPI** using Python 3.12+. It is designed around the **Service Repository Pattern** but specifically adapted for Analytics use cases.
+The backend is built on **FastAPI** using Python 3.12+. It is designed around the **Service Repository Pattern** with `AppResult` railway-oriented error handling adapted for Analytics and Optimization use cases.
 
 ### Core Modules
 
 1.  **Dual-Database Strategy:**
-    - **PostgreSQL (`app.database.postgres`):** Stores "State". Users, Dashboard configurations, Widget positioning, and Template registry. Accessed via `SQLAlchemy (Async)`.
-    - **DuckDB (`app.database.duckdb`):** Stores "Data". Ingested CSVs provided by the hospital. Accessed via native bindings purely for read-only aggregation queries.
+    - **PostgreSQL (`app.database.postgres`, `app.models`):** Stores transactional application state: Users, Refresh Tokens, Dashboards, Widgets, Templates, Chat Conversations/Messages & Arena SQL Candidates, AI Experiment Jobs, Alert Rules, Optimization Sessions/Iterations & UX Surveys, Admin Settings, and Feedback. Accessed via `SQLAlchemy (Async)`.
+    - **DuckDB (`app.database.duckdb`, `app.database.duckdb_init`):** Stores ingested hospital CSV datasets (`hospital_data`, `Synthetic_hospital_data_transfers`), enriched clinical views (`patients`, `visits`), 18 analytical SQL/table macros (`PROBABILITY`, `Z_SCORE`, `BED_TURNOVER_EVENTS`, `CENSUS_*`, etc.), and the `OPTIMIZE_SERVICE_UNIT_BEDS` scalar UDF. Accessed via read-only proxied connections for analytical aggregation queries.
 
 2.  **Execution Engine:**
     The `Orchestrator` determines how to fulfill a widget's data request:
     - **SQL Widgets:** Validated via `sqlglot` -> Executed against DuckDB.
     - **HTTP Widgets:** Executed locally via `httpx` (proxy behavior).
 
-3.  **Hospital Operations Optimization Copilot (`app.services.optimization`):**
-    The system includes a full **LLM + JAX + MPAX** mathematical optimization, **1D U-Net + Transformer** operational forecasting, **Federated Differential Privacy**, and **Discrete Event Simulation (DES)** engine supporting three clinical use cases:
-    - **Use Case 1 (`service_unit_solver.py`):** Service-Unit Assignments & Bed-Use Optimization with vectorized JAX Propensity-Matched LOS estimation, integer coordinate polishing (`mpax_lp_runner.py`), DuckDB `optimize_service_unit_beds` UDF, and one-click census Quick Actions + Specific Queries.
-    - **Use Case 2 (`surgical_scheduling_solver.py`):** Surgical Scheduling (`BEDS` non-cardiovascular & `POINTS` cardiovascular) post-operative bed demand smoothing powered by the JAX 1D U-Net + Self-Attention long-tail LOS forecaster (`jax_healthcare_forecaster.py`).
+3.  **Hospital Operations Optimization Copilot (`app.services.optimization`, `app.schemas.optimization`):**
+    The system includes a full **LLM + JAX + MPAX** mathematical optimization, deterministic **JAX harmonic & seasonal operational forecasting**, **Federated Differential Privacy**, and **Discrete Event Simulation (DES)** engine supporting three clinical use cases:
+    - **Use Case 1 (`service_unit_solver.py`, `service_unit_lp_builder.py`, `census_quick_actions.py`):** Service-Unit Assignments & Bed-Use Optimization with vectorized JAX Propensity-Matched LOS estimation, integer coordinate polishing (`mpax_lp_runner.py`), DuckDB `OPTIMIZE_SERVICE_UNIT_BEDS` UDF, and one-click census Quick Actions + Specific Queries.
+    - **Use Case 2 (`surgical_scheduling_solver.py`):** Surgical Scheduling (`BEDS` non-cardiovascular & `POINTS` cardiovascular) post-operative bed demand smoothing powered by the deterministic JAX multi-scale harmonic & sinusoidal-attention long-tail LOS forecaster (`jax_healthcare_forecaster.py`, `smooth_harmonic_seasonal_prior`).
     - **Use Case 3 (`staffing_scheduling_solver.py`):** Cross-unit Physician & Nurse shift optimization across weekday and monthly seasonality balancing staffing costs and clinical revenues.
     - **Expert Baseline Engine (`des_baseline_engine.py`):** Vectorized JAX Discrete Event Simulation comparing manual rules, expert baselines, and LLM+MPAX policies across 7 partner institutions.
     - **Federated Learning, Custom Non-PHI Census & Compendium Benchmarks (`federated_learning_service.py`, `custom_census_service.py`, `model_benchmark_service.py`):** Multi-institutional $(\epsilon, \delta)$-Differential Privacy `FedAvg` prior aggregation, zero-PHI custom CSV census calibration, and reproducible Out-of-the-Box vs. JAX/MaxText/TPU Fine-Tuned LLM + LiteRT INT4 benchmarks.
@@ -255,9 +255,9 @@ The platform incorporates comprehensive diagnostics across both backend and clie
 
 ### B. Health & Diagnostic API Endpoints
 
-- `GET /api/v1/system/health`: Reports consolidated subsystem health (`overall_status`: healthy, degraded, or critical), PostgreSQL latency, DuckDB registered tables and counts, clinical dataset status, and active warnings.
-- `GET /api/v1/system/diagnostics`: Returns detailed environment parameters and actionable remediation commands.
-- `POST /api/v1/system/reingest`: Triggers manual CSV re-ingestion into DuckDB.
+- `GET /api/v1/system/health`: Public probe reporting consolidated subsystem health (`overall_status`: healthy, degraded, or critical; HTTP 200 when healthy, HTTP 503 otherwise), PostgreSQL latency, DuckDB registered tables and counts, clinical dataset status, and active warnings.
+- `GET /api/v1/system/diagnostics`: Authenticated endpoint returning detailed environment parameters and actionable remediation commands.
+- `POST /api/v1/system/reingest`: Administrator-only endpoint triggering manual CSV re-ingestion into DuckDB.
 
 ### C. Frontend User Experience Layer
 

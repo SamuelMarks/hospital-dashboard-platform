@@ -112,14 +112,26 @@ def _prioritize_hospital_tables(raw_tables: Sequence[tuple[SqlScalar, ...]]) -> 
 
 
 class ColumnSchemaDict(TypedDict):
-  """Typed dictionary describing a single DuckDB column."""
+  """
+  Typed dictionary describing a single DuckDB column.
+
+  Attributes:
+      name (str): Column identifier in the DuckDB table.
+      type (str): DuckDB SQL data type string.
+  """
 
   name: str
   type: str
 
 
 class TableSchemaDict(TypedDict):
-  """Typed dictionary describing a DuckDB table and its columns."""
+  """
+  Typed dictionary describing a DuckDB table and its columns.
+
+  Attributes:
+      table_name (str): Unqualified or catalog-qualified DuckDB table name.
+      columns (list[ColumnSchemaDict]): Ordered column metadata entries.
+  """
 
   table_name: str
   columns: list[ColumnSchemaDict]

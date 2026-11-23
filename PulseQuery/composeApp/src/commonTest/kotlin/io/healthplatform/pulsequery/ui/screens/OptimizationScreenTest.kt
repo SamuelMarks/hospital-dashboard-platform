@@ -24,8 +24,10 @@ import io.healthplatform.pulsequery.api.models.ModelBenchmarkSummaryItem
 import io.healthplatform.pulsequery.api.models.ModelComparisonReportResponse
 import io.healthplatform.pulsequery.api.models.ModelCompendiumEntrySchema
 import io.healthplatform.pulsequery.api.models.OptimizationSolutionPayload
+import io.healthplatform.pulsequery.api.models.OptimizationUseCase
 import io.healthplatform.pulsequery.api.models.PostgresHealthSchema
 import io.healthplatform.pulsequery.api.models.QuickActionExecutionResponse
+import io.healthplatform.pulsequery.api.models.QuickActionType
 import io.healthplatform.pulsequery.api.models.ServiceUnitAssignmentRow
 import io.healthplatform.pulsequery.api.models.StaffingShiftAssignmentRow
 import io.healthplatform.pulsequery.api.models.SurgicalBlockAssignmentRow
@@ -63,7 +65,7 @@ import kotlin.test.assertTrue
  */
 class OptimizationScreenTest : BaseComposeTest() {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `OptimizationScreenTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
@@ -82,7 +84,7 @@ class OptimizationScreenTest : BaseComposeTest() {
         )
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `OptimizationScreenTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -93,7 +95,7 @@ class OptimizationScreenTest : BaseComposeTest() {
     @Test
     fun testOptimizationScreenRendersAndHandlesInteractions() = runComposeUiTest {
         val sampleSolution = OptimizationSolutionPayload(
-            useCase = OptimizationSolutionPayload.UseCase.service_unit,
+            useCase = OptimizationUseCase.service_unit,
             objectiveValue = 100.0,
             solveTimeMs = 3.2,
             serviceUnitAssignments = listOf(
@@ -101,7 +103,7 @@ class OptimizationScreenTest : BaseComposeTest() {
             ),
             clarifyingQuestions = listOf("Open PCU 360 with 10 beds?"),
             desEvaluation = DesEvaluationSummary(
-                useCase = DesEvaluationSummary.UseCase.service_unit,
+                useCase = OptimizationUseCase.service_unit,
                 overallExpertGapPct = 1.2,
                 metrics = listOf(
                     ExpertBaselineMetricItem(
@@ -118,7 +120,7 @@ class OptimizationScreenTest : BaseComposeTest() {
             )
         )
         val sampleReport = QuickActionExecutionResponse(
-            actionId = QuickActionExecutionResponse.ActionId.patient_days_by_unit,
+            actionId = QuickActionType.patient_days_by_unit,
             title = "Patient Days by Hospital Unit",
             summaryMarkdown = "Analyzed 6 units",
             columns = listOf("Unit"),
@@ -148,6 +150,7 @@ class OptimizationScreenTest : BaseComposeTest() {
 
         val vm = OptimizationViewModel(
             scope = CoroutineScope(Dispatchers.Unconfined),
+            dependencies = AppContainer,
             initialState = OptimizationUiState(
                 institutions = listOf(
                     InstitutionProfileSchema("stanford_childrens", "Stanford", "Stanford", InstitutionProfileSchema.HospitalType.pediatric, 156, mapOf("PCU" to 20), listOf("Peds"), mapOf("Peds" to listOf("PCU")), listOf("BEDS")),
@@ -220,6 +223,7 @@ class OptimizationScreenTest : BaseComposeTest() {
     fun testOptimizationScreenDefaultViewModelAndLoadingState() = runComposeUiTest {
         val loadingVm = OptimizationViewModel(
             scope = CoroutineScope(Dispatchers.Unconfined),
+            dependencies = AppContainer,
             initialState = OptimizationUiState(isLoading = true)
         )
         setContent {
@@ -238,7 +242,7 @@ class OptimizationScreenTest : BaseComposeTest() {
         val mockEngine = createUnconfinedMockEngine { request ->
             if (request.url.encodedPath.contains("health")) {
                 respond(
-                    content = """{"overall_status":"degraded","timestamp":"2026-09-14T12:00:00Z","postgres":{"status":"error","error":"PG Down"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":false,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":0,"has_templates":false,"missing_file":false},"llm":{"providers_count":0,"mock_mode":false,"models":[]},"warnings":[]}""",
+                    content = """{"overall_status":"degraded","timestamp":"2026-09-14T12:00:00Z","postgres":{"status":"error","error":"PG Down"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":false,"fallback_generated":false,"missing_files":[],"row_counts":{}},"datasets":{"has_default_data":false,"fallback_generated":false},"templates":{"templates_loaded":0,"has_templates":false,"missing_file":false},"llm":{"providers_count":0,"mock_mode":false,"models":[]},"warnings":[]}""",
                     status = HttpStatusCode.OK,
                     headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                 )
@@ -271,27 +275,27 @@ class OptimizationScreenTest : BaseComposeTest() {
     @Test
     fun testOptimizationScreenPureHelpers() {
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val existingVm = OptimizationViewModel(scope = scope)
-        assertSame(existingVm, resolveOptimizationViewModel(existingVm, "Ignored", scope))
+        val existingVm = OptimizationViewModel(scope = scope, dependencies = AppContainer)
+        assertSame(existingVm, resolveOptimizationViewModel(existingVm, "Ignored", scope, AppContainer))
 
-        val promptVm = resolveOptimizationViewModel(null, "Open 4 beds", scope)
+        val promptVm = resolveOptimizationViewModel(null, "Open 4 beds", scope, AppContainer)
         assertEquals("Open 4 beds", promptVm.state.value.prompt)
 
-        val blankVm = resolveOptimizationViewModel(null, "   ", scope)
+        val blankVm = resolveOptimizationViewModel(null, "   ", scope, AppContainer)
         assertEquals(OptimizationUiState().prompt, blankVm.state.value.prompt)
 
-        val nullPromptVm = resolveOptimizationViewModel(null, null, scope)
+        val nullPromptVm = resolveOptimizationViewModel(null, null, scope, AppContainer)
         assertEquals(OptimizationUiState().prompt, nullPromptVm.state.value.prompt)
 
         assertTrue(shouldInitializeOptimizationWorkspace(OptimizationUiState(latestSolution = null, isLoading = false)))
         assertFalse(shouldInitializeOptimizationWorkspace(OptimizationUiState(latestSolution = null, isLoading = true)))
 
         val sampleSolution = OptimizationSolutionPayload(
-            useCase = OptimizationSolutionPayload.UseCase.service_unit,
+            useCase = OptimizationUseCase.service_unit,
             objectiveValue = 100.0,
             solveTimeMs = 3.2,
             desEvaluation = DesEvaluationSummary(
-                useCase = DesEvaluationSummary.UseCase.service_unit,
+                useCase = OptimizationUseCase.service_unit,
                 overallExpertGapPct = 1.2,
                 metrics = listOf(
                     ExpertBaselineMetricItem(
@@ -319,12 +323,12 @@ class OptimizationScreenTest : BaseComposeTest() {
         assertTrue(extractScheduleSummaryLines(sampleSolution).isEmpty())
         assertTrue(
             extractScheduleSummaryLines(
-                sampleSolution.copy(useCase = OptimizationSolutionPayload.UseCase.surgical_scheduling)
+                sampleSolution.copy(useCase = OptimizationUseCase.surgical_scheduling)
             ).isEmpty()
         )
         assertTrue(
             extractScheduleSummaryLines(
-                sampleSolution.copy(useCase = OptimizationSolutionPayload.UseCase.staffing_optimization)
+                sampleSolution.copy(useCase = OptimizationUseCase.staffing_optimization)
             ).isEmpty()
         )
         assertEquals(
@@ -341,7 +345,7 @@ class OptimizationScreenTest : BaseComposeTest() {
             1,
             extractScheduleSummaryLines(
                 sampleSolution.copy(
-                    useCase = OptimizationSolutionPayload.UseCase.surgical_scheduling,
+                    useCase = OptimizationUseCase.surgical_scheduling,
                     surgicalScheduleAssignments = listOf(
                         SurgicalBlockAssignmentRow(
                             SurgicalBlockAssignmentRow.Program.BEDS,
@@ -362,7 +366,7 @@ class OptimizationScreenTest : BaseComposeTest() {
             1,
             extractScheduleSummaryLines(
                 sampleSolution.copy(
-                    useCase = OptimizationSolutionPayload.UseCase.staffing_optimization,
+                    useCase = OptimizationUseCase.staffing_optimization,
                     staffingAssignments = listOf(
                         StaffingShiftAssignmentRow("PICU", "Winter", 8.0, 2.0, 3.0, 1.0, 0.0, 900.0, 1200.0)
                     )
@@ -377,6 +381,7 @@ class OptimizationScreenTest : BaseComposeTest() {
             postgres = PostgresHealthSchema(status = "connected", error = null),
             duckdb = DuckDbHealthSchema(status = "error", path = "mem", error = "DuckDB Locked"),
             data = DataHealthSchema(hasDefaultData = false, fallbackGenerated = false),
+            datasets = DataHealthSchema(hasDefaultData = false, fallbackGenerated = false),
             templates = TemplateHealthSchema(templatesLoaded = 0, hasTemplates = false, missingFile = false),
             llm = LlmHealthSchema(providersCount = 0, mockMode = false)
         )
@@ -393,6 +398,6 @@ class OptimizationScreenTest : BaseComposeTest() {
         )
         assertEquals("Default DB Error", resolveOptimizationDatabaseErrorMessage(cleanHealth, "Default DB Error"))
 
-        retryOptimizationDatabaseAndInitialize(existingVm)
+        retryOptimizationDatabaseAndInitialize(existingVm, AppContainer)
     }
 }

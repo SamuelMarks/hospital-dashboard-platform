@@ -9,14 +9,16 @@ completion invocation shared across provider-specific adapters.
 from __future__ import annotations
 
 from collections.abc import AsyncIterable, Awaitable, Callable, Iterable, Mapping, Sequence
-from typing import NamedTuple, Protocol, TypedDict, runtime_checkable
+from typing import NamedTuple, Protocol, TypedDict, runtime_checkable, TYPE_CHECKING
 
 from any_llm import AnyLLM
 from starlette.concurrency import run_in_threadpool
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
-from app.services.llm.fallback_mock import FallbackMockProvider
-from app.services.llm.gemma4_sql_provider import Gemma4SqlProvider
+
+if TYPE_CHECKING:
+  from app.services.llm.gemma4_sql_provider import Gemma4SqlProvider
+  from app.services.llm.fallback_mock import FallbackMockProvider
 
 
 @runtime_checkable

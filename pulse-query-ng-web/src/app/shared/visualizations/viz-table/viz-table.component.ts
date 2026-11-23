@@ -229,10 +229,10 @@ export class VizTableComponent {
     const classes = this.getCellClass(row, col);
     const val = this.getCellValue(row, col);
     if (classes.includes('cell-critical')) {
-      return $localize`Critical: ${val}`;
+      return $localize`:@@msg_critical_ad6c36:Critical: ${val}`;
     }
     if (classes.includes('cell-warn')) {
-      return $localize`Warning: ${val}`;
+      return $localize`:@@msg_warning_33ba6f:Warning: ${val}`;
     }
     return null;
   }

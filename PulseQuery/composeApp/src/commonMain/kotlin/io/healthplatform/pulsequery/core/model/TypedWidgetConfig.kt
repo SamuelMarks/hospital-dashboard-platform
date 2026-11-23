@@ -3,6 +3,7 @@
  */
 package io.healthplatform.pulsequery.core.model
 
+import io.healthplatform.pulsequery.api.models.WidgetConfig
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -104,3 +105,12 @@ fun parseTypedWidgetConfig(type: String, config: JsonObject): TypedWidgetConfig 
         }
         WidgetSourceType.SQL -> extractWidgetSqlConfig(config)
     }
+
+/**
+ * Extracts a [TypedWidgetConfig.Sql] metadata structure from a discriminated [WidgetConfig].
+ *
+ * @param config Strongly typed [WidgetConfig] sealed variant.
+ * @return Strongly typed [TypedWidgetConfig.Sql] instance.
+ */
+fun extractWidgetSqlConfig(config: WidgetConfig): TypedWidgetConfig.Sql =
+    extractWidgetSqlConfig(config.toJsonObject())

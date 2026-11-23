@@ -16,7 +16,9 @@ import logging
 from typing import Protocol
 from uuid import UUID, uuid4
 
+import duckdb
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -29,12 +31,12 @@ from app.database.duckdb import (
 )
 from app.database.postgres import AsyncSessionLocal
 from app.database.unit_of_work import UnitOfWork
-from app.models.feedback import ExperimentLog, ModelCandidate
+from app.models.feedback import ExperimentJob, ExperimentLog, ModelCandidate
 from app.models.user import User
 from app.schemas.ai import SQLExecutionRequest, SQLExecutionResponse
 from app.schemas.execution import SqlRunnerResultDict
 from app.schemas.feedback import ExperimentJobResponse, ExperimentResponse, FeedbackUpdate
-from app.schemas.json_types import JsonValue
+from app.schemas.json_types import GlobalFilterParams, JsonObject, JsonValue
 from app.services.admin import get_admin_settings
 from app.services.llm.error_classifier import classify_llm_error
 from app.services.llm_client import ArenaResponse, llm_client
@@ -94,10 +96,9 @@ class SQLGeneratorService:
   """
 
   def __init__(self) -> None:
-    """Initialize the generator with the Arena client, Schema service, and async job registry."""
+    """Initialize the generator with the Arena client, Schema service, and local asyncio task retention."""
     self.llm = llm_client
     self.schema_svc = schema_service
-    self._arena_jobs: dict[UUID, tuple[UUID, ExperimentJobResponse]] = {}
     self._arena_job_tasks: dict[UUID, asyncio.Task[None]] = {}
 
   def _get_strategy_implementation(self, strategy_tag: str) -> PromptStrategy:
@@ -296,15 +297,15 @@ class SQLGeneratorService:
         dry_run=dry_run,
       )
       return Ok(exp)
-    except RuntimeError as e:
-      return Err(
-        AppError(
-          code=ErrorCode.LLM_PROVIDER_ERROR,
-          message=str(e),
-          status_code=503,
+    except (RuntimeError, SQLAlchemyError, duckdb.Error, OSError, ValueError, TypeError, KeyError) as e:
+      if isinstance(e, RuntimeError) and "No LLM providers" in str(e):
+        return Err(
+          AppError(
+            code=ErrorCode.LLM_PROVIDER_ERROR,
+            message=str(e),
+            status_code=503,
+          )
         )
-      )
-    except Exception as e:
       return Err(
         AppError(
           code=ErrorCode.INTERNAL_ERROR,
@@ -312,6 +313,49 @@ class SQLGeneratorService:
           status_code=500,
         )
       )
+
+  async def _upsert_arena_job_state(
+    self,
+    db: AsyncSession,
+    job_id: UUID,
+    user_id: UUID,
+    user_query: str,
+    strategy: str | None,
+    status: str,
+    experiment_id: UUID | None = None,
+    error_message: str | None = None,
+  ) -> None:
+    """
+    Inserts or updates an `ExperimentJob` row in PostgreSQL within a `UnitOfWork` transaction.
+
+    Args:
+        db (AsyncSession): Active SQLAlchemy async session.
+        job_id (UUID): Target Arena generation job UUID.
+        user_id (UUID): Owning user UUID.
+        user_query (str): Original natural-language prompt text.
+        strategy (str | None): Prompt engineering strategy identifier.
+        status (str): Job status (`'pending'`, `'complete'`, or `'failed'`).
+        experiment_id (UUID | None): Optional completed `ExperimentLog` UUID.
+        error_message (str | None): Optional failure diagnostic text.
+    """
+    async with UnitOfWork(db):
+      existing = (await db.execute(select(ExperimentJob).where(ExperimentJob.id == job_id))).scalars().first()
+      if existing is None:
+        db.add(
+          ExperimentJob(
+            id=job_id,
+            user_id=user_id,
+            status=status,
+            prompt_text=user_query,
+            prompt_strategy=strategy,
+            experiment_id=experiment_id,
+            error_message=error_message,
+          )
+        )
+      else:
+        existing.status = status
+        existing.experiment_id = experiment_id
+        existing.error_message = error_message
 
   async def _run_background_arena_job(
     self,
@@ -323,7 +367,7 @@ class SQLGeneratorService:
     session_factory: AsyncSessionFactory | None = None,
   ) -> None:
     """
-    Executes an asynchronous Arena SQL experiment in a background task and updates the job state.
+    Executes an asynchronous Arena SQL experiment in a background task and persists the job outcome in PostgreSQL.
 
     Args:
         job_id (UUID): Unique job identifier.
@@ -343,21 +387,40 @@ class SQLGeneratorService:
           strategy=strategy,
           dry_run=dry_run,
         )
-      if isinstance(res, Ok):
-        self._arena_jobs[job_id] = (
-          user.id,
-          ExperimentJobResponse(job_id=job_id, status="complete", experiment=res.value, error=None),
+        if isinstance(res, Ok):
+          await self._upsert_arena_job_state(
+            db=bg_db,
+            job_id=job_id,
+            user_id=user.id,
+            user_query=user_query,
+            strategy=strategy,
+            status="complete",
+            experiment_id=res.value.id,
+            error_message=None,
+          )
+        else:
+          await self._upsert_arena_job_state(
+            db=bg_db,
+            job_id=job_id,
+            user_id=user.id,
+            user_query=user_query,
+            strategy=strategy,
+            status="failed",
+            experiment_id=None,
+            error_message=res.error.message,
+          )
+    except (SQLAlchemyError, duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as exc:
+      async with resolved_factory() as err_db:
+        await self._upsert_arena_job_state(
+          db=err_db,
+          job_id=job_id,
+          user_id=user.id,
+          user_query=user_query,
+          strategy=strategy,
+          status="failed",
+          experiment_id=None,
+          error_message=str(exc),
         )
-      else:
-        self._arena_jobs[job_id] = (
-          user.id,
-          ExperimentJobResponse(job_id=job_id, status="failed", experiment=None, error=res.error.message),
-        )
-    except Exception as exc:
-      self._arena_jobs[job_id] = (
-        user.id,
-        ExperimentJobResponse(job_id=job_id, status="failed", experiment=None, error=str(exc)),
-      )
     finally:
       self._arena_job_tasks.pop(job_id, None)
 
@@ -365,18 +428,20 @@ class SQLGeneratorService:
     self,
     user_query: str,
     user: User,
+    db: AsyncSession | None = None,
     strategy: str = "zero-shot",
     dry_run: bool = False,
     session_factory: AsyncSessionFactory | None = None,
   ) -> AppResult[ExperimentJobResponse]:
     """
-    Dispatches an Arena Text-to-SQL generation experiment asynchronously in the background
+    Persists a `'pending'` `ExperimentJob` in PostgreSQL, dispatches background Arena generation,
 
-    and returns a `'pending'` `ExperimentJobResponse` immediately.
+    and returns the `'pending'` `ExperimentJobResponse` immediately.
 
     Args:
         user_query (str): Natural language question.
         user (User): Authenticated user.
+        db (AsyncSession | None): Active request database session (or None to open via `session_factory`).
         strategy (str): Prompt engineering technique identifier.
         dry_run (bool): If True, skips LLM call and returns mock response.
         session_factory (AsyncSessionFactory | None): Optional async database session factory override.
@@ -393,8 +458,28 @@ class SQLGeneratorService:
         )
       )
     job_id = uuid4()
+    resolved_factory = session_factory if session_factory is not None else AsyncSessionLocal
+    if db is not None:
+      await self._upsert_arena_job_state(
+        db=db,
+        job_id=job_id,
+        user_id=user.id,
+        user_query=user_query,
+        strategy=strategy,
+        status="pending",
+      )
+    else:
+      async with resolved_factory() as init_db:
+        await self._upsert_arena_job_state(
+          db=init_db,
+          job_id=job_id,
+          user_id=user.id,
+          user_query=user_query,
+          strategy=strategy,
+          status="pending",
+        )
+
     initial_job = ExperimentJobResponse(job_id=job_id, status="pending", experiment=None, error=None)
-    self._arena_jobs[job_id] = (user.id, initial_job)
     task = asyncio.create_task(
       self._run_background_arena_job(
         job_id=job_id,
@@ -408,23 +493,30 @@ class SQLGeneratorService:
     self._arena_job_tasks[job_id] = task
     return Ok(initial_job)
 
-  async def get_arena_experiment_job_result(
+  async def _query_arena_job_from_db(
     self,
+    db: AsyncSession,
     job_id: UUID,
     user: User,
   ) -> AppResult[ExperimentJobResponse]:
     """
-    Retrieves the current status and optional completed `ExperimentResponse` for an Arena generation job.
+    Loads an `ExperimentJob` and its linked `ExperimentLog` + `ModelCandidate` rows from PostgreSQL.
 
     Args:
+        db (AsyncSession): Active SQLAlchemy async session.
         job_id (UUID): Target Arena job UUID.
         user (User): Authenticated user polling the job.
 
     Returns:
-        AppResult[ExperimentJobResponse]: `Ok(ExperimentJobResponse)` or `Err(AppError)` if not found.
+        AppResult[ExperimentJobResponse]: `Ok(ExperimentJobResponse)` or `Err(AppError)` when missing/unauthorized.
     """
-    entry = self._arena_jobs.get(job_id)
-    if entry is None or entry[0] != user.id:
+    stmt = (
+      select(ExperimentJob)
+      .where(ExperimentJob.id == job_id)
+      .options(selectinload(ExperimentJob.experiment).selectinload(ExperimentLog.candidates))
+    )
+    record = (await db.execute(stmt)).scalars().first()
+    if record is None or record.user_id != user.id:
       return Err(
         AppError(
           code=ErrorCode.RESOURCE_NOT_FOUND,
@@ -432,7 +524,41 @@ class SQLGeneratorService:
           status_code=404,
         )
       )
-    return Ok(entry[1])
+    status_lit = "complete" if record.status == "complete" else ("failed" if record.status == "failed" else "pending")
+    exp_payload = ExperimentResponse.model_validate(record.experiment) if record.experiment is not None else None
+    return Ok(
+      ExperimentJobResponse(
+        job_id=record.id,
+        status=status_lit,
+        experiment=exp_payload,
+        error=record.error_message,
+      )
+    )
+
+  async def get_arena_experiment_job_result(
+    self,
+    job_id: UUID,
+    user: User,
+    db: AsyncSession | None = None,
+    session_factory: AsyncSessionFactory | None = None,
+  ) -> AppResult[ExperimentJobResponse]:
+    """
+    Retrieves the current status and optional completed `ExperimentResponse` for an Arena generation job from PostgreSQL.
+
+    Args:
+        job_id (UUID): Target Arena job UUID.
+        user (User): Authenticated user polling the job.
+        db (AsyncSession | None): Active request database session (or None to open via `session_factory`).
+        session_factory (AsyncSessionFactory | None): Optional async database session factory override.
+
+    Returns:
+        AppResult[ExperimentJobResponse]: `Ok(ExperimentJobResponse)` or `Err(AppError)` if not found.
+    """
+    if db is not None:
+      return await self._query_arena_job_from_db(db=db, job_id=job_id, user=user)
+    resolved_factory = session_factory if session_factory is not None else AsyncSessionLocal
+    async with resolved_factory() as query_db:
+      return await self._query_arena_job_from_db(db=query_db, job_id=job_id, user=user)
 
   async def record_feedback_result(
     self,
@@ -526,7 +652,7 @@ class SQLGeneratorService:
           conn = conn_res.value
         cursor = conn.cursor()
         return sql_runner_fn(cursor, {"query": runnable_sql, "max_rows": max_rows})
-      except Exception as e:
+      except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as e:
         return {"data": [], "columns": [], "error": str(e)}
       finally:
         if owns_conn and conn:
@@ -560,7 +686,12 @@ class SQLGeneratorService:
         )
       )
 
-    runnable_sql = interpolate_global_filters(request.sql, request.global_params or {})
+    params_dict: JsonObject = (
+      request.global_params.to_dict()
+      if isinstance(request.global_params, GlobalFilterParams)
+      else dict(request.global_params or {})
+    )
+    runnable_sql = interpolate_global_filters(request.sql, params_dict)
     res = await run_in_duckdb_thread(
       self._execute_preview_sync,
       runnable_sql,

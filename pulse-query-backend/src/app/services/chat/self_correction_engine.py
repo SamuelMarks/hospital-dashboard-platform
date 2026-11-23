@@ -7,12 +7,13 @@ missing-SQL or `Binder Error` candidate responses via schema-guided synthesis.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 import time
-from uuid import UUID
 
 from app.core.result import Err
-from app.models.chat import Message, MessageCandidate
+from app.database import duckdb_manager as _duckdb_mgr_mod
 from app.schemas.ai import SQLExecutionRequest
 from app.schemas.chat import SqlPreviewPayload
 from app.services.chat.sql_extractor import (
@@ -23,6 +24,11 @@ from app.services.chat.sql_extractor import (
 )
 from app.services.llm.gemma4_sql_provider import Gemma4SqlProvider
 from app.services.sql_generator import sql_generator
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.models.chat import Message, MessageCandidate
+  from uuid import UUID
 
 type PreviewRunnerFn = Callable[[str], Awaitable[SqlPreviewPayload]]
 
@@ -66,6 +72,128 @@ async def execute_readonly_duckdb_preview(
   )
 
 
+def _current_duckdb_version() -> str:
+  """
+  Computes a lightweight dataset version token from `duckdb_manager.db_path` modification time.
+
+  Returns:
+      str: File `st_mtime_ns` string when on-disk DuckDB exists, otherwise `'memory'`.
+  """
+  db_path = _duckdb_mgr_mod.duckdb_manager.db_path
+  if db_path != ":memory:" and Path(db_path).exists():
+    return str(Path(db_path).stat().st_mtime_ns)
+  return "memory"
+
+
+class BoundedPreviewCache:
+  """
+  Bounded LRU + TTL + DuckDB-dataset-versioned cache for `SqlPreviewPayload` objects.
+
+  Prevents unbounded memory growth in long-lived Uvicorn workers and automatically flushes
+  cached SQL previews whenever the underlying DuckDB dataset is re-ingested.
+  """
+
+  def __init__(
+    self,
+    max_entries: int = 512,
+    ttl_seconds: float = 900.0,
+    version_fn: Callable[[], str] = _current_duckdb_version,
+    clock_fn: Callable[[], float] = time.monotonic,
+  ) -> None:
+    """
+    Initializes `BoundedPreviewCache`.
+
+    Args:
+        max_entries (int): Maximum retained entries before LRU eviction.
+        ttl_seconds (float): Time-to-live in seconds for each cached entry.
+        version_fn (Callable[[], str]): Dataset version provider invalidating stale entries on change.
+        clock_fn (Callable[[], float]): Monotonic clock source for TTL checks.
+    """
+    self._store: OrderedDict[UUID, tuple[float, SqlPreviewPayload]] = OrderedDict()
+    self._max_entries = max_entries
+    self._ttl_seconds = ttl_seconds
+    self._version_fn = version_fn
+    self._clock_fn = clock_fn
+    self._active_version = version_fn()
+
+  def _sync_dataset_version(self) -> None:
+    """Flushes `_store` whenever the underlying DuckDB dataset version changes."""
+    latest = self._version_fn()
+    if latest != self._active_version:
+      self._store.clear()
+      self._active_version = latest
+
+  def get(self, key: UUID) -> SqlPreviewPayload | None:
+    """
+    Retrieves a non-expired `SqlPreviewPayload` and refreshes its LRU position.
+
+    Args:
+        key (UUID): Message or candidate identifier.
+
+    Returns:
+        SqlPreviewPayload | None: Cached payload if valid, else `None`.
+    """
+    self._sync_dataset_version()
+    entry = self._store.get(key)
+    if entry is None:
+      return None
+    ts, payload = entry
+    if self._clock_fn() - ts > self._ttl_seconds:
+      del self._store[key]
+      return None
+    self._store.move_to_end(key)
+    return payload
+
+  def __contains__(self, key: UUID) -> bool:
+    """
+    Checks whether `key` has a live, non-expired preview in the cache.
+
+    Args:
+        key (UUID): Candidate message or candidate UUID lookup key.
+
+    Returns:
+        bool: `True` when `key` has a live cached `SqlPreviewPayload`.
+    """
+    return self.get(key) is not None
+
+  def __getitem__(self, key: UUID) -> SqlPreviewPayload:
+    """
+    Returns the cached `SqlPreviewPayload` for `key` or raises `KeyError` if absent/expired.
+
+    Args:
+        key (UUID): Message or candidate identifier.
+
+    Returns:
+        SqlPreviewPayload: Cached preview payload.
+
+    Raises:
+        KeyError: When `key` is absent or expired.
+    """
+    val = self.get(key)
+    if val is None:
+      raise KeyError(key)
+    return val
+
+  def __setitem__(self, key: UUID, value: SqlPreviewPayload) -> None:
+    """
+    Inserts or updates `key` with `value`, evicting the least-recently-used entry when full.
+
+    Args:
+        key (UUID): Message or candidate identifier.
+        value (SqlPreviewPayload): Preview payload to cache.
+    """
+    self._sync_dataset_version()
+    if key in self._store:
+      del self._store[key]
+    elif len(self._store) >= self._max_entries:
+      self._store.popitem(last=False)
+    self._store[key] = (self._clock_fn(), value)
+
+  def clear(self) -> None:
+    """Removes all cached preview entries."""
+    self._store.clear()
+
+
 class ChatSelfCorrectionEngine:
   """
   Manages read-only DuckDB preview caching and automatic `Binder Error` / missing-SQL
@@ -74,9 +202,9 @@ class ChatSelfCorrectionEngine:
   """
 
   def __init__(self) -> None:
-    """Initializes in-memory `SqlPreviewPayload` caches keyed by message and candidate UUIDs."""
-    self.message_preview_cache: dict[UUID, SqlPreviewPayload] = {}
-    self.candidate_preview_cache: dict[UUID, SqlPreviewPayload] = {}
+    """Initializes bounded LRU+TTL `SqlPreviewPayload` caches keyed by message and candidate UUIDs."""
+    self.message_preview_cache: BoundedPreviewCache = BoundedPreviewCache()
+    self.candidate_preview_cache: BoundedPreviewCache = BoundedPreviewCache()
 
   async def validate_and_repair_candidate_sql(
     self,
@@ -186,6 +314,7 @@ class ChatSelfCorrectionEngine:
 
 
 __all__ = [
+  "BoundedPreviewCache",
   "ChatSelfCorrectionEngine",
   "PreviewRunnerFn",
   "execute_readonly_duckdb_preview",

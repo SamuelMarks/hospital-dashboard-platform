@@ -1,5 +1,5 @@
 /**
- * @fileoverview Barrel export for generated OpenAPI Angular services.
+ * @fileoverview Barrel exports and service registry for generated OpenAPI Angular services.
  */
 export * from './admin.service';
 import { AdminService } from './admin.service';
@@ -31,9 +31,8 @@ export * from './system.service';
 import { SystemService } from './system.service';
 export * from './templates.service';
 import { TemplatesService } from './templates.service';
-
 /**
- * Ordered list of all generated OpenAPI Angular `@Service()` classes.
+ * Registry of all generated OpenAPI Angular `@Service()` classes.
  */
 export const APIS = [
   AdminService,

@@ -30,7 +30,7 @@ import io.healthplatform.pulsequery.core.model.ProcessorId
 import io.healthplatform.pulsequery.core.model.extractWidgetSqlConfig
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,16 +47,16 @@ import pulsequery.composeapp.generated.resources.save_changes
 /**
  * ViewModel managing form state, processor discovery, validation, and widget updates for [EditWidgetDialog].
  *
- * @param widget Target [WidgetResponse] being edited.
- * @param scope Coroutine scope used for asynchronous API operations.
- * @param dashboardsApi Optional explicit [DashboardsApi] client.
- * @param aiApi Optional explicit [AiApi] client.
+ * @property widget Target [WidgetResponse] being edited.
+ * @property scope Coroutine scope used for asynchronous API operations.
+ * @property dashboardsApi Constructor-injected [DashboardsApi] client.
+ * @property aiApi Constructor-injected [AiApi] client.
  */
 class EditWidgetViewModel(
     private val widget: WidgetResponse,
     private val scope: CoroutineScope,
-    private val dashboardsApi: DashboardsApi?,
-    private val aiApi: AiApi?
+    private val dashboardsApi: DashboardsApi,
+    private val aiApi: AiApi
 ) {
     /** Extracted initial SQL configuration from [widget]. */
     private val sqlConfig = extractWidgetSqlConfig(widget.config)
@@ -81,9 +81,8 @@ class EditWidgetViewModel(
      * Loads available AI and SQL processors from [AiApi].
      */
     suspend fun loadAvailableProcessors() {
-        val resolvedAiApi = aiApi ?: AppContainer.aiApi
         runResultPulseAsync {
-            resolvedAiApi.listAvailableModelsApiV1AiModelsGet(includeSql = true, discoverOllama = true)
+            aiApi.listAvailableModelsApiV1AiModelsGet(includeSql = true, discoverOllama = true)
         }.onSuccess { models ->
             _state.update { it.copy(availableProcessors = resolveAvailableProcessors(models)) }
         }
@@ -185,9 +184,8 @@ class EditWidgetViewModel(
         }
         scope.launch {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
-            val api = dashboardsApi ?: AppContainer.dashboardsApi
             val updateReq = buildWidgetUpdateFromState(widget = widget, state = current)
-            submitWidgetUpdate(api, widget.id, updateReq).fold(
+            submitWidgetUpdate(dashboardsApi, widget.id, updateReq).fold(
                 onSuccess = { updated ->
                     _state.update { it.copy(isLoading = false) }
                     onWidgetUpdated(updated)
@@ -211,16 +209,16 @@ class EditWidgetViewModel(
  * @param widget The target [WidgetResponse] to edit.
  * @param onDismiss Callback invoked when dismissing the dialog without saving.
  * @param onWidgetUpdated Callback invoked with the updated [WidgetResponse] upon successful save.
- * @param dashboardsApi Optional [DashboardsApi] override for testing.
- * @param aiApi Optional [AiApi] override for loading selectable processors.
+ * @param dashboardsApi [DashboardsApi] client resolved from [LocalAppDependencies] unless overridden.
+ * @param aiApi [AiApi] client resolved from [LocalAppDependencies] unless overridden.
  */
 @Composable
 fun EditWidgetDialog(
     widget: WidgetResponse,
     onDismiss: () -> Unit,
     onWidgetUpdated: (WidgetResponse) -> Unit,
-    dashboardsApi: DashboardsApi? = null,
-    aiApi: AiApi? = null
+    dashboardsApi: DashboardsApi = LocalAppDependencies.current.dashboardsApi,
+    aiApi: AiApi = LocalAppDependencies.current.aiApi
 ) {
     val scope = rememberCoroutineScope()
     val viewModel = remember(widget, dashboardsApi, aiApi) {

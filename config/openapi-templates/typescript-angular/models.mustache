@@ -1,0 +1,8 @@
+/**
+ * @fileoverview Barrel re-exports for all generated OpenAPI TypeScript schema models.
+ */
+{{#models}}
+{{#model}}
+export * from './{{{ classFilename }}}';
+{{/model}}
+{{/models}}

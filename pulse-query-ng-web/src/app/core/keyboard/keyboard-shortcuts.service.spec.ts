@@ -9,6 +9,7 @@ import { PLATFORM_ID } from '@angular/core';
 import { vi } from 'vitest';
 import { KeyboardShortcutsService } from './keyboard-shortcuts.service';
 import { ThemeService } from '../theme/theme.service';
+import { UndoRedoService } from '../undo/undo-redo.service';
 import { MatDialog } from '@angular/material/dialog';
 import { signal } from '@angular/core';
 
@@ -252,9 +253,12 @@ describe('KeyboardShortcutsService', () => {
     document.body.removeChild(input);
   });
 
-  it('should ignore unmapped key combinations', () => {
+  it('should ignore unmapped key combinations without opening help or navigating', () => {
+    const router = TestBed.inject(Router);
     const event = new KeyboardEvent('keydown', { key: 'UnmappedKey', bubbles: true });
-    expect(() => document.dispatchEvent(event)).not.toThrow();
+    document.dispatchEvent(event);
+    expect(service.isHelpVisible()).toBe(false);
+    expect(router.navigate).not.toHaveBeenCalled();
   });
 
   it('should handle metaKey and ctrlKey as mod', () => {
@@ -382,7 +386,8 @@ describe('KeyboardShortcutsService', () => {
       ],
     });
     const serverService = TestBed.inject(KeyboardShortcutsService);
-    expect(serverService).toBeTruthy();
+    expect(serverService.getShortcutsByCategory().size).toBe(0);
+    expect(serverService.isHelpVisible()).toBe(false);
   });
   it('should default enabled to true when not specified', () => {
     const handler = vi.fn();
@@ -408,7 +413,12 @@ describe('KeyboardShortcutsService', () => {
     expect(editing.some((s) => s.id === 'redo')).toBe(true);
   });
 
-  it('should call all default shortcut handlers', () => {
+  it('should execute concrete navigation, undo/redo, dialog, and theme side effects on default shortcuts', () => {
+    const undoRedo = TestBed.inject(UndoRedoService);
+    const router = TestBed.inject(Router);
+    const undoSpy = vi.spyOn(undoRedo, 'undo').mockResolvedValue(undefined);
+    const redoSpy = vi.spyOn(undoRedo, 'redo').mockResolvedValue(undefined);
+
     const shortcuts = service.getShortcutsByCategory();
     const actions = shortcuts.get('actions') ?? [];
     const editing = shortcuts.get('editing') ?? [];
@@ -418,26 +428,36 @@ describe('KeyboardShortcutsService', () => {
     const helpShortcut = actions.find((s) => s.id === 'help-shortcuts');
     helpShortcut?.handler();
     expect(service.isHelpVisible()).toBe(true);
+    service.hideHelp();
+    expect(service.isHelpVisible()).toBe(false);
 
     const helpAltShortcut = actions.find((s) => s.id === 'help-shortcuts-alt');
     helpAltShortcut?.handler();
+    expect(service.isHelpVisible()).toBe(true);
 
     const undoShortcut = editing.find((s) => s.id === 'undo');
     const redoShortcut = editing.find((s) => s.id === 'redo');
-    expect(() => undoShortcut?.handler()).not.toThrow();
-    expect(() => redoShortcut?.handler()).not.toThrow();
+    undoShortcut?.handler();
+    expect(undoSpy).toHaveBeenCalledTimes(1);
+    redoShortcut?.handler();
+    expect(redoSpy).toHaveBeenCalledTimes(1);
 
     const navHome = nav.find((s) => s.id === 'nav-home');
     const navChat = nav.find((s) => s.id === 'nav-chat');
     const navAnalytics = nav.find((s) => s.id === 'nav-analytics');
     const navOpt = nav.find((s) => s.id === 'nav-optimization');
 
-    expect(() => navHome?.handler()).not.toThrow();
-    expect(() => navChat?.handler()).not.toThrow();
-    expect(() => navAnalytics?.handler()).not.toThrow();
-    expect(() => navOpt?.handler()).not.toThrow();
+    navHome?.handler();
+    expect(router.navigate).toHaveBeenCalledWith(['/']);
+    navChat?.handler();
+    expect(router.navigate).toHaveBeenCalledWith(['/chat']);
+    navAnalytics?.handler();
+    expect(router.navigate).toHaveBeenCalledWith(['/analytics']);
+    navOpt?.handler();
+    expect(router.navigate).toHaveBeenCalledWith(['/optimization']);
 
     const viewTheme = view.find((s) => s.id === 'view-theme');
-    expect(() => viewTheme?.handler()).not.toThrow();
+    viewTheme?.handler();
+    expect(mockThemeService.toggle).toHaveBeenCalledTimes(1);
   });
 });

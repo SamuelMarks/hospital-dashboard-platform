@@ -193,7 +193,7 @@ export class KeyboardShortcutsService implements OnDestroy {
     // Navigation shortcuts
     this.register({
       id: 'nav-home',
-      description: $localize`Go to home`,
+      description: $localize`:@@msg_go_to_home_95f387:Go to home`,
       keys: 'alt+h',
       category: 'navigation',
       handler: () => this.router.navigate(['/']),
@@ -201,7 +201,7 @@ export class KeyboardShortcutsService implements OnDestroy {
 
     this.register({
       id: 'nav-chat',
-      description: $localize`Open chat`,
+      description: $localize`:@@msg_open_chat_fc8698:Open chat`,
       keys: 'alt+c',
       category: 'navigation',
       handler: () => this.router.navigate(['/chat']),
@@ -209,7 +209,7 @@ export class KeyboardShortcutsService implements OnDestroy {
 
     this.register({
       id: 'nav-analytics',
-      description: $localize`Go to analytics`,
+      description: $localize`:@@msg_go_to_analytics_e26656:Go to analytics`,
       keys: 'alt+a',
       category: 'navigation',
       handler: () => this.router.navigate(['/analytics']),
@@ -217,7 +217,7 @@ export class KeyboardShortcutsService implements OnDestroy {
 
     this.register({
       id: 'nav-optimization',
-      description: $localize`Go to optimization`,
+      description: $localize`:@@msg_go_to_optimization_258223:Go to optimization`,
       keys: 'alt+o',
       category: 'navigation',
       handler: () => this.router.navigate(['/optimization']),
@@ -226,7 +226,7 @@ export class KeyboardShortcutsService implements OnDestroy {
     // View shortcuts
     this.register({
       id: 'view-theme',
-      description: $localize`Toggle dark mode`,
+      description: $localize`:@@msg_toggle_dark_mode_459534:Toggle dark mode`,
       keys: 'alt+t',
       category: 'view',
       handler: () => this.themeService.toggle(),
@@ -235,7 +235,7 @@ export class KeyboardShortcutsService implements OnDestroy {
     // Help shortcuts
     this.register({
       id: 'help-shortcuts',
-      description: $localize`Show keyboard shortcuts`,
+      description: $localize`:@@msg_show_keyboard_shortcuts_9b54fc:Show keyboard shortcuts`,
       keys: '?',
       category: 'actions',
       handler: () => this.showHelp(),
@@ -243,7 +243,7 @@ export class KeyboardShortcutsService implements OnDestroy {
 
     this.register({
       id: 'help-shortcuts-alt',
-      description: $localize`Show keyboard shortcuts (alternative)`,
+      description: $localize`:@@msg_show_keyboard_shortcuts_alternative_531c17:Show keyboard shortcuts (alternative)`,
       keys: 'mod+/',
       category: 'actions',
       handler: () => this.showHelp(),
@@ -252,7 +252,7 @@ export class KeyboardShortcutsService implements OnDestroy {
     // Undo/Redo shortcuts
     this.register({
       id: 'undo',
-      description: $localize`Undo last action`,
+      description: $localize`:@@msg_undo_last_action_70e523:Undo last action`,
       keys: 'mod+z',
       category: 'editing',
       handler: () => {
@@ -262,7 +262,7 @@ export class KeyboardShortcutsService implements OnDestroy {
 
     this.register({
       id: 'redo',
-      description: $localize`Redo last action`,
+      description: $localize`:@@msg_redo_last_action_821a66:Redo last action`,
       keys: 'mod+shift+z',
       category: 'editing',
       handler: () => {

@@ -10,7 +10,11 @@ appId: io.healthplatform.pulsequery
     timeout: 15000
 - tapOn: "Ask a query..."
 - inputText: "What is the average admission time?"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn: "Send"
 - extendedWaitUntil:
     visible: "What is the average admission time?"

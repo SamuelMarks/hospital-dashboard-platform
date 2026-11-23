@@ -9,7 +9,10 @@ import shutil
 import stat
 import subprocess
 
-from app.schemas.json_types import JsonObject, JsonValue
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonObject, JsonValue
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE_PATH = REPO_ROOT / ".env"
@@ -1315,3 +1318,57 @@ def test_libscript_json_commands_shell_syntax_and_escape_free() -> None:
   config = json.loads(raw_text)
   _validate_manifest_section("top", config)
   _validate_manifest_section("infrastructure", config["infrastructure"])
+
+
+def test_precommit_shellcheck_and_wincheck_hooks() -> None:
+  """Verify pre-commit configures shellcheck (.sh) and win-cmd-rs (.cmd/.bat) hooks and scripts pass."""
+  precommit_text = (REPO_ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+  assert "id: libscript-shellcheck" in precommit_text
+  assert "name: LibScript ShellCheck Audit" in precommit_text
+  assert "shellcheck -s sh" in precommit_text
+  assert "id: libscript-wincheck" in precommit_text
+  assert "name: LibScript WinCheck Batch Audit" in precommit_text
+  assert "win-cmd-rs" in precommit_text
+  assert "wincheck" in precommit_text
+
+  editorconfig_text = (REPO_ROOT / ".editorconfig").read_text(encoding="utf-8")
+  assert "[*.{cmd,bat}]" in editorconfig_text
+  assert "end_of_line = crlf" in editorconfig_text
+
+  gitattributes_text = (REPO_ROOT / ".gitattributes").read_text(encoding="utf-8")
+  assert "*.sh text eol=lf" in gitattributes_text
+  assert "*.cmd text eol=crlf" in gitattributes_text
+  assert "*.bat text eol=crlf" in gitattributes_text
+
+  for sh_rel in ("generate_client.sh", "make.sh", "test.sh", "PulseQuery/gradlew"):
+    sh_bytes = (REPO_ROOT / sh_rel).read_bytes()
+    assert b"\r\n" not in sh_bytes, f"{sh_rel} must use LF line endings"
+
+  for cmd_rel in ("generate_client.cmd", "test.cmd", "make.bat", "PulseQuery/gradlew.bat"):
+    cmd_bytes = (REPO_ROOT / cmd_rel).read_bytes()
+    assert b"\r\n" in cmd_bytes, f"{cmd_rel} must use CRLF line endings"
+    assert b"\n" not in cmd_bytes.replace(b"\r\n", b""), f"{cmd_rel} contains bare LF line endings"
+
+  precommit_bin = shutil.which("pre-commit")
+  if precommit_bin is not None:
+    for hook_id in ("libscript-shellcheck", "libscript-wincheck"):
+      res = subprocess.run(
+        [precommit_bin, "run", hook_id, "--all-files"],
+        cwd=str(REPO_ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+      )
+      assert res.returncode == 0, f"{hook_id} failed: {res.stdout}\n{res.stderr}"
+
+    # Verify standalone wincheck fallback branch when LIBSCRIPT_ROOT_DIR is absent from relative/env lookup
+    wincheck_env = {**os.environ, "LIBSCRIPT_ROOT_DIR": "/nonexistent_libscript_dir"}
+    res_fallback = subprocess.run(
+      [precommit_bin, "run", "libscript-wincheck", "--all-files"],
+      cwd=str(REPO_ROOT),
+      env=wincheck_env,
+      capture_output=True,
+      text=True,
+      check=False,
+    )
+    assert res_fallback.returncode == 0, f"libscript-wincheck fallback failed: {res_fallback.stdout}"

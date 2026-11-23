@@ -37,7 +37,7 @@ def upgrade() -> None:
       if isinstance(config, str):
         try:
           config = json.loads(config)
-        except Exception:
+        except (json.JSONDecodeError, TypeError, ValueError):
           logger.warning("Skipping widget %s with non-JSON config during migration 012.", widget_id)
           continue
       if (
@@ -49,7 +49,7 @@ def upgrade() -> None:
         updated_config = dict(config)
         updated_config["query"] = config["query"].replace("Visit_ID", "Visit_Type")
         bind.execute(widgets_table.update().where(widgets_table.c.id == widget_id).values(config=updated_config))
-  except Exception:
+  except (sa.exc.SQLAlchemyError, RuntimeError, OSError, ValueError, TypeError):
     logger.warning("Skipping Visit_ID widget query migration 012 because widgets table is unavailable.")
 
 

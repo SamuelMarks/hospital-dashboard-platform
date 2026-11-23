@@ -91,19 +91,6 @@ import { LoggerService } from '../core/logging/logger.service';
         min-height: 0;
         overflow: hidden;
       }
-      .wrapper ::ng-deep .mat-mdc-tab-group {
-        min-height: 0;
-        height: 100%;
-      }
-      .wrapper ::ng-deep .mat-mdc-tab-body-wrapper {
-        flex: 1 1 auto;
-        min-height: 0;
-        overflow: hidden;
-      }
-      .wrapper ::ng-deep .mat-mdc-tab-body-content {
-        height: 100%;
-        overflow: hidden;
-      }
 
       /* CodeMirror Container */
       .cm-wrapper {
@@ -369,7 +356,10 @@ export class SqlBuilderComponent implements OnInit, AfterViewInit, OnDestroy {
               this.latestResult.set({ columns: res.columns ?? [], data: res.data ?? [] });
             }
           },
-          error: () => this.validationError.set($localize`Network execution failed.`),
+          error: () =>
+            this.validationError.set(
+              $localize`:@@msg_network_execution_failed_4b41d2:Network execution failed.`,
+            ),
         });
       return;
     }
@@ -396,12 +386,15 @@ export class SqlBuilderComponent implements OnInit, AfterViewInit, OnDestroy {
                   this.latestResult.set(parseTableDataSet(rawRecord));
                 }
               },
-              error: () => this.validationError.set($localize`Network execution failed.`),
+              error: () =>
+                this.validationError.set(
+                  $localize`:@@msg_network_execution_failed_4b41d2:Network execution failed.`,
+                ),
             });
         },
         error: (err: HttpErrorResponse) => {
           this.isRunning.set(false);
-          let msg = $localize`Failed to save query.`;
+          let msg = $localize`:@@msg_failed_to_save_query_2f5343:Failed to save query.`;
           const errBody = narrowRecordPayload(err.error);
           if (errBody && errBody['detail']) msg = String(errBody['detail']);
           this.validationError.set(msg);

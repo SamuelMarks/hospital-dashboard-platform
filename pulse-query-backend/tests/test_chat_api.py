@@ -11,15 +11,18 @@ from __future__ import annotations
 
 import uuid
 
-from httpx import AsyncClient
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.models.chat import Conversation, Message, MessageCandidate
 from app.models.user import User
 from app.services.llm_client import llm_client
 from tests.typed_test_doubles import build_deterministic_combatant
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from httpx import AsyncClient
 
 CONVERSATIONS_URL = "/api/v1/conversations"
 
@@ -206,3 +209,28 @@ async def test_rename_and_delete_conversation(
 
   res_list = await client.get(f"{CONVERSATIONS_URL}/")
   assert len(res_list.json()) == 0
+
+
+def test_ensure_utc_datetime_naive_and_aware_serialization() -> None:
+  """Verifies `ensure_utc_datetime` normalizes naive timestamps to `'Z'` while preserving aware offsets."""
+  from datetime import UTC, datetime
+
+  from app.schemas.chat import ConversationDetail
+  from app.schemas.json_types import ensure_utc_datetime
+
+  aware_dt = datetime(2026, 11, 20, 6, 0, 0, tzinfo=UTC)
+  naive_dt = aware_dt.replace(tzinfo=None)
+  assert ensure_utc_datetime(naive_dt) == aware_dt
+  assert ensure_utc_datetime(aware_dt) == aware_dt
+
+  detail = ConversationDetail(
+    id=uuid.uuid4(),
+    user_id=uuid.uuid4(),
+    title="SQLite UTC Check",
+    created_at=naive_dt,
+    updated_at=aware_dt,
+    messages=[],
+  )
+  dumped = detail.model_dump(mode="json")
+  assert str(dumped["created_at"]).endswith("Z")
+  assert str(dumped["updated_at"]).endswith("Z")

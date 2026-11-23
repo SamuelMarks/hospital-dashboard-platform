@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.runComposeUiTest
 import io.healthplatform.pulsequery.createUnconfinedMockEngine
 import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.testing.assertSemanticsTreeAccessibility
 import io.healthplatform.pulsequery.ui.screens.auth.AuthViewModel
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.respond
@@ -37,7 +39,7 @@ import kotlin.test.assertTrue
  */
 class LoginScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `LoginScreenTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
@@ -47,7 +49,7 @@ class LoginScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
     /**
      * Executes setup mock api.
      *
-     * @param shouldFail Should fail input.
+     * @param shouldFail Target should fail (`Boolean`) supplied to this operation.
      */
     private fun setupMockApi(shouldFail: Boolean = false) {
         val mockEngine = createUnconfinedMockEngine { request ->
@@ -83,7 +85,7 @@ class LoginScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
     @Test
     fun testHandleRegisterNavigationOrToggleHelper() {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
-        val vm = AuthViewModel(scope = scope)
+        val vm = AuthViewModel(scope = scope, dependencies = AppContainer)
         assertFalse(vm.state.value.isRegisterMode)
 
         handleRegisterNavigationOrToggle(onNavigateToRegister = null, vm = vm)
@@ -113,14 +115,15 @@ class LoginScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
         onNodeWithText("Welcome to PulseQuery").assertIsDisplayed()
         onNodeWithText("Login / Register").assertIsDisplayed()
+        assertSemanticsTreeAccessibility(requireHeading = true)
 
         // Open settings dialog, edit URL, and cancel
-        onNodeWithText("⚙️").performClick()
+        onNodeWithContentDescription("Settings").performClick()
         onNodeWithText("Settings").assertIsDisplayed()
         onNodeWithText("Cancel").performClick()
 
         // Re-open settings dialog, edit URL, and save
-        onNodeWithText("⚙️").performClick()
+        onNodeWithContentDescription("Settings").performClick()
         onNodeWithText("http://localhost").performTextReplacement("http://10.0.2.2:8000")
         onNodeWithText("Save").performClick()
         assertEquals("http://10.0.2.2:8000", AppContainer.currentBaseUrl)

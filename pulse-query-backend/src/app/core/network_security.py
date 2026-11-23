@@ -241,7 +241,7 @@ def resolve_and_pin_safe_ip_result(
 
   try:
     parsed = urlparse(url)
-  except Exception as e:
+  except (ValueError, TypeError, RuntimeError) as e:
     return Err(AppError(code=ErrorCode.SSRF_BLOCKED, message=f"Malformed URL: {e}", status_code=403))
 
   if not parsed.scheme or parsed.scheme.lower() not in allowed_schemes:
@@ -276,6 +276,20 @@ def resolve_and_pin_safe_ip_result(
     return Ok(ip_check.value)
 
   return _check_dns_resolution(hostname, strict_dns=strict_dns)
+
+
+class SsrfBlockedRequestError(httpx.RequestError):
+  """Raised by `SafeAsyncHTTPTransport` when a request target violates SSRF policy."""
+
+  def __init__(self, reason: str, request: httpx.Request) -> None:
+    """
+    Initializes `SsrfBlockedRequestError` with the policy violation `reason`.
+
+    Args:
+        reason (str): Detailed SSRF policy failure message.
+        request (httpx.Request): Blocked outgoing HTTP request.
+    """
+    super().__init__(f"Security restriction: {reason}", request=request)
 
 
 class SafeAsyncHTTPTransport(httpx.AsyncHTTPTransport):
@@ -316,7 +330,7 @@ class SafeAsyncHTTPTransport(httpx.AsyncHTTPTransport):
         httpx.Response: The HTTP response from the target server.
 
     Raises:
-        httpx.RequestError: If the target host or resolved IP violates SSRF policy.
+        SsrfBlockedRequestError: If the target host or resolved IP violates SSRF policy.
     """
     pin_res = await asyncio.to_thread(
       resolve_and_pin_safe_ip_result,
@@ -324,7 +338,7 @@ class SafeAsyncHTTPTransport(httpx.AsyncHTTPTransport):
       strict_dns=self._strict_dns,
     )
     if isinstance(pin_res, Err):
-      raise httpx.RequestError(f"Security restriction: {pin_res.error.message}", request=request)
+      raise SsrfBlockedRequestError(pin_res.error.message, request=request)
 
     pinned_ip = pin_res.value
     original_host = request.url.host

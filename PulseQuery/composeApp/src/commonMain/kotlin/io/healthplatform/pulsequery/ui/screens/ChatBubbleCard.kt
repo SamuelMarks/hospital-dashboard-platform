@@ -27,7 +27,7 @@ import io.healthplatform.pulsequery.api.models.MessageResponse
 import io.healthplatform.pulsequery.api.models.SQLExecutionResponse
 import io.healthplatform.pulsequery.api.models.SqlPreviewPayload
 
-/** Chat bubble max width property. */
+/** Layout dimension constant specifying chat bubble max width. */
 private val CHAT_BUBBLE_MAX_WIDTH = 360.dp
 
 /**
@@ -68,7 +68,11 @@ internal fun resolveSqlExecutionPreview(
 ): SQLExecutionResponse? {
     sqlExecutionResults[key]?.let { return it }
     val p = fallback ?: return null
-    return SQLExecutionResponse(data = p.data, columns = p.columns, error = p.error)
+    return SQLExecutionResponse(
+        data = p.data.orEmpty(),
+        columns = p.columns.orEmpty(),
+        error = p.error
+    )
 }
 
 /**

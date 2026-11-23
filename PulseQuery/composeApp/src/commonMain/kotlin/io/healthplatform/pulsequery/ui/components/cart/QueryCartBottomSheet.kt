@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -49,7 +51,7 @@ import io.healthplatform.pulsequery.api.models.WidgetIn
 import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.network.QueryCartRepository
 import io.healthplatform.pulsequery.network.StagedQuery
 import kotlinx.coroutines.launch
@@ -58,7 +60,7 @@ import pulsequery.composeapp.generated.resources.Res
 import pulsequery.composeapp.generated.resources.cart_add_widgets_fmt
 import pulsequery.composeapp.generated.resources.cart_empty_message
 import pulsequery.composeapp.generated.resources.clear_all
-import pulsequery.composeapp.generated.resources.query_cart
+import pulsequery.composeapp.generated.resources.query_cart_count_fmt
 import pulsequery.composeapp.generated.resources.remove_from_cart
 
 /**
@@ -72,7 +74,7 @@ import pulsequery.composeapp.generated.resources.remove_from_cart
 internal suspend fun deployStagedQueriesToDashboard(
     dashboardId: String,
     queries: List<StagedQuery>,
-    dashboardsApi: DashboardsApi = AppContainer.dashboardsApi
+    dashboardsApi: DashboardsApi
 ): Result<Unit> {
     return runResultPulseAsync {
         var batchResult: Result<Unit> = Result.success(Unit)
@@ -115,10 +117,11 @@ fun QueryCartBottomSheet(
     queryCartRepository: QueryCartRepository? = null,
     dashboardsApi: DashboardsApi? = null
 ) {
+    val dependencies = LocalAppDependencies.current
     val resolvedDismiss = onDismiss ?: {}
     val resolvedDeployed = onQueriesDeployed ?: {}
-    val resolvedCartRepo = queryCartRepository ?: AppContainer.queryCartRepository
-    val resolvedDashApi = dashboardsApi ?: AppContainer.dashboardsApi
+    val resolvedCartRepo = queryCartRepository ?: dependencies.queryCartRepository
+    val resolvedDashApi = dashboardsApi ?: dependencies.dashboardsApi
     ModalBottomSheet(
         onDismissRequest = resolvedDismiss
     ) {
@@ -146,8 +149,8 @@ internal fun QueryCartSheetContent(
     activeDashboardId: String? = null,
     onDismiss: () -> Unit = {},
     onQueriesDeployed: () -> Unit = {},
-    queryCartRepository: QueryCartRepository = AppContainer.queryCartRepository,
-    dashboardsApi: DashboardsApi = AppContainer.dashboardsApi
+    queryCartRepository: QueryCartRepository = LocalAppDependencies.current.queryCartRepository,
+    dashboardsApi: DashboardsApi = LocalAppDependencies.current.dashboardsApi
 ) {
     val stagedQueries by queryCartRepository.stagedQueries.collectAsState()
     val scope = rememberCoroutineScope()
@@ -165,12 +168,16 @@ internal fun QueryCartSheetContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "${stringResource(Res.string.query_cart)} (${stagedQueries.size})",
-                style = MaterialTheme.typography.titleLarge
+                text = stringResource(Res.string.query_cart_count_fmt, stagedQueries.size),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() }
             )
 
             if (stagedQueries.isNotEmpty()) {
-                TextButton(onClick = { queryCartRepository.clearCart() }) {
+                TextButton(
+                    onClick = { queryCartRepository.clearCart() },
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                ) {
                     Text(stringResource(Res.string.clear_all))
                 }
             }
@@ -242,7 +249,9 @@ internal fun QueryCartSheetContent(
                         }
                     },
                     enabled = !isDeploying,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 ) {
                     DeployCartButtonContent(
                         isDeploying = isDeploying,
@@ -300,7 +309,8 @@ private fun StagedQueryCard(
                     style = MaterialTheme.typography.titleMedium
                 )
                 IconButton(
-                    onClick = { onRemoveQuery(query.id) }
+                    onClick = { onRemoveQuery(query.id) },
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 ) {
                     Icon(
                         Icons.Default.Delete,

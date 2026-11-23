@@ -8,9 +8,6 @@ exposing FastAPI dependencies backed by `AppResult` and `unwrap_or_raise_http`.
 
 from __future__ import annotations
 
-from collections.abc import Generator
-
-import duckdb
 
 from app.core.result import unwrap_or_raise_http
 from app.database.duckdb_manager import (
@@ -34,6 +31,11 @@ from app.database.duckdb_sql_guard import (
   DuckDBUdfConnectionProtocol,
   ensure_readonly_sql,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  import duckdb
+  from collections.abc import Generator
 
 
 def get_olap_db() -> Generator[duckdb.DuckDBPyConnection, None, None]:

@@ -15,7 +15,18 @@ if TYPE_CHECKING:
 
 
 class Dashboard(Base):
-  """SQLAlchemy model representing a user dashboard."""
+  """
+  SQLAlchemy model representing a user dashboard.
+
+  Attributes:
+      id (uuid.UUID): Primary-key UUID of the dashboard.
+      name (str): Human-readable dashboard title.
+      owner_id (uuid.UUID): Foreign key referencing the owning `User`.
+      permission_level (str): Transient effective caller permission level (`OWNER`, `EDIT`, `VIEW`).
+      owner (User): Owning `User` relationship.
+      widgets (list[Widget]): Ordered widgets belonging to the dashboard.
+      shares (list[DashboardShare]): Collaborator access-control share records.
+  """
 
   __tablename__ = "dashboards"
 
@@ -39,7 +50,17 @@ class Dashboard(Base):
 
 
 class DashboardShare(Base):
-  """SQLAlchemy model representing a multi-user share on a dashboard."""
+  """
+  SQLAlchemy model representing a multi-user share on a dashboard.
+
+  Attributes:
+      id (uuid.UUID): Primary-key UUID of the share grant.
+      dashboard_id (uuid.UUID): Foreign key referencing the shared `Dashboard`.
+      user_id (uuid.UUID): Foreign key referencing the recipient `User`.
+      permission_level (str): Granted access level (`VIEW` or `EDIT`).
+      dashboard (Dashboard): Parent `Dashboard` relationship.
+      user (User): Recipient `User` relationship.
+  """
 
   __tablename__ = "dashboard_shares"
 
@@ -54,7 +75,18 @@ class DashboardShare(Base):
 
 
 class Widget(Base):
-  """SQLAlchemy model representing a dashboard widget."""
+  """
+  SQLAlchemy model representing a dashboard widget.
+
+  Attributes:
+      id (uuid.UUID): Primary-key UUID of the widget.
+      dashboard_id (uuid.UUID): Foreign key referencing the parent `Dashboard`.
+      title (str): Display header title of the widget card.
+      type (str): Widget data-source discriminator (`SQL`, `HTTP`, or `TEXT`).
+      visualization (str): Visualization renderer identifier (`table`, `bar_chart`, `line_chart`, `pie_chart`, `metric`, `heatmap`, `markdown`).
+      config (JsonObject): JSONB configuration and grid layout dictionary.
+      dashboard (Dashboard): Parent `Dashboard` relationship.
+  """
 
   __tablename__ = "widgets"
 

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import io.healthplatform.pulsequery.api.models.SqlWidgetConfig
 import io.healthplatform.pulsequery.api.models.WidgetResponse
 import io.healthplatform.pulsequery.createUnconfinedMockEngine
 import io.healthplatform.pulsequery.di.AppContainer
@@ -23,8 +24,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,7 +35,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class TvDashboardScreenTest : BaseComposeTest() {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `TvDashboardScreenTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
@@ -107,9 +106,7 @@ class TvDashboardScreenTest : BaseComposeTest() {
             title = "NICU Beds",
             type = "SQL",
             visualization = "table",
-            config = buildJsonObject {
-                put("subtitle", JsonPrimitive("Shift A"))
-            }
+            config = SqlWidgetConfig(subtitle = "Shift A")
         )
         setContent {
             TvCardItem(widget = widget, isFirst = false)

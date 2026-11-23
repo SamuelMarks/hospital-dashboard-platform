@@ -84,7 +84,7 @@ export class UndoRedoButtonsComponent {
    */
   readonly undoTooltip = computed((): string => {
     const description = this.undoRedoService.nextUndoDescription();
-    const base = $localize`Undo (Ctrl+Z)`;
+    const base = $localize`:@@msg_undo_ctrl_z_693038:Undo (Ctrl+Z)`;
     return description ? `${base}: ${description}` : base;
   });
 
@@ -93,7 +93,7 @@ export class UndoRedoButtonsComponent {
    */
   readonly redoTooltip = computed((): string => {
     const description = this.undoRedoService.nextRedoDescription();
-    const base = $localize`Redo (Ctrl+Shift+Z)`;
+    const base = $localize`:@@msg_redo_ctrl_shift_z_4722c9:Redo (Ctrl+Shift+Z)`;
     return description ? `${base}: ${description}` : base;
   });
 

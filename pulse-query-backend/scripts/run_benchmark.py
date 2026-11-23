@@ -31,6 +31,8 @@ import traceback
 from typing import TypedDict
 import uuid
 
+import duckdb
+
 from app.core.result import Err
 from app.database.duckdb import duckdb_manager
 from app.database.duckdb_init import create_hospital_macros
@@ -176,7 +178,7 @@ class BenchmarkRunner:
       create_hospital_macros(conn)
       conn.close()
       logger.info("✅ DuckDB Macros initialized.")
-    except Exception as e:
+    except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as e:
       logger.warning(f"⚠️ Failed to init DuckDB (Data might be missing): {e}")
 
   def _execute_sql(self, sql: str) -> tuple[list[tuple[SqlScalar, ...]] | None, str | None]:
@@ -201,7 +203,7 @@ class BenchmarkRunner:
     try:
       cursor = conn.execute(sql)
       rows = cursor.fetchall()
-    except Exception as e:
+    except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as e:
       return None, str(e)
     else:
       return rows, None
@@ -298,7 +300,7 @@ class BenchmarkRunner:
       nl = chr(10)
       rows_out.append(
         {
-          "Timestamp": datetime.now().isoformat(),
+          "Timestamp": datetime.now(UTC).isoformat(),
           "Theme": str(case["theme"]),
           "Complexity": str(case["complexity"]),
           "Strategy": strategy,

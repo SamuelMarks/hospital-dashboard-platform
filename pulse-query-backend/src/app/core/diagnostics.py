@@ -42,7 +42,15 @@ class SettingsProtocol(Protocol):
 
 
 class PostgresStatusDict(TypedDict):
-  """Typed dictionary for PostgreSQL connectivity status."""
+  """
+  Typed dictionary for PostgreSQL connectivity status.
+
+  Attributes:
+      status (str): Connectivity state (`unknown`, `connected`, `error`).
+      latency_ms (float | int | None): Measured round-trip ping latency in milliseconds.
+      details (str | None): Human-readable connection summary.
+      error (str | None): Diagnostic error message when `status == 'error'`.
+  """
 
   status: str
   latency_ms: float | int | None
@@ -51,7 +59,18 @@ class PostgresStatusDict(TypedDict):
 
 
 class DuckDbStatusDict(TypedDict, total=False):
-  """Typed dictionary for DuckDB storage health status."""
+  """
+  Typed dictionary for DuckDB storage health status.
+
+  Attributes:
+      status (str): Storage state (`unknown`, `ready`, `error`).
+      path (str | None): Filesystem path to the DuckDB file or `:memory:`.
+      tables (dict[str, int]): Mapping of DuckDB table names to row counts.
+      total_tables (int): Count of discovered tables in DuckDB.
+      error (str | None): Diagnostic error message if DuckDB failed validation.
+      jaeb_duckdb_path (str | None): Optional path to the attached Jaeb T1D `.duckdb` file.
+      jaeb_attached (bool): True when the Jaeb T1D database is attached read-only.
+  """
 
   status: str
   path: str | None
@@ -63,7 +82,18 @@ class DuckDbStatusDict(TypedDict, total=False):
 
 
 class DataStatusDict(TypedDict):
-  """Typed dictionary for CSV data ingestion status."""
+  """
+  Typed dictionary for CSV data ingestion status.
+
+  Attributes:
+      status (str): Dataset readiness state (`ready`, `empty`, `critical`).
+      table_count (int): Total number of ingested clinical tables.
+      tables (list[str]): Names of available clinical tables.
+      has_default_data (bool): True if `hospital_data.csv` was found on disk.
+      fallback_generated (bool): True if synthetic sample rows were generated as fallback.
+      missing_files (list[str]): Expected CSV filenames not present in `data/`.
+      row_counts (dict[str, int]): Row count per ingested table.
+  """
 
   status: str
   table_count: int
@@ -75,7 +105,16 @@ class DataStatusDict(TypedDict):
 
 
 class TemplateStatusDict(TypedDict):
-  """Typed dictionary for template seeding status."""
+  """
+  Typed dictionary for template seeding status.
+
+  Attributes:
+      status (str): Template registry readiness state (`ready`, `empty`, `critical`).
+      template_count (int): Total templates persisted in PostgreSQL.
+      templates_loaded (int): Number of templates inserted during the latest seed run.
+      has_templates (bool): True when one or more templates exist in PostgreSQL.
+      missing_file (bool): True when `initial_templates.json` was missing on disk.
+  """
 
   status: str
   template_count: int
@@ -85,7 +124,14 @@ class TemplateStatusDict(TypedDict):
 
 
 class LlmStatusDict(TypedDict):
-  """Typed dictionary for LLM swarm configuration status."""
+  """
+  Typed dictionary for LLM swarm configuration status.
+
+  Attributes:
+      providers_count (int): Number of active LLM combatants configured.
+      mock_mode (bool): True when no live LLM providers are configured.
+      models (list[str]): Display names of active Arena models.
+  """
 
   providers_count: int
   mock_mode: bool
@@ -452,7 +498,7 @@ def format_postgres_error_banner(
     "",
     "REMEDIATION CHECKLIST:",
     "  1. Ensure the PostgreSQL service is running:",
-    "     docker compose up -d postgres",
+    "     docker compose up -d db",
     "  2. Verify environment configuration (.env):",
     "     POSTGRES_SERVER, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB",
     "  3. Test connection manually from terminal:",

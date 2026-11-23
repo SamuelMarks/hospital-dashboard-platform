@@ -33,14 +33,14 @@ import kotlin.test.assertTrue
  */
 class AnalyticsViewModelTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `AnalyticsViewModelTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `AnalyticsViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -49,7 +49,7 @@ class AnalyticsViewModelTest {
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
@@ -96,7 +96,7 @@ class AnalyticsViewModelTest {
         AppContainer.setHttpClientForTest(client)
 
         // Default api (via AppContainer)
-        val vmDefault = AnalyticsViewModel(scope = this)
+        val vmDefault = AnalyticsViewModel(scope = this, dependencies = AppContainer)
         vmDefault.loadAnalytics()
         val state1 = vmDefault.state.first { !it.isLoading }
         assertEquals(1, state1.records.size)

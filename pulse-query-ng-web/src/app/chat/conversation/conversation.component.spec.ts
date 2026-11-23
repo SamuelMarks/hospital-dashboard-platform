@@ -250,7 +250,7 @@ SELECT 'gemma:2b' AS model;
           columns: ['model'],
           data: [{ model: 'gemma:2b' }],
           row_count: 1,
-          execution_ms: 1,
+          execution_time_ms: 1,
           error: null,
         },
         candidates: [
@@ -261,8 +261,17 @@ SELECT 'gemma:2b' AS model;
               columns: [],
               data: [],
               row_count: 0,
-              execution_ms: 1,
+              execution_time_ms: 1,
               error: 'Table not found',
+            },
+          }),
+          createMockCandidate({
+            id: 'c-prev-empty-cols',
+            sql_snippet: 'SELECT 0',
+            sql_preview: {
+              row_count: 0,
+              execution_time_ms: 1,
+              error: null,
             },
           }),
         ],
@@ -604,20 +613,24 @@ SELECT 'gemma:2b' AS model;
     });
     it('should do nothing if scrollContainer is missing and clean up pending timer on destroy', () => {
       vi.useFakeTimers();
-      vi.spyOn(component, 'scrollContainer').mockReturnValue(undefined);
+      const scrollSpy = vi.spyOn(component, 'scrollContainer').mockReturnValue(undefined);
       component.scrollToBottom();
       vi.advanceTimersByTime(50);
+      expect(scrollSpy).toHaveBeenCalled();
 
-      const emptyRef = new ElementRef<HTMLElement>(document.createElement('div'));
+      const emptyDiv = document.createElement('div');
+      const emptyRef = new ElementRef<HTMLElement>(emptyDiv);
       Reflect.set(emptyRef, 'nativeElement', undefined);
-      vi.spyOn(component, 'scrollContainer').mockReturnValue(emptyRef);
+      scrollSpy.mockReturnValue(emptyRef);
       component.scrollToBottom();
       vi.advanceTimersByTime(50);
+      expect(emptyDiv.scrollTop).toBe(0);
 
       component.scrollToBottom();
       component.scrollToBottom();
       fixture.destroy();
       vi.advanceTimersByTime(50);
+      expect(vi.getTimerCount()).toBe(0);
       vi.useRealTimers();
     });
   });

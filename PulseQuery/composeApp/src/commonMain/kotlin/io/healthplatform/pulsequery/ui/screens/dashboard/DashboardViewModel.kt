@@ -8,6 +8,7 @@ import io.healthplatform.pulsequery.api.apis.DashboardsApi
 import io.healthplatform.pulsequery.api.apis.ExecutionApi
 import io.healthplatform.pulsequery.api.models.DashboardCreate
 import io.healthplatform.pulsequery.api.models.DashboardResponse
+import io.healthplatform.pulsequery.api.models.WidgetExecutionPayload
 import io.healthplatform.pulsequery.api.models.WidgetIn
 import io.healthplatform.pulsequery.api.models.WidgetReorderItem
 import io.healthplatform.pulsequery.api.models.WidgetReorderRequest
@@ -22,7 +23,6 @@ import io.healthplatform.pulsequery.core.result.valueOrNull
 import io.healthplatform.pulsequery.core.undo.DashboardCommand
 import io.healthplatform.pulsequery.core.undo.UndoRedoManager
 import io.healthplatform.pulsequery.database.WidgetCacheStorage
-import io.healthplatform.pulsequery.di.AppContainer
 import io.healthplatform.pulsequery.di.AppDependencies
 import io.healthplatform.pulsequery.network.CollaboratorPresence
 import io.healthplatform.pulsequery.network.DashboardWebSocketRepository
@@ -92,47 +92,32 @@ data class DashboardUiState(
  * ViewModel managing state and business logic for the Dashboard screen.
  *
  * @property scope Coroutine scope used for asynchronous API and cache operations.
- * @property dashboardsApi Optional explicit [DashboardsApi] client for dashboard and widget CRUD.
- * @property executionApi Optional explicit [ExecutionApi] client for batch dashboard refresh execution.
- * @property webSocketRepository Optional explicit [DashboardWebSocketRepository] for real-time collaborator presence and widget updates.
- * @property networkHealthRepository Optional explicit [NetworkHealthRepository] monitoring database and backend health.
+ * @property dependencies Constructor-injected [AppDependencies] container providing API and repository instances.
+ * @property dashboardsApi [DashboardsApi] client for dashboard and widget CRUD.
+ * @property executionApi [ExecutionApi] client for batch dashboard refresh execution.
+ * @property webSocketRepository [DashboardWebSocketRepository] for real-time collaborator presence and widget updates.
+ * @property networkHealthRepository [NetworkHealthRepository] monitoring database and backend health.
  * @property queryCartRepository Repository holding staged SQL queries.
  * @property widgetCacheProvider Provider returning the current [WidgetCacheStorage] instance.
  * @property tokenProvider Provider returning the current JWT token.
  * @property undoRedoManager Manager tracking undoable and redoable dashboard commands.
- * @property dependencies Injected [AppDependencies] container providing fallback API and repository instances.
  */
 class DashboardViewModel(
     private val scope: CoroutineScope,
-    private val dashboardsApi: DashboardsApi? = null,
-    private val executionApi: ExecutionApi? = null,
-    private val webSocketRepository: DashboardWebSocketRepository? = null,
-    private val networkHealthRepository: NetworkHealthRepository? = null,
-    private val queryCartRepository: QueryCartRepository = AppContainer.queryCartRepository,
-    private val widgetCacheProvider: () -> WidgetCacheStorage? = { AppContainer.widgetCacheStorage },
-    private val tokenProvider: () -> String? = { AppContainer.currentToken },
-    val undoRedoManager: UndoRedoManager = UndoRedoManager(),
-    private val dependencies: AppDependencies = AppContainer
+    private val dependencies: AppDependencies,
+    private val dashboardsApi: DashboardsApi = dependencies.dashboardsApi,
+    private val executionApi: ExecutionApi = dependencies.executionApi,
+    private val webSocketRepository: DashboardWebSocketRepository = dependencies.dashboardWebSocketRepository,
+    private val networkHealthRepository: NetworkHealthRepository = dependencies.networkHealthRepository,
+    private val queryCartRepository: QueryCartRepository = dependencies.queryCartRepository,
+    private val widgetCacheProvider: () -> WidgetCacheStorage? = { dependencies.widgetCacheStorage },
+    private val tokenProvider: () -> String? = { dependencies.currentToken },
+    val undoRedoManager: UndoRedoManager = UndoRedoManager()
 ) {
-    /** Current dashboards api property. */
-    private val currentDashboardsApi: DashboardsApi
-        get() = dashboardsApi ?: dependencies.dashboardsApi
-
-    /** Current execution api property. */
-    private val currentExecutionApi: ExecutionApi
-        get() = executionApi ?: dependencies.executionApi
-
-    /** Current web socket repository property. */
-    private val currentWebSocketRepository: DashboardWebSocketRepository
-        get() = webSocketRepository ?: dependencies.dashboardWebSocketRepository
-
-    /** Current network health repository property. */
-    private val currentNetworkHealthRepository: NetworkHealthRepository
-        get() = networkHealthRepository ?: dependencies.networkHealthRepository
-
-    /** Json property. */
+    /** Relaxed JSON parser used for deserializing dynamic widget execution payloads. */
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
-    /** State property. */
+
+    /** Backing mutable state flow holding the active [DashboardUiState]. */
     private val _state = MutableStateFlow(DashboardUiState())
 
     /** Reactive [StateFlow] of the current [DashboardUiState]. */
@@ -140,7 +125,7 @@ class DashboardViewModel(
 
     /** Reactive [StateFlow] of active collaborators on the current dashboard. */
     val collaborators: StateFlow<List<CollaboratorPresence>>
-        get() = currentWebSocketRepository.activeCollaborators
+        get() = webSocketRepository.activeCollaborators
 
     /** Reactive [StateFlow] of staged SQL queries in the query cart. */
     val cartItems: StateFlow<List<StagedQuery>> = queryCartRepository.stagedQueries
@@ -150,7 +135,7 @@ class DashboardViewModel(
      * until the calling coroutine is cancelled.
      */
     suspend fun observeRemoteWidgetUpdates() {
-        currentWebSocketRepository.remoteWidgetUpdates.collect {
+        webSocketRepository.remoteWidgetUpdates.collect {
             loadDashboards()
         }
     }
@@ -175,7 +160,7 @@ class DashboardViewModel(
     suspend fun performLoadDashboards(errorPrefix: String) {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentDashboardsApi.listDashboardsApiV1DashboardsGet()
+            dashboardsApi.listDashboardsApiV1DashboardsGet()
         }.fold(
             onSuccess = { fetched -> onDashboardsLoaded(fetched) },
             onFailure = { e -> onDashboardsLoadFailed(e, errorPrefix) }
@@ -200,10 +185,10 @@ class DashboardViewModel(
             )
         }
         if (resolvedActive != null) {
-            currentWebSocketRepository.connect(resolvedActive.id, tokenProvider())
+            webSocketRepository.connect(resolvedActive.id, tokenProvider())
             refreshActiveDashboardInternal(resolvedActive)
         } else {
-            currentWebSocketRepository.disconnect()
+            webSocketRepository.disconnect()
             _state.update { it.copy(widgetDataMap = emptyMap()) }
         }
     }
@@ -240,7 +225,7 @@ class DashboardViewModel(
      */
     fun selectDashboard(dashboard: DashboardResponse) {
         _state.update { it.copy(activeDashboard = dashboard) }
-        currentWebSocketRepository.connect(dashboard.id, tokenProvider())
+        webSocketRepository.connect(dashboard.id, tokenProvider())
         scope.launch {
             refreshActiveDashboardInternal(dashboard)
         }
@@ -285,9 +270,9 @@ class DashboardViewModel(
 
         val globalFilters = buildGlobalFilterPayload(_state.value)
         runResultPulseAsync {
-            currentExecutionApi.refreshDashboardApiV1DashboardsDashboardIdRefreshPost(
+            executionApi.refreshDashboardApiV1DashboardsDashboardIdRefreshPost(
                 dashboardId = dashboard.id,
-                requestBody = globalFilters
+                globalFilterParams = globalFilters
             )
         }.fold(
             onSuccess = { payloadMap ->
@@ -301,23 +286,29 @@ class DashboardViewModel(
     }
 
     /**
-     * Caches raw widget execution JSON payloads and parses them into [WidgetRenderState] instances.
+     * Caches raw widget execution JSON payloads and parses them into [WidgetRenderState] instances,
+     * surfacing any encrypted SQLite cache write failure onto [DashboardUiState.errorMessage].
      *
      * @param dashboardId Parent dashboard UUID.
      * @param executableWidgets List of non-text widgets that were executed.
-     * @param payloadMap Map of widget IDs to raw execution [JsonElement] payloads.
+     * @param payloadMap Map of widget IDs to discriminated [WidgetExecutionPayload] payloads.
      * @return Map of widget IDs to parsed [WidgetRenderState] instances.
      */
     private fun cacheAndParseExecutedWidgets(
         dashboardId: String,
         executableWidgets: List<WidgetResponse>,
-        payloadMap: Map<String, JsonElement>
+        payloadMap: Map<String, WidgetExecutionPayload>
     ): Map<String, WidgetRenderState> {
         val cacheStorage = widgetCacheProvider()
         return executableWidgets.associate { widget ->
-            val rawElement = payloadMap[widget.id]
-            if (rawElement != null) {
-                cacheStorage?.cacheWidgetResult(widget.id, dashboardId, rawElement.toString())
+            val execPayload = payloadMap[widget.id]
+            if (execPayload != null) {
+                val rawElement = execPayload.toJsonElement(json)
+                if (cacheStorage != null) {
+                    cacheStorage.cacheWidgetResult(widget.id, dashboardId, rawElement.toString()).onFailure { err ->
+                        _state.update { it.copy(errorMessage = err.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)) }
+                    }
+                }
                 widget.id to parseWidgetExecutionElement(widget, rawElement)
             } else {
                 widget.id to WidgetRenderState()
@@ -375,9 +366,12 @@ class DashboardViewModel(
         if (name.isBlank()) return
         scope.launch {
             runResultPulseAsync {
-                currentDashboardsApi.createDashboardApiV1DashboardsPost(DashboardCreate(name = name))
+                dashboardsApi.createDashboardApiV1DashboardsPost(DashboardCreate(name = name))
             }.fold(
-                onSuccess = { loadDashboards() },
+                onSuccess = { created ->
+                    _state.update { it.copy(activeDashboard = created) }
+                    loadDashboards()
+                },
                 onFailure = { e -> _state.update { it.copy(errorMessage = errorPrefix + e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)) } }
             )
         }
@@ -392,7 +386,7 @@ class DashboardViewModel(
     fun deleteDashboard(id: String, errorPrefix: String = "Failed to delete dashboard: ") {
         scope.launch {
             runResultPulseAsync {
-                currentDashboardsApi.deleteDashboardApiV1DashboardsDashboardIdDelete(id)
+                dashboardsApi.deleteDashboardApiV1DashboardsDashboardIdDelete(id)
             }.fold(
                 onSuccess = {
                     _state.update { it.copy(activeDashboard = null) }
@@ -434,7 +428,7 @@ class DashboardViewModel(
                  * @return [Result] indicating completion or a [PulseQueryError] on failure.
                  */
                 override suspend fun execute(): Result<Unit> = runResultPulseAsync {
-                    currentDashboardsApi.deleteWidgetApiV1DashboardsWidgetsWidgetIdDelete(currentWidgetId)
+                    dashboardsApi.deleteWidgetApiV1DashboardsWidgetsWidgetIdDelete(currentWidgetId)
                         .map { loadDashboards() }
                 }.onFailure { e ->
                     _state.update { it.copy(errorMessage = errorPrefix + e.messageOrDefault(UiErrorKey.UNKNOWN_ERROR)) }
@@ -446,7 +440,7 @@ class DashboardViewModel(
                  * @return [Result] indicating restoration completion or a [PulseQueryError] on failure.
                  */
                 override suspend fun undo(): Result<Unit> = runResultPulseAsync {
-                    currentDashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost(
+                    dashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost(
                         dashboardId = widget.dashboardId,
                         widgetIn = savedWidgetIn
                     ).map { recreated ->
@@ -487,7 +481,7 @@ class DashboardViewModel(
                 val req = WidgetReorderRequest(
                     items = currentWidgets.mapIndexed { idx, w -> WidgetReorderItem(id = w.id, order = idx) }
                 )
-                currentDashboardsApi.reorderWidgetsApiV1DashboardsDashboardIdReorderPost(currentDb.id, req)
+                dashboardsApi.reorderWidgetsApiV1DashboardsDashboardIdReorderPost(currentDb.id, req)
             }.onFailure { e ->
                 _state.update { it.copy(errorMessage = "Failed to persist widget order: ${e.message}") }
             }
@@ -529,7 +523,7 @@ class DashboardViewModel(
 
         scope.launch {
             runResultPulseAsync {
-                currentExecutionApi.refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost(
+                executionApi.refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost(
                     dashboardId = activeDash.id,
                     widgetId = widgetId,
                     forceRefresh = true,
@@ -538,7 +532,7 @@ class DashboardViewModel(
                 )
             }.fold(
                 onSuccess = { payloadMap ->
-                    val rawElem = payloadMap[widgetId]
+                    val rawElem = payloadMap[widgetId]?.toJsonElement(json)
                     val parsed = if (rawElem != null) {
                         parseWidgetExecutionElement(widget, rawElem).copy(
                             allowNaturalText = true,
@@ -589,12 +583,12 @@ class DashboardViewModel(
 
     /** Refreshes backend health status and reloads dashboards. */
     fun retryHealthAndLoad() {
-        currentNetworkHealthRepository.refreshHealth()
+        networkHealthRepository.refreshHealth()
         loadDashboards()
     }
 
     /** Disconnects the real-time collaboration WebSocket when the screen is disposed. */
     fun onCleared() {
-        currentWebSocketRepository.disconnect()
+        webSocketRepository.disconnect()
     }
 }

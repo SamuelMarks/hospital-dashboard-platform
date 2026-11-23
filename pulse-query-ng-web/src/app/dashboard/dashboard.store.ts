@@ -4,7 +4,7 @@
  * Focuses on reactive signal state, grid layout/drag-drop command orchestration
  * (`DashboardLayoutHistoryService`), filter updates (`DashboardFilterPersistenceService`),
  * and polling lifecycle, while delegating HTTP CRUD and execution synchronization to
- * `DashboardCrudSyncService`.
+ * `DashboardCrudSyncService` and widget-level optimistic mutations to `DashboardWidgetMutationService`.
  */
 
 import { DATE_NOW } from '../core/time.token';
@@ -12,18 +12,17 @@ import { DestroyRef, computed, inject, OnDestroy, Service } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { EMPTY, Subject, of, timer } from 'rxjs';
-import { switchMap, catchError, takeUntil, tap, filter, finalize } from 'rxjs/operators';
+import { switchMap, catchError, takeUntil, tap, filter } from 'rxjs/operators';
 import { DashboardResponse, WidgetResponse } from '../api-client';
 import { createSignalStateContainer } from '../core/state/signal-store.utils';
 import { DashboardCrudSyncService } from './dashboard-crud-sync.service';
-import {
-  buildDuplicateWidgetPayload,
-  buildOptimisticDuplicateWidget,
-  buildSafeModeWidgetConfig,
-  sortWidgetsByOrder,
-} from './dashboard-grid-layout.utils';
+import { sortWidgetsByOrder } from './dashboard-grid-layout.utils';
 import { DashboardFilterPersistenceService } from './dashboard-filter-persistence.service';
 import { DashboardLayoutHistoryService } from './dashboard-layout-history.service';
+import {
+  DashboardWidgetMutationHost,
+  DashboardWidgetMutationService,
+} from './dashboard-widget-mutation.service';
 import {
   GlobalFilterParams,
   WidgetExecutionPayload,
@@ -79,88 +78,95 @@ const DEFAULT_REFRESH_RATE = 300_000;
 
 /**
  * Signal-based store orchestrating layout/drag-drop commands, focus/edit state, and polling,
- * delegating HTTP CRUD & execution synchronization to `DashboardCrudSyncService`.
+ * delegating HTTP CRUD & execution synchronization to `DashboardCrudSyncService` and
+ * widget-level optimistic mutations to `DashboardWidgetMutationService`.
  */
 @Service()
 export class DashboardStore implements OnDestroy {
   /** Injected clock factory returning the current `Date`. */
   private readonly dateNow = inject(DATE_NOW);
-
   /** Angular DestroyRef for declarative RxJS stream teardown. */
   private readonly destroyRef = inject(DestroyRef);
-
   /** HTTP CRUD and execution synchronization collaborator. */
   private readonly crudSync = inject(DashboardCrudSyncService);
-
   /** Angular router used when navigating to newly restored default dashboards. */
   private readonly router = inject(Router);
-
   /** Service managing global filter persistence and equality checks. */
   private readonly filterPersistence = inject(DashboardFilterPersistenceService);
-
   /** Service managing layout undo/redo command execution. */
   private readonly layoutHistory = inject(DashboardLayoutHistoryService);
+  /** Collaborator managing optimistic widget mutations and single-widget refreshes. */
+  private readonly widgetMutations = inject(DashboardWidgetMutationService);
 
   /** Shared reactive signal state container managing `DashboardState` patches and error formatting. */
   private readonly stateContainer = createSignalStateContainer<DashboardState>(initialState);
-
   /** Internal writable state signal. */
   private readonly _state = this.stateContainer.writableState;
 
   /** Stream triggering full dashboard execution refreshes. */
   private readonly refreshTrigger$ = new Subject<void>();
-
   /** Stream emitted when switching dashboards to cancel stale in-flight requests. */
   private readonly dashboardSwitch$ = new Subject<void>();
-
   /** Stream emitted when the store is destroyed. */
   private readonly destroy$ = new Subject<void>();
-
   /** Stream controlling whether periodic background polling is active (`true`) or stopped (`false`). */
   private readonly pollingControl$ = new Subject<boolean>();
 
   /** Read-only view of the complete `DashboardState`. */
   readonly state = this._state.asReadonly();
-
   /** Currently loaded dashboard metadata, or `null`. */
   readonly dashboard = computed(() => this._state().dashboard);
-
   /** Unsorted array of widgets belonging to the active dashboard. */
   readonly widgets = computed(() => this._state().widgets);
-
   /** Map of widget UUIDs to their latest execution payloads. */
   readonly dataMap = computed(() => this._state().dataMap);
-
   /** Whether a dashboard load or batch refresh is currently in progress. */
   readonly isLoading = computed(() => this._state().isLoading);
-
   /** Latest error message string, or `null`. */
   readonly error = computed(() => this._state().error);
-
   /** Active global filter parameters. */
   readonly globalParams = computed(() => this._state().globalParams);
-
   /** Whether edit mode is currently active. */
   readonly isEditMode = computed(() => this._state().isEditMode);
-
   /** Currently focused widget UUID, or `null`. */
   readonly focusedWidgetId = computed(() => this._state().focusedWidgetId);
-
   /** Timestamp of the last completed refresh, or `null`. */
   readonly lastUpdated = computed(() => this._state().lastUpdated);
-
   /** Widgets sorted in ascending order by `config.order`. */
   readonly sortedWidgets = computed(() => sortWidgetsByOrder(this._state().widgets));
-
   /** Predicate function returning `true` if a given widget UUID is currently refreshing. */
   readonly isWidgetLoading = computed(() => (id: string) => this._state().loadingWidgetIds.has(id));
-
   /** Currently focused `WidgetResponse` object, or `null` if none is focused. */
   readonly focusedWidget = computed(() => {
     const id = this.focusedWidgetId();
     if (!id) return null;
     return this.widgets().find((w) => w.id === id) || null;
   });
+
+  /** Host adapter bridged into `DashboardWidgetMutationService`. */
+  private readonly mutationHost: DashboardWidgetMutationHost = {
+    dashboard: this.dashboard,
+    widgets: this.widgets,
+    getLoadingWidgetIds: () => this._state().loadingWidgetIds,
+    globalParams: this.globalParams,
+    dashboardSwitch$: this.dashboardSwitch$,
+    destroy$: this.destroy$,
+    setWidgets: (widgets: WidgetResponse[]) => this.setWidgets(widgets),
+    loadDashboard: (dashboardId: string) => this.loadDashboard(dashboardId),
+    optimisticRemoveWidget: (id: string) => this.optimisticRemoveWidget(id),
+    optimisticRestoreWidget: (widget: WidgetResponse) => this.optimisticRestoreWidget(widget),
+    patchWidgetsAndError: (widgets: WidgetResponse[], error: string | null) =>
+      this.patch({ widgets, error }),
+    patchLoadingWidgetIds: (ids: ReadonlySet<string>, clearError: boolean) =>
+      this.patch(clearError ? { loadingWidgetIds: ids, error: null } : { loadingWidgetIds: ids }),
+    recordWidgetExecution: (widgetId: string, payload: WidgetExecutionPayload, updatedAt: Date) =>
+      this.patch({
+        dataMap: { ...this._state().dataMap, [widgetId]: payload },
+        lastUpdated: updatedAt,
+      }),
+    clearError: () => this.patch({ error: null }),
+    handleError: (err: unknown) => this.handleError(err),
+  };
 
   /**
    * Initializes the reactive refresh and polling pipelines and starts background auto-refresh polling.
@@ -299,40 +305,7 @@ export class DashboardStore implements OnDestroy {
    * @param source - Widget to duplicate.
    */
   duplicateWidget(source: WidgetResponse): void {
-    const dash = this.dashboard();
-    if (!dash) return;
-
-    const { payload, offsetConfig } = buildDuplicateWidgetPayload(source);
-    const tempId = `temp-${this.dateNow().getTime()}`;
-    const tempWidget = buildOptimisticDuplicateWidget(
-      source,
-      dash.id,
-      tempId,
-      payload.title,
-      offsetConfig,
-    );
-
-    this.patch({ widgets: [...this.widgets(), tempWidget] });
-
-    this.crudSync
-      .createWidget$(dash.id, payload)
-      .pipe(
-        takeUntil(this.dashboardSwitch$),
-        takeUntil(this.destroy$),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (realWidget: WidgetResponse) => {
-          const updatedWidgets = this.widgets().map((w) => (w.id === tempId ? realWidget : w));
-          this.patch({ widgets: updatedWidgets });
-          this.refreshWidget(realWidget.id);
-          this.layoutHistory.recordWidgetAddition(realWidget, this);
-        },
-        error: (err: unknown) => {
-          this.handleError(err);
-          this.optimisticRemoveWidget(tempId);
-        },
-      });
+    this.widgetMutations.duplicateWidget(source, this.mutationHost, this.destroyRef);
   }
 
   /**
@@ -342,36 +315,12 @@ export class DashboardStore implements OnDestroy {
    * @param layoutPatch - Partial config key-value pairs to merge into the widget's config.
    */
   updateWidgetLayout(widgetId: string, layoutPatch: WidgetLayoutPatch): void {
-    const previousWidgets = [...this._state().widgets];
-    const target = previousWidgets.find((w) => w.id === widgetId);
-    if (!target) return;
-
-    const mergedConfig: Record<string, unknown> = { ...target.config, ...layoutPatch };
-    const optimisticWidgets = previousWidgets.map((w) =>
-      w.id === widgetId ? { ...w, config: mergedConfig } : w,
+    this.widgetMutations.updateWidgetLayout(
+      widgetId,
+      layoutPatch,
+      this.mutationHost,
+      this.destroyRef,
     );
-    this.patch({ widgets: optimisticWidgets, error: null });
-
-    this.crudSync
-      .updateWidget$(widgetId, { config: mergedConfig })
-      .pipe(
-        takeUntil(this.dashboardSwitch$),
-        takeUntil(this.destroy$),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (updated: WidgetResponse) => {
-          if (updated && updated.id) {
-            this.patch({
-              widgets: this._state().widgets.map((w) => (w.id === widgetId ? updated : w)),
-            });
-          }
-        },
-        error: (err: unknown) => {
-          this.patch({ widgets: previousWidgets });
-          this.handleError(err);
-        },
-      });
   }
 
   /**
@@ -380,18 +329,7 @@ export class DashboardStore implements OnDestroy {
    * @param widget - Target widget model to reset.
    */
   resetWidgetToSafeMode(widget: WidgetResponse): void {
-    const safeConfig = buildSafeModeWidgetConfig(widget);
-    this.crudSync
-      .updateWidget$(widget.id, { visualization: 'table', config: safeConfig })
-      .pipe(
-        takeUntil(this.dashboardSwitch$),
-        takeUntil(this.destroy$),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: () => this.loadDashboard(widget.dashboard_id),
-        error: (err: unknown) => this.handleError(err),
-      });
+    this.widgetMutations.resetWidgetToSafeMode(widget, this.mutationHost, this.destroyRef);
   }
 
   /**
@@ -400,25 +338,7 @@ export class DashboardStore implements OnDestroy {
    * @param widgetId - UUID of the widget to delete.
    */
   deleteWidget(widgetId: string): void {
-    const target = this._state().widgets.find((w) => w.id === widgetId);
-    if (!target) return;
-
-    this.optimisticRemoveWidget(widgetId);
-    this.patch({ error: null });
-
-    this.crudSync
-      .deleteWidget$(widgetId)
-      .pipe(
-        takeUntil(this.dashboardSwitch$),
-        takeUntil(this.destroy$),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        error: (err: unknown) => {
-          this.optimisticRestoreWidget(target);
-          this.handleError(err);
-        },
-      });
+    this.widgetMutations.deleteWidget(widgetId, this.mutationHost, this.destroyRef);
   }
 
   /**
@@ -484,45 +404,20 @@ export class DashboardStore implements OnDestroy {
   }
 
   /**
-   * Refreshes query execution data for a single widget via `DashboardCrudSyncService`.
+   * Refreshes query execution data for a single widget via `DashboardWidgetMutationService`.
    *
    * @param widgetId - Unique UUID of the widget to refresh.
    * @param forceRefresh - Whether to bypass cached results.
    * @param options - Optional natural text prompt/SQL and processor ID.
-   * @param options.naturalText - Optional natural language prompt or SQL query string.
-   * @param options.processor - Optional processor identifier (`'SQL'`, `'ollama:<model>'`, or `'<provider>:<model>'`).
    */
   refreshWidget(widgetId: string, forceRefresh = false, options?: WidgetRefreshOptions): void {
-    const dash = this.dashboard();
-    if (!dash || !widgetId) return;
-
-    const currentLoading = new Set(this._state().loadingWidgetIds);
-    currentLoading.add(widgetId);
-    this.patch({ loadingWidgetIds: currentLoading, error: null });
-
-    this.crudSync
-      .refreshSingleWidget$(dash.id, widgetId, forceRefresh, this._state().globalParams, options)
-      .pipe(
-        takeUntil(this.dashboardSwitch$),
-        takeUntil(this.destroy$),
-        takeUntilDestroyed(this.destroyRef),
-        finalize(() => {
-          const updatedLoading = new Set(this._state().loadingWidgetIds);
-          updatedLoading.delete(widgetId);
-          this.patch({ loadingWidgetIds: updatedLoading });
-        }),
-      )
-      .subscribe({
-        next: (widgetPayload) => {
-          if (widgetPayload) {
-            this.patch({
-              dataMap: { ...this._state().dataMap, [widgetId]: widgetPayload },
-              lastUpdated: this.dateNow(),
-            });
-          }
-        },
-        error: (err: unknown) => this.handleError(err),
-      });
+    this.widgetMutations.refreshWidget(
+      widgetId,
+      forceRefresh,
+      options,
+      this.mutationHost,
+      this.destroyRef,
+    );
   }
 
   /**
@@ -593,6 +488,9 @@ export class DashboardStore implements OnDestroy {
    * @param e - Caught error value.
    */
   handleError(e: unknown): void {
-    this.stateContainer.patchError(e, $localize`An unexpected error occurred`);
+    this.stateContainer.patchError(
+      e,
+      $localize`:@@msg_an_unexpected_error_occurred_d49205:An unexpected error occurred`,
+    );
   }
 }

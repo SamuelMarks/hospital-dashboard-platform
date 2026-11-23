@@ -7,9 +7,6 @@ wrappers enforcing AST-level SQL validation and deterministic resource release.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-
-import duckdb
 
 from app.database.duckdb_sql_guard import (
   DuckDBCursorProtocol,
@@ -17,7 +14,12 @@ from app.database.duckdb_sql_guard import (
   DuckDBReadableConnectionProtocol,
   ensure_readonly_sql,
 )
-from app.schemas.json_types import SqlScalar
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import SqlScalar
+  import duckdb
+  from collections.abc import Callable, Sequence
 
 
 class ReadOnlyDuckDBCursorProxy:

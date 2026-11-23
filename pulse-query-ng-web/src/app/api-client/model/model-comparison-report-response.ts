@@ -1,6 +1,7 @@
 /**
- * @fileoverview Generated OpenAPI model for Hospital Analytics Platform.
+ * @fileoverview Generated OpenAPI artifact for Hospital Analytics Platform.
  */
+
 import { ModelBenchmarkSummaryItem } from './model-benchmark-summary-item';
 import { TpuOperationalCostEstimate } from './tpu-operational-cost-estimate';
 
@@ -18,10 +19,10 @@ export interface ModelComparisonReportResponse {
   out_of_box_mean_composite_pct: number;
   /** Absolute percentage-point gain of fine-tuned models over out-of-the-box baselines. */
   fine_tuned_gain_pct: number;
-  /** Summary of the JAX MaxText TPU v5e/v5p training & Keras compendium configuration. */
+  /** Summary of the JAX MaxText TPU training and Keras compendium configuration. */
   maxtext_tpu_summary: string;
-  /** Reference ~700-bed Stanford Health Care footprint. */
+  /** Reference ~700-bed hospital operational footprint and TPU cost estimate. */
   reference_hospital_footprint: TpuOperationalCostEstimate;
-  /** True indicating non-PHI benchmark & adapter artifacts are ready for open release. */
+  /** True indicating non-PHI benchmark and adapter artifacts are ready for open release. */
   kaggle_export_ready?: boolean;
 }

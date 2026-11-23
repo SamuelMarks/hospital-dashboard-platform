@@ -5,27 +5,25 @@
 import { Service } from '@angular/core';
 import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
-
 import { BenchmarkProgressUpdateRequest } from '../model/benchmark-progress-update-request';
 import { BenchmarkScenarioSchema } from '../model/benchmark-scenario-schema';
 import { BenchmarkTelemetryStateDict } from '../model/benchmark-telemetry-state-dict';
-
 import { BaseService } from '../api.base.service';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
 /**
- * Injectable OpenAPI client service.
+ * Injectable OpenAPI client service for `BenchmarksService`.
  */
 @Service()
 export class BenchmarksService extends BaseService {
   /**
    * Get Optimization Benchmarks
-   * Returns the gold-standard Hospital Operations Optimization benchmarks across Use Case 1 (&#x60;service_unit&#x60;), Use Case 2 (&#x60;surgical_scheduling&#x60;), and Use Case 3 (&#x60;staffing_optimization&#x60;).  Returns:     list[BenchmarkScenarioSchema]: Parsed optimization benchmark scenario items.
+   * Returns the gold-standard Hospital Operations Optimization benchmarks across  Use Case 1 (&#x60;service_unit&#x60;), Use Case 2 (&#x60;surgical_scheduling&#x60;), and Use Case 3 (&#x60;staffing_optimization&#x60;).  Returns:     list[BenchmarkScenarioSchema]: Parsed optimization benchmark scenario items.
    * @endpoint get /api/v1/benchmarks/optimization
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the API response body.
    */
   public getOptimizationBenchmarksApiV1BenchmarksOptimizationGet(
     observe?: 'body',
@@ -38,12 +36,12 @@ export class BenchmarksService extends BaseService {
   ): Observable<BenchmarkScenarioSchema[]>;
   /**
    * Get Optimization Benchmarks
-   * Returns the gold-standard Hospital Operations Optimization benchmarks across Use Case 1 (&#x60;service_unit&#x60;), Use Case 2 (&#x60;surgical_scheduling&#x60;), and Use Case 3 (&#x60;staffing_optimization&#x60;).  Returns:     list[BenchmarkScenarioSchema]: Parsed optimization benchmark scenario items.
+   * Returns the gold-standard Hospital Operations Optimization benchmarks across  Use Case 1 (&#x60;service_unit&#x60;), Use Case 2 (&#x60;surgical_scheduling&#x60;), and Use Case 3 (&#x60;staffing_optimization&#x60;).  Returns:     list[BenchmarkScenarioSchema]: Parsed optimization benchmark scenario items.
    * @endpoint get /api/v1/benchmarks/optimization
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the full Angular `HttpResponse`.
    */
   public getOptimizationBenchmarksApiV1BenchmarksOptimizationGet(
     observe?: 'response',
@@ -56,12 +54,12 @@ export class BenchmarksService extends BaseService {
   ): Observable<HttpResponse<BenchmarkScenarioSchema[]>>;
   /**
    * Get Optimization Benchmarks
-   * Returns the gold-standard Hospital Operations Optimization benchmarks across Use Case 1 (&#x60;service_unit&#x60;), Use Case 2 (&#x60;surgical_scheduling&#x60;), and Use Case 3 (&#x60;staffing_optimization&#x60;).  Returns:     list[BenchmarkScenarioSchema]: Parsed optimization benchmark scenario items.
+   * Returns the gold-standard Hospital Operations Optimization benchmarks across  Use Case 1 (&#x60;service_unit&#x60;), Use Case 2 (&#x60;surgical_scheduling&#x60;), and Use Case 3 (&#x60;staffing_optimization&#x60;).  Returns:     list[BenchmarkScenarioSchema]: Parsed optimization benchmark scenario items.
    * @endpoint get /api/v1/benchmarks/optimization
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting Angular `HttpEvent` progress updates.
    */
   public getOptimizationBenchmarksApiV1BenchmarksOptimizationGet(
     observe?: 'events',
@@ -74,7 +72,7 @@ export class BenchmarksService extends BaseService {
   ): Observable<HttpEvent<BenchmarkScenarioSchema[]>>;
   /**
    * Get Optimization Benchmarks
-   * Returns the gold-standard Hospital Operations Optimization benchmarks across Use Case 1 (&#x60;service_unit&#x60;), Use Case 2 (&#x60;surgical_scheduling&#x60;), and Use Case 3 (&#x60;staffing_optimization&#x60;).  Returns:     list[BenchmarkScenarioSchema]: Parsed optimization benchmark scenario items.
+   * Returns the gold-standard Hospital Operations Optimization benchmarks across  Use Case 1 (&#x60;service_unit&#x60;), Use Case 2 (&#x60;surgical_scheduling&#x60;), and Use Case 3 (&#x60;staffing_optimization&#x60;).  Returns:     list[BenchmarkScenarioSchema]: Parsed optimization benchmark scenario items.
    * @endpoint get /api/v1/benchmarks/optimization
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
@@ -82,7 +80,7 @@ export class BenchmarksService extends BaseService {
    * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
    * @param options.context Optional context request override.
    * @param options.transferCache Optional transferCache request override.
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the requested response payload, `HttpResponse`, or `HttpEvent`.
    */
   public getOptimizationBenchmarksApiV1BenchmarksOptimizationGet(
     observe: 'body' | 'events' | 'response' = 'body',
@@ -93,47 +91,33 @@ export class BenchmarksService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarHeaders = this.defaultHeaders;
-
     const localVarHttpHeaderAcceptSelected: string | undefined =
       options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
-    if (localVarHttpHeaderAcceptSelected !== undefined) {
-      localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
-    }
-
-    const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
-
-    const localVarTransferCache: boolean = options?.transferCache ?? true;
-
-    let responseType_: 'text' | 'json' | 'blob' = 'json';
-    if (localVarHttpHeaderAcceptSelected) {
-      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
-        responseType_ = 'text';
-      } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
-        responseType_ = 'json';
-      } else {
-        responseType_ = 'blob';
-      }
-    }
-
+    let localVarHeaders = this.defaultHeaders;
+    localVarHeaders = this.setAcceptAndContentTypeHeaders(
+      localVarHeaders,
+      localVarHttpHeaderAcceptSelected,
+      [],
+      false,
+    );
     const localVarPath = `/api/v1/benchmarks/optimization`;
-    const { basePath, withCredentials } = this.configuration;
+
     return this.executeRequest<BenchmarkScenarioSchema[]>(
       this.httpClient,
       'get',
-      `${basePath}${localVarPath}`,
+      `${this.configuration.basePath}${localVarPath}`,
       {
-        context: localVarHttpContext,
-        responseType: responseType_,
-        ...(withCredentials ? { withCredentials } : {}),
+        context: options?.context ?? new HttpContext(),
+
+        responseType: this.resolveResponseType(localVarHttpHeaderAcceptSelected),
+        withCredentials: this.configuration.withCredentials,
         headers: localVarHeaders,
-        observe: observe,
-        transferCache: localVarTransferCache,
-        reportProgress: reportProgress,
+        observe,
+        transferCache: options?.transferCache ?? true,
+        reportProgress,
       },
     );
   }
-
   /**
    * Get Sql Benchmarks
    * Returns the gold standard text-to-SQL benchmarks.  Returns:     list[BenchmarkScenarioSchema]: Parsed benchmark list from benchmark_gold.json.
@@ -141,7 +125,7 @@ export class BenchmarksService extends BaseService {
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the API response body.
    */
   public getSqlBenchmarksApiV1BenchmarksSqlGet(
     observe?: 'body',
@@ -159,7 +143,7 @@ export class BenchmarksService extends BaseService {
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the full Angular `HttpResponse`.
    */
   public getSqlBenchmarksApiV1BenchmarksSqlGet(
     observe?: 'response',
@@ -177,7 +161,7 @@ export class BenchmarksService extends BaseService {
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting Angular `HttpEvent` progress updates.
    */
   public getSqlBenchmarksApiV1BenchmarksSqlGet(
     observe?: 'events',
@@ -198,7 +182,7 @@ export class BenchmarksService extends BaseService {
    * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
    * @param options.context Optional context request override.
    * @param options.transferCache Optional transferCache request override.
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the requested response payload, `HttpResponse`, or `HttpEvent`.
    */
   public getSqlBenchmarksApiV1BenchmarksSqlGet(
     observe: 'body' | 'events' | 'response' = 'body',
@@ -209,58 +193,44 @@ export class BenchmarksService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarHeaders = this.defaultHeaders;
-
     const localVarHttpHeaderAcceptSelected: string | undefined =
       options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
-    if (localVarHttpHeaderAcceptSelected !== undefined) {
-      localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
-    }
-
-    const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
-
-    const localVarTransferCache: boolean = options?.transferCache ?? true;
-
-    let responseType_: 'text' | 'json' | 'blob' = 'json';
-    if (localVarHttpHeaderAcceptSelected) {
-      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
-        responseType_ = 'text';
-      } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
-        responseType_ = 'json';
-      } else {
-        responseType_ = 'blob';
-      }
-    }
-
+    let localVarHeaders = this.defaultHeaders;
+    localVarHeaders = this.setAcceptAndContentTypeHeaders(
+      localVarHeaders,
+      localVarHttpHeaderAcceptSelected,
+      [],
+      false,
+    );
     const localVarPath = `/api/v1/benchmarks/sql`;
-    const { basePath, withCredentials } = this.configuration;
+
     return this.executeRequest<BenchmarkScenarioSchema[]>(
       this.httpClient,
       'get',
-      `${basePath}${localVarPath}`,
+      `${this.configuration.basePath}${localVarPath}`,
       {
-        context: localVarHttpContext,
-        responseType: responseType_,
-        ...(withCredentials ? { withCredentials } : {}),
+        context: options?.context ?? new HttpContext(),
+
+        responseType: this.resolveResponseType(localVarHttpHeaderAcceptSelected),
+        withCredentials: this.configuration.withCredentials,
         headers: localVarHeaders,
-        observe: observe,
-        transferCache: localVarTransferCache,
-        reportProgress: reportProgress,
+        observe,
+        transferCache: options?.transferCache ?? true,
+        reportProgress,
       },
     );
   }
-
   /**
    * Post Benchmark Progress
    * Updates the benchmark progress telemetry state (Admin only).  Args:     payload (BenchmarkProgressUpdateRequest): Telemetry progress fields.     current_user (User): Authenticated administrator.  Returns:     BenchmarkTelemetryStateDict: Updated telemetry state snapshot.
    * @endpoint post /api/v1/benchmarks/progress
-   * @param benchmarkProgressUpdateRequest Parameter `benchmarkProgressUpdateRequest`.
-   * @param token JWT token query parameter for direct browser downloads
-   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param benchmarkProgressUpdateRequest OpenAPI request argument `benchmarkProgressUpdateRequest` (`BenchmarkProgressUpdateRequest`) passed to `postBenchmarkProgressApiV1BenchmarksProgressPost`.
+   * @param token JWT token query parameter for stream/export upgrades
+   * @param acceptLanguage OpenAPI request argument `acceptLanguage` (`string`) passed to `postBenchmarkProgressApiV1BenchmarksProgressPost`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the API response body.
    */
   public postBenchmarkProgressApiV1BenchmarksProgressPost(
     benchmarkProgressUpdateRequest: BenchmarkProgressUpdateRequest,
@@ -278,13 +248,13 @@ export class BenchmarksService extends BaseService {
    * Post Benchmark Progress
    * Updates the benchmark progress telemetry state (Admin only).  Args:     payload (BenchmarkProgressUpdateRequest): Telemetry progress fields.     current_user (User): Authenticated administrator.  Returns:     BenchmarkTelemetryStateDict: Updated telemetry state snapshot.
    * @endpoint post /api/v1/benchmarks/progress
-   * @param benchmarkProgressUpdateRequest Parameter `benchmarkProgressUpdateRequest`.
-   * @param token JWT token query parameter for direct browser downloads
-   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param benchmarkProgressUpdateRequest OpenAPI request argument `benchmarkProgressUpdateRequest` (`BenchmarkProgressUpdateRequest`) passed to `postBenchmarkProgressApiV1BenchmarksProgressPost`.
+   * @param token JWT token query parameter for stream/export upgrades
+   * @param acceptLanguage OpenAPI request argument `acceptLanguage` (`string`) passed to `postBenchmarkProgressApiV1BenchmarksProgressPost`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the full Angular `HttpResponse`.
    */
   public postBenchmarkProgressApiV1BenchmarksProgressPost(
     benchmarkProgressUpdateRequest: BenchmarkProgressUpdateRequest,
@@ -302,13 +272,13 @@ export class BenchmarksService extends BaseService {
    * Post Benchmark Progress
    * Updates the benchmark progress telemetry state (Admin only).  Args:     payload (BenchmarkProgressUpdateRequest): Telemetry progress fields.     current_user (User): Authenticated administrator.  Returns:     BenchmarkTelemetryStateDict: Updated telemetry state snapshot.
    * @endpoint post /api/v1/benchmarks/progress
-   * @param benchmarkProgressUpdateRequest Parameter `benchmarkProgressUpdateRequest`.
-   * @param token JWT token query parameter for direct browser downloads
-   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param benchmarkProgressUpdateRequest OpenAPI request argument `benchmarkProgressUpdateRequest` (`BenchmarkProgressUpdateRequest`) passed to `postBenchmarkProgressApiV1BenchmarksProgressPost`.
+   * @param token JWT token query parameter for stream/export upgrades
+   * @param acceptLanguage OpenAPI request argument `acceptLanguage` (`string`) passed to `postBenchmarkProgressApiV1BenchmarksProgressPost`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting Angular `HttpEvent` progress updates.
    */
   public postBenchmarkProgressApiV1BenchmarksProgressPost(
     benchmarkProgressUpdateRequest: BenchmarkProgressUpdateRequest,
@@ -326,16 +296,16 @@ export class BenchmarksService extends BaseService {
    * Post Benchmark Progress
    * Updates the benchmark progress telemetry state (Admin only).  Args:     payload (BenchmarkProgressUpdateRequest): Telemetry progress fields.     current_user (User): Authenticated administrator.  Returns:     BenchmarkTelemetryStateDict: Updated telemetry state snapshot.
    * @endpoint post /api/v1/benchmarks/progress
-   * @param benchmarkProgressUpdateRequest Parameter `benchmarkProgressUpdateRequest`.
-   * @param token JWT token query parameter for direct browser downloads
-   * @param acceptLanguage Parameter `acceptLanguage`.
+   * @param benchmarkProgressUpdateRequest OpenAPI request argument `benchmarkProgressUpdateRequest` (`BenchmarkProgressUpdateRequest`) passed to `postBenchmarkProgressApiV1BenchmarksProgressPost`.
+   * @param token JWT token query parameter for stream/export upgrades
+   * @param acceptLanguage OpenAPI request argument `acceptLanguage` (`string`) passed to `postBenchmarkProgressApiV1BenchmarksProgressPost`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
    * @param options.context Optional context request override.
    * @param options.transferCache Optional transferCache request override.
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the requested response payload, `HttpResponse`, or `HttpEvent`.
    */
   public postBenchmarkProgressApiV1BenchmarksProgressPost(
     benchmarkProgressUpdateRequest: BenchmarkProgressUpdateRequest,
@@ -349,14 +319,7 @@ export class BenchmarksService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    if (benchmarkProgressUpdateRequest === null || benchmarkProgressUpdateRequest === undefined) {
-      throw new Error(
-        'Required parameter benchmarkProgressUpdateRequest was null or undefined when calling postBenchmarkProgressApiV1BenchmarksProgressPost.',
-      );
-    }
-
     let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
-
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
       'token',
@@ -364,78 +327,51 @@ export class BenchmarksService extends BaseService {
       QueryParamStyle.Form,
       true,
     );
-
+    const localVarHttpHeaderAcceptSelected: string | undefined =
+      options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
     let localVarHeaders = this.defaultHeaders;
-    if (acceptLanguage !== undefined && acceptLanguage !== null) {
-      localVarHeaders = localVarHeaders.set('Accept-Language', String(acceptLanguage));
-    }
-
-    // authentication (OAuth2PasswordBearer) required
+    localVarHeaders = this.setHeaderIfPresent(localVarHeaders, 'Accept-Language', acceptLanguage);
     localVarHeaders = this.configuration.addCredentialToHeaders(
       'OAuth2PasswordBearer',
       'Authorization',
       localVarHeaders,
       'Bearer ',
     );
-
-    const localVarHttpHeaderAcceptSelected: string | undefined =
-      options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
-    if (localVarHttpHeaderAcceptSelected !== undefined) {
-      localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
-    }
-
-    const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
-
-    const localVarTransferCache: boolean = options?.transferCache ?? true;
-
-    // to determine the Content-Type header
-    const consumes: string[] = ['application/json'];
-    const httpContentTypeSelected: string | undefined =
-      this.configuration.selectHeaderContentType(consumes);
-    if (httpContentTypeSelected !== undefined) {
-      localVarHeaders = localVarHeaders.set('Content-Type', httpContentTypeSelected);
-    }
-
-    let responseType_: 'text' | 'json' | 'blob' = 'json';
-    if (localVarHttpHeaderAcceptSelected) {
-      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
-        responseType_ = 'text';
-      } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
-        responseType_ = 'json';
-      } else {
-        responseType_ = 'blob';
-      }
-    }
-
+    localVarHeaders = this.setAcceptAndContentTypeHeaders(
+      localVarHeaders,
+      localVarHttpHeaderAcceptSelected,
+      ['application/json'],
+      false,
+    );
     const localVarPath = `/api/v1/benchmarks/progress`;
-    const { basePath, withCredentials } = this.configuration;
+
     return this.executeRequest<BenchmarkTelemetryStateDict>(
       this.httpClient,
       'post',
-      `${basePath}${localVarPath}`,
+      `${this.configuration.basePath}${localVarPath}`,
       {
-        context: localVarHttpContext,
         body: benchmarkProgressUpdateRequest,
+
+        context: options?.context ?? new HttpContext(),
         params: localVarQueryParameters.toHttpParams(),
-        responseType: responseType_,
-        ...(withCredentials ? { withCredentials } : {}),
+        responseType: this.resolveResponseType(localVarHttpHeaderAcceptSelected),
+        withCredentials: this.configuration.withCredentials,
         headers: localVarHeaders,
-        observe: observe,
-        transferCache: localVarTransferCache,
-        reportProgress: reportProgress,
+        observe,
+        transferCache: options?.transferCache ?? true,
+        reportProgress,
       },
     );
   }
-
   /**
    * Stream Benchmark Progress
    * Server-Sent Events (SSE) endpoint providing real-time telemetry on active benchmark runs.  Args:     poll_interval_seconds (float): Optional delay after emitting a telemetry frame.  Returns:     StreamingResponse: SSE stream emitting live benchmark progress events.
    * @endpoint get /api/v1/benchmarks/progress
-   * @param pollIntervalSeconds Parameter `pollIntervalSeconds`.
+   * @param pollIntervalSeconds OpenAPI request argument `pollIntervalSeconds` (`number`) passed to `streamBenchmarkProgressApiV1BenchmarksProgressGet`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the API response body.
    */
   public streamBenchmarkProgressApiV1BenchmarksProgressGet(
     pollIntervalSeconds?: number,
@@ -451,11 +387,11 @@ export class BenchmarksService extends BaseService {
    * Stream Benchmark Progress
    * Server-Sent Events (SSE) endpoint providing real-time telemetry on active benchmark runs.  Args:     poll_interval_seconds (float): Optional delay after emitting a telemetry frame.  Returns:     StreamingResponse: SSE stream emitting live benchmark progress events.
    * @endpoint get /api/v1/benchmarks/progress
-   * @param pollIntervalSeconds Parameter `pollIntervalSeconds`.
+   * @param pollIntervalSeconds OpenAPI request argument `pollIntervalSeconds` (`number`) passed to `streamBenchmarkProgressApiV1BenchmarksProgressGet`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the full Angular `HttpResponse`.
    */
   public streamBenchmarkProgressApiV1BenchmarksProgressGet(
     pollIntervalSeconds?: number,
@@ -471,11 +407,11 @@ export class BenchmarksService extends BaseService {
    * Stream Benchmark Progress
    * Server-Sent Events (SSE) endpoint providing real-time telemetry on active benchmark runs.  Args:     poll_interval_seconds (float): Optional delay after emitting a telemetry frame.  Returns:     StreamingResponse: SSE stream emitting live benchmark progress events.
    * @endpoint get /api/v1/benchmarks/progress
-   * @param pollIntervalSeconds Parameter `pollIntervalSeconds`.
+   * @param pollIntervalSeconds OpenAPI request argument `pollIntervalSeconds` (`number`) passed to `streamBenchmarkProgressApiV1BenchmarksProgressGet`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting Angular `HttpEvent` progress updates.
    */
   public streamBenchmarkProgressApiV1BenchmarksProgressGet(
     pollIntervalSeconds?: number,
@@ -491,14 +427,14 @@ export class BenchmarksService extends BaseService {
    * Stream Benchmark Progress
    * Server-Sent Events (SSE) endpoint providing real-time telemetry on active benchmark runs.  Args:     poll_interval_seconds (float): Optional delay after emitting a telemetry frame.  Returns:     StreamingResponse: SSE stream emitting live benchmark progress events.
    * @endpoint get /api/v1/benchmarks/progress
-   * @param pollIntervalSeconds Parameter `pollIntervalSeconds`.
+   * @param pollIntervalSeconds OpenAPI request argument `pollIntervalSeconds` (`number`) passed to `streamBenchmarkProgressApiV1BenchmarksProgressGet`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
    * @param options.context Optional context request override.
    * @param options.transferCache Optional transferCache request override.
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the requested response payload, `HttpResponse`, or `HttpEvent`.
    */
   public streamBenchmarkProgressApiV1BenchmarksProgressGet(
     pollIntervalSeconds?: number,
@@ -511,7 +447,6 @@ export class BenchmarksService extends BaseService {
     },
   ): Observable<unknown> {
     let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
-
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
       'poll_interval_seconds',
@@ -519,41 +454,31 @@ export class BenchmarksService extends BaseService {
       QueryParamStyle.Form,
       true,
     );
-
-    let localVarHeaders = this.defaultHeaders;
-
     const localVarHttpHeaderAcceptSelected: string | undefined =
       options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
-    if (localVarHttpHeaderAcceptSelected !== undefined) {
-      localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
-    }
-
-    const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
-
-    const localVarTransferCache: boolean = options?.transferCache ?? true;
-
-    let responseType_: 'text' | 'json' | 'blob' = 'json';
-    if (localVarHttpHeaderAcceptSelected) {
-      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
-        responseType_ = 'text';
-      } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
-        responseType_ = 'json';
-      } else {
-        responseType_ = 'blob';
-      }
-    }
-
+    let localVarHeaders = this.defaultHeaders;
+    localVarHeaders = this.setAcceptAndContentTypeHeaders(
+      localVarHeaders,
+      localVarHttpHeaderAcceptSelected,
+      [],
+      false,
+    );
     const localVarPath = `/api/v1/benchmarks/progress`;
-    const { basePath, withCredentials } = this.configuration;
-    return this.executeRequest<unknown>(this.httpClient, 'get', `${basePath}${localVarPath}`, {
-      context: localVarHttpContext,
-      params: localVarQueryParameters.toHttpParams(),
-      responseType: responseType_,
-      ...(withCredentials ? { withCredentials } : {}),
-      headers: localVarHeaders,
-      observe: observe,
-      transferCache: localVarTransferCache,
-      reportProgress: reportProgress,
-    });
+
+    return this.executeRequest<unknown>(
+      this.httpClient,
+      'get',
+      `${this.configuration.basePath}${localVarPath}`,
+      {
+        context: options?.context ?? new HttpContext(),
+        params: localVarQueryParameters.toHttpParams(),
+        responseType: this.resolveResponseType(localVarHttpHeaderAcceptSelected),
+        withCredentials: this.configuration.withCredentials,
+        headers: localVarHeaders,
+        observe,
+        transferCache: options?.transferCache ?? true,
+        reportProgress,
+      },
+    );
   }
 }

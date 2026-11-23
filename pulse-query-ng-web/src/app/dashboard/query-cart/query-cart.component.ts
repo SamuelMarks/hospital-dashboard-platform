@@ -266,8 +266,8 @@ export class QueryCartComponent implements OnDestroy {
     this.dialog
       .open(ConfirmDialogComponent, {
         data: {
-          title: $localize`Clear Cart`,
-          message: $localize`Remove all saved queries?`,
+          title: $localize`:@@msg_clear_cart_c5a2fb:Clear Cart`,
+          message: $localize`:@@msg_remove_all_saved_queries_e47d61:Remove all saved queries?`,
           isDestructive: true,
         },
         restoreFocus: true,
@@ -299,9 +299,9 @@ export class QueryCartComponent implements OnDestroy {
     this.dialog
       .open(PromptDialogComponent, {
         data: {
-          title: $localize`Rename Query`,
+          title: $localize`:@@msg_rename_query_36fae1:Rename Query`,
           value: item.title,
-          label: $localize`Title`,
+          label: $localize`:@@msg_title_3dbb1c:Title`,
         },
         restoreFocus: true,
       })
@@ -322,13 +322,20 @@ export class QueryCartComponent implements OnDestroy {
     if (!dashboardId) return;
     this.provisioning.addToDashboard(item, dashboardId).subscribe({
       next: () => {
-        this.snackBar.open($localize`Added query: ${item.title}`, $localize`OK`, {
-          duration: 3000,
-        });
+        this.snackBar.open(
+          $localize`:@@msg_added_query_b5e816:Added query: ${item.title}`,
+          $localize`:@@msg_ok_66e67d:OK`,
+          {
+            duration: 3000,
+          },
+        );
         this.store.loadDashboard(dashboardId);
       },
       error: () =>
-        this.snackBar.open($localize`Failed to add query to dashboard`, $localize`Close`),
+        this.snackBar.open(
+          $localize`:@@msg_failed_to_add_query_to_7a2432:Failed to add query to dashboard`,
+          $localize`:@@msg_close_e8a138:Close`,
+        ),
     });
   }
 

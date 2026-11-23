@@ -5,22 +5,21 @@
 import { Service } from '@angular/core';
 import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
-
 import { BaseService } from '../api.base.service';
 
 /**
- * Injectable OpenAPI client service.
+ * Injectable OpenAPI client service for `DefaultService`.
  */
 @Service()
 export class DefaultService extends BaseService {
   /**
    * Root
-   * Health check endpoint for the API root.
+   * Health check endpoint for the API root.  Returns:     dict[str, str]: Welcome status message dictionary.
    * @endpoint get /
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the API response body.
    */
   public rootGet(
     observe?: 'body',
@@ -33,12 +32,12 @@ export class DefaultService extends BaseService {
   ): Observable<Record<string, string | null>>;
   /**
    * Root
-   * Health check endpoint for the API root.
+   * Health check endpoint for the API root.  Returns:     dict[str, str]: Welcome status message dictionary.
    * @endpoint get /
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the full Angular `HttpResponse`.
    */
   public rootGet(
     observe?: 'response',
@@ -51,12 +50,12 @@ export class DefaultService extends BaseService {
   ): Observable<HttpResponse<Record<string, string | null>>>;
   /**
    * Root
-   * Health check endpoint for the API root.
+   * Health check endpoint for the API root.  Returns:     dict[str, str]: Welcome status message dictionary.
    * @endpoint get /
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting Angular `HttpEvent` progress updates.
    */
   public rootGet(
     observe?: 'events',
@@ -69,7 +68,7 @@ export class DefaultService extends BaseService {
   ): Observable<HttpEvent<Record<string, string | null>>>;
   /**
    * Root
-   * Health check endpoint for the API root.
+   * Health check endpoint for the API root.  Returns:     dict[str, str]: Welcome status message dictionary.
    * @endpoint get /
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
@@ -77,7 +76,7 @@ export class DefaultService extends BaseService {
    * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
    * @param options.context Optional context request override.
    * @param options.transferCache Optional transferCache request override.
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the requested response payload, `HttpResponse`, or `HttpEvent`.
    */
   public rootGet(
     observe: 'body' | 'events' | 'response' = 'body',
@@ -88,43 +87,30 @@ export class DefaultService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    let localVarHeaders = this.defaultHeaders;
-
     const localVarHttpHeaderAcceptSelected: string | undefined =
       options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
-    if (localVarHttpHeaderAcceptSelected !== undefined) {
-      localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
-    }
-
-    const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
-
-    const localVarTransferCache: boolean = options?.transferCache ?? true;
-
-    let responseType_: 'text' | 'json' | 'blob' = 'json';
-    if (localVarHttpHeaderAcceptSelected) {
-      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
-        responseType_ = 'text';
-      } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
-        responseType_ = 'json';
-      } else {
-        responseType_ = 'blob';
-      }
-    }
-
+    let localVarHeaders = this.defaultHeaders;
+    localVarHeaders = this.setAcceptAndContentTypeHeaders(
+      localVarHeaders,
+      localVarHttpHeaderAcceptSelected,
+      [],
+      false,
+    );
     const localVarPath = `/`;
-    const { basePath, withCredentials } = this.configuration;
+
     return this.executeRequest<Record<string, string | null>>(
       this.httpClient,
       'get',
-      `${basePath}${localVarPath}`,
+      `${this.configuration.basePath}${localVarPath}`,
       {
-        context: localVarHttpContext,
-        responseType: responseType_,
-        ...(withCredentials ? { withCredentials } : {}),
+        context: options?.context ?? new HttpContext(),
+
+        responseType: this.resolveResponseType(localVarHttpHeaderAcceptSelected),
+        withCredentials: this.configuration.withCredentials,
         headers: localVarHeaders,
-        observe: observe,
-        transferCache: localVarTransferCache,
-        reportProgress: reportProgress,
+        observe,
+        transferCache: options?.transferCache ?? true,
+        reportProgress,
       },
     );
   }

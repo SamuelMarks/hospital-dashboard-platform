@@ -8,14 +8,12 @@ LLM candidate telemetry (`UNION ALL` across Chat, AI Arena, and Optimization Cop
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import UTC, datetime
 import logging
-from typing import Literal
+from typing import Literal, TYPE_CHECKING
 
 import duckdb
 from sqlalchemy import String, cast, literal, null, select, union_all
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.result import AppResult, Err, Ok
@@ -32,6 +30,10 @@ from app.models.feedback import ModelCandidate as ExperimentCandidate
 from app.models.optimization import OptimizationIteration, OptimizationSession
 from app.models.user import User
 from app.schemas.analytics import BedCapacityAlert, LlmOutputAnalyticsRow
+
+if TYPE_CHECKING:
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 

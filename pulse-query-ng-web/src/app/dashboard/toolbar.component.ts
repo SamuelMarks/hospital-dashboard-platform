@@ -210,16 +210,18 @@ export class ToolbarComponent {
 
   /** Map of preset hex colors to human-readable localized color names. */
   private readonly presetColorNames: Record<string, string> = {
-    '#1565c0': $localize`Ocean Blue`,
-    '#7b1fa2': $localize`Royal Purple`,
-    '#00796b': $localize`Forest Health`,
-    '#c62828': $localize`Crimson Red`,
-    '#ef6c00': $localize`Amber Urgent`,
+    '#1565c0': $localize`:@@msg_ocean_blue_48e213:Ocean Blue`,
+    '#7b1fa2': $localize`:@@msg_royal_purple_47b24f:Royal Purple`,
+    '#00796b': $localize`:@@msg_forest_health_baa3cb:Forest Health`,
+    '#c62828': $localize`:@@msg_crimson_red_a473cd:Crimson Red`,
+    '#ef6c00': $localize`:@@msg_amber_urgent_195f37:Amber Urgent`,
   };
 
   /** Computed localized aria-label for the dashboard refresh button. */
   readonly refreshAriaLabel = computed(() =>
-    this.store.isLoading() ? $localize`Refreshing Data` : $localize`Refresh Dashboard`,
+    this.store.isLoading()
+      ? $localize`:@@msg_refreshing_data_5ef13f:Refreshing Data`
+      : $localize`:@@msg_refresh_dashboard_03c8c3:Refresh Dashboard`,
   );
 
   /**
@@ -230,7 +232,7 @@ export class ToolbarComponent {
    */
   getColorAriaLabel(color: string): string {
     const label = this.presetColorNames[color.toLowerCase()] || color;
-    return $localize`Set theme color to ${label}`;
+    return $localize`:@@msg_set_theme_color_to_868187:Set theme color to ${label}`;
   }
 
   /** Signal indicating whether the current route is an active dashboard view. */
@@ -259,9 +261,13 @@ export class ToolbarComponent {
     } else {
       // Hint to user if they try to access cart from non-editor screens
       this.snackBar
-        .open($localize`Open a dashboard to place items from the cart.`, $localize`Go to Home`, {
-          duration: 4000,
-        })
+        .open(
+          $localize`:@@msg_open_a_dashboard_to_place_5b1aac:Open a dashboard to place items from the cart.`,
+          $localize`:@@msg_go_to_home_6c8a71:Go to Home`,
+          {
+            duration: 4000,
+          },
+        )
         .onAction()
         .subscribe(() => this.router.navigate(['/']));
     }
@@ -318,7 +324,7 @@ export class ToolbarComponent {
     this.dialog.open(ThemeColorPickerDialogComponent, {
       data: {
         dashboardId: currentDash?.id || '',
-        dashboardName: currentDash?.name || $localize`Dashboard`,
+        dashboardName: currentDash?.name || $localize`:@@msg_dashboard_c824c6:Dashboard`,
         currentColor: this.themeService.seedColor(),
       },
       width: '480px',
@@ -350,8 +356,8 @@ export class ToolbarComponent {
       },
       error: () => {
         this.snackBar.open(
-          $localize`Failed to export dashboard. Please try again.`,
-          $localize`Dismiss`,
+          $localize`:@@msg_failed_to_export_dashboard_please_72a138:Failed to export dashboard. Please try again.`,
+          $localize`:@@msg_dismiss_6d5174:Dismiss`,
           {
             duration: 4000,
           },

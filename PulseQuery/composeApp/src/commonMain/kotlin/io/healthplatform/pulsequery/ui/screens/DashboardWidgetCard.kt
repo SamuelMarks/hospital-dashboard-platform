@@ -44,11 +44,11 @@ import pulsequery.composeapp.generated.resources.move_down
 import pulsequery.composeapp.generated.resources.move_up
 import pulsequery.composeapp.generated.resources.processor_sql_no_model
 
-/** Widget card height expanded property. */
+/** Layout dimension constant specifying widget card height expanded. */
 private val WIDGET_CARD_HEIGHT_EXPANDED = 390.dp
-/** Widget card height standard property. */
+/** Layout dimension constant specifying widget card height standard. */
 private val WIDGET_CARD_HEIGHT_STANDARD = 330.dp
-/** Widget divider alpha property. */
+/** Compile-time constant defining widget divider alpha (`0.2f`). */
 private const val WIDGET_DIVIDER_ALPHA = 0.2f
 
 /**

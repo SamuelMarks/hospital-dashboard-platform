@@ -35,7 +35,7 @@ import kotlin.test.assertTrue
  */
 class UserManagementScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `UserManagementScreenTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
@@ -45,7 +45,7 @@ class UserManagementScreenTest : io.healthplatform.pulsequery.testing.BaseCompos
     /**
      * Executes setup mock engine.
      *
-     * @param success Success input.
+     * @param success Target success (`Boolean`) supplied to this operation.
      */
     private fun setupMockEngine(success: Boolean = true) {
         val usersJson = """

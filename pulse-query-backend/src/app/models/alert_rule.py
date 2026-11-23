@@ -12,7 +12,14 @@ from app.database.postgres import Base
 
 
 class AlertSeverity(enum.StrEnum):
-  """Severity classification for bed occupancy alerts."""
+  """
+  Severity classification for bed occupancy alerts.
+
+  Attributes:
+      INFO (str): Informational occupancy threshold notification.
+      WARNING (str): Elevated occupancy warning requiring proactive bed coordination.
+      CRITICAL (str): Critical capacity saturation alert requiring immediate escalation.
+  """
 
   INFO = "INFO"
   WARNING = "WARNING"

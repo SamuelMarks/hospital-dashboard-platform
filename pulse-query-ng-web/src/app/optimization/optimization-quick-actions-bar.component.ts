@@ -306,7 +306,7 @@ export class OptimizationQuickActionsBarComponent {
 
   /** Signal Form validating that `prompt` is non-empty. */
   readonly promptForm = form(this.prompt, (f) => {
-    required(f, { message: $localize`Prompt is required` });
+    required(f, { message: $localize`:@@msg_prompt_is_required_468cfb:Prompt is required` });
   });
 
   /**

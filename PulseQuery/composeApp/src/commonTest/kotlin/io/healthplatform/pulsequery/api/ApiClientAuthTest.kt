@@ -67,7 +67,7 @@ class ApiClientAuthTest {
             httpClientConfig = config,
             jsonBlock = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         ) {
-        /** Authentications property. */
+        /** Tracks authentications (`Map<String, Authentication>`) for `ApiClientAuthTest`. */
         override val authentications: Map<String, Authentication>
             get() = testAuths
 

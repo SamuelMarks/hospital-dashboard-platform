@@ -35,14 +35,14 @@ import kotlin.test.assertTrue
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class EditorViewModelTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `EditorViewModelTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `EditorViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -51,7 +51,7 @@ class EditorViewModelTest {
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
@@ -76,7 +76,7 @@ class EditorViewModelTest {
     @Test
     fun testUpdateSqlQueryAndStageToCart() = io.healthplatform.pulsequery.runAsyncTest {
         val cart = QueryCartRepository()
-        val vm = EditorViewModel(scope = this, queryCartRepository = cart)
+        val vm = EditorViewModel(scope = this, dependencies = AppContainer, queryCartRepository = cart)
 
         vm.updateSqlQuery("   ")
         assertEquals("   ", vm.state.value.sqlQuery)
@@ -117,7 +117,7 @@ class EditorViewModelTest {
         val client = createClient(engine)
         AppContainer.setHttpClientForTest(client)
 
-        val vmDefault = EditorViewModel(scope = this)
+        val vmDefault = EditorViewModel(scope = this, dependencies = AppContainer)
         // Blank query is ignored
         vmDefault.updateSqlQuery("   ")
         vmDefault.executeSql()
@@ -136,7 +136,7 @@ class EditorViewModelTest {
 
         // Explicit aiApi
         val explicitApi = AiApi(baseUrl = "http://localhost", httpClient = client)
-        val vmExplicit = EditorViewModel(scope = this, aiApi = explicitApi)
+        val vmExplicit = EditorViewModel(scope = this, dependencies = AppContainer, aiApi = explicitApi)
         vmExplicit.executeSql()
         awaitIdle()
         assertEquals(2, callCount)
@@ -150,7 +150,7 @@ class EditorViewModelTest {
             throw IllegalStateException("DuckDB syntax error")
         }
         val api1 = AiApi(baseUrl = "http://localhost", httpClient = createClient(engineWithMsg))
-        val vm1 = EditorViewModel(scope = this, aiApi = api1)
+        val vm1 = EditorViewModel(scope = this, dependencies = AppContainer, aiApi = api1)
         vm1.executeSql()
         awaitIdle()
         assertEquals(
@@ -163,7 +163,7 @@ class EditorViewModelTest {
             throw RuntimeException(null as String?)
         }
         val api2 = AiApi(baseUrl = "http://localhost", httpClient = createClient(engineNullMsg))
-        val vm2 = EditorViewModel(scope = this, aiApi = api2)
+        val vm2 = EditorViewModel(scope = this, dependencies = AppContainer, aiApi = api2)
         vm2.executeSql()
         awaitIdle()
         assertEquals(
@@ -200,7 +200,7 @@ class EditorViewModelTest {
         AppContainer.setHttpClientForTest(client)
 
         // Default APIs via AppContainer
-        val vmDefault = EditorViewModel(scope = this)
+        val vmDefault = EditorViewModel(scope = this, dependencies = AppContainer)
         val dashRes = vmDefault.loadAvailableDashboards()
         assertTrue(dashRes.isSuccess)
         assertEquals(1, dashRes.getOrThrow().size)
@@ -234,6 +234,7 @@ class EditorViewModelTest {
         val explicitTmplApi = io.healthplatform.pulsequery.api.apis.TemplatesApi(baseUrl = "http://localhost", httpClient = client)
         val vmExplicit = EditorViewModel(
             scope = this,
+            dependencies = AppContainer,
             dashboardsApi = explicitDashApi,
             templatesApi = explicitTmplApi
         )
@@ -265,6 +266,7 @@ class EditorViewModelTest {
         val failClient = createClient(failEngine)
         val vmFail = EditorViewModel(
             scope = this,
+            dependencies = AppContainer,
             dashboardsApi = io.healthplatform.pulsequery.api.apis.DashboardsApi(baseUrl = "http://localhost", httpClient = failClient),
             templatesApi = io.healthplatform.pulsequery.api.apis.TemplatesApi(baseUrl = "http://localhost", httpClient = failClient)
         )

@@ -3,6 +3,7 @@
  */
 package io.healthplatform.pulsequery.di
 
+import androidx.compose.runtime.staticCompositionLocalOf
 import io.healthplatform.pulsequery.api.apis.AdminApi
 import io.healthplatform.pulsequery.api.apis.AdminUsersApi
 import io.healthplatform.pulsequery.api.apis.AiApi
@@ -20,6 +21,7 @@ import io.healthplatform.pulsequery.api.apis.TemplatesApi
 import io.healthplatform.pulsequery.api.models.RefreshTokenRequest
 import io.healthplatform.pulsequery.api.models.UserResponse
 import io.healthplatform.pulsequery.core.error.PulseQueryError
+import io.healthplatform.pulsequery.core.result.flatMap
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
 import io.healthplatform.pulsequery.core.result.valueOrNull
 import io.healthplatform.pulsequery.database.DatabaseDriverFactory
@@ -41,17 +43,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Immutable snapshot of the active user authentication session.
+ * Immutable snapshot of the active user authentication session and latest storage persistence outcome.
  *
- *
- * @property accessToken Access token value.
- * @property refreshToken Refresh token value.
- * @property user User value.
+ * @property accessToken Active short-lived JWT Bearer access token, or `null` when signed out.
+ * @property refreshToken Active long-lived JWT refresh token, or `null` when signed out.
+ * @property user Authenticated clinical user profile, or `null` when signed out.
+ * @property lastStorageError Most recent persistence or decryption failure encountered during token synchronization, if any.
  */
 data class AuthSessionState(
     val accessToken: String? = null,
     val refreshToken: String? = null,
-    val user: UserResponse? = null
+    val user: UserResponse? = null,
+    val lastStorageError: Throwable? = null
 ) {
     /** True when a non-blank [accessToken] is present. */
     val isAuthenticated: Boolean
@@ -61,9 +64,8 @@ data class AuthSessionState(
 /**
  * Immutable snapshot of the active endpoint and authentication configuration.
  *
- *
- * @property baseUrl Base url value.
- * @property accessToken Access token value.
+ * @property baseUrl Canonical backend API base URL (e.g. `http://localhost:8000`).
+ * @property accessToken Active JWT Bearer token attached to outgoing requests, if authenticated.
  */
 data class PulseSessionConfig(
     val baseUrl: String,
@@ -84,79 +86,102 @@ fun interface SessionConfigProvider {
 }
 
 /**
- * Reactive session state manager encapsulating JWT token persistence and [AuthSessionState] updates.
+ * Reactive session state manager encapsulating JWT token persistence and [AuthSessionState] updates
+ * with explicit [Result] error propagation instead of silently dropping storage errors.
  */
 class AuthSessionManager {
-    /** Session state property. */
+    /** Backing mutable state flow holding the current [AuthSessionState]. */
     private val _sessionState = MutableStateFlow(AuthSessionState())
 
     /** Reactive [StateFlow] of the current [AuthSessionState]. */
     val sessionState: StateFlow<AuthSessionState> = _sessionState.asStateFlow()
 
     /**
-     * Updates the active access token and synchronizes with optional [storage].
+     * Updates the active access token and synchronizes with optional [storage], propagating any storage failure.
      *
-     * @param token New JWT access token or null to clear.
+     * @param token New JWT access token or `null` to clear.
      * @param storage Optional persistent [KeyValueStorage].
+     * @return [Result] containing [Unit] on success or the underlying storage [Throwable] on failure.
      */
-    fun updateAccessToken(token: String?, storage: KeyValueStorage?) {
-        _sessionState.update { it.copy(accessToken = token) }
-        if (token != null) {
-            storage?.saveResult(AppContainer.KEY_AUTH_TOKEN, token)
-        } else {
-            storage?.removeResult(AppContainer.KEY_AUTH_TOKEN)
+    fun updateAccessToken(token: String?, storage: KeyValueStorage?): Result<Unit> {
+        val persistResult = when {
+            storage == null -> Result.success(Unit)
+            token != null -> storage.saveResult(AppContainer.KEY_AUTH_TOKEN, token)
+            else -> storage.removeResult(AppContainer.KEY_AUTH_TOKEN)
         }
+        _sessionState.update {
+            it.copy(accessToken = token, lastStorageError = persistResult.exceptionOrNull())
+        }
+        return persistResult
     }
 
     /**
-     * Updates the active refresh token and synchronizes with optional [storage].
+     * Updates the active refresh token and synchronizes with optional [storage], propagating any storage failure.
      *
-     * @param token New JWT refresh token or null to clear.
+     * @param token New JWT refresh token or `null` to clear.
      * @param storage Optional persistent [KeyValueStorage].
+     * @return [Result] containing [Unit] on success or the underlying storage [Throwable] on failure.
      */
-    fun updateRefreshToken(token: String?, storage: KeyValueStorage?) {
-        _sessionState.update { it.copy(refreshToken = token) }
-        if (token != null) {
-            storage?.saveResult(AppContainer.KEY_REFRESH_TOKEN, token)
-        } else {
-            storage?.removeResult(AppContainer.KEY_REFRESH_TOKEN)
+    fun updateRefreshToken(token: String?, storage: KeyValueStorage?): Result<Unit> {
+        val persistResult = when {
+            storage == null -> Result.success(Unit)
+            token != null -> storage.saveResult(AppContainer.KEY_REFRESH_TOKEN, token)
+            else -> storage.removeResult(AppContainer.KEY_REFRESH_TOKEN)
         }
+        _sessionState.update {
+            it.copy(refreshToken = token, lastStorageError = persistResult.exceptionOrNull())
+        }
+        return persistResult
     }
 
     /**
      * Updates the active authenticated [UserResponse].
      *
-     * @param user Authenticated user profile or null.
+     * @param user Authenticated user profile or `null`.
      */
     fun updateUser(user: UserResponse?) {
         _sessionState.update { it.copy(user = user) }
     }
 
     /**
-     * Restores persisted tokens from [storage] when no active token is in memory.
+     * Restores persisted tokens from [storage] when no active token is in memory, propagating decryption failures.
      *
      * @param storage Persistent [KeyValueStorage] source.
+     * @return [Result] containing [Unit] when token lookup succeeded, or the first encountered read error.
      */
-    fun restoreFromStorage(storage: KeyValueStorage) {
-        if (_sessionState.value.accessToken == null) {
-            _sessionState.update {
-                it.copy(
-                    accessToken = storage.getResult(AppContainer.KEY_AUTH_TOKEN).valueOrNull(),
-                    refreshToken = storage.getResult(AppContainer.KEY_REFRESH_TOKEN).valueOrNull()
-                )
-            }
+    fun restoreFromStorage(storage: KeyValueStorage): Result<Unit> {
+        if (_sessionState.value.accessToken != null) {
+            return Result.success(Unit)
         }
+        val accessRes = storage.getResult(AppContainer.KEY_AUTH_TOKEN)
+        val refreshRes = storage.getResult(AppContainer.KEY_REFRESH_TOKEN)
+        val err = accessRes.exceptionOrNull() ?: refreshRes.exceptionOrNull()
+        _sessionState.update {
+            it.copy(
+                accessToken = accessRes.valueOrNull(),
+                refreshToken = refreshRes.valueOrNull(),
+                lastStorageError = err
+            )
+        }
+        return if (err != null) Result.failure(err) else Result.success(Unit)
     }
 
     /**
-     * Clears all in-memory and persisted session state.
+     * Clears all in-memory and persisted session state, propagating any storage deletion failure.
      *
      * @param storage Optional persistent [KeyValueStorage] to clear.
+     * @return [Result] containing [Unit] on clean wipe or the encountered storage error.
      */
-    fun clear(storage: KeyValueStorage?) {
-        storage?.removeResult(AppContainer.KEY_AUTH_TOKEN)
-        storage?.removeResult(AppContainer.KEY_REFRESH_TOKEN)
-        _sessionState.value = AuthSessionState()
+    fun clear(storage: KeyValueStorage?): Result<Unit> {
+        val clearResult = if (storage == null) {
+            Result.success(Unit)
+        } else {
+            storage.removeResult(AppContainer.KEY_AUTH_TOKEN).flatMap {
+                storage.removeResult(AppContainer.KEY_REFRESH_TOKEN)
+            }
+        }
+        _sessionState.value = AuthSessionState(lastStorageError = clearResult.exceptionOrNull())
+        return clearResult
     }
 }
 
@@ -220,84 +245,112 @@ interface AppDependencies {
 
     /** Repository monitoring backend health and reachability. */
     val networkHealthRepository: NetworkHealthRepository
+
+    /** Encrypted SQLDelight key-value store for persisted session tokens and exports. */
+    var keyValueStorage: KeyValueStorage?
+
+    /** Offline SQLite cache storage for widget query snapshots. */
+    var widgetCacheStorage: WidgetCacheStorage?
+
+    /** Repository managing staged SQL queries in the mobile query cart. */
+    val queryCartRepository: QueryCartRepository
+
+    /** Active JWT access token for authenticated requests, or null when logged out. */
+    var currentToken: String?
+
+    /** Active authenticated [UserResponse] profile, or null when logged out. */
+    var currentUser: UserResponse?
+
+    /** Active backend server base URL. */
+    var currentBaseUrl: String
 }
 
 /**
  * Immutable registry encapsulating all generated OpenAPI clients and network repositories
  * bound to a specific [baseUrl] and lazy [httpClientProvider].
  *
- *
- * @property baseUrl Base url value.
+ * @property baseUrl Target backend base URL for all API clients in this registry.
+ * @property httpClientProvider Lazy factory supplying the configured Ktor [HttpClient].
  */
 class ApiServiceRegistry(
     val baseUrl: String,
     private val httpClientProvider: () -> HttpClient
-) : AppDependencies {
+) {
     /** Active Ktor [HttpClient] instance resolved lazily on first network access. */
-    override val httpClient: HttpClient by lazy { httpClientProvider() }
+    val httpClient: HttpClient by lazy { httpClientProvider() }
 
-    /** Secondary constructor accepting an already-created [HttpClient] instance. */
+    /**
+     * Secondary constructor accepting an already-created [HttpClient] instance.
+     *
+     * @param baseUrl Target backend base URL.
+     * @param httpClient Pre-built Ktor [HttpClient] instance.
+     */
     constructor(baseUrl: String, httpClient: HttpClient) : this(
         baseUrl = baseUrl,
         httpClientProvider = { httpClient }
     )
+
     /** Client for authentication endpoints. */
-    override val authApi: AuthApi by lazy { AuthApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val authApi: AuthApi by lazy { AuthApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for dashboard layout and widget persistence endpoints. */
-    override val dashboardsApi: DashboardsApi by lazy { DashboardsApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val dashboardsApi: DashboardsApi by lazy { DashboardsApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for conversational AI chat and SQL generation endpoints. */
-    override val chatApi: ChatApi by lazy { ChatApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val chatApi: ChatApi by lazy { ChatApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for analytical report queries. */
-    override val analyticsApi: AnalyticsApi by lazy { AnalyticsApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val analyticsApi: AnalyticsApi by lazy { AnalyticsApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for LLM + JAX + MPAX hospital operations optimization endpoints. */
-    override val optimizationApi: OptimizationApi by lazy { OptimizationApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val optimizationApi: OptimizationApi by lazy { OptimizationApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for admin configuration endpoints. */
-    override val adminApi: AdminApi by lazy { AdminApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val adminApi: AdminApi by lazy { AdminApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for admin user management endpoints (listing, roles, active status). */
-    override val adminUsersApi: AdminUsersApi by lazy { AdminUsersApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val adminUsersApi: AdminUsersApi by lazy { AdminUsersApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for LLM model discovery and arena queries. */
-    override val aiApi: AiApi by lazy { AiApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val aiApi: AiApi by lazy { AiApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for analytical database catalog schemas. */
-    override val schemaApi: SchemaApi by lazy { SchemaApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val schemaApi: SchemaApi by lazy { SchemaApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for widget template marketplace endpoints. */
-    override val templatesApi: TemplatesApi by lazy { TemplatesApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val templatesApi: TemplatesApi by lazy { TemplatesApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for widget analytical query execution endpoints. */
-    override val executionApi: ExecutionApi by lazy { ExecutionApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val executionApi: ExecutionApi by lazy { ExecutionApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for system diagnostics and health endpoints. */
-    override val systemApi: SystemApi by lazy { SystemApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val systemApi: SystemApi by lazy { SystemApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for SQL and hospital optimization benchmark query endpoints. */
-    override val benchmarksApi: BenchmarksApi by lazy { BenchmarksApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val benchmarksApi: BenchmarksApi by lazy { BenchmarksApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** Client for hospital capacity alerting thresholds and alert rules endpoints. */
-    override val alertRulesApi: AlertRulesApi by lazy { AlertRulesApi(baseUrl = baseUrl, httpClient = httpClient) }
+    val alertRulesApi: AlertRulesApi by lazy { AlertRulesApi(baseUrl = baseUrl, httpClient = httpClient) }
 
     /** On-Device ML (ODML) LiteRT model hot-loading manager. */
-    override val liteRtModelManager: LiteRtModelManager by lazy { LiteRtModelManager() }
+    val liteRtModelManager: LiteRtModelManager by lazy { LiteRtModelManager() }
 
     /** Repository managing live WebSocket collaboration and collaborator presence. */
-    override val dashboardWebSocketRepository: DashboardWebSocketRepository by lazy {
+    val dashboardWebSocketRepository: DashboardWebSocketRepository by lazy {
         DashboardWebSocketRepository(httpClient = httpClient, baseUrlProvider = { baseUrl })
     }
 
     /** Repository managing live Server-Sent Events chat token streaming. */
-    override val chatStreamingRepository: ChatStreamingRepository by lazy {
-        ChatStreamingRepository(httpClient = httpClient, baseUrlProvider = { baseUrl })
+    val chatStreamingRepository: ChatStreamingRepository by lazy {
+        ChatStreamingRepository(
+            httpClient = httpClient,
+            baseUrlProvider = { baseUrl },
+            defaultTokenProvider = { AppContainer.currentToken }
+        )
     }
 
     /** Repository monitoring backend health and reachability. */
-    override val networkHealthRepository: NetworkHealthRepository by lazy {
+    val networkHealthRepository: NetworkHealthRepository by lazy {
         NetworkHealthRepository(systemApi = systemApi)
     }
 }
@@ -329,21 +382,21 @@ object AppContainer : AppDependencies, SessionConfigProvider {
     val sessionState: StateFlow<AuthSessionState>
         get() = sessionManager.sessionState
 
-    /** Key value storage property. */
+    /** Backing encrypted SQLDelight key-value store for persisted session tokens. */
     private var _keyValueStorage: KeyValueStorage? = null
 
-    /** Simple key-value storage backed by SQLDelight database. */
-    var keyValueStorage: KeyValueStorage?
+    /** Encrypted SQLDelight key-value storage for persisted session tokens and exports. */
+    override var keyValueStorage: KeyValueStorage?
         get() = _keyValueStorage
         set(value) {
             _keyValueStorage = value
             if (value != null) {
-                sessionManager.restoreFromStorage(value)
+                sessionManager.restoreFromStorage(value).let {}
             }
         }
 
     /** Cache storage for offline widget query snapshots. */
-    var widgetCacheStorage: WidgetCacheStorage? = null
+    override var widgetCacheStorage: WidgetCacheStorage? = null
 
     /**
      * Initializes the database, key-value storage, and widget cache storage
@@ -362,15 +415,15 @@ object AppContainer : AppDependencies, SessionConfigProvider {
     }
 
     /** Repository for staging ad-hoc clinical queries in mobile query cart. */
-    val queryCartRepository: QueryCartRepository = QueryCartRepository()
+    override val queryCartRepository: QueryCartRepository = QueryCartRepository()
 
     /**
      * Stores the current auth token across the session, persisting to [KeyValueStorage] if present.
      */
-    var currentToken: String?
+    override var currentToken: String?
         get() = sessionManager.sessionState.value.accessToken
         set(value) {
-            sessionManager.updateAccessToken(value, _keyValueStorage)
+            sessionManager.updateAccessToken(value, _keyValueStorage).let {}
         }
 
     /**
@@ -379,23 +432,30 @@ object AppContainer : AppDependencies, SessionConfigProvider {
     var refreshToken: String?
         get() = sessionManager.sessionState.value.refreshToken
         set(value) {
-            sessionManager.updateRefreshToken(value, _keyValueStorage)
+            sessionManager.updateRefreshToken(value, _keyValueStorage).let {}
         }
 
     /**
      * Stores the current authenticated user profile.
      */
-    var currentUser: UserResponse?
+    override var currentUser: UserResponse?
         get() = sessionManager.sessionState.value.user
         set(value) {
             sessionManager.updateUser(value)
         }
 
     /**
+     * Clears authentication state and persistent tokens, returning the storage cleanup [Result].
+     *
+     * @return [Result] containing [Unit] when storage wipe succeeds or the encountered error.
+     */
+    fun logoutResult(): Result<Unit> = sessionManager.clear(_keyValueStorage)
+
+    /**
      * Clears authentication state (logout) and clears persistent tokens.
      */
     fun logout() {
-        sessionManager.clear(_keyValueStorage)
+        logoutResult().let {}
     }
 
     /**
@@ -410,7 +470,7 @@ object AppContainer : AppDependencies, SessionConfigProvider {
         )
         return runResultPulseAsync {
             authApi.refreshAccessTokenApiV1AuthRefreshPost(
-                RefreshTokenRequest(refreshToken = ref)
+                refreshTokenRequest = RefreshTokenRequest(refreshToken = ref)
             ).map { body ->
                 currentToken = body.accessToken
                 body.refreshToken?.let { refreshToken = it }
@@ -439,7 +499,7 @@ object AppContainer : AppDependencies, SessionConfigProvider {
         )
     }
 
-    /** Registry flow property. */
+    /** Backing mutable state flow broadcasting updates for registry flow. */
     private val _registryFlow = MutableStateFlow(buildDefaultRegistry(getDefaultLocalHost()))
 
     /** Reactive [StateFlow] of the current immutable [ApiServiceRegistry]. */
@@ -449,7 +509,7 @@ object AppContainer : AppDependencies, SessionConfigProvider {
      * The base URL to use for API requests. Updating this atomically replaces [registryFlow]
      * with a fresh [ApiServiceRegistry] instance.
      */
-    var currentBaseUrl: String
+    override var currentBaseUrl: String
         get() = _registryFlow.value.baseUrl
         set(value) {
             _registryFlow.value = buildDefaultRegistry(value)
@@ -460,7 +520,7 @@ object AppContainer : AppDependencies, SessionConfigProvider {
      */
     fun resetForTest() {
         _registryFlow.value.dashboardWebSocketRepository.disconnect()
-        sessionManager.clear(null)
+        sessionManager.clear(null).let {}
         _keyValueStorage = null
         widgetCacheStorage = null
         queryCartRepository.clearCart()
@@ -552,3 +612,9 @@ object AppContainer : AppDependencies, SessionConfigProvider {
     override val networkHealthRepository: NetworkHealthRepository
         get() = _registryFlow.value.networkHealthRepository
 }
+
+/**
+ * Compose [androidx.compose.runtime.CompositionLocal] supplying the active [AppDependencies] graph
+ * to screen composables and ViewModels without hardcoding singleton lookups.
+ */
+val LocalAppDependencies = staticCompositionLocalOf<AppDependencies> { AppContainer }

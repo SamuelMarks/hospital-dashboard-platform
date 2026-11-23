@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
+import io.healthplatform.pulsequery.api.models.SqlWidgetConfig
 import io.healthplatform.pulsequery.core.model.ProcessorId
 import io.healthplatform.pulsequery.core.model.ProcessorSelectionOption
 import io.healthplatform.pulsequery.createUnconfinedMockEngine
@@ -59,7 +60,7 @@ import kotlin.test.assertTrue
  */
 class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
-    /** Sample templates property. */
+    /** Canned JSON payload fixture representing sample templates. */
     private val sampleTemplates = """
         [
           {
@@ -83,7 +84,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
         ]
     """.trimIndent()
 
-    /** Sample widget response property. */
+    /** Canned JSON payload fixture representing sample widget response. */
     private val sampleWidgetResponse = """
         {
           "id": "wid-123",
@@ -95,7 +96,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
         }
     """.trimIndent()
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `WizardScreenSemanticsTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
@@ -104,7 +105,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
             when {
                 request.url.encodedPath.contains("system/health") -> {
                     respond(
-                        content = """{"overall_status":"healthy","timestamp":"2026-09-14T12:00:00Z","postgres":{"status":"connected"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":1,"has_templates":true,"missing_file":false},"llm":{"providers_count":1,"mock_mode":false,"models":[]},"warnings":[]}""",
+                        content = """{"overall_status":"healthy","timestamp":"2026-09-14T12:00:00Z","postgres":{"status":"connected"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"datasets":{"has_default_data":true,"fallback_generated":false},"templates":{"templates_loaded":1,"has_templates":true,"missing_file":false},"llm":{"providers_count":1,"mock_mode":false,"models":[]},"warnings":[]}""",
                         status = HttpStatusCode.OK,
                         headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                     )
@@ -134,7 +135,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
         AppContainer.setHttpClientForTest(client)
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `WizardScreenSemanticsTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -146,7 +147,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
     fun testWizardScreenFlowFromMarketplaceToCreation() = runComposeUiTest {
         var completed = false
         var backed = false
-        val vm = WizardViewModel(dashboardId = "dash-1", scope = CoroutineScope(Dispatchers.Unconfined))
+        val vm = WizardViewModel(dashboardId = "dash-1", scope = CoroutineScope(Dispatchers.Unconfined), dependencies = AppContainer)
 
         setContent {
             MaterialTheme {
@@ -191,7 +192,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun testWizardScreenBackFromConfiguration() = runComposeUiTest {
-        val vm = WizardViewModel(dashboardId = "dash-1", scope = CoroutineScope(Dispatchers.Unconfined))
+        val vm = WizardViewModel(dashboardId = "dash-1", scope = CoroutineScope(Dispatchers.Unconfined), dependencies = AppContainer)
         setContent {
             MaterialTheme {
                 WizardScreen(
@@ -226,7 +227,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
     fun testWizardScreenFiltersParameterEditsAndCustomWidgetFlow() = runComposeUiTest {
         var completed = false
         var backed = false
-        val vm = WizardViewModel(dashboardId = "dash-1", scope = CoroutineScope(Dispatchers.Unconfined))
+        val vm = WizardViewModel(dashboardId = "dash-1", scope = CoroutineScope(Dispatchers.Unconfined), dependencies = AppContainer)
 
         setContent {
             MaterialTheme {
@@ -310,7 +311,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
             respond("Error", HttpStatusCode.InternalServerError)
         }
         AppContainer.setHttpClientForTest(HttpClient(failEngine))
-        val vm = WizardViewModel(dashboardId = "dash-1", scope = CoroutineScope(Dispatchers.Unconfined))
+        val vm = WizardViewModel(dashboardId = "dash-1", scope = CoroutineScope(Dispatchers.Unconfined), dependencies = AppContainer)
 
         setContent {
             MaterialTheme {
@@ -327,8 +328,8 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
     fun testWizardStandaloneContentDefaultCallbacks() = runComposeUiTest {
         setContent {
             MaterialTheme {
-                val dummyVm = WizardViewModel(dashboardId = "d-1", scope = CoroutineScope(Dispatchers.Unconfined))
-                androidx.compose.foundation.layout.Column {
+                val dummyVm = WizardViewModel(dashboardId = "d-1", scope = CoroutineScope(Dispatchers.Unconfined), dependencies = AppContainer)
+                androidx.compose.foundation.layout.Box {
                     io.healthplatform.pulsequery.ui.screens.wizard.WizardStateBody(
                         state = WizardState.Loading,
                         paddingValues = androidx.compose.foundation.layout.PaddingValues(),
@@ -349,7 +350,7 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
                                 title = "T1",
                                 type = "SQL",
                                 visualization = "table",
-                                config = kotlinx.serialization.json.JsonObject(emptyMap())
+                                config = SqlWidgetConfig()
                             )
                         ),
                         paddingValues = androidx.compose.foundation.layout.PaddingValues(),
@@ -398,15 +399,16 @@ class WizardScreenSemanticsTest : io.healthplatform.pulsequery.testing.BaseCompo
             }
         }
         waitForIdle()
+        assertTrue(onAllNodesWithText("Title err").fetchSemanticsNodes().isNotEmpty())
     }
 
     /** Verifies wizard screen pure helpers. */
     @Test
     fun testWizardScreenPureHelpers() {
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val provided = WizardViewModel(dashboardId = "d-1", scope = scope)
-        assertSame(provided, resolveWizardViewModel("d-1", provided, scope))
-        val created = resolveWizardViewModel("d-1", null, scope)
+        val provided = WizardViewModel(dashboardId = "d-1", scope = scope, dependencies = AppContainer)
+        assertSame(provided, resolveWizardViewModel("d-1", provided, scope, AppContainer))
+        val created = resolveWizardViewModel("d-1", null, scope, AppContainer)
         assertTrue(created !== provided)
 
         var backToTemplatesCount = 0

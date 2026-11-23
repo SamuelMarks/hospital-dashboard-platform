@@ -36,7 +36,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class WearCensusScreenTest : BaseComposeTest() {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `WearCensusScreenTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()

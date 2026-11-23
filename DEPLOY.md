@@ -6,7 +6,7 @@ This repository contains the configuration and source code for the Stanford Heal
 
 Ensure `libscript` is cloned locally (default: `~/repos/libscript` on POSIX or `%USERPROFILE%\repos\libscript` on Windows), `.env` and `.env.secrets` (copied from `.env.secrets.tpl`) are configured at the repository root, and you are authenticated to your chosen cloud provider when deploying remotely:
 
-- **Default Cloud Provider (`$DEFAULT_CLOUD_PROVIDER`)**: `$CLOUD_CLI_LOGIN_HINT`
+- **Configured Default Cloud Provider (`DEFAULT_CLOUD_PROVIDER` in `.env`)**: Run the CLI login command specified by `CLOUD_CLI_LOGIN_HINT` in `.env`
 - **AWS**: `aws configure`
 - **GCP**: `gcloud auth login`
 
@@ -244,24 +244,24 @@ test.cmd --live-cloud
 
 ### Reference: Environment Variables (`.env`)
 
-| Variable             | Source / Default                   | Description                                                  |
-| -------------------- | ---------------------------------- | ------------------------------------------------------------ |
-| `SERVICE_USER`       | `.env`                             | Service account user owning application & data files.        |
-| `VM_SIZE`            | `.env` (`Standard_D8s_v7`)         | Cloud VM instance size (`Standard_D8s_v7` by default).       |
-| `DATA_MOUNT_DIR`     | `.env` (`/mnt/data`)               | Persistent 100 GB data directory path on the host.           |
-| `DUCKDB_PATH`        | `.env`                             | Path to the DuckDB analytical database file on `/mnt/data`.  |
-| `POSTGRES_DATA_DIR`  | `.env` (`/mnt/data/postgres`)      | Persistent PostgreSQL cluster data directory on `/mnt/data`. |
-| `PGDATA`             | `.env` (`/mnt/data/postgres`)      | PostgreSQL `PGDATA` path pointing to `/mnt/data/postgres`.   |
-| `VALKEY_DATA_DIR`    | `.env` (`/mnt/data/valkey`)        | Persistent Valkey data directory on `/mnt/data`.             |
-| `REDIS_DATA_DIR`     | `.env` (`/mnt/data/valkey`)        | Persistent Redis-compatible data directory on `/mnt/data`.   |
-| `LIBSCRIPT_ROOT_DIR` | `$HOME/repos/libscript`            | Path to the Libscript root repository.                       |
-| `LIBSCRIPT_CLI`      | `$LIBSCRIPT_ROOT_DIR/libscript.sh` | Path to Libscript executable wrapper.                        |
-| `CLOUD_PROVIDER`     | `.env` (`$DEFAULT_CLOUD_PROVIDER`) | Active cloud provider (`$SUPPORTED_CLOUD_PROVIDERS`).        |
-| `PROVIDER`           | _(alias for `CLOUD_PROVIDER`)_     | Fallback provider variable if `CLOUD_PROVIDER` unset.        |
-| `NODE_NAME`          | `.env`                             | Compute instance / VM name.                                  |
-| `RG_NAME`            | `.env`                             | Resource group, VPC, or project name.                        |
-| `LOCATION`           | `.env` (`$DEFAULT_CLOUD_LOCATION`) | Target cloud region or zone.                                 |
-| `REMOTE_DEST`        | `.env`                             | Target remote destination directory.                         |
+| Variable             | Source / Default                   | Description                                                         |
+| -------------------- | ---------------------------------- | ------------------------------------------------------------------- |
+| `SERVICE_USER`       | `.env`                             | Service account user owning application & data files.               |
+| `VM_SIZE`            | `.env` (`Standard_D8s_v7`)         | Cloud VM instance size (`Standard_D8s_v7` by default).              |
+| `DATA_MOUNT_DIR`     | `.env` (`/mnt/data`)               | Persistent 100 GB data directory path on the host.                  |
+| `DUCKDB_PATH`        | `.env`                             | Path to the DuckDB analytical database file on `/mnt/data`.         |
+| `POSTGRES_DATA_DIR`  | `.env` (`/mnt/data/postgres`)      | Persistent PostgreSQL cluster data directory on `/mnt/data`.        |
+| `PGDATA`             | `.env` (`/mnt/data/postgres`)      | PostgreSQL `PGDATA` path pointing to `/mnt/data/postgres`.          |
+| `VALKEY_DATA_DIR`    | `.env` (`/mnt/data/valkey`)        | Persistent Valkey data directory on `/mnt/data`.                    |
+| `REDIS_DATA_DIR`     | `.env` (`/mnt/data/valkey`)        | Persistent Redis-compatible data directory on `/mnt/data`.          |
+| `LIBSCRIPT_ROOT_DIR` | `$HOME/repos/libscript`            | Path to the Libscript root repository.                              |
+| `LIBSCRIPT_CLI`      | `$LIBSCRIPT_ROOT_DIR/libscript.sh` | Path to Libscript executable wrapper.                               |
+| `CLOUD_PROVIDER`     | `.env` (`DEFAULT_CLOUD_PROVIDER`)  | Active cloud provider (from `SUPPORTED_CLOUD_PROVIDERS` in `.env`). |
+| `PROVIDER`           | _(alias for `CLOUD_PROVIDER`)_     | Fallback provider variable if `CLOUD_PROVIDER` unset.               |
+| `NODE_NAME`          | `.env`                             | Compute instance / VM name.                                         |
+| `RG_NAME`            | `.env`                             | Resource group, VPC, or project name.                               |
+| `LOCATION`           | `.env` (`DEFAULT_CLOUD_LOCATION`)  | Target cloud region or zone (defaults to `DEFAULT_CLOUD_LOCATION`). |
+| `REMOTE_DEST`        | `.env`                             | Target remote destination directory.                                |
 
 ### Reference: Exit Codes
 
@@ -276,6 +276,6 @@ test.cmd --live-cloud
 
 Once deployed, the platform exposes real-time diagnostic and administrative endpoints:
 
-- `GET /api/v1/system/health`: Verifies DuckDB (`hospital_data`, `Synthetic_hospital_data_transfers`) and PostgreSQL (`templates`) are populated and returns HTTP 200 if healthy or HTTP 503 if empty/critical.
-- `GET /api/v1/system/diagnostics`: Full system diagnostics with copyable remediation commands and environment checks.
-- `POST /api/v1/system/reingest`: Triggers immediate re-indexing of clinical CSV files into DuckDB tables.
+- `GET /api/v1/system/health`: Public readiness probe (`?strict=true` by default); verifies DuckDB (`hospital_data`, `Synthetic_hospital_data_transfers`) and PostgreSQL (`templates`) are populated and returns HTTP 200 if healthy or HTTP 503 if empty, degraded, or critical.
+- `GET /api/v1/system/diagnostics`: Requires `Bearer` authentication; returns full system diagnostics with copyable remediation commands and environment checks.
+- `POST /api/v1/system/reingest`: Requires administrator privileges (`is_admin=True`); triggers immediate re-indexing of clinical CSV files into DuckDB tables.

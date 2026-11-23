@@ -16,74 +16,20 @@
       </div>
     }
 
-    @if (mode() === 'line' && processedData().length > 0) {
-      <svg
-        class="line-svg"
-        data-testid="viz-line-svg"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <polyline
-          fill="none"
-          [attr.stroke]="getPalette(0)"
-          stroke-width="2"
-          vector-effect="non-scaling-stroke"
-          [attr.points]="linePolylinePoints()"
-        ></polyline>
-      </svg>
+    @if (mode() === 'line') {
+      <viz-trend-line-renderer
+        [items]="processedData()"
+        [polylinePoints]="linePolylinePoints()"
+        [positiveColor]="getPalette(0)"
+        [negativeColor]="getPalette(-1)"
+      ></viz-trend-line-renderer>
+    } @else {
+      <viz-bar-stack-renderer
+        [items]="processedData()"
+        [positiveColor]="getPalette(0)"
+        [negativeColor]="getPalette(-1)"
+      ></viz-bar-stack-renderer>
     }
-
-    <div class="bars-container">
-      @for (item of processedData(); track $index) {
-        <div class="col-wrapper" tabindex="0" [attr.aria-label]="item.label + ': ' + item.value">
-          @if (mode() === 'line') {
-            <div
-              class="line-point"
-              data-testid="viz-line-point"
-              [style.bottom]="item.pointBottomNum + '%'"
-              [style.background-color]="item.isNegative ? getPalette(-1) : getPalette(0)"
-            ></div>
-            <span class="bar-value-badge" [style.bottom]="item.topPct">{{ item.value }}</span>
-            <div class="tooltip" [style.bottom]="item.isNegative ? '-25px' : '100%'">
-              <strong>{{ item.label }}</strong
-              >: {{ item.value }}
-            </div>
-          } @else if (item.isStacked && item.segments) {
-            @for (seg of item.segments; track $index) {
-              <div
-                class="bar-segment"
-                [style.background-color]="seg.color"
-                [style.height]="seg.heightPct"
-                [style.bottom]="seg.bottomPct"
-              ></div>
-            }
-            <span class="bar-value-badge" [style.bottom]="item.topPct">{{ item.value }}</span>
-            <div class="tooltip">
-              <strong>{{ item.label }}</strong>
-              @for (seg of item.segments; track $index) {
-                <div>{{ seg.label }}: {{ seg.value }}</div>
-              }
-            </div>
-          } @else {
-            <!-- Single Bar: Uses CSS Vars or JS Palette -->
-            <div
-              class="bar"
-              [style.background-color]="item.isNegative ? getPalette(-1) : getPalette(0)"
-              [style.height]="item.heightPct"
-              [style.bottom]="item.bottomPct"
-            ></div>
-            <span class="bar-value-badge" [style.bottom]="item.topPct">{{ item.value }}</span>
-            <div class="tooltip" [style.bottom]="item.isNegative ? '-25px' : '100%'">
-              <strong>{{ item.label }}</strong
-              >: {{ item.value }}
-            </div>
-          }
-        </div>
-      } @empty {
-        <div i18n class="viz-empty-state">No Data</div>
-      }
-    </div>
   </div>
 
   <div class="x-axis">
@@ -93,7 +39,26 @@
   </div>
 
   @if (processedData().length > 0) {
-    <table class="sr-only-table" data-testid="viz-chart-a11y-table">
+    <button
+      type="button"
+      class="a11y-table-toggle"
+      data-testid="btn-toggle-data-table"
+      [attr.aria-expanded]="showDataTable()"
+      aria-controls="viz-chart-data-table"
+      (click)="toggleDataTable()"
+    >
+      @if (showDataTable()) {
+        <span i18n="@@a11yHideDataTable">Hide Data Table</span>
+      } @else {
+        <span i18n="@@a11yShowDataTable">Show Data Table</span>
+      }
+    </button>
+    <table
+      id="viz-chart-data-table"
+      [class.sr-only-table]="!showDataTable()"
+      [class.visible-data-table]="showDataTable()"
+      data-testid="viz-chart-a11y-table"
+    >
       <caption i18n>
         Chart data summary
       </caption>

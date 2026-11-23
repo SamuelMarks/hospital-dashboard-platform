@@ -13,7 +13,6 @@ import uuid
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.unit_of_work import TransactionalSessionProtocol, UnitOfWork, transactional_session
 from app.models.alert_rule import AlertRule
@@ -33,6 +32,10 @@ from app.services.llm.any_llm_adapter import (
 from app.services.llm.arena_dispatcher import ArenaDispatcher
 from app.services.llm.openai_adapter import OpenAiAdapter
 from scripts.run_benchmark import InMemoryExperimentSession
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class RecordingTransactionalSession(TransactionalSessionProtocol):

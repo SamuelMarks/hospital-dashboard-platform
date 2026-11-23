@@ -8,17 +8,16 @@ DuckDB connections using pure `AppResult` error boundaries without exception-stu
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Generator
 import contextlib
 import logging
 import os
 import queue
 import threading
 import time
-from typing import ParamSpec, TypeVar
+from typing import ParamSpec, TypeVar, TYPE_CHECKING
 
 import duckdb
-import duckdb.sqltypes as sqltypes
+from duckdb import sqltypes
 
 from app.core.config import settings
 from app.core.diagnostics import (
@@ -39,6 +38,9 @@ from app.database.duckdb_sql_guard import (
   DuckDBReadableConnectionProtocol,
   DuckDBUdfConnectionProtocol,
 )
+
+if TYPE_CHECKING:
+  from collections.abc import Callable, Generator
 
 logger = logging.getLogger(__name__)
 

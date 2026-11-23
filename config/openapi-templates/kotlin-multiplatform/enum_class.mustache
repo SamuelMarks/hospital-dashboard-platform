@@ -1,0 +1,49 @@
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/**
+ * {{#description}}{{{.}}}{{/description}}{{^description}}Enumerated OpenAPI values for [{{classname}}].{{/description}}
+ *
+ * @property value Wire string representation of [{{classname}}].
+ */
+@Serializable
+enum class {{classname}}(/** Wire string representation of [{{classname}}]. */ val value: {{{dataType}}}) {
+{{#allowableValues}}{{#enumVars}}
+    /** Serialized [{{classname}}] constant for `{{{value}}}`. */
+    @SerialName(value = {{#lambda.doublequote}}{{{value}}}{{/lambda.doublequote}})
+    {{#name}}{{^isEmpty}}{{&name}}{{/isEmpty}}{{#isEmpty}}_{{/isEmpty}}{{/name}}({{{value}}}){{^-last}},{{/-last}}{{#-last}};{{/-last}}
+{{/enumVars}}{{/allowableValues}}
+
+    /**
+     * Returns the wire string representation of this [{{classname}}].
+     *
+     * @return Wire value string defined in the OpenAPI schema.
+     */
+    override fun toString(): kotlin.String = value{{^isString}}.toString(){{/isString}}
+
+    /**
+     * Companion encoding and case-insensitive decoding helpers for [{{classname}}].
+     */
+    companion object {
+        /**
+         * Converts [data] to its wire string representation, or `null` when [data] is `null`.
+         *
+         * @param data Optional [{{classname}}] instance to encode.
+         * @return Wire string or `null`.
+         */
+        fun encode(data: {{classname}}?): kotlin.String? = data?.toString()
+
+        /**
+         * Parses [data] into a matching [{{classname}}] constant, or `null` if unrecognized.
+         *
+         * @param data Raw wire string representation.
+         * @return Matching [{{classname}}] entry or `null`.
+         */
+        fun decode(data: kotlin.String?): {{classname}}? = data?.let { raw ->
+            val normalizedData = raw.lowercase()
+            entries.firstOrNull { entry ->
+                raw == entry.toString() || normalizedData == entry.toString().lowercase()
+            }
+        }
+    }
+}

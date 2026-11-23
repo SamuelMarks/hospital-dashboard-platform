@@ -80,7 +80,7 @@ class MacroCoTStrategy(PromptStrategy):
     )
 
   def build_messages(
-    self, user_query: str, schema_context: str, additional_context: str | None = None
+    self, user_query: str, schema_context: str, _additional_context: str | None = None
   ) -> list[dict[str, str]]:
     """
     Constructs the Chain-of-Thought prompt payload.
@@ -88,7 +88,7 @@ class MacroCoTStrategy(PromptStrategy):
     Args:
         user_query: The user's natural language request.
         schema_context: The DDL definitions of the database.
-        additional_context: Optional extra info (unused in this strategy but required by signature compatibility).
+        _additional_context: Optional extra info (unused in this strategy).
 
     Returns:
         List[Dict[str, str]]: The formatted messages for the LLM.

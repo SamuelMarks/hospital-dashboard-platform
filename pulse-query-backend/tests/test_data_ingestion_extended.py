@@ -317,7 +317,7 @@ def test_ingest_all_csvs_creates_compatibility_alias_views(tmp_path: Path, monke
 
   data_ingestion.DataIngestionService.ingest_all_csvs()
   check_conn = duckdb.connect(db_path)
-  tables = [r[0].lower() for r in check_conn.execute("SHOW TABLES").fetchall()]
+  tables = [str(r[0]).lower() for r in check_conn.execute("SHOW TABLES").fetchall()]
   assert "synthetic_hospital_data" in tables
   alias_rows = check_conn.execute("SELECT Clinical_Service, Entry_Point FROM synthetic_hospital_data").fetchall()
   assert alias_rows == [("Cardio", "ER")]
@@ -350,7 +350,7 @@ def test_ingest_all_csvs_creates_reverse_compatibility_alias_views(
 
   data_ingestion.DataIngestionService.ingest_all_csvs()
   check_conn = duckdb.connect(db_path)
-  tables = [r[0].lower() for r in check_conn.execute("SHOW TABLES").fetchall()]
+  tables = [str(r[0]).lower() for r in check_conn.execute("SHOW TABLES").fetchall()]
   assert "hospital_data" in tables
   alias_rows = check_conn.execute("SELECT Clinical_Service, Entry_Point FROM hospital_data").fetchall()
   assert alias_rows == [("Cardio", "ER")]

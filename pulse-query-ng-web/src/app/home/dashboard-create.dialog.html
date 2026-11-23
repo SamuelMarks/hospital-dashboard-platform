@@ -22,8 +22,7 @@
       <mat-label i18n>Dashboard Name</mat-label>
       <input
         matInput
-        [value]="formModel().name"
-        (input)="onNameInput($event)"
+        [formField]="createForm.name"
         cdkFocusInitial
         i18n-placeholder
         placeholder="e.g. Q3 Overview"

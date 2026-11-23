@@ -107,8 +107,7 @@
             "runnerConfig": "vitest.config.ts",
             "isolate": true,
             "setupFiles": ["src/test-utils/vitest-setup-entry.ts"],
-            "coverage": true,
-            "coverageExclude": ["src/test-utils/**"]
+            "coverage": true
           }
         },
         "lint": {

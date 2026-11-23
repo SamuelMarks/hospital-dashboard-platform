@@ -2,7 +2,7 @@
  * @fileoverview Two-dimensional matrix heatmap visualization component for temporal and categorical intensity data.
  */
 
-import { Component, input, computed } from '@angular/core';
+import { Component, input, computed, signal } from '@angular/core';
 import { TableDataSet } from '../viz-table/viz-table.component';
 import { ChartConfig } from '../viz-chart/viz-chart.component';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -99,6 +99,14 @@ export class VizHeatmapComponent {
   /** Optional axis mapping configuration (`xKey` for X-axis bucket, `yKey` for intensity metric). */
   readonly config = input<ChartConfig | undefined>();
 
+  /** Whether the accessible tabular matrix summary is expanded visibly. */
+  readonly showDataTable = signal<boolean>(false);
+
+  /** Toggles visibility of the accessible tabular matrix summary. */
+  toggleDataTable(): void {
+    this.showDataTable.update((open) => !open);
+  }
+
   /**
    * Computed 2D matrix representation containing sorted X/Y axis headers, a coordinate-to-value lookup map, and min/max bounds.
    */
@@ -163,6 +171,6 @@ export class VizHeatmapComponent {
    */
   getCellTooltip(m: HeatmapMatrix, x: string, y: string): string {
     const val = m.dataMap.get(`${x}:${y}`) || 0;
-    return $localize`${y} @ Hour ${x}\: ${val}`;
+    return $localize`:@@msg_text_ff9adc:${y} @ Hour ${x}\: ${val}`;
   }
 }

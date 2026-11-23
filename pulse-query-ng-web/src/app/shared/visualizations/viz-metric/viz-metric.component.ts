@@ -294,15 +294,15 @@ export class VizMetricComponent {
 
   /** Localized accessible summary label for the KPI metric card region. */
   readonly metricAriaLabel: Signal<string> = computed(() => {
-    const label = this.displayLabel() || $localize`Metric`;
+    const label = this.displayLabel() || $localize`:@@msg_metric_b2342d:Metric`;
     const val = this.displayValue();
     const cls = this.alertClass();
     if (cls === 'val-critical') {
-      return $localize`${label}\: ${val} (Critical)`;
+      return $localize`:@@msg_text_cb7219:${label}\: ${val} (Critical)`;
     }
     if (cls === 'val-warn') {
-      return $localize`${label}\: ${val} (Warning)`;
+      return $localize`:@@msg_text_5a5d08:${label}\: ${val} (Warning)`;
     }
-    return $localize`${label}\: ${val}`;
+    return $localize`:@@msg_text_44760b:${label}\: ${val}`;
   });
 }

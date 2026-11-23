@@ -2,113 +2,47 @@
  * @fileoverview Canonical visualization type normalization and SQL-to-visualization
  * applicability validation engine (`viz-compatibility.utils.ts`).
  *
- * Enforces structural compatibility between SQL query result schemas/domains
- * (`columns`, `data` rows, numeric vs. categorical types, and value ranges)
- * and dashboard visualization representations (`table`, `metric`, `scalar`,
- * `bar_chart`, `line_chart`, `pie_chart`, `heatmap`, `markdown`).
+ * Composes focused per-chart validators (`viz-bar-line.validator.ts`, `viz-pie.validator.ts`,
+ * `viz-heatmap.validator.ts`, `viz-scalar.validator.ts`) to enforce structural compatibility
+ * between SQL query result schemas and dashboard visualizations.
  */
 
+import { toFiniteNumber } from './viz-axis-inference.utils';
+import { validateBarCompatibility, validateLineCompatibility } from './viz-bar-line.validator';
 import {
-  AxisInferenceConfig,
-  inferChartAxisKeys,
-  inferPieSliceKeys,
-  toFiniteNumber,
-} from './viz-axis-inference.utils';
+  CanonicalVisualizationType,
+  NormalizedVisualizationType,
+  SQL_APPLICABLE_VISUALIZATIONS,
+  VisualizationCompatibilityResult,
+  VisualizationCompatibilityWarning,
+  VizIncompatibilityCode,
+  VizValidationConfig,
+  VizWarningCode,
+} from './viz-compatibility.types';
+import { validateHeatmapCompatibility } from './viz-heatmap.validator';
+import { validatePieCompatibility } from './viz-pie.validator';
+import { validateMetricCompatibility, validateScalarCompatibility } from './viz-scalar.validator';
 import { TableDataSet } from './viz-table/viz-table.component';
 
-export { toFiniteNumber };
-
-/**
- * Canonical visualization identifiers supported across the web and mobile clients.
- */
-export type CanonicalVisualizationType =
-  'table' | 'metric' | 'scalar' | 'bar_chart' | 'line_chart' | 'pie_chart' | 'heatmap' | 'markdown';
-
-/**
- * Normalized visualization identifier including `'unknown'` for unrecognized legacy strings.
- */
-export type NormalizedVisualizationType = CanonicalVisualizationType | 'unknown';
-
-/**
- * Machine-readable error codes describing why a SQL query or dataset is incompatible
- * with a target visualization representation.
- */
-export type VizIncompatibilityCode =
-  | 'EMPTY_SQL_QUERY'
-  | 'SINGLE_SCALAR_SQL_FOR_MULTI_AXIS_VIZ'
-  | 'INCOMPATIBLE_TOO_FEW_COLUMNS'
-  | 'INCOMPATIBLE_MISSING_AXIS_COLUMN'
-  | 'INCOMPATIBLE_NON_NUMERIC_VALUES'
-  | 'INCOMPATIBLE_NON_NUMERIC_Y_AXIS'
-  | 'INCOMPATIBLE_NEGATIVE_VALUES_FOR_PIE'
-  | 'INCOMPATIBLE_ZERO_TOTAL_FOR_PIE'
-  | 'INCOMPATIBLE_SINGLE_ROW_FOR_LINE'
-  | 'INCOMPATIBLE_HEATMAP_DIMENSIONS'
-  | 'INCOMPATIBLE_NON_NUMERIC_SCALAR'
-  | 'INCOMPATIBLE_SQL_FOR_MARKDOWN'
-  | 'UNKNOWN_VISUALIZATION_TYPE';
-
-/**
- * Machine-readable non-blocking usability warning codes for SQL-to-visualization pairings.
- */
-export type VizWarningCode =
-  | 'WARNING_HIGH_CARDINALITY_PIE'
-  | 'WARNING_MULTI_ROW_TRUNCATED_TO_SCALAR'
-  | 'WARNING_MULTI_ROW_TRUNCATED_TO_METRIC'
-  | 'WARNING_NON_NUMERIC_THRESHOLD_METRIC';
-
-/**
- * Non-blocking usability warning emitted when a visualization is renderable
- * but may truncate or crowd the underlying SQL dataset.
- */
-export interface VisualizationCompatibilityWarning {
-  /** Machine-readable warning code. */
-  code: VizWarningCode;
-  /** Localized human-readable warning message. */
-  message: string;
-}
-
-/**
- * Optional configuration inspected during visualization compatibility validation.
- */
-export interface VizValidationConfig extends AxisInferenceConfig {
-  /** Optional numeric alert thresholds configured on metric or table widgets. */
-  thresholds?: {
-    warning?: number;
-    critical?: number;
-  };
-}
-
-/**
- * Structured result returned by `validateVisualizationCompatibility` and `validateSqlQueryForVisualization`.
- */
-export interface VisualizationCompatibilityResult {
-  /** Whether the dataset or SQL query can be validly represented by the target visualization. */
-  compatible: boolean;
-  /** Canonical normalized visualization type. */
-  normalizedViz: NormalizedVisualizationType;
-  /** Machine-readable incompatibility reason code when `compatible` is `false`. */
-  code?: VizIncompatibilityCode;
-  /** Localized explanation of why the visualization is not applicable when `compatible` is `false`. */
-  reason?: string;
-  /** Ordered list of alternative visualizations that are applicable to the dataset. */
-  suggestedVisualizations: CanonicalVisualizationType[];
-  /** Non-blocking usability warnings when `compatible` is `true`. */
-  warnings: VisualizationCompatibilityWarning[];
-}
-
-/**
- * Ordered list of all SQL-applicable canonical visualization types.
- */
-export const SQL_APPLICABLE_VISUALIZATIONS: readonly CanonicalVisualizationType[] = [
-  'table',
-  'metric',
-  'scalar',
-  'bar_chart',
-  'line_chart',
-  'pie_chart',
-  'heatmap',
-];
+export {
+  SQL_APPLICABLE_VISUALIZATIONS,
+  toFiniteNumber,
+  validateBarCompatibility,
+  validateHeatmapCompatibility,
+  validateLineCompatibility,
+  validateMetricCompatibility,
+  validatePieCompatibility,
+  validateScalarCompatibility,
+};
+export type {
+  CanonicalVisualizationType,
+  NormalizedVisualizationType,
+  VisualizationCompatibilityResult,
+  VisualizationCompatibilityWarning,
+  VizIncompatibilityCode,
+  VizValidationConfig,
+  VizWarningCode,
+};
 
 /**
  * Normalizes a raw visualization wire string and optional widget source type
@@ -162,9 +96,6 @@ export function normalizeVisualizationType(
  * Performs a static structural pre-check of a raw SQL query string against a target visualization
  * prior to or independent of query execution.
  *
- * Detects empty SQL queries and single-scalar aggregate projections (`SELECT COUNT(*) FROM ...`
- * with a single expression and no `GROUP BY`) paired with multi-axis visualizations.
- *
  * @param sql - Raw SQL query string.
  * @param rawViz - Target visualization identifier.
  * @returns Structured `VisualizationCompatibilityResult`.
@@ -179,7 +110,7 @@ export function validateSqlQueryForVisualization(
       compatible: false,
       normalizedViz,
       code: 'UNKNOWN_VISUALIZATION_TYPE',
-      reason: $localize`Unsupported visualization type "${String(rawViz)}".`,
+      reason: $localize`:@@msg_unsupported_visualization_type_179af3:Unsupported visualization type "${String(rawViz)}".`,
       suggestedVisualizations: ['table'],
       warnings: [],
     };
@@ -189,7 +120,7 @@ export function validateSqlQueryForVisualization(
       compatible: false,
       normalizedViz,
       code: 'INCOMPATIBLE_SQL_FOR_MARKDOWN',
-      reason: $localize`Markdown visualization is only applicable to static text widgets, not SQL queries.`,
+      reason: $localize`:@@msg_markdown_visualization_is_only_applicable_4fb038:Markdown visualization is only applicable to static text widgets, not SQL queries.`,
       suggestedVisualizations: ['table', 'metric'],
       warnings: [],
     };
@@ -201,7 +132,7 @@ export function validateSqlQueryForVisualization(
       compatible: false,
       normalizedViz,
       code: 'EMPTY_SQL_QUERY',
-      reason: $localize`SQL query cannot be empty.`,
+      reason: $localize`:@@msg_sql_query_cannot_be_empty_9263b4:SQL query cannot be empty.`,
       suggestedVisualizations: ['table'],
       warnings: [],
     };
@@ -218,7 +149,7 @@ export function validateSqlQueryForVisualization(
       compatible: false,
       normalizedViz,
       code: 'SINGLE_SCALAR_SQL_FOR_MULTI_AXIS_VIZ',
-      reason: $localize`This SQL query returns a single scalar aggregate with 1 column and no GROUP BY clause, which is not applicable to ${formatVizLabel(normalizedViz)}.`,
+      reason: $localize`:@@msg_this_sql_query_returns_a_d81467:This SQL query returns a single scalar aggregate with 1 column and no GROUP BY clause, which is not applicable to ${formatVizLabel(normalizedViz)}.`,
       suggestedVisualizations: ['metric', 'scalar', 'table'],
       warnings: [],
     };
@@ -252,7 +183,6 @@ function isSingleScalarAggregateSql(sql: string): boolean {
   if (projection === '*' || projection.endsWith('.*')) {
     return false;
   }
-  // Strip parenthesized function arguments to check for top-level projection commas
   const withoutParens = projection.replace(/\([^()]*\)/g, '');
   if (withoutParens.includes(',')) {
     return false;
@@ -269,21 +199,21 @@ function isSingleScalarAggregateSql(sql: string): boolean {
 export function formatVizLabel(viz: CanonicalVisualizationType): string {
   switch (viz) {
     case 'pie_chart':
-      return $localize`Pie Chart`;
+      return $localize`:@@msg_pie_chart_265bda:Pie Chart`;
     case 'bar_chart':
-      return $localize`Bar Chart`;
+      return $localize`:@@msg_bar_chart_828394:Bar Chart`;
     case 'line_chart':
-      return $localize`Line Chart`;
+      return $localize`:@@msg_line_chart_d2c362:Line Chart`;
     case 'heatmap':
-      return $localize`Heatmap`;
+      return $localize`:@@msg_heatmap_fe1e49:Heatmap`;
     case 'scalar':
-      return $localize`Scalar Gauge`;
+      return $localize`:@@msg_scalar_gauge_14cc9b:Scalar Gauge`;
     case 'metric':
-      return $localize`Metric Card`;
+      return $localize`:@@msg_metric_card_f0dfa2:Metric Card`;
     case 'markdown':
-      return $localize`Markdown`;
+      return $localize`:@@msg_markdown_cd9b7b:Markdown`;
     case 'table':
-      return $localize`Table`;
+      return $localize`:@@msg_table_0f7ffb:Table`;
   }
 }
 
@@ -295,7 +225,7 @@ export function formatVizLabel(viz: CanonicalVisualizationType): string {
  * @param dataSet - Executed tabular dataset (`columns` and `data` rows).
  * @param config - Optional chart/metric configuration (`xKey`, `yKey`, `thresholds`).
  * @param widgetType - Optional widget source type (`'SQL'`, `'HTTP'`, `'TEXT'`, `'TEMPLATE'`).
- * @returns Structured `VisualizationCompatibilityResult` with compatibility status, reason, suggestions, and warnings.
+ * @returns Structured `VisualizationCompatibilityResult`.
  */
 export function validateVisualizationCompatibility(
   rawViz: string | null | undefined,
@@ -310,7 +240,7 @@ export function validateVisualizationCompatibility(
       compatible: false,
       normalizedViz,
       code: 'UNKNOWN_VISUALIZATION_TYPE',
-      reason: $localize`Unsupported visualization type "${String(rawViz)}".`,
+      reason: $localize`:@@msg_unsupported_visualization_type_179af3:Unsupported visualization type "${String(rawViz)}".`,
       suggestedVisualizations: ['table'],
       warnings: [],
     };
@@ -331,7 +261,7 @@ export function validateVisualizationCompatibility(
       compatible: false,
       normalizedViz,
       code: 'INCOMPATIBLE_SQL_FOR_MARKDOWN',
-      reason: $localize`Markdown visualization is not applicable to SQL query results.`,
+      reason: $localize`:@@msg_markdown_visualization_is_not_applicable_8af667:Markdown visualization is not applicable to SQL query results.`,
       suggestedVisualizations: ['table', 'metric'],
       warnings: [],
     };
@@ -349,7 +279,6 @@ export function validateVisualizationCompatibility(
     };
   }
 
-  // Validate explicit axis column overrides when columns are known
   if (
     normalizedViz === 'pie_chart' ||
     normalizedViz === 'bar_chart' ||
@@ -361,7 +290,7 @@ export function validateVisualizationCompatibility(
         compatible: false,
         normalizedViz,
         code: 'INCOMPATIBLE_MISSING_AXIS_COLUMN',
-        reason: $localize`Configured X-axis/label column "${config.xKey}" is not present in the SQL query result columns (${cols.join(', ')}).`,
+        reason: $localize`:@@msg_configured_x_axis_label_column_9c4b75:Configured X-axis/label column "${config.xKey}" is not present in the SQL query result columns (${cols.join(', ')}).`,
         suggestedVisualizations: ['table'],
         warnings: [],
       };
@@ -371,7 +300,7 @@ export function validateVisualizationCompatibility(
         compatible: false,
         normalizedViz,
         code: 'INCOMPATIBLE_MISSING_AXIS_COLUMN',
-        reason: $localize`Configured Y-axis/value column "${config.yKey}" is not present in the SQL query result columns (${cols.join(', ')}).`,
+        reason: $localize`:@@msg_configured_y_axis_value_column_6e12aa:Configured Y-axis/value column "${config.yKey}" is not present in the SQL query result columns (${cols.join(', ')}).`,
         suggestedVisualizations: ['table'],
         warnings: [],
       };
@@ -399,377 +328,6 @@ export function validateVisualizationCompatibility(
         warnings: [],
       };
   }
-}
-
-/**
- * Validates dataset applicability for `pie_chart` (requires >= 2 columns, numeric values,
- * non-negative numbers, and total > 0).
- *
- * @param cols - Dataset column names.
- * @param rows - Dataset row records.
- * @param config - Optional axis mapping configuration.
- * @returns Compatibility result for `pie_chart`.
- */
-function validatePieCompatibility(
-  cols: readonly string[],
-  rows: readonly Record<string, unknown>[],
-  config?: VizValidationConfig | null,
-): VisualizationCompatibilityResult {
-  if (cols.length < 2) {
-    return {
-      compatible: false,
-      normalizedViz: 'pie_chart',
-      code: 'INCOMPATIBLE_TOO_FEW_COLUMNS',
-      reason: $localize`Pie Chart requires at least 2 columns (a category label column and a numeric size column), but the SQL query returned ${cols.length} column.`,
-      suggestedVisualizations: ['metric', 'scalar', 'table'],
-      warnings: [],
-    };
-  }
-
-  const firstRow = rows[0];
-  if (!firstRow) {
-    return {
-      compatible: true,
-      normalizedViz: 'pie_chart',
-      suggestedVisualizations: ['pie_chart', 'table'],
-      warnings: [],
-    };
-  }
-
-  const { valueKey } = inferPieSliceKeys(cols, firstRow, config ?? undefined);
-  const numericValues: number[] = [];
-  for (const row of rows) {
-    const num = toFiniteNumber(row[valueKey]);
-    if (num !== null) {
-      numericValues.push(num);
-    }
-  }
-
-  if (numericValues.length === 0) {
-    return {
-      compatible: false,
-      normalizedViz: 'pie_chart',
-      code: 'INCOMPATIBLE_NON_NUMERIC_VALUES',
-      reason: $localize`Pie Chart requires numeric slice values, but column "${valueKey}" contains only non-numeric values.`,
-      suggestedVisualizations: ['table'],
-      warnings: [],
-    };
-  }
-
-  if (numericValues.some((v) => v < 0)) {
-    return {
-      compatible: false,
-      normalizedViz: 'pie_chart',
-      code: 'INCOMPATIBLE_NEGATIVE_VALUES_FOR_PIE',
-      reason: $localize`Pie Chart cannot represent negative values found in column "${valueKey}". Use a Bar Chart or Table for signed metrics.`,
-      suggestedVisualizations: ['bar_chart', 'table'],
-      warnings: [],
-    };
-  }
-
-  const total = numericValues.reduce((acc, v) => acc + v, 0);
-  if (total <= 0) {
-    return {
-      compatible: false,
-      normalizedViz: 'pie_chart',
-      code: 'INCOMPATIBLE_ZERO_TOTAL_FOR_PIE',
-      reason: $localize`Pie Chart requires a positive total sum across slices, but column "${valueKey}" sums to 0.`,
-      suggestedVisualizations: ['table', 'bar_chart'],
-      warnings: [],
-    };
-  }
-
-  const warnings: VisualizationCompatibilityWarning[] = [];
-  if (rows.length > 25) {
-    warnings.push({
-      code: 'WARNING_HIGH_CARDINALITY_PIE',
-      message: $localize`Query returned ${rows.length} rows; Pie Charts are hardest to read above 25 slices. Consider a Bar Chart, Table, or SQL LIMIT.`,
-    });
-  }
-
-  return {
-    compatible: true,
-    normalizedViz: 'pie_chart',
-    suggestedVisualizations: ['pie_chart', 'bar_chart', 'table'],
-    warnings,
-  };
-}
-
-/**
- * Validates dataset applicability for `bar_chart` (requires >= 2 columns and a numeric Y-axis column).
- *
- * @param cols - Dataset column names.
- * @param rows - Dataset row records.
- * @param config - Optional axis mapping configuration.
- * @returns Compatibility result for `bar_chart`.
- */
-function validateBarCompatibility(
-  cols: readonly string[],
-  rows: readonly Record<string, unknown>[],
-  config?: VizValidationConfig | null,
-): VisualizationCompatibilityResult {
-  if (cols.length < 2) {
-    return {
-      compatible: false,
-      normalizedViz: 'bar_chart',
-      code: 'INCOMPATIBLE_TOO_FEW_COLUMNS',
-      reason: $localize`Bar Chart requires at least 2 columns (an X-axis category column and a numeric Y-axis column), but the SQL query returned ${cols.length} column.`,
-      suggestedVisualizations: ['metric', 'scalar', 'table'],
-      warnings: [],
-    };
-  }
-
-  const firstRow = rows[0];
-  if (!firstRow) {
-    return {
-      compatible: true,
-      normalizedViz: 'bar_chart',
-      suggestedVisualizations: ['bar_chart', 'table'],
-      warnings: [],
-    };
-  }
-
-  const { y } = inferChartAxisKeys(cols, firstRow, config ?? undefined);
-  const hasNumericY = rows.some((r) => toFiniteNumber(r[y]) !== null);
-  if (!hasNumericY) {
-    return {
-      compatible: false,
-      normalizedViz: 'bar_chart',
-      code: 'INCOMPATIBLE_NON_NUMERIC_Y_AXIS',
-      reason: $localize`Bar Chart requires a numeric Y-axis column, but column "${y}" contains only non-numeric text values.`,
-      suggestedVisualizations: ['table'],
-      warnings: [],
-    };
-  }
-
-  return {
-    compatible: true,
-    normalizedViz: 'bar_chart',
-    suggestedVisualizations: ['bar_chart', 'line_chart', 'table'],
-    warnings: [],
-  };
-}
-
-/**
- * Validates dataset applicability for `line_chart` (requires >= 2 columns, a numeric Y-axis column,
- * and >= 2 rows to plot a trend line).
- *
- * @param cols - Dataset column names.
- * @param rows - Dataset row records.
- * @param config - Optional axis mapping configuration.
- * @returns Compatibility result for `line_chart`.
- */
-function validateLineCompatibility(
-  cols: readonly string[],
-  rows: readonly Record<string, unknown>[],
-  config?: VizValidationConfig | null,
-): VisualizationCompatibilityResult {
-  if (cols.length < 2) {
-    return {
-      compatible: false,
-      normalizedViz: 'line_chart',
-      code: 'INCOMPATIBLE_TOO_FEW_COLUMNS',
-      reason: $localize`Line Chart requires at least 2 columns (an X-axis sequence column and a numeric Y-axis column), but the SQL query returned ${cols.length} column.`,
-      suggestedVisualizations: ['metric', 'scalar', 'table'],
-      warnings: [],
-    };
-  }
-
-  const firstRow = rows[0];
-  if (!firstRow) {
-    return {
-      compatible: true,
-      normalizedViz: 'line_chart',
-      suggestedVisualizations: ['line_chart', 'table'],
-      warnings: [],
-    };
-  }
-
-  const { y } = inferChartAxisKeys(cols, firstRow, config ?? undefined);
-  const hasNumericY = rows.some((r) => toFiniteNumber(r[y]) !== null);
-  if (!hasNumericY) {
-    return {
-      compatible: false,
-      normalizedViz: 'line_chart',
-      code: 'INCOMPATIBLE_NON_NUMERIC_Y_AXIS',
-      reason: $localize`Line Chart requires a numeric Y-axis column, but column "${y}" contains only non-numeric text values.`,
-      suggestedVisualizations: ['table'],
-      warnings: [],
-    };
-  }
-
-  if (rows.length < 2) {
-    return {
-      compatible: false,
-      normalizedViz: 'line_chart',
-      code: 'INCOMPATIBLE_SINGLE_ROW_FOR_LINE',
-      reason: $localize`Line Chart requires at least 2 data rows to plot a trend, but the SQL query returned only 1 row.`,
-      suggestedVisualizations: ['metric', 'scalar', 'bar_chart', 'table'],
-      warnings: [],
-    };
-  }
-
-  return {
-    compatible: true,
-    normalizedViz: 'line_chart',
-    suggestedVisualizations: ['line_chart', 'bar_chart', 'table'],
-    warnings: [],
-  };
-}
-
-/**
- * Validates dataset applicability for `heatmap` (requires >= 3 columns: Y category, X category,
- * and a numeric intensity column).
- *
- * @param cols - Dataset column names.
- * @param rows - Dataset row records.
- * @param config - Optional axis mapping configuration.
- * @returns Compatibility result for `heatmap`.
- */
-function validateHeatmapCompatibility(
-  cols: readonly string[],
-  rows: readonly Record<string, unknown>[],
-  config?: VizValidationConfig | null,
-): VisualizationCompatibilityResult {
-  if (cols.length < 3) {
-    const fallbackSuggestions: CanonicalVisualizationType[] =
-      cols.length === 2 ? ['bar_chart', 'pie_chart', 'table'] : ['metric', 'scalar', 'table'];
-    return {
-      compatible: false,
-      normalizedViz: 'heatmap',
-      code: 'INCOMPATIBLE_HEATMAP_DIMENSIONS',
-      reason: $localize`Heatmap requires at least 3 columns (Y-axis category, X-axis bucket, and numeric intensity), but the SQL query returned ${cols.length} column(s).`,
-      suggestedVisualizations: fallbackSuggestions,
-      warnings: [],
-    };
-  }
-
-  if (rows.length === 0) {
-    return {
-      compatible: true,
-      normalizedViz: 'heatmap',
-      suggestedVisualizations: ['heatmap', 'table'],
-      warnings: [],
-    };
-  }
-
-  const valKey =
-    (config?.yKey && cols.includes(config.yKey) ? config.yKey : undefined) ||
-    cols.find((c) => c.toLowerCase() === 'net_bottleneck') ||
-    String(cols.length > 3 ? cols[cols.length - 1] : cols[2]);
-
-  const hasNumericIntensity = rows.some((r) => toFiniteNumber(r[valKey]) !== null);
-  if (!hasNumericIntensity) {
-    return {
-      compatible: false,
-      normalizedViz: 'heatmap',
-      code: 'INCOMPATIBLE_NON_NUMERIC_VALUES',
-      reason: $localize`Heatmap requires numeric intensity values, but column "${valKey}" contains only non-numeric text values.`,
-      suggestedVisualizations: ['table'],
-      warnings: [],
-    };
-  }
-
-  return {
-    compatible: true,
-    normalizedViz: 'heatmap',
-    suggestedVisualizations: ['heatmap', 'table'],
-    warnings: [],
-  };
-}
-
-/**
- * Validates dataset applicability for `scalar` (requires at least one numeric column in row 0).
- *
- * @param cols - Dataset column names.
- * @param rows - Dataset row records.
- * @returns Compatibility result for `scalar`.
- */
-function validateScalarCompatibility(
-  cols: readonly string[],
-  rows: readonly Record<string, unknown>[],
-): VisualizationCompatibilityResult {
-  const firstRow = rows[0];
-  if (!firstRow) {
-    return {
-      compatible: true,
-      normalizedViz: 'scalar',
-      suggestedVisualizations: ['scalar', 'table'],
-      warnings: [],
-    };
-  }
-
-  const hasNumericCell = Object.keys(firstRow).some((k) => toFiniteNumber(firstRow[k]) !== null);
-  if (!hasNumericCell) {
-    return {
-      compatible: false,
-      normalizedViz: 'scalar',
-      code: 'INCOMPATIBLE_NON_NUMERIC_SCALAR',
-      reason: $localize`Scalar Gauge requires a numeric value in the query result, but the returned columns (${cols.join(', ')}) contain only non-numeric text.`,
-      suggestedVisualizations: ['table'],
-      warnings: [],
-    };
-  }
-
-  const warnings: VisualizationCompatibilityWarning[] = [];
-  if (rows.length > 1 || cols.length > 2) {
-    warnings.push({
-      code: 'WARNING_MULTI_ROW_TRUNCATED_TO_SCALAR',
-      message: $localize`Query returned ${rows.length} row(s) and ${cols.length} column(s); Scalar Gauge displays only the first numeric metric from row 1.`,
-    });
-  }
-
-  return {
-    compatible: true,
-    normalizedViz: 'scalar',
-    suggestedVisualizations: ['scalar', 'metric', 'table'],
-    warnings,
-  };
-}
-
-/**
- * Validates dataset applicability for `metric` (KPI card).
- *
- * @param cols - Dataset column names.
- * @param rows - Dataset row records.
- * @param config - Optional metric threshold configuration.
- * @returns Compatibility result for `metric`.
- */
-function validateMetricCompatibility(
-  cols: readonly string[],
-  rows: readonly Record<string, unknown>[],
-  config?: VizValidationConfig | null,
-): VisualizationCompatibilityResult {
-  const warnings: VisualizationCompatibilityWarning[] = [];
-  const firstRow = rows[0];
-
-  if (firstRow) {
-    const primaryKey = String(cols[0]);
-    const primaryVal = firstRow[primaryKey];
-    const hasThresholds =
-      config?.thresholds &&
-      (config.thresholds.warning !== undefined || config.thresholds.critical !== undefined);
-    if (hasThresholds && toFiniteNumber(primaryVal) === null) {
-      warnings.push({
-        code: 'WARNING_NON_NUMERIC_THRESHOLD_METRIC',
-        message: $localize`Warning/critical thresholds are configured, but primary column "${primaryKey}" is non-numeric.`,
-      });
-    }
-  }
-
-  if (rows.length > 1) {
-    warnings.push({
-      code: 'WARNING_MULTI_ROW_TRUNCATED_TO_METRIC',
-      message: $localize`Query returned ${rows.length} rows; Metric Card displays only the first row.`,
-    });
-  }
-
-  return {
-    compatible: true,
-    normalizedViz: 'metric',
-    suggestedVisualizations: ['metric', 'table'],
-    warnings,
-  };
 }
 
 /**

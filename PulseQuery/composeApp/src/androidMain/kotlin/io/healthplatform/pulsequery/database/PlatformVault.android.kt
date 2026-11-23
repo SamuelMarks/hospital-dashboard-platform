@@ -1,6 +1,6 @@
 /**
  * Android implementation of [PlatformVaultProvider] backed by Android Keystore (`AndroidKeyStore`)
- * AES-256-GCM hardware/TEE keys with JCA `AES/GCM/NoPadding` fallback for JVM unit tests.
+ * `AES-256-GCM` hardware/TEE keys with JCA `AES/GCM/NoPadding` fallback for Robolectric unit tests.
  */
 package io.healthplatform.pulsequery.database
 
@@ -18,29 +18,28 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/** Android keystore provider property. */
+/** JCA provider name for the hardware-backed Android Keystore system. */
 private const val ANDROID_KEYSTORE_PROVIDER = "AndroidKeyStore"
-/** Keystore key alias property. */
+
+/** Alias identifying the PulseQuery 256-bit AES-GCM master key inside Android Keystore. */
 private const val KEYSTORE_KEY_ALIAS = "io.healthplatform.pulsequery.master_aes256"
-/** Aes gcm transformation property. */
+
+/** Standard JCA cipher transformation for unpadded Galois/Counter Mode AES. */
 private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
-/** Gcm iv bytes property. */
-private const val GCM_IV_BYTES = 12
-/** Gcm tag bits property. */
+
+/** Authentication tag length in bits (`128`) for Android Keystore AES-GCM operations. */
 private const val GCM_TAG_BITS = 128
-/** Master key bytes property. */
-private const val MASTER_KEY_BYTES = 32
-/** Android gcm prefix property. */
+
+/** Versioned envelope prefix distinguishing Android Keystore AES-GCM ciphertexts. */
 private const val ANDROID_GCM_PREFIX = "agcm:v1:"
 
 /**
- * Loads an existing AES-256-GCM [SecretKey] from [keyStore] or generates a new one via [generatorFactory].
+ * Loads an existing AES-256-GCM [SecretKey] from [keyStore] or generates a new key via [generatorFactory].
  *
  * @param keyStore Loaded Android [KeyStore] instance.
- * @param generatorFactory Supplies an initialized or configurable [KeyGenerator].
+ * @param keyPassword Optional entry password passed to [KeyStore.getKey] (`null` for Android Keystore).
+ * @param generatorFactory Supplies a newly generated [SecretKey] when the alias does not yet exist.
  * @return Resolved Android Keystore [SecretKey].
- *
- * @param keyPassword Key password input.
  */
 internal fun resolveOrGenerateKeystoreKey(
     keyStore: KeyStore,
@@ -64,15 +63,15 @@ internal fun buildAndroidKeystoreAesSpec(alias: String = KEYSTORE_KEY_ALIAS): Ke
     )
         .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
         .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-        .setKeySize(MASTER_KEY_BYTES * 8)
+        .setKeySize(AES_256_KEY_BYTES * 8)
         .build()
 
 /**
- * Initializes [keyGen] using [spec] when supported by the provider, falling back to 256-bit key size.
+ * Initializes [keyGen] using [spec] when supported by the active JCA provider, falling back to a 256-bit key size.
  *
  * @param keyGen Target AES [KeyGenerator].
  * @param spec Hardware [KeyGenParameterSpec].
- * @param specInitializer Strategy invoking `KeyGenerator.init`.
+ * @param specInitializer Strategy invoking [KeyGenerator.init] with [spec].
  * @return Generated [SecretKey].
  */
 internal fun initAesKeyGenerator(
@@ -81,7 +80,7 @@ internal fun initAesKeyGenerator(
     specInitializer: (KeyGenerator, KeyGenParameterSpec) -> Unit = { kg, s -> kg.init(s) }
 ): SecretKey {
     runCatchingPulse { specInitializer(keyGen, spec) }
-        .fold(onSuccess = {}, onFailure = { keyGen.init(MASTER_KEY_BYTES * 8) })
+        .fold(onSuccess = {}, onFailure = { keyGen.init(AES_256_KEY_BYTES * 8) })
     return keyGen.generateKey()
 }
 
@@ -106,26 +105,28 @@ internal fun defaultAndroidKeystoreLoader(
 }
 
 /**
- * Android cryptographic vault backed by Android Keystore AES-256-GCM keys.
+ * Android cryptographic vault backed by Android Keystore AES-256-GCM keys and [SecureRandom] CSPRNG.
  *
  * @property keystoreKeyLoader Loads or generates the hardware-backed [SecretKey].
  */
 class AndroidPlatformVault(
     private val keystoreKeyLoader: () -> SecretKey = { defaultAndroidKeystoreLoader() }
 ) : PlatformVaultProvider {
-    /** Secure random property. */
+    /** OS CSPRNG instance used for IV generation when running against software `SecretKeySpec` in Robolectric. */
     private val secureRandom = SecureRandom()
-    /** Fallback master key property. */
+
+    /** Lazily generated 256-bit CSPRNG master key used for SQLCipher database passphrase derivation. */
     private val fallbackMasterKey: ByteArray by lazy {
-        ByteArray(MASTER_KEY_BYTES).also { secureRandom.nextBytes(it) }
+        ByteArray(AES_256_KEY_BYTES).also { secureRandom.nextBytes(it) }
     }
-    /** Fallback secret key property. */
+
+    /** Software AES-256 [SecretKey] used in JVM Robolectric environments lacking `AndroidKeyStore`. */
     private val fallbackSecretKey: SecretKey by lazy {
         SecretKeySpec(fallbackMasterKey, "AES")
     }
 
     /**
-     * Retrieves or generates the 256-bit master key used for SQLCipher database encryption.
+     * Retrieves or generates the 256-bit CSPRNG master key used for SQLCipher database encryption.
      *
      * @return [Result] containing 32-byte key material.
      */
@@ -133,10 +134,10 @@ class AndroidPlatformVault(
         runCatchingPulse { fallbackMasterKey.copyOf() }
 
     /**
-     * Encrypts [plaintext] bound to [contextKey] AAD using AES-256-GCM.
+     * Encrypts [plaintext] bound to [contextKey] `AAD` using `AES-256-GCM`.
      *
-     * @param contextKey Logical key/domain context bound into GCM AAD.
-     * @param plaintext Sensitive string payload.
+     * @param contextKey Logical key/domain context bound into GCM `AAD`.
+     * @param plaintext Sensitive UTF-8 string payload.
      * @return [Result] containing authenticated ciphertext string.
      */
     override fun encryptValueResult(contextKey: String, plaintext: String): Result<String> =
@@ -158,9 +159,9 @@ class AndroidPlatformVault(
         }
 
     /**
-     * Verifies and decrypts [ciphertext] bound to [contextKey] AAD using AES-256-GCM.
+     * Verifies and decrypts [ciphertext] bound to [contextKey] `AAD` using `AES-256-GCM`.
      *
-     * @param contextKey Logical key/domain context bound into GCM AAD.
+     * @param contextKey Logical key/domain context bound into GCM `AAD`.
      * @param ciphertext Authenticated ciphertext string.
      * @return [Result] containing decrypted UTF-8 string.
      */
@@ -188,9 +189,9 @@ class AndroidPlatformVault(
         }
 
     /**
-     * Executes resolve secret key result.
+     * Resolves the hardware-backed Android Keystore [SecretKey], falling back to [fallbackSecretKey] in Robolectric.
      *
-     * @return Resulting resolve secret key result value.
+     * @return [Result] wrapping the active AES-256 [SecretKey].
      */
     private fun resolveSecretKeyResult(): Result<SecretKey> =
         runCatchingPulse { keystoreKeyLoader() }.fold(
@@ -199,7 +200,7 @@ class AndroidPlatformVault(
         )
 }
 
-/** Default android vault property. */
+/** Singleton [AndroidPlatformVault] instance used across the Android runtime. */
 private val defaultAndroidVault = AndroidPlatformVault()
 
 /**

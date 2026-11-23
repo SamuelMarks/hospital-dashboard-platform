@@ -14,6 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user, get_current_user_from_header_or_query
 from app.models.dashboard import Dashboard, Widget
 from app.models.user import User
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonObject
 
 
 @pytest.fixture
@@ -325,7 +329,6 @@ def test_generate_clinical_pdf_report_branches() -> None:
   """Unit tests for generate_clinical_pdf_report covering all edge branches."""
   from datetime import UTC, datetime
 
-  from app.schemas.json_types import JsonObject
   from app.services.pdf_export import generate_clinical_pdf_report
 
   custom_time = datetime(2026, 9, 15, 8, 30, 0, tzinfo=UTC)

@@ -60,6 +60,22 @@ class JsonObjectWriter(
     }
 
     /**
+     * Unconditionally encodes required property [key] with [serializer] and [value].
+     *
+     * @param V Property value type.
+     * @param key Wire JSON property name.
+     * @param serializer Value [SerializationStrategy].
+     * @param value Required property value on the DTO.
+     */
+    fun <V> putReq(
+        key: String,
+        serializer: SerializationStrategy<V>,
+        value: V
+    ) {
+        entries[key] = json.encodeToJsonElement(serializer, value)
+    }
+
+    /**
      * Builds the immutable [JsonObject] from accumulated entries.
      *
      * @return Constructed [JsonObject].
@@ -143,4 +159,26 @@ fun <V> JsonObject.optField(
 ): V {
     val raw = this[key] ?: return default
     return json.decodeFromJsonElement(deserializer, raw)
+}
+
+/**
+ * Decodes a required property [key] from this [JsonObject], delegating to [json] decoding failure when absent.
+ *
+ * @param V Property value type.
+ * @param json Active [Json] codec instance.
+ * @param key Wire JSON property name.
+ * @param deserializer Value [DeserializationStrategy].
+ * @return Decoded required property value.
+ */
+fun <V> JsonObject.reqField(
+    json: Json,
+    key: String,
+    deserializer: DeserializationStrategy<V>
+): V {
+    val raw = this[key]
+    return if (raw != null) {
+        json.decodeFromJsonElement(deserializer, raw)
+    } else {
+        json.decodeFromString(deserializer, "")
+    }
 }

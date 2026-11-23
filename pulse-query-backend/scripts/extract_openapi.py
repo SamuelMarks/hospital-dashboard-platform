@@ -12,7 +12,10 @@ import json
 import os
 
 from app.main import app
-from app.schemas.json_types import JsonObject
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonObject
 
 
 def extract_openapi(output_path: str) -> None:

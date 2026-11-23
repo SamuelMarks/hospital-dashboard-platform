@@ -7,10 +7,8 @@ entities using explicit `AppResult[T]` return values.
 
 from __future__ import annotations
 
-from uuid import UUID
 
 from sqlalchemy import or_, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
@@ -24,6 +22,11 @@ from app.schemas.template import (
 )
 from app.services.provisioning import provisioning_service
 from app.services.sql_utils import interpolate_template_parameters
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from uuid import UUID
 
 
 class TemplateService:
@@ -88,7 +91,7 @@ class TemplateService:
         description=template_in.description,
         sql_template=template_in.sql_template,
         category=template_in.category,
-        parameters_schema=template_in.parameters_schema,
+        parameters_schema=template_in.parameters_schema.to_json_dict(),
       )
       db.add(template)
     return Ok(template)
@@ -154,7 +157,7 @@ class TemplateService:
       if template_in.category is not None:
         template.category = template_in.category
       if template_in.parameters_schema is not None:
-        template.parameters_schema = template_in.parameters_schema
+        template.parameters_schema = template_in.parameters_schema.to_json_dict()
 
     return Ok(template)
 

@@ -45,14 +45,14 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class SaveQueryDialogTest : BaseComposeTest() {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `SaveQueryDialogTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `SaveQueryDialogTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -61,7 +61,7 @@ class SaveQueryDialogTest : BaseComposeTest() {
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
@@ -125,18 +125,22 @@ class SaveQueryDialogTest : BaseComposeTest() {
         )
 
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val explicitVm = EditorViewModel(scope = scope)
+        val explicitVm = EditorViewModel(scope = scope, dependencies = AppContainer)
         val explicitHolder = SaveQueryDialogStateHolder(sql = "SELECT 1", scope = scope, editorViewModel = explicitVm)
-        assertSame(explicitHolder, resolveSaveQueryStateHolder("SELECT 1", explicitHolder, scope, null))
+        assertSame(explicitHolder, resolveSaveQueryStateHolder("SELECT 1", explicitHolder, scope, null, AppContainer))
 
-        val fromVm = resolveSaveQueryStateHolder("SELECT 1", null, scope, explicitVm)
+        val fromVm = resolveSaveQueryStateHolder("SELECT 1", null, scope, explicitVm, AppContainer)
         assertTrue(fromVm !== explicitHolder)
 
-        val fromDefault = resolveSaveQueryStateHolder("SELECT 1", null, scope, null)
+        val fromDefault = resolveSaveQueryStateHolder("SELECT 1", null, scope, null, AppContainer)
         assertTrue(fromDefault !== fromVm)
 
-        // Default constructor parameter for editorViewModel
-        val defaultHolder = SaveQueryDialogStateHolder(sql = "SELECT 1", scope = scope)
+        // Explicit constructor parameter for editorViewModel
+        val defaultHolder = SaveQueryDialogStateHolder(
+            sql = "SELECT 1",
+            scope = scope,
+            editorViewModel = EditorViewModel(scope = scope, dependencies = AppContainer)
+        )
         assertEquals(SaveQueryDestination.DASHBOARD_WIDGET, defaultHolder.state.value.destination)
     }
 
@@ -166,7 +170,7 @@ class SaveQueryDialogTest : BaseComposeTest() {
         }
         AppContainer.setHttpClientForTest(createClient(successEngine))
 
-        val holder = SaveQueryDialogStateHolder(sql = "SELECT 1", scope = this)
+        val holder = SaveQueryDialogStateHolder(sql = "SELECT 1", scope = this, editorViewModel = EditorViewModel(scope = this, dependencies = AppContainer))
 
         // Validation: blank title
         var savedMsg: String? = null
@@ -212,7 +216,7 @@ class SaveQueryDialogTest : BaseComposeTest() {
             )
         }
         AppContainer.setHttpClientForTest(createClient(emptyDashEngine))
-        val emptyHolder = SaveQueryDialogStateHolder(sql = "SELECT 1", scope = this)
+        val emptyHolder = SaveQueryDialogStateHolder(sql = "SELECT 1", scope = this, editorViewModel = EditorViewModel(scope = this, dependencies = AppContainer))
         emptyHolder.loadDashboards()
         awaitIdle()
         assertTrue(emptyHolder.state.value.dashboards.isEmpty())
@@ -223,7 +227,7 @@ class SaveQueryDialogTest : BaseComposeTest() {
             throw IllegalStateException("Save rejected")
         }
         AppContainer.setHttpClientForTest(createClient(failEngine))
-        val failHolder = SaveQueryDialogStateHolder(sql = "SELECT 1", scope = this)
+        val failHolder = SaveQueryDialogStateHolder(sql = "SELECT 1", scope = this, editorViewModel = EditorViewModel(scope = this, dependencies = AppContainer))
         failHolder.loadDashboards()
         awaitIdle()
         assertFalse(failHolder.state.value.isLoadingDashboards)

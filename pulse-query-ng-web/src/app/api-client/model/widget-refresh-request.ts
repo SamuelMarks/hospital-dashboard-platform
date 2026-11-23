@@ -1,29 +1,29 @@
 /**
- * @fileoverview Generated OpenAPI model interface for Hospital Analytics Platform.
+ * @fileoverview Generated OpenAPI artifact for Hospital Analytics Platform.
  */
+
+import { GlobalFilterParams } from './global-filter-params';
 
 /**
  * Strongly typed request payload for refreshing a single widget (`POST /dashboards/{id}/widgets/{wid}/refresh`).
  */
 export interface WidgetRefreshRequest {
-  /** Optional global dashboard filter parameters dictionary. */
-  global_params?: Record<string, unknown> | null;
-  /** Optional user-entered natural language prompt or raw SQL query. */
+  /** Serialized `global_params` field (`GlobalFilterParams`) of `WidgetRefreshRequest`. */
+  global_params?: GlobalFilterParams | null;
+  /** Serialized `natural_text` field (`string`) of `WidgetRefreshRequest`. */
   natural_text?: string | null;
-  /** Optional processor override ('SQL', 'ollama:<model>', or '<provider>:<model>'). */
+  /** Serialized `processor` field (`string`) of `WidgetRefreshRequest`. */
   processor?: string | null;
-  /** Optional clinical department filter. */
+  /** Serialized `dept` field (`string`) of `WidgetRefreshRequest`. */
   dept?: string | null;
-  /** Optional department filter. */
+  /** Serialized `department` field (`string`) of `WidgetRefreshRequest`. */
   department?: string | null;
-  /** Optional clinical service filter. */
+  /** Serialized `service` field (`string`) of `WidgetRefreshRequest`. */
   service?: string | null;
-  /** Optional start date filter (YYYY-MM-DD). */
+  /** Serialized `start_date` field (`string`) of `WidgetRefreshRequest`. */
   start_date?: string | null;
-  /** Optional end date filter (YYYY-MM-DD). */
+  /** Serialized `end_date` field (`string`) of `WidgetRefreshRequest`. */
   end_date?: string | null;
-  /** Optional hospital unit filter. */
+  /** Serialized `unit` field (`string`) of `WidgetRefreshRequest`. */
   unit?: string | null;
-  /** Additional global filter parameters. */
-  [key: string]: unknown;
 }

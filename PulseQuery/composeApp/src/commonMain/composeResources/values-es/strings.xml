@@ -137,9 +137,9 @@
     <string name="affinity_overrides">Ajustes de Afinidad</string>
     <string name="add_affinity_override">Añadir Afinidad</string>
     <string name="before_after_comparison">Comparación Antes y Después</string>
-    <string name="original_occupancy">Original</string>
+    <string name="original_occupancy">Ocupación inicial</string>
     <string name="proposed_occupancy">Propuesta</string>
-    <string name="delta_change">Delta</string>
+    <string name="delta_change">Variación</string>
     <string name="clinical_service">Servicio Clínico</string>
     <string name="ward_unit">Unidad</string>
     <string name="constraint_type">Tipo de Restricción</string>
@@ -162,7 +162,7 @@
     <string name="natural_text_placeholder_default">Pregunte en lenguaje natural...</string>
     <string name="sql_input_placeholder_default">Ingrese consulta SQL de DuckDB...</string>
     <string name="run_natural_text_button">Ejecutar</string>
-    <string name="generated_sql_label">SQL: %1$s</string>
+    <string name="generated_sql_label">Consulta SQL: %1$s</string>
     <string name="processed_by_model_msg">Procesado por %1$s</string>
 
     <!-- UserManagementScreen & AdminScreen -->
@@ -178,7 +178,7 @@
     <string name="user_active">Activo</string>
     <string name="user_suspended">Suspendido</string>
     <string name="change_role">Cambiar Rol</string>
-    <string name="user_id_label">ID: %1$s</string>
+    <string name="user_id_label">Identificador: %1$s</string>
     <string name="user_role_label">Rol: %1$s</string>
 
     <!-- AlertRulesScreen -->
@@ -195,7 +195,7 @@
     <string name="unit_category">Categoría de Unidad</string>
     <string name="occupancy_threshold_pct">Umbral de Ocupación (%)</string>
     <string name="severity">Severidad</string>
-    <string name="severity_info">Info</string>
+    <string name="severity_info">Informativa</string>
     <string name="severity_warning">Advertencia</string>
     <string name="severity_critical">Crítico</string>
     <string name="active_evaluation">Evaluación Activa</string>
@@ -473,4 +473,17 @@
     <string name="error_execute_sql_prefix">Fallo de ejecución: </string>
     <string name="a11y_show_data_table">Mostrar tabla de datos</string>
     <string name="a11y_hide_data_table">Ocultar tabla de datos</string>
+    <string name="a11y_template_card">Plantilla: %1$s</string>
+    <string name="a11y_metric_card_fmt">Métrica %1$s: %2$s</string>
+    <string name="app_window_title">PulseQuery — Operaciones Hospitalarias</string>
+    <string name="nav_dashboard">Panel</string>
+    <string name="nav_chat">Asistente</string>
+    <string name="nav_analytics">Analítica</string>
+    <string name="nav_editor">Editor SQL</string>
+    <string name="nav_optimization">Optimización</string>
+    <string name="nav_admin">Administración</string>
+    <string name="a11y_heatmap_cell_fmt">%1$s, %2$s: %3$s</string>
+    <string name="query_cart_count_fmt">Carrito de Consultas (%1$d)</string>
+    <string name="optimization_litert_active_fmt">LiteRT ODML Activo: %1$s</string>
+    <string name="optimization_model_score_fmt">%1$s: %2$s%%</string>
 </resources>

@@ -125,7 +125,7 @@ module.exports = defineConfig([
     },
   },
   {
-    files: ['**/*.html'],
+    files: ['**/*.html', '**/*.ts*.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
     rules: {
       '@angular-eslint/template/click-events-have-key-events': 'error',
@@ -164,6 +164,7 @@ module.exports = defineConfig([
             'matBadgeColor',
             'aria-labelledby',
             'aria-describedby',
+            'aria-controls',
             'aria-orientation',
             'aria-valuemin',
             'aria-valuemax',

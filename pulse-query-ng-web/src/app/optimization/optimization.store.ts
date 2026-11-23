@@ -2,87 +2,62 @@
  * @fileoverview Signal-based state store for the LLM + JAX + MPAX Hospital Operations
  * Optimization Workspace (`OptimizationStore`).
  *
- * Orchestrates:
- * - Partner hospital institution profiles (`stanford_childrens`, `chop`, `mgh`, etc.)
- * - Model compendium selection (`gemini-2.5-pro`, `medgemma-27b-text-it`, `vaultgemma-9b`, `litert-medgemma-4b-int4`, etc.)
- * - One-click Quick Action executions (`patient_days_by_unit`, `patient_days_by_service`, `combined_analysis`, `summary_statistics`, etc.)
- * - Iterative conversational optimization sessions across Use Case 1 (`service_unit`),
- *   Use Case 2 (`surgical_scheduling`), and Use Case 3 (`staffing_optimization`)
- * - Qualitative & quantitative User Experience Survey submissions (Metric 2 of Technical Addendum)
+ * Composes `OptimizationSessionStore` (stateless solves, Quick Actions, and multi-turn
+ * conversational sessions) and `OptimizationFederationStore` (Model Compendium benchmarks,
+ * Federated Learning + Differential Privacy rounds, custom non-PHI census CSV calibration,
+ * UX evaluation surveys, and Chrome WebGPU/Wasm LiteRT `.litertlm` verification).
  */
 
 import { computed, DestroyRef, inject, linkedSignal, Service, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, forkJoin } from 'rxjs';
-import { catchError, finalize, switchMap } from 'rxjs/operators';
+import { forkJoin } from 'rxjs';
+import { finalize } from 'rxjs/operators';
 
 import {
-  CustomCensusCalibrationResponse,
-  FederatedAggregationResponse,
   InstitutionProfileSchema,
-  ModelComparisonReportResponse,
   ModelCompendiumEntrySchema,
-  OptimizationEvaluationSummaryResponse,
-  OptimizationIterationResponse,
   OptimizationService,
-  OptimizationSessionResponse,
-  OptimizationSolutionPayload,
   OptimizationSurveyCreate,
   QuickActionDefinitionSchema,
-  QuickActionExecutionResponse,
 } from '../api-client';
 import { extractApiErrorMessage } from '../core/error.utils';
+import {
+  OptimizationFederationCallbacks,
+  OptimizationFederationStore,
+} from './optimization-federation.store';
+import {
+  OptimizationSessionExecutionContext,
+  OptimizationSessionStore,
+} from './optimization-session.store';
+import {
+  InstitutionId,
+  OptimizationModelId,
+  OptimizationUseCase,
+  QuickActionType,
+  toInstitutionId,
+  toOptimizationModelId,
+} from './optimization.types';
 
-/** Canonical 10-byte `LITERTLM\x00\x01` magic header for Chrome/Android LiteRT INT4 artifacts. */
-export const LITERT_MAGIC_BYTES: readonly number[] = [
-  0x4c, 0x49, 0x54, 0x45, 0x52, 0x54, 0x4c, 0x4d, 0x00, 0x01,
-];
-
-/**
- * Verifies a Chrome WebGPU/Wasm `.litertlm` INT4 AWQ binary header and computes an FNV-1a digest.
- *
- * @param bytes - Raw `.litertlm` binary bytes.
- * @returns Validation status flag and hex digest string.
- */
-export function verifyLitertHeaderBytes(bytes: Uint8Array): { valid: boolean; digestHex: string } {
-  if (bytes.length < LITERT_MAGIC_BYTES.length + 6) {
-    return { valid: false, digestHex: '00000000' };
-  }
-  for (let i = 0; i < LITERT_MAGIC_BYTES.length; i += 1) {
-    if (bytes[i] !== LITERT_MAGIC_BYTES[i]) {
-      return { valid: false, digestHex: '00000000' };
-    }
-  }
-  let hash = 0x811c9dc5;
-  for (const byteVal of bytes) {
-    hash ^= byteVal;
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return { valid: true, digestHex: hash.toString(16).padStart(8, '0') };
-}
-
-/** Clinical optimization use case union type. */
-export type OptimizationUseCase = OptimizationSolutionPayload.UseCaseEnum;
-
-/** One-click Quick Action identifier union type. */
-export type QuickActionType = QuickActionDefinitionSchema.ActionIdEnum;
-
-/**
- * Runtime type guard verifying whether a raw string is a valid `OptimizationUseCase`.
- *
- * @param value - Raw string value (e.g., from URL query parameters).
- * @returns True if `value` is `'service_unit'`, `'surgical_scheduling'`, or `'staffing_optimization'`.
- */
-export function isOptimizationUseCase(
-  value: string | null | undefined,
-): value is OptimizationUseCase {
-  return (
-    value === 'service_unit' || value === 'surgical_scheduling' || value === 'staffing_optimization'
-  );
-}
+export {
+  COMPENDIUM_MODEL_IDS,
+  isInstitutionId,
+  isOptimizationModelId,
+  isOptimizationUseCase,
+  KNOWN_INSTITUTION_IDS,
+  LITERT_MAGIC_BYTES,
+  toInstitutionId,
+  toOptimizationModelId,
+  verifyLitertHeaderBytes,
+} from './optimization.types';
+export type {
+  InstitutionId,
+  OptimizationModelId,
+  OptimizationUseCase,
+  QuickActionType,
+} from './optimization.types';
 
 /**
- * Signal-based singleton store managing state for the Hospital Optimization Copilot & Workspace.
+ * Signal-based singleton store coordinating state for the Hospital Optimization Copilot & Workspace.
  */
 @Service()
 export class OptimizationStore {
@@ -90,6 +65,10 @@ export class OptimizationStore {
   private readonly api = inject(OptimizationService);
   /** DestroyRef used to clean up in-flight subscriptions on store teardown. */
   private readonly destroyRef = inject(DestroyRef);
+  /** Delegated conversational session, Quick Action, and MPAX solution sub-store. */
+  private readonly sessionStore = inject(OptimizationSessionStore);
+  /** Delegated Federated DP, compendium benchmark, custom census, survey, and LiteRT sub-store. */
+  private readonly federationStore = inject(OptimizationFederationStore);
 
   /** Partner hospital institution profiles loaded from `/api/v1/optimization/institutions`. */
   readonly institutions = signal<InstitutionProfileSchema[]>([]);
@@ -101,35 +80,44 @@ export class OptimizationStore {
   /** Currently selected clinical optimization use case. */
   readonly selectedUseCase = signal<OptimizationUseCase>('service_unit');
   /** Currently selected partner hospital institution ID. */
-  readonly selectedInstitutionId = signal<string>('stanford_childrens');
+  readonly selectedInstitutionId = signal<InstitutionId>('stanford_childrens');
   /** Currently selected LLM or LiteRT on-device model ID. */
-  readonly selectedModelId = signal<string>('gemini-2.5-pro');
-
-  /** Active conversational optimization session, if created. */
-  readonly activeSession = signal<OptimizationSessionResponse | null>(null);
-  /** Latest solved JAX/MPAX optimization payload. */
-  readonly latestSolution = signal<OptimizationSolutionPayload | null>(null);
-  /** Latest Quick Action tabular report response. */
-  readonly quickActionResult = signal<QuickActionExecutionResponse | null>(null);
-  /** Aggregated quantitative (DES) and qualitative (Survey) evaluation summary. */
-  readonly evaluationSummary = signal<OptimizationEvaluationSummaryResponse | null>(null);
-  /** Reproducible Out-of-the-Box vs. JAX/TPU Fine-Tuned model comparison report. */
-  readonly modelComparison = signal<ModelComparisonReportResponse | null>(null);
-  /** Multi-institutional Federated Learning + Differential Privacy summary. */
-  readonly federatedStatus = signal<FederatedAggregationResponse | null>(null);
-  /** Latest non-PHI custom hospital census calibration response. */
-  readonly customCensusCalibration = signal<CustomCensusCalibrationResponse | null>(null);
-  /** Chrome WebGPU/Wasm LiteRT `.litertlm` hot-load status message. */
-  readonly chromeLitertStatus = signal<string | null>(null);
+  readonly selectedModelId = signal<OptimizationModelId>('gemini-2.5-pro');
 
   /** Whether metadata or solver execution is currently in progress. */
   readonly isLoading = signal<boolean>(false);
-  /** Whether a qualitative user experience survey submission is in progress. */
-  readonly isSubmittingSurvey = signal<boolean>(false);
   /** Active error banner message, or null when healthy. */
   readonly error = signal<string | null>(null);
+
+  /** Active conversational optimization session delegated to `OptimizationSessionStore`. */
+  readonly activeSession = this.sessionStore.activeSession;
+  /** Latest solved JAX/MPAX optimization payload delegated to `OptimizationSessionStore`. */
+  readonly latestSolution = this.sessionStore.latestSolution;
+  /** Latest Quick Action tabular report response delegated to `OptimizationSessionStore`. */
+  readonly quickActionResult = this.sessionStore.quickActionResult;
+  /** Computed chronological list of conversational iterations in the active session. */
+  readonly iterations = this.sessionStore.iterations;
+  /** Computed latest assistant clinical explanation markdown. */
+  readonly latestExplanation = this.sessionStore.latestExplanation;
+  /** Computed follow-up prompt suggestions from the most recent iteration. */
+  readonly followUpSuggestions = this.sessionStore.followUpSuggestions;
+  /** Computed clarifying questions surfaced when the clinician's request is underspecified. */
+  readonly clarifyingQuestions = this.sessionStore.clarifyingQuestions;
+
+  /** Aggregated quantitative (DES) and qualitative (Survey) evaluation summary. */
+  readonly evaluationSummary = this.federationStore.evaluationSummary;
+  /** Reproducible Out-of-the-Box vs. JAX/TPU Fine-Tuned model comparison report. */
+  readonly modelComparison = this.federationStore.modelComparison;
+  /** Multi-institutional Federated Learning + Differential Privacy summary. */
+  readonly federatedStatus = this.federationStore.federatedStatus;
+  /** Latest non-PHI custom hospital census calibration response. */
+  readonly customCensusCalibration = this.federationStore.customCensusCalibration;
+  /** Chrome WebGPU/Wasm LiteRT `.litertlm` hot-load status message. */
+  readonly chromeLitertStatus = this.federationStore.chromeLitertStatus;
+  /** Whether a qualitative user experience survey submission is in progress. */
+  readonly isSubmittingSurvey = this.federationStore.isSubmittingSurvey;
   /** Confirmation banner shown after submitting the UX evaluation survey. */
-  readonly surveySuccessMessage = signal<string | null>(null);
+  readonly surveySuccessMessage = this.federationStore.surveySuccessMessage;
 
   /** Linked signal tracking the active institution profile object for the selected institution ID. */
   readonly activeInstitution = linkedSignal<InstitutionProfileSchema | null>(() => {
@@ -149,33 +137,38 @@ export class OptimizationStore {
     return this.quickActions().filter((qa) => qa.use_case === uc || coreIds.has(qa.action_id));
   });
 
-  /** Computed chronological list of conversational iterations in the active session. */
-  readonly iterations = computed<OptimizationIterationResponse[]>(
-    () => this.activeSession()?.iterations ?? [],
-  );
+  /**
+   * Builds the execution context passed to `OptimizationSessionStore`.
+   *
+   * @returns Current use case, institution, model, and loading/error mutators.
+   */
+  private createSessionContext(): OptimizationSessionExecutionContext {
+    return {
+      useCase: this.selectedUseCase(),
+      institutionId: this.selectedInstitutionId(),
+      modelId: this.selectedModelId(),
+      setLoading: (loading: boolean): void => this.isLoading.set(loading),
+      setError: (message: string | null): void => this.error.set(message),
+    };
+  }
 
-  /** Computed latest assistant clinical explanation markdown. */
-  readonly latestExplanation = computed<string | null>(() => {
-    const last = this.iterations().at(-1);
-    return last ? last.assistant_explanation : null;
-  });
-
-  /** Computed follow-up prompt suggestions from the most recent iteration. */
-  readonly followUpSuggestions = computed<string[]>(() => {
-    const last = this.iterations().at(-1);
-    return last ? (last.follow_up_suggestions ?? []) : [];
-  });
-
-  /** Computed clarifying questions surfaced when the clinician's request is underspecified. */
-  readonly clarifyingQuestions = computed<string[]>(
-    () => this.latestSolution()?.clarifying_questions ?? [],
-  );
+  /**
+   * Builds the loading and error callback pair passed to `OptimizationFederationStore`.
+   *
+   * @returns Workspace loading and error mutators.
+   */
+  private createFederationCallbacks(): OptimizationFederationCallbacks {
+    return {
+      setLoading: (loading: boolean): void => this.isLoading.set(loading),
+      setError: (message: string | null): void => this.error.set(message),
+    };
+  }
 
   /**
    * Loads institutions, model compendium, Quick Actions, and baseline solution on initialization.
    *
-   * @param initialPrompt Optional prompt passed via route query params (e.g., from Benchmarks).
-   * @param initialUseCase Optional use case passed via route query params.
+   * @param initialPrompt - Optional prompt passed via route query params (e.g., from Benchmarks).
+   * @param initialUseCase - Optional use case passed via route query params.
    */
   initializeWorkspace(
     initialPrompt?: string | null,
@@ -212,7 +205,10 @@ export class OptimizationStore {
         },
         error: (err: unknown) => {
           this.error.set(
-            extractApiErrorMessage(err, $localize`Failed to initialize Optimization Workspace.`),
+            extractApiErrorMessage(
+              err,
+              $localize`:@@msg_failed_to_initialize_optimization_workspace_5b0492:Failed to initialize Optimization Workspace.`,
+            ),
           );
         },
       });
@@ -221,297 +217,104 @@ export class OptimizationStore {
   /**
    * Updates the active clinical optimization use case and solves its baseline model.
    *
-   * @param useCase Target clinical use case (`service_unit`, `surgical_scheduling`, `staffing_optimization`).
+   * @param useCase - Target clinical use case (`service_unit`, `surgical_scheduling`, `staffing_optimization`).
    */
   selectUseCase(useCase: OptimizationUseCase): void {
     this.selectedUseCase.set(useCase);
-    this.activeSession.set(null);
-    this.quickActionResult.set(null);
+    this.sessionStore.clearSessionAndQuickAction();
     this.runStatelessSolve();
   }
 
   /**
    * Updates the active partner hospital institution profile and refreshes the optimization baseline.
    *
-   * @param institutionId Target partner institution identifier.
+   * @param institutionId - Target partner institution identifier.
    */
-  selectInstitution(institutionId: string): void {
-    this.selectedInstitutionId.set(institutionId);
-    this.activeSession.set(null);
-    this.quickActionResult.set(null);
+  selectInstitution(institutionId: InstitutionId | string): void {
+    this.selectedInstitutionId.set(toInstitutionId(institutionId));
+    this.sessionStore.clearSessionAndQuickAction();
     this.runStatelessSolve();
   }
 
   /**
    * Updates the active LLM or LiteRT on-device model identifier.
    *
-   * @param modelId Target model identifier.
+   * @param modelId - Target model identifier.
    */
-  selectModel(modelId: string): void {
-    this.selectedModelId.set(modelId);
+  selectModel(modelId: OptimizationModelId | string): void {
+    this.selectedModelId.set(toOptimizationModelId(modelId));
   }
 
   /**
    * Executes a stateless JAX/MPAX optimization solve for the active use case and institution.
    *
-   * @param prompt Optional natural-language prompt to apply.
+   * @param prompt - Optional natural-language prompt to apply.
    */
   runStatelessSolve(prompt?: string): void {
-    this.isLoading.set(true);
-    this.error.set(null);
-
-    this.api
-      .solveOptimizationStatelessApiV1OptimizationSolvePost({
-        use_case: this.selectedUseCase(),
-        institution_id: this.selectedInstitutionId(),
-        model_id: this.selectedModelId(),
-        prompt: prompt ?? null,
-      })
-      .pipe(
-        finalize(() => this.isLoading.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (sol: OptimizationSolutionPayload) => {
-          this.latestSolution.set(sol);
-        },
-        error: (err: unknown) => {
-          this.error.set(extractApiErrorMessage(err, $localize`Optimization solver failed.`));
-        },
-      });
+    this.sessionStore.runStatelessSolve(this.createSessionContext(), prompt);
   }
 
   /**
-   * Executes one of the Quick Action buttons (`patient_days_by_unit`, `patient_days_by_service`,
-   * `combined_analysis`, `summary_statistics`, `optimize_service_units`, `smooth_surgical_schedule`,
-   * or `optimize_nurse_staffing`).
+   * Executes one of the Quick Action buttons via `OptimizationSessionStore`.
    *
-   * @param actionId Quick Action identifier to execute.
+   * @param actionId - Quick Action identifier to execute.
    */
   executeQuickAction(actionId: QuickActionType): void {
-    this.isLoading.set(true);
-    this.error.set(null);
-
-    this.api
-      .executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost(actionId, {
-        institution_id: this.selectedInstitutionId(),
-        use_case: this.selectedUseCase(),
-      })
-      .pipe(
-        finalize(() => this.isLoading.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (res: QuickActionExecutionResponse) => {
-          this.quickActionResult.set(res);
-          if (res.optimization_solution) {
-            this.latestSolution.set(res.optimization_solution);
-          }
-        },
-        error: (err: unknown) => {
-          this.error.set(extractApiErrorMessage(err, $localize`Quick Action execution failed.`));
-        },
-      });
+    this.sessionStore.executeQuickAction(actionId, this.createSessionContext());
   }
 
   /**
-   * Submits a conversational natural-language optimization prompt.
-   * Creates a new `OptimizationSession` if none exists yet, or appends an iteration turn to the active session.
+   * Submits a conversational natural-language optimization prompt via `OptimizationSessionStore`.
    *
-   * @param prompt Natural language instruction from the hospital decision maker.
+   * @param prompt - Natural language instruction from the hospital decision maker.
    */
   submitPrompt(prompt: string): void {
-    const cleaned = prompt.trim();
-    if (!cleaned) return;
-
-    this.isLoading.set(true);
-    this.error.set(null);
-    const currentSession = this.activeSession();
-
-    if (!currentSession) {
-      this.api
-        .createOptimizationSessionApiV1OptimizationSessionsPost({
-          use_case: this.selectedUseCase(),
-          institution_id: this.selectedInstitutionId(),
-          initial_prompt: cleaned,
-          model_id: this.selectedModelId(),
-        })
-        .pipe(
-          finalize(() => this.isLoading.set(false)),
-          takeUntilDestroyed(this.destroyRef),
-        )
-        .subscribe({
-          next: (session: OptimizationSessionResponse) => {
-            this.activeSession.set(session);
-            if (session.latest_solution) {
-              this.latestSolution.set(session.latest_solution);
-            }
-          },
-          error: (err: unknown) => {
-            this.error.set(
-              extractApiErrorMessage(err, $localize`Failed to start optimization session.`),
-            );
-          },
-        });
-      return;
-    }
-
-    this.api
-      .iterateOptimizationSessionApiV1OptimizationSessionsSessionIdIteratePost(currentSession.id, {
-        prompt: cleaned,
-        model_id: this.selectedModelId(),
-      })
-      .pipe(
-        finalize(() => this.isLoading.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (turn: OptimizationIterationResponse) => {
-          this.latestSolution.set(turn.solution);
-          this.activeSession.update((sess) =>
-            sess
-              ? {
-                  ...sess,
-                  latest_solution: turn.solution,
-                  iterations: [...(sess.iterations ?? []), turn],
-                }
-              : null,
-          );
-        },
-        error: (err: unknown) => {
-          this.error.set(extractApiErrorMessage(err, $localize`Optimization iteration failed.`));
-        },
-      });
+    this.sessionStore.submitPrompt(prompt, this.createSessionContext());
   }
 
   /**
-   * Submits the qualitative & quantitative User Experience Survey (Metric 2 of Technical Addendum).
+   * Submits the qualitative & quantitative User Experience Survey via `OptimizationFederationStore`.
    *
-   * @param payload Survey scores and qualitative feedback.
+   * @param payload - Survey scores and qualitative feedback.
    */
   submitSurvey(payload: OptimizationSurveyCreate): void {
-    this.isSubmittingSurvey.set(true);
-    this.error.set(null);
-    this.surveySuccessMessage.set(null);
-
-    const requestPayload: OptimizationSurveyCreate = {
-      ...payload,
-      session_id: this.activeSession()?.id ?? null,
-      use_case: this.selectedUseCase(),
-    };
-
-    this.api
-      .submitOptimizationSurveyApiV1OptimizationSurveysPost(requestPayload)
-      .pipe(
-        finalize(() => this.isSubmittingSurvey.set(false)),
-        switchMap(() => {
-          this.surveySuccessMessage.set(
-            $localize`Thank you! Your clinical workflow evaluation has been recorded.`,
-          );
-          return this.api
-            .getOptimizationEvaluationSummaryApiV1OptimizationSurveysSummaryGet()
-            .pipe(catchError(() => EMPTY));
-        }),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (summary: OptimizationEvaluationSummaryResponse) => {
-          this.evaluationSummary.set(summary);
-        },
-        error: (err: unknown) => {
-          this.error.set(extractApiErrorMessage(err, $localize`Failed to submit user survey.`));
-        },
-      });
+    this.federationStore.submitSurvey(
+      payload,
+      this.activeSession()?.id ?? null,
+      this.selectedUseCase(),
+      (msg) => this.error.set(msg),
+    );
   }
 
   /**
    * Loads the reproducible LLM compendium comparison report and default Federated DP status.
    */
   loadCompendiumAndFederation(): void {
-    this.isLoading.set(true);
-    this.error.set(null);
-
-    forkJoin({
-      comparison: this.api.getOptimizationModelComparisonApiV1OptimizationBenchmarksComparisonGet(),
-      federated: this.api.getFederatedLearningStatusApiV1OptimizationFederatedStatusGet(),
-    })
-      .pipe(
-        finalize(() => this.isLoading.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: ({ comparison, federated }) => {
-          this.modelComparison.set(comparison);
-          this.federatedStatus.set(federated);
-        },
-        error: (err: unknown) => {
-          this.error.set(
-            extractApiErrorMessage(err, $localize`Failed to load model comparison benchmarks.`),
-          );
-        },
-      });
+    this.federationStore.loadCompendiumAndFederation(this.createFederationCallbacks());
   }
 
   /**
    * Executes a privacy-preserving Federated Averaging + Differential Privacy round across partner hospitals.
    *
-   * @param dpEpsilon Differential Privacy epsilon budget (`> 0`).
+   * @param dpEpsilon - Differential Privacy epsilon budget (`> 0`).
    */
   runFederatedRound(dpEpsilon = 2.0): void {
-    this.isLoading.set(true);
-    this.error.set(null);
-
-    this.api
-      .runFederatedLearningRoundApiV1OptimizationFederatedAggregatePost({
-        dp_epsilon: dpEpsilon,
-      })
-      .pipe(
-        finalize(() => this.isLoading.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (fed: FederatedAggregationResponse) => {
-          this.federatedStatus.set(fed);
-        },
-        error: (err: unknown) => {
-          this.error.set(extractApiErrorMessage(err, $localize`Federated DP aggregation failed.`));
-        },
-      });
+    this.federationStore.runFederatedRound(dpEpsilon, this.createFederationCallbacks());
   }
 
   /**
    * Uploads non-PHI hospital census CSV text, runs zero-PHI screening, calibrates LoRA priors, and solves MPAX.
    *
-   * @param hospitalName Custom hospital display name.
-   * @param csvText Non-PHI CSV payload (`unit,service,patient_days,licensed_beds,is_home_unit`).
+   * @param hospitalName - Custom hospital display name.
+   * @param csvText - Non-PHI CSV payload (`unit,service,patient_days,licensed_beds,is_home_unit`).
    */
   uploadCustomCensusCsv(hospitalName: string, csvText: string): void {
-    this.isLoading.set(true);
-    this.error.set(null);
-
-    this.api
-      .uploadAndSolveCustomCensusApiV1OptimizationCustomCensusPost({
-        hospital_name: hospitalName,
-        csv_text: csvText,
-      })
-      .pipe(
-        finalize(() => this.isLoading.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe({
-        next: (res: CustomCensusCalibrationResponse) => {
-          this.customCensusCalibration.set(res);
-          this.latestSolution.set(res.solution);
-        },
-        error: (err: unknown) => {
-          this.error.set(
-            extractApiErrorMessage(
-              err,
-              $localize`Custom census upload failed PHI or schema check.`,
-            ),
-          );
-        },
-      });
+    this.federationStore.uploadCustomCensusCsv(
+      hospitalName,
+      csvText,
+      this.createFederationCallbacks(),
+      (sol) => this.latestSolution.set(sol),
+    );
   }
 
   /**
@@ -525,19 +328,13 @@ export class OptimizationStore {
   /**
    * Verifies a Chrome WebGPU/Wasm LiteRT `.litertlm` INT4 AWQ bundle and switches active model on success.
    *
-   * @param customBytes Optional `.litertlm` binary buffer (defaults to a valid canonical demo header).
+   * @param customBytes - Optional `.litertlm` binary buffer (defaults to a valid canonical demo header).
    */
   verifyChromeLitertBundle(customBytes?: Uint8Array): void {
-    const sample =
-      customBytes ?? new Uint8Array([...LITERT_MAGIC_BYTES, 0, 0, 0, 2, 0x7b, 0x7d, 0x12, 0x34]);
-    const check = verifyLitertHeaderBytes(sample);
-    if (!check.valid) {
-      this.error.set($localize`Invalid LiteRT .litertlm binary header.`);
-      return;
-    }
-    this.selectedModelId.set('litert-medgemma-4b-int4');
-    this.chromeLitertStatus.set(
-      $localize`Hot-loaded litert-medgemma-4b-int4 (Chrome WebGPU/Wasm INT4 AWQ · digest ${check.digestHex}).`,
+    this.federationStore.verifyChromeLitertBundle(
+      customBytes,
+      (modelId) => this.selectedModelId.set(modelId),
+      (msg) => this.error.set(msg),
     );
   }
 }

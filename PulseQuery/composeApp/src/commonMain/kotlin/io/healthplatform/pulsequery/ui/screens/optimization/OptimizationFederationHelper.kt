@@ -10,6 +10,7 @@ import io.healthplatform.pulsequery.api.models.FederatedAggregationRequest
 import io.healthplatform.pulsequery.api.models.FederatedAggregationResponse
 import io.healthplatform.pulsequery.api.models.ModelComparisonReportResponse
 import io.healthplatform.pulsequery.api.models.OptimizationSurveyCreate
+import io.healthplatform.pulsequery.api.models.OptimizationUseCase
 import io.healthplatform.pulsequery.core.model.OptimizationUseCaseType
 import io.healthplatform.pulsequery.core.model.SurveyScore
 import io.healthplatform.pulsequery.core.result.andThenSus
@@ -69,9 +70,9 @@ internal object OptimizationFederationHelper {
         feedback: String
     ): Result<Unit> {
         val surveyUseCase = when (state.selectedUseCase) {
-            OptimizationUseCaseType.SERVICE_UNIT -> OptimizationSurveyCreate.UseCase.service_unit
-            OptimizationUseCaseType.SURGICAL_SCHEDULING -> OptimizationSurveyCreate.UseCase.surgical_scheduling
-            OptimizationUseCaseType.STAFFING_OPTIMIZATION -> OptimizationSurveyCreate.UseCase.staffing_optimization
+            OptimizationUseCaseType.SERVICE_UNIT -> OptimizationUseCase.service_unit
+            OptimizationUseCaseType.SURGICAL_SCHEDULING -> OptimizationUseCase.surgical_scheduling
+            OptimizationUseCaseType.STAFFING_OPTIMIZATION -> OptimizationUseCase.staffing_optimization
         }
         return runResultPulseAsync {
             api.submitOptimizationSurveyApiV1OptimizationSurveysPost(

@@ -5,19 +5,18 @@
 package io.healthplatform.pulsequery.ui.screens.benchmarks
 
 import io.healthplatform.pulsequery.api.apis.BenchmarksApi
+import io.healthplatform.pulsequery.api.models.BenchmarkScenarioSchema
 import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.result.andThenSus
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Represents a parsed gold-standard SQL benchmark entry.
@@ -80,19 +79,32 @@ data class BenchmarksUiState(
  * ViewModel managing state and backend calls for the Benchmarks screen.
  *
  * @property scope Coroutine scope used for asynchronous API requests.
- * @property benchmarksApi Optional explicit [BenchmarksApi] client for retrieving SQL and MPAX benchmark catalogs.
+ * @property benchmarksApi Constructor-injected [BenchmarksApi] client for retrieving SQL and MPAX benchmark catalogs.
  * @param initialState Initial [BenchmarksUiState] to seed the ViewModel.
  */
 class BenchmarksViewModel(
     private val scope: CoroutineScope,
-    private val benchmarksApi: BenchmarksApi? = null,
+    private val benchmarksApi: BenchmarksApi,
     initialState: BenchmarksUiState = BenchmarksUiState(isLoading = true)
 ) {
-    /** Current benchmarks api property. */
-    private val currentBenchmarksApi: BenchmarksApi
-        get() = benchmarksApi ?: AppContainer.benchmarksApi
+    /**
+     * Secondary constructor resolving [BenchmarksApi] from constructor-injected [AppDependencies].
+     *
+     * @param scope Coroutine scope used for asynchronous API requests.
+     * @param dependencies Active [AppDependencies] container provided via composition or DI.
+     * @param initialState Initial [BenchmarksUiState] to seed the ViewModel.
+     */
+    constructor(
+        scope: CoroutineScope,
+        dependencies: AppDependencies,
+        initialState: BenchmarksUiState = BenchmarksUiState(isLoading = true)
+    ) : this(
+        scope = scope,
+        benchmarksApi = dependencies.benchmarksApi,
+        initialState = initialState
+    )
 
-    /** State property. */
+    /** Backing mutable state flow holding the active [BenchmarksUiState]. */
     private val _state = MutableStateFlow(initialState)
 
     /** Reactive [StateFlow] of the current [BenchmarksUiState]. */
@@ -122,8 +134,8 @@ class BenchmarksViewModel(
     suspend fun performLoadBenchmarks() {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentBenchmarksApi.getSqlBenchmarksApiV1BenchmarksSqlGet().andThenSus { sqlRaw ->
-                currentBenchmarksApi.getOptimizationBenchmarksApiV1BenchmarksOptimizationGet().map { optRaw ->
+            benchmarksApi.getSqlBenchmarksApiV1BenchmarksSqlGet().andThenSus { sqlRaw ->
+                benchmarksApi.getOptimizationBenchmarksApiV1BenchmarksOptimizationGet().map { optRaw ->
                     val sqlItems = sqlRaw.map { parseSqlBenchmarkItem(it) }
                     val optItems = optRaw.map { parseMpaxBenchmarkItem(it) }
                     Pair(sqlItems, optItems)
@@ -152,53 +164,32 @@ class BenchmarksViewModel(
     }
 
     /**
-     * Parses a raw SQL benchmark map entry into a typed [SqlBenchmarkItem].
+     * Maps a strongly-typed [BenchmarkScenarioSchema] into an [SqlBenchmarkItem].
      *
-     * @param elemMap Raw benchmark JSON map entry.
-     * @return Parsed [SqlBenchmarkItem].
+     * @param scenario Strongly typed benchmark scenario returned by `/api/v1/benchmarks/sql`.
+     * @return Mapped [SqlBenchmarkItem].
      */
-    private fun parseSqlBenchmarkItem(elemMap: Map<String, JsonElement>): SqlBenchmarkItem {
+    private fun parseSqlBenchmarkItem(scenario: BenchmarkScenarioSchema): SqlBenchmarkItem {
         return SqlBenchmarkItem(
-            theme = extractField(elemMap, "theme") ?: "General",
-            sql = extractField(elemMap, "sql").orEmpty(),
-            difficulty = extractField(elemMap, "difficulty") ?: "Medium",
-            description = extractField(elemMap, "description")
-                ?: extractField(elemMap, "question")
-                    .orEmpty()
+            theme = scenario.theme ?: "General",
+            sql = scenario.goldSql.orEmpty(),
+            difficulty = scenario.complexity ?: "Medium",
+            description = scenario.question ?: scenario.scenario.orEmpty()
         )
     }
 
     /**
-     * Parses a raw MPAX benchmark map entry into a typed [MpaxBenchmarkItem].
+     * Maps a strongly-typed [BenchmarkScenarioSchema] into an [MpaxBenchmarkItem].
      *
-     * @param elemMap Raw MPAX benchmark JSON map entry.
-     * @return Parsed [MpaxBenchmarkItem].
+     * @param scenario Strongly typed MPAX benchmark scenario returned by `/api/v1/benchmarks/optimization`.
+     * @return Mapped [MpaxBenchmarkItem].
      */
-    private fun parseMpaxBenchmarkItem(elemMap: Map<String, JsonElement>): MpaxBenchmarkItem {
+    private fun parseMpaxBenchmarkItem(scenario: BenchmarkScenarioSchema): MpaxBenchmarkItem {
         return MpaxBenchmarkItem(
-            title = extractField(elemMap, "title")
-                ?: extractField(elemMap, "theme")
-                ?: "Optimization Scenario",
-            difficulty = extractField(elemMap, "difficulty")
-                ?: extractField(elemMap, "complexity")
-                ?: "Standard",
-            description = extractField(elemMap, "description")
-                ?: extractField(elemMap, "prompt")
-                    .orEmpty(),
-            targetService = extractField(elemMap, "target_service")
-                ?: extractField(elemMap, "use_case")
-                ?: "Hospital Wide"
+            title = scenario.scenario ?: scenario.theme ?: scenario.id ?: "Optimization Scenario",
+            difficulty = scenario.complexity ?: "Standard",
+            description = scenario.prompt ?: scenario.question.orEmpty(),
+            targetService = scenario.useCase ?: "Hospital Wide"
         )
-    }
-
-    /**
-     * Extracts a string value for [key] from a typed [JsonElement] benchmark map entry.
-     *
-     * @param map Map representing a benchmark JSON object.
-     * @param key Property key to extract.
-     * @return Extracted string value, or null if absent.
-     */
-    private fun extractField(map: Map<String, JsonElement>, key: String): String? {
-        return map[key]?.let { it.jsonPrimitive.content }
     }
 }

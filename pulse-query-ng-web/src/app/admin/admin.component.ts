@@ -272,28 +272,34 @@ export class AdminComponent implements OnInit {
           );
         },
         error: () => {
-          this.showTransientMessage($localize`Connection test failed.`);
+          this.showTransientMessage(
+            $localize`:@@msg_connection_test_failed_021f84:Connection test failed.`,
+          );
         },
       });
   }
 
   /** Computed signal returning the current PostgreSQL connection status label. */
   readonly pgStatus = computed(
-    () => this.connectionService.healthData()?.postgres?.status || $localize`Unknown`,
+    () =>
+      this.connectionService.healthData()?.postgres?.status ||
+      $localize`:@@msg_unknown_34cf9b:Unknown`,
   );
 
   /** Computed signal returning the current DuckDB OLAP engine status label. */
   readonly duckStatus = computed(
-    () => this.connectionService.healthData()?.duckdb?.status || $localize`Unknown`,
+    () =>
+      this.connectionService.healthData()?.duckdb?.status ||
+      $localize`:@@msg_unknown_34cf9b:Unknown`,
   );
 
   /** Computed signal returning a human-readable description of the hospital dataset status. */
   readonly dataStatusText = computed(() => {
     const data = this.connectionService.healthData()?.data;
-    if (!data) return $localize`Checking...`;
+    if (!data) return $localize`:@@msg_checking_f53bf6:Checking...`;
     return data.has_default_data
-      ? $localize`Default CSV Present`
-      : $localize`Synthetic Fallback Active`;
+      ? $localize`:@@msg_default_csv_present_9f9088:Default CSV Present`
+      : $localize`:@@msg_synthetic_fallback_active_4d10b8:Synthetic Fallback Active`;
   });
 
   /**
@@ -315,10 +321,15 @@ export class AdminComponent implements OnInit {
   reingestData(): void {
     this.connectionService.triggerReingest().subscribe({
       next: (res) => {
-        this.showTransientMessage(res.message || $localize`Data re-ingested successfully!`);
+        this.showTransientMessage(
+          res.message ||
+            $localize`:@@msg_data_re_ingested_successfully_c69938:Data re-ingested successfully!`,
+        );
       },
       error: () => {
-        this.showTransientMessage($localize`Failed to re-ingest CSV data.`);
+        this.showTransientMessage(
+          $localize`:@@msg_failed_to_re_ingest_csv_09f470:Failed to re-ingest CSV data.`,
+        );
       },
     });
   }
@@ -366,7 +377,7 @@ export class AdminComponent implements OnInit {
           models: models.map((model) => ({
             id: model.id,
             name: model.name,
-            enabled: settings.visible_models.includes(model.id),
+            enabled: (settings.visible_models ?? []).includes(model.id),
           })),
         });
 
@@ -409,11 +420,13 @@ export class AdminComponent implements OnInit {
       .subscribe({
         next: () => {
           this.isSaving.set(false);
-          this.showTransientMessage($localize`Settings saved successfully!`);
+          this.showTransientMessage(
+            $localize`:@@msg_settings_saved_successfully_1573b2:Settings saved successfully!`,
+          );
         },
         error: () => {
           this.isSaving.set(false);
-          this.message.set($localize`Error saving settings.`);
+          this.message.set($localize`:@@msg_error_saving_settings_633755:Error saving settings.`);
         },
       });
   }

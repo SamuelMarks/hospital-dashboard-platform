@@ -1,0 +1,11 @@
+flows:
+  - "*_flow.yaml"
+executionOrder:
+  continueOnFailure: false
+  flowsOrder:
+    - auth_flow
+    - dashboard_flow
+    - chat_flow
+    - settings_flow
+    - simulation_flow
+    - error_states_flow

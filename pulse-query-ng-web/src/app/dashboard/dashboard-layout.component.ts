@@ -11,14 +11,14 @@ import { DragDropModule } from '@angular/cdk/drag-drop';
 // Material & UI
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
-import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSidenavModule } from '@angular/material/sidenav';
 
 // Core Features
 import { DashboardStore } from './dashboard.store';
-import { DashboardsService, WidgetResponse, WidgetUpdate, TemplateResponse } from '../api-client';
+import { DashboardsService, WidgetResponse, WidgetUpdate } from '../api-client';
 import { FilterRibbonComponent } from './filter-ribbon.component';
 import { WidgetComponent } from '../widget/widget.component';
 import { WidgetGalleryComponent } from './widget-gallery/widget-gallery.component';
@@ -29,12 +29,16 @@ import {
   SkeletonVariant,
 } from '../shared/components/skeleton-loader.component';
 import { ThemeService } from '../core/theme/theme.service';
-import { ProvisioningService } from './provisioning.service';
 import { EmptyStateComponent } from './empty-state/empty-state.component';
-import { QueryCartProvisioningService } from './query-cart-provisioning.service';
-import { QUERY_CART_ITEM_KIND, type QueryCartItem } from '../global/query-cart.models';
+import { type QueryCartItem } from '../global/query-cart.models';
 import { ConfirmDialogComponent } from '../shared/components/dialogs/confirm-dialog.component';
 import { DashboardCollaborationCoordinator } from './dashboard-collaboration-coordinator.service';
+import { DashboardDropProvisionerService } from './dashboard-drop-provisioner.service';
+import {
+  computeWidgetColSpan,
+  computeWidgetRowSpan,
+  resolveWidgetSkeletonVariant,
+} from './dashboard-grid-layout.utils';
 import { DATE_NOW } from '../core/time.token';
 import { UndoRedoService } from '../core/undo/undo-redo.service';
 import { DeleteWidgetCommand } from '../core/undo/dashboard-commands';
@@ -68,7 +72,6 @@ export interface DashboardDropEvent {
   selector: 'app-dashboard-layout',
   templateUrl: './dashboard-layout.component.html',
   styleUrl: './dashboard-layout.component.scss',
-
   imports: [
     DatePipe,
     DragDropModule,
@@ -96,14 +99,10 @@ export class DashboardLayoutComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   /** Generated OpenAPI service for dashboard and widget CRUD operations. */
   private readonly dashboardApi = inject(DashboardsService);
-  /** Provisioning service for instantiating widget templates onto the dashboard. */
-  private readonly provisioning = inject(ProvisioningService);
-  /** Service converting staged Query Cart SQL items into persisted dashboard widgets. */
-  private readonly cartProvisioning = inject(QueryCartProvisioningService);
+  /** Collaborator handling external Query Cart and Marketplace Template drag-and-drop provisioning. */
+  private readonly dropProvisioner = inject(DashboardDropProvisionerService);
   /** Material dialog service used to open widget editor and confirmation modals. */
   private readonly dialog = inject(MatDialog);
-  /** Material snackbar service used to display status and undo toast notifications. */
-  private readonly snackBar = inject(MatSnackBar);
   /** Coordinator managing real-time WebSocket collaboration presence and remote widget refresh events. */
   private readonly collaborationCoordinator = inject(DashboardCollaborationCoordinator);
   /** Undo/redo command history service for reversible widget mutations. */
@@ -189,8 +188,7 @@ export class DashboardLayoutComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Unified Drop Handler.
-   * Distinguishes between internal reordering and external template/cart dropping.
+   * Unified Drop Handler distinguishing between internal reordering and external template/cart dropping.
    *
    * @param event - The drop event.
    */
@@ -198,85 +196,11 @@ export class DashboardLayoutComponent implements OnInit, OnDestroy {
     if (this.isTvMode()) return;
 
     if (event.previousContainer === event.container) {
-      // Internal Sort
       this.store.updateWidgetOrder(event.previousIndex, event.currentIndex);
-    } else {
-      // External Drop (Widget Gallery or Query Cart)
-      const data: unknown = event.item?.data;
-      const dashboard = this.store.dashboard();
-
-      if (!dashboard || !data) return;
-
-      // CASE: Query Cart Item
-      if (this.isQueryCartItem(data)) {
-        const dropIndex = event.currentIndex;
-        const tempId = `optimistic-drop-${this.dateNow().getTime()}`;
-        const optimisticWidget: WidgetResponse = {
-          id: tempId,
-          dashboard_id: dashboard.id,
-          title: data.title,
-          type: 'SQL',
-          visualization: 'table',
-          config: { query: data.sql, w: 6, h: 6, order: dropIndex },
-        };
-        this.store.optimisticRestoreWidget(optimisticWidget);
-        this.store.setLoading(true);
-
-        this.cartProvisioning.addToDashboard(data, dashboard.id).subscribe({
-          next: () => {
-            this.snackBar.open($localize`Added query: ${data.title}`, $localize`OK`, {
-              duration: 3000,
-            });
-            this.store.loadDashboard(dashboard.id);
-          },
-          error: (err: unknown) => {
-            console.error(err);
-            this.store.optimisticRemoveWidget(tempId);
-            this.snackBar.open($localize`Failed to add query to dashboard`, $localize`Close`);
-            this.store.setLoading(false);
-          },
-        });
-        return;
-      }
-
-      // CASE: Template Item
-      if (!this.isTemplateResponse(data)) return;
-      const template = data;
-      const dropIndex = event.currentIndex;
-      const tempId = `optimistic-drop-${this.dateNow().getTime()}`;
-      const optimisticWidget: WidgetResponse = {
-        id: tempId,
-        dashboard_id: dashboard.id,
-        title: template.title,
-        subtitle: template.description || null,
-        type: 'SQL',
-        visualization: 'table',
-        config: {
-          query: template.sql_template,
-          subtitle: template.description || null,
-          w: 6,
-          h: 6,
-          order: dropIndex,
-        },
-      };
-      this.store.optimisticRestoreWidget(optimisticWidget);
-      this.store.setLoading(true);
-
-      this.provisioning.provisionWidget(template, dashboard.id).subscribe({
-        next: () => {
-          this.snackBar.open($localize`Added widget: ${template.title}`, $localize`OK`, {
-            duration: 3000,
-          });
-          this.store.loadDashboard(dashboard.id);
-        },
-        error: (err: unknown) => {
-          console.error(err);
-          this.store.optimisticRemoveWidget(tempId);
-          this.snackBar.open($localize`Failed to create widget from template`, $localize`Close`);
-          this.store.setLoading(false);
-        },
-      });
+      return;
     }
+
+    this.dropProvisioner.provisionExternalDrop(event.item?.data, event.currentIndex);
   }
 
   /**
@@ -286,50 +210,27 @@ export class DashboardLayoutComponent implements OnInit, OnDestroy {
    * @returns True if item is a QueryCartItem.
    */
   isQueryCartItem(value: unknown): value is QueryCartItem {
-    return (
-      !!value && typeof value === 'object' && 'kind' in value && value.kind === QUERY_CART_ITEM_KIND
-    );
-  }
-
-  /**
-   * Type guard verifying whether drag-drop data conforms to `TemplateResponse`.
-   *
-   * @param value - Candidate drag item payload.
-   * @returns True if `value` is a `TemplateResponse`.
-   */
-  isTemplateResponse(value: unknown): value is TemplateResponse {
-    return (
-      !!value &&
-      typeof value === 'object' &&
-      'id' in value &&
-      typeof value.id === 'string' &&
-      'title' in value &&
-      typeof value.title === 'string' &&
-      'sql_template' in value &&
-      typeof value.sql_template === 'string'
-    );
+    return this.dropProvisioner.isQueryCartItem(value);
   }
 
   /**
    * Calculates the Column Span (1-12) for the grid.
    *
-   * @param {WidgetResponse} widget - The widget configuration.
-   * @returns {number} Span between 1 and 12.
+   * @param widget - The widget configuration.
+   * @returns Span between 1 and 12.
    */
   getColSpan(widget: WidgetResponse): number {
-    const w = Number(widget.config?.['w']);
-    return Math.max(1, Math.min(12, w || 6));
+    return computeWidgetColSpan(widget);
   }
 
   /**
    * Calculates the Row Span (1-8) for the grid, ensuring table and chart widgets have sufficient height.
    *
-   * @param {WidgetResponse} widget - The widget configuration.
-   * @returns {number} Span between 1 and 8.
+   * @param widget - The widget configuration.
+   * @returns Span between 1 and 8.
    */
   getRowSpan(widget: WidgetResponse): number {
-    const h = Number(widget.config?.['h']);
-    return Math.max(1, Math.min(8, h || 2));
+    return computeWidgetRowSpan(widget);
   }
 
   /**
@@ -339,21 +240,14 @@ export class DashboardLayoutComponent implements OnInit, OnDestroy {
    * @returns Matching `SkeletonVariant`.
    */
   getWidgetSkeletonVariant(widget: WidgetResponse): SkeletonVariant {
-    const viz = (widget.visualization || 'table').toLowerCase();
-    if (viz.includes('chart') || viz.includes('graph')) return 'chart';
-    if (viz === 'pie') return 'pie';
-    if (viz === 'heatmap') return 'heatmap';
-    if (viz.includes('metric') || viz.includes('scalar')) return 'metric';
-    if (viz === 'table') return 'table';
-    return 'card';
+    return resolveWidgetSkeletonVariant(widget);
   }
 
   /**
-   * Initiates resizing logic for manual grid adjustments.
-   * Attaches global mouse listeners until released.
+   * Initiates resizing logic for manual grid adjustments, attaching global mouse listeners until released.
    *
-   * @param {MouseEvent} event - The mousedown event.
-   * @param {WidgetResponse} widget - The target widget.
+   * @param event - The mousedown event.
+   * @param widget - The target widget.
    */
   startResizing(event: MouseEvent, widget: WidgetResponse): void {
     if (this.isTvMode()) return;
@@ -438,8 +332,8 @@ export class DashboardLayoutComponent implements OnInit, OnDestroy {
   /**
    * Persists the new widget width to the API.
    *
-   * @param {WidgetResponse} widget - The target widget.
-   * @param {number} newWidth - New column span.
+   * @param widget - The target widget.
+   * @param newWidth - New column span.
    */
   updateWidgetWidth(widget: WidgetResponse, newWidth: number): void {
     const update: WidgetUpdate = { config: { w: newWidth } };
@@ -454,7 +348,7 @@ export class DashboardLayoutComponent implements OnInit, OnDestroy {
   /**
    * Opens the Widget Editor modal.
    *
-   * @param {WidgetResponse} widget - The widget to edit.
+   * @param widget - The widget to edit.
    */
   editWidget(widget: WidgetResponse): void {
     if (this.isTvMode()) return;
@@ -477,7 +371,7 @@ export class DashboardLayoutComponent implements OnInit, OnDestroy {
   /**
    * Prompts for confirmation and deletes a widget.
    *
-   * @param {WidgetResponse} widget - The widget to delete.
+   * @param widget - The widget to delete.
    */
   confirmDeleteWidget(widget: WidgetResponse): void {
     if (this.isTvMode()) return;
@@ -485,10 +379,10 @@ export class DashboardLayoutComponent implements OnInit, OnDestroy {
     this.dialog
       .open(ConfirmDialogComponent, {
         data: {
-          title: $localize`Delete Widget`,
-          message: $localize`Remove "${widget.title}" from this dashboard?`,
+          title: $localize`:@@msg_delete_widget_8492df:Delete Widget`,
+          message: $localize`:@@msg_remove_ea584b:Remove "${widget.title}" from this dashboard?`,
           isDestructive: true,
-          confirmJson: $localize`Delete`,
+          confirmJson: $localize`:@@msg_delete_f72c64:Delete`,
         },
       })
       .afterClosed()

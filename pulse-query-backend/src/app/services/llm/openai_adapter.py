@@ -7,7 +7,6 @@ models (`gpt-4o`, `gpt-4o-mini`, `o3-mini`) and OpenAI-compatible local/proxy se
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 
 from any_llm import AnyLLM
 
@@ -18,6 +17,10 @@ from app.services.llm.any_llm_adapter import (
   LLMProviderClientProtocol,
   resolve_provider_api_key,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from collections.abc import Mapping
 
 
 class OpenAiAdapter:

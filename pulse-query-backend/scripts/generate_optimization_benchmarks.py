@@ -13,11 +13,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Literal, TypedDict, TYPE_CHECKING
 
 from app.core.result import unwrap_or_raise_http
-from app.schemas.json_types import JsonObject
-from app.schemas.optimization import OptimizationSolveRequest, OptimizationUseCase
+from app.schemas.optimization import InstitutionId, OptimizationSolveRequest, OptimizationUseCase
 from app.services.optimization import (
   extract_service_unit_constraints_from_prompt,
   extract_staffing_constraints_from_prompt,
@@ -27,9 +26,24 @@ from app.services.optimization import (
 )
 from app.services.optimization.institution_profiles import INSTITUTION_PROFILES
 
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonObject
+
 
 class OptimizationBenchmarkDict(TypedDict):
-  """Typed dictionary representing a generated optimization benchmark entry."""
+  """
+  Typed dictionary representing a generated optimization benchmark entry.
+
+  Attributes:
+      id (str): Stable scenario identifier slug.
+      use_case (OptimizationUseCase): Target clinical optimization use case.
+      institution_id (str): Partner hospital institution profile identifier.
+      theme (str): Operational optimization theme label.
+      complexity (Literal["Low", "Medium", "High"]): Scenario difficulty tier.
+      prompt (str): Natural-language clinical optimization request.
+      expected_constraints_json (JsonObject): Gold-standard extracted constraints dictionary.
+      expert_baseline_metrics (dict[str, float]): Reference DES/MPAX baseline KPI values.
+  """
 
   id: str
   use_case: OptimizationUseCase
@@ -111,7 +125,7 @@ def generate_optimization_scenarios() -> list[OptimizationBenchmarkDict]:
   scenarios: list[OptimizationBenchmarkDict] = []
 
   for scen_id, use_case, inst_id, theme, complexity, prompt in SCENARIO_SEEDS:
-    prof = get_institution_profile_result(inst_id).unwrap_or(INSTITUTION_PROFILES["stanford_childrens"])
+    prof = get_institution_profile_result(inst_id).unwrap_or(INSTITUTION_PROFILES[InstitutionId.STANFORD_CHILDRENS])
     svc_c = extract_service_unit_constraints_from_prompt(prompt, prof) if use_case == "service_unit" else []
     surg_c = extract_surgical_constraints_from_prompt(prompt, prof) if use_case == "surgical_scheduling" else []
     staff_c = extract_staffing_constraints_from_prompt(prompt) if use_case == "staffing_optimization" else []

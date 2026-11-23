@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.api.models.DashboardResponse
 import io.healthplatform.pulsequery.api.models.SystemHealthResponse
 import io.healthplatform.pulsequery.api.models.WidgetResponse
+import io.healthplatform.pulsequery.di.AppDependencies
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.screens.dashboard.DashboardViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -45,13 +47,15 @@ import pulsequery.composeapp.generated.resources.failed_to_load_dashboards
  *
  * @param viewModel Optional caller-supplied [DashboardViewModel].
  * @param scope CoroutineScope used when constructing a default [DashboardViewModel].
+ * @param dependencies Active [AppDependencies] container provided via composition.
  * @return Active [DashboardViewModel] instance.
  */
 internal fun resolveDashboardViewModel(
     viewModel: DashboardViewModel?,
-    scope: CoroutineScope
+    scope: CoroutineScope,
+    dependencies: AppDependencies
 ): DashboardViewModel {
-    return viewModel ?: DashboardViewModel(scope = scope)
+    return viewModel ?: DashboardViewModel(scope = scope, dependencies = dependencies)
 }
 
 /**
@@ -114,11 +118,12 @@ fun DashboardScreen(
     viewModel: DashboardViewModel? = null
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val vm = remember(viewModel, coroutineScope) {
-        resolveDashboardViewModel(viewModel, coroutineScope)
+    val dependencies = LocalAppDependencies.current
+    val vm = remember(viewModel, coroutineScope, dependencies) {
+        resolveDashboardViewModel(viewModel, coroutineScope, dependencies)
     }
-    val uiState by vm.state.collectAsState()
 
+    val uiState by vm.state.collectAsState()
     var showShareDialog by remember { mutableStateOf(false) }
     var showCreateDashboardDialog by remember { mutableStateOf(false) }
     var showCartSheet by remember { mutableStateOf(false) }
@@ -132,12 +137,16 @@ fun DashboardScreen(
     }
 
     LaunchedEffect(vm) {
+        vm.observeRemoteWidgetUpdates()
+    }
+
+    LaunchedEffect(vm) {
         vm.performLoadDashboards(errLoadDb)
     }
 
     val launchExport: (String, String, String) -> Unit = { dashId, fmt, fallbackErr ->
         coroutineScope.launch {
-            val msg = performDashboardExportAction(dashId, fmt, fallbackErr)
+            val msg = performDashboardExportAction(dashId, fmt, fallbackErr, dependencies)
             snackbarHostState.showSnackbar(msg)
         }
     }

@@ -40,7 +40,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Mock solution json property. */
+/** Canned JSON payload fixture representing mock solution json. */
 private const val MOCK_SOLUTION_JSON = """
 {
   "use_case": "service_unit",
@@ -89,14 +89,14 @@ private const val MOCK_SOLUTION_JSON = """
  */
 class OptimizationViewModelTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `OptimizationViewModelTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `OptimizationViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -105,7 +105,7 @@ class OptimizationViewModelTest {
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
@@ -118,10 +118,10 @@ class OptimizationViewModelTest {
     /**
      * Executes create success mock engine.
      *
-     * @param sessionHasSolution Session has solution input.
-     * @param quickActionHasSolution Quick action has solution input.
-     * @param sessionHasNullIterations Session has null iterations input.
-     * @return Resulting create success mock engine value.
+     * @param sessionHasSolution Target session has solution (`Boolean`) supplied to this operation.
+     * @param quickActionHasSolution Target quick action has solution (`argument`) supplied to this operation.
+     * @param sessionHasNullIterations Target session has null iterations (`argument`) supplied to this operation.
+     * @return Computed `value` produced by create success mock engine.
      */
     private fun createSuccessMockEngine(
         sessionHasSolution: Boolean = true,
@@ -352,7 +352,7 @@ class OptimizationViewModelTest {
         val client = createClient(createSuccessMockEngine(sessionHasSolution = true))
         AppContainer.setHttpClientForTest(client)
 
-        val vm = OptimizationViewModel(scope = this)
+        val vm = OptimizationViewModel(scope = this, dependencies = AppContainer)
         assertTrue(vm.performInitializeWorkspace().isSuccess)
         assertEquals(1, vm.state.value.institutions.size)
         assertNotNull(vm.state.value.latestSolution)
@@ -416,6 +416,7 @@ class OptimizationViewModelTest {
         )
         val vmFallback = OptimizationViewModel(
             scope = this,
+            dependencies = AppContainer,
             optimizationApi = fallbackApi,
             liteRtManager = LiteRtModelManager(),
             initialState = OptimizationUiState()
@@ -445,7 +446,7 @@ class OptimizationViewModelTest {
             )
         }
         val failApi = OptimizationApi(baseUrl = "http://localhost", httpClient = createClient(failEngine))
-        val vm = OptimizationViewModel(scope = this, optimizationApi = failApi)
+        val vm = OptimizationViewModel(scope = this, dependencies = AppContainer, optimizationApi = failApi)
 
         assertTrue(vm.performInitializeWorkspace().isFailure)
         assertEquals(UiErrorKey.OPTIMIZATION_FAILED, vm.state.value.errorMessage?.key)
@@ -481,6 +482,7 @@ class OptimizationViewModelTest {
         }
         val vmCompPartial = OptimizationViewModel(
             scope = this,
+            dependencies = AppContainer,
             optimizationApi = OptimizationApi(baseUrl = "http://localhost", httpClient = createClient(compOnlyEngine))
         )
         assertTrue(vmCompPartial.performLoadCompendiumAndFederation().isFailure)
@@ -507,7 +509,7 @@ class OptimizationViewModelTest {
             }
         }
         val partialApi = OptimizationApi(baseUrl = "http://localhost", httpClient = createClient(partialFailEngine))
-        val vmPartial = OptimizationViewModel(scope = this, optimizationApi = partialApi)
+        val vmPartial = OptimizationViewModel(scope = this, dependencies = AppContainer, optimizationApi = partialApi)
         assertTrue(vmPartial.performSubmitPrompt().isFailure)
 
         val existingSession = io.healthplatform.pulsequery.api.infrastructure.ApiClient.JSON_DEFAULT.decodeFromString(
@@ -516,6 +518,7 @@ class OptimizationViewModelTest {
         )
         val vmIterFail = OptimizationViewModel(
             scope = this,
+            dependencies = AppContainer,
             optimizationApi = failApi,
             initialState = OptimizationUiState(activeSession = existingSession)
         )
@@ -524,7 +527,7 @@ class OptimizationViewModelTest {
         // Also exercise non-suspending launch wrappers
         val okClient = createClient(createSuccessMockEngine())
         AppContainer.setHttpClientForTest(okClient)
-        val vmOk = OptimizationViewModel(scope = this)
+        val vmOk = OptimizationViewModel(scope = this, dependencies = AppContainer)
         vmOk.updateSurveyFeedback("Streamlines hospital scheduling")
         assertEquals("Streamlines hospital scheduling", vmOk.state.value.surveyFeedback)
         assertTrue(vmOk.performLoadCompendiumAndFederation().isSuccess)

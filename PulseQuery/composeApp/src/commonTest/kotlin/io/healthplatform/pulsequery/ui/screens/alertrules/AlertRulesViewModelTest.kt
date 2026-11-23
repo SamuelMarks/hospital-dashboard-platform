@@ -35,14 +35,14 @@ import kotlin.test.assertTrue
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AlertRulesViewModelTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `AlertRulesViewModelTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `AlertRulesViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -51,7 +51,7 @@ class AlertRulesViewModelTest {
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
@@ -61,7 +61,7 @@ class AlertRulesViewModelTest {
         }
     }
 
-    /** Sample rule json property. */
+    /** Canned JSON payload fixture representing sample rule json. */
     private val sampleRuleJson = """
         {
             "id": "r-1",
@@ -104,7 +104,7 @@ class AlertRulesViewModelTest {
         }
         AppContainer.setHttpClientForTest(createClient(engineSuccess))
 
-        val vmDefault = AlertRulesViewModel(scope = this)
+        val vmDefault = AlertRulesViewModel(scope = this, dependencies = AppContainer)
         vmDefault.loadRules()
         awaitIdle()
         assertEquals(1, vmDefault.state.value.rules.size)

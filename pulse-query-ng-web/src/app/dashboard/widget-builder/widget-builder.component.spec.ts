@@ -21,6 +21,7 @@ import {
   TemplateResponse,
 } from '../../api-client';
 import { DashboardStore } from '../dashboard.store';
+import { readWidgetConfigBoolean, readWidgetConfigString } from '../../widget/widget-data.guards';
 import {
   ProcessorCatalogService,
   SQL_NO_MODEL_OPTION,
@@ -164,13 +165,19 @@ describe('WidgetBuilderComponent', () => {
       })
       .compileComponents();
 
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
     fixture = TestBed.createComponent(WidgetBuilderComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
 
   afterEach(() => {
-    vi.clearAllMocks();
+    fixture?.destroy();
+    vi.restoreAllMocks();
   });
 
   it('should initialize and load templates', () => {
@@ -198,16 +205,16 @@ describe('WidgetBuilderComponent', () => {
     component.draftWidget.set(MOCK_DRAFT);
     component.updateXKey('x_col');
     fixture.detectChanges();
-    expect(component.previewWidget()?.config['xKey']).toBe('x_col');
+    expect(readWidgetConfigString(component.previewWidget()?.config, 'xKey')).toBe('x_col');
     component.updateYKey('y_col');
     fixture.detectChanges();
-    expect(component.previewWidget()?.config['yKey']).toBe('y_col');
+    expect(readWidgetConfigString(component.previewWidget()?.config, 'yKey')).toBe('y_col');
 
     component.syncVizConfig('x_col', 'y_col');
-    expect(component.draftWidget()?.config['xKey']).toBe('x_col');
-    expect(component.draftWidget()?.config['yKey']).toBe('y_col');
+    expect(readWidgetConfigString(component.draftWidget()?.config, 'xKey')).toBe('x_col');
+    expect(readWidgetConfigString(component.draftWidget()?.config, 'yKey')).toBe('y_col');
     component.syncVizConfig('x_col', 'y_col');
-    expect(component.draftWidget()?.config['xKey']).toBe('x_col');
+    expect(readWidgetConfigString(component.draftWidget()?.config, 'xKey')).toBe('x_col');
   });
 
   it('syncVizConfig should do nothing if no draft widget', () => {
@@ -413,14 +420,14 @@ describe('WidgetBuilderComponent', () => {
     expect(component.draftTextContent()).toBe('');
 
     component.onSqlChange('SELECT 2');
-    expect(component.draftWidget()?.config['query']).toBe('SELECT 2');
+    expect(readWidgetConfigString(component.draftWidget()?.config, 'query')).toBe('SELECT 2');
     expect(component.draftSqlQuery()).toBe('SELECT 2');
 
     component.onConfigChange({ url: 'http://test' });
-    expect(component.draftWidget()?.config['url']).toBe('http://test');
+    expect(readWidgetConfigString(component.draftWidget()?.config, 'url')).toBe('http://test');
 
     component.onContentChange('content');
-    expect(component.draftWidget()?.config['content']).toBe('content');
+    expect(readWidgetConfigString(component.draftWidget()?.config, 'content')).toBe('content');
     expect(component.draftTextContent()).toBe('content');
 
     component.updateVizType('bar_chart');
@@ -563,16 +570,16 @@ describe('WidgetBuilderComponent', () => {
     component.updatePlaceholderText('  Enter question  ');
 
     const preview = component.previewWidget();
-    expect(preview?.config['allow_natural_text']).toBe(true);
-    expect(preview?.config['processor']).toBe('ollama:llama3');
-    expect(preview?.config['natural_text_prompt']).toBe('Count patients');
-    expect(preview?.config['placeholder_text']).toBe('Enter question');
+    expect(readWidgetConfigBoolean(preview?.config, 'allow_natural_text')).toBe(true);
+    expect(readWidgetConfigString(preview?.config, 'processor')).toBe('ollama:llama3');
+    expect(readWidgetConfigString(preview?.config, 'natural_text_prompt')).toBe('Count patients');
+    expect(readWidgetConfigString(preview?.config, 'placeholder_text')).toBe('Enter question');
 
     component.updateNaturalTextPrompt('   ');
     component.updatePlaceholderText('');
     const previewEmpty = component.previewWidget();
-    expect(previewEmpty?.config['natural_text_prompt']).toBeUndefined();
-    expect(previewEmpty?.config['placeholder_text']).toBeUndefined();
+    expect(readWidgetConfigString(previewEmpty?.config, 'natural_text_prompt')).toBeUndefined();
+    expect(readWidgetConfigString(previewEmpty?.config, 'placeholder_text')).toBeUndefined();
 
     component.onSearchQueryChange('icu');
     component.onSelectedCategoryChange('Operational');
@@ -743,7 +750,9 @@ describe('WidgetBuilderComponent', () => {
       url: 'https://api.hospital.org/beds',
     });
     fixture.detectChanges();
-    expect(component.draftWidget()?.config['url']).toBe('https://api.hospital.org/beds');
+    expect(readWidgetConfigString(component.draftWidget()?.config, 'url')).toBe(
+      'https://api.hospital.org/beds',
+    );
 
     const nextVisualizeBtn = findButtonByText(hostEl, 'Next: Visualize');
     nextVisualizeBtn.click();

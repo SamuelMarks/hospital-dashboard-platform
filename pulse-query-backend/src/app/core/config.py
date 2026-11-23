@@ -90,7 +90,8 @@ def _is_filesystem_path(candidate: str) -> bool:
     return False
   if trimmed.startswith(("/", "\\", "./", "../", ".\\", "..\\")):
     return True
-  return len(trimmed) >= 3 and trimmed[1] == ":" and trimmed[2] in {"/", "\\"}
+  win_drive_min_len = 3
+  return len(trimmed) >= win_drive_min_len and trimmed[1] == ":" and trimmed[2] in {"/", "\\"}
 
 
 def _parse_model_entries(raw_csv: str, fallback: list[str] | None = None) -> list[tuple[str, str]]:
@@ -160,12 +161,101 @@ def _resolve_model_display_name(
   return final_name
 
 
+_MIN_PROD_SECRET_KEY_LEN = 32
+
+
+class SecretKeyConfigurationError(ValueError):
+  """Raised when a non-local deployment configures a weak or default `SECRET_KEY`."""
+
+  def __init__(self) -> None:
+    """Initializes the error with the production secret key requirement message."""
+    super().__init__(
+      "Production and staging deployments require a cryptographically strong SECRET_KEY (>= 32 characters)."
+    )
+
+
 class Settings(BaseSettings):
-  """Strongly-typed configuration settings for the backend."""
+  """
+  Strongly-typed configuration settings for the backend.
+
+  Attributes:
+      PROJECT_NAME (str): Display name of the FastAPI application in OpenAPI metadata.
+      API_V1_STR (str): URL prefix mounted for all v1 REST API routers.
+      ENVIRONMENT (str): Deployment environment name (`local`, `test`, `staging`, `prod`).
+      ALLOW_SYNTHETIC_LLM_FALLBACK (bool): Explicit opt-in flag permitting synthetic SQL fallback in non-production environments.
+      SECRET_KEY (str): Symmetric HMAC signing secret for JWT tokens.
+      ALGORITHM (str): JWS signing algorithm identifier (default `HS256`).
+      ACCESS_TOKEN_EXPIRE_MINUTES (int): Lifetime of issued JWT access tokens in minutes.
+      POSTGRES_SERVER (str): PostgreSQL server hostname.
+      POSTGRES_USER (str): PostgreSQL authentication username.
+      POSTGRES_PASSWORD (str): PostgreSQL authentication password.
+      POSTGRES_DB (str): Target PostgreSQL database name.
+      POSTGRES_PORT (int): PostgreSQL TCP port number.
+      POSTGRES_URL (str | None): Optional full PostgreSQL connection URI override.
+      DUCKDB_PATH (str): Filesystem path to the DuckDB OLAP database file.
+      AUTO_INGEST_INTERVAL_MINUTES (int): Background CSV re-ingestion interval in minutes (`0` disables periodic polling).
+      T1D_JAEB_DIR (str): Base directory searched for the read-only Jaeb T1D DuckDB dataset.
+      T1D_DB_SEARCH_DIR (str): Colon- or semicolon-delimited fallback search directories for `t1d.duckdb`.
+      JAEB_DUCKDB_PATH (str): Explicit candidate path to the read-only Jaeb T1D `.duckdb` file.
+      BACKEND_CORS_ORIGINS (list[str] | str): Allowed CORS origin URLs as a list or comma-separated string.
+      CACHE_TTL_SECONDS (int): Default time-to-live in seconds for cached widget execution payloads.
+      CACHE_MAX_ENTRIES (int): Maximum number of entries retained in bounded in-memory caches.
+      CACHE_MAX_ITEM_SIZE (int): Maximum serialized payload size in bytes eligible for caching.
+      SMTP_HOST (str | None): Optional SMTP server hostname for password-reset emails.
+      SMTP_PORT (int): Outbound SMTP TCP port number.
+      SMTP_USER (str | None): Optional SMTP authentication username.
+      SMTP_PASSWORD (str | None): Optional SMTP authentication password.
+      SMTP_TLS (bool): Whether STARTTLS encryption is enabled for SMTP connections.
+      EMAILS_FROM_EMAIL (str): Sender email address used on outbound transactional emails.
+      FRONTEND_URL (str): Public base URL of the web application used in password-reset links.
+      LLM_TIMEOUT_SECONDS (int): Per-request timeout in seconds for upstream LLM completion calls.
+      LLM_LOCAL_URL (str): OpenAI-compatible local inference server base URL.
+      LLM_LOCAL_API_KEY (str): Bearer token sent to the local OpenAI-compatible inference server.
+      LLM_LOCAL_MODELS (str): Comma-separated model identifiers served by `LLM_LOCAL_URL`.
+      OLLAMA_HOST (str): Base URL of the local or remote Ollama server.
+      DEFAULT_OLLAMA_MODEL (str): Default Ollama model tag used when none is specified.
+      OLLAMA_MODEL_LIST (str): Legacy comma-separated list of configured Ollama model tags.
+      OLLAMA_MODELS (str): Comma-separated list of Ollama model tags exposed in the Arena.
+      OLLAMA_MAX_CONCURRENT_REQUESTS (int): Semaphore limit governing concurrent Ollama completions.
+      OLLAMA_AUTO_FANOUT_ALL_TAGS (bool): Whether Arena requests automatically fan out across all installed Ollama tags.
+      GEMMA4_SQL_ENABLED (bool): Whether the specialized `gemma-4-sql` text-to-SQL provider is enabled.
+      GEMMA4_SQL_BACKEND (str): Execution backend for `gemma-4-sql` (`mlx`, `jax`, `pytorch`, `keras`, `maxtext`, `api`).
+      GEMMA4_SQL_MODEL_NAME (str): HuggingFace or local model identifier for `gemma-4-sql`.
+      GEMMA4_SQL_API_BASE (str | None): Optional HTTP endpoint URL when `GEMMA4_SQL_BACKEND='api'`.
+      GEMMA4_SQL_BEAM_WIDTH (int): Beam-search decoding width used by `gemma-4-sql`.
+      GEMMA4_SQL_MAX_LENGTH (int): Maximum generated SQL token length for `gemma-4-sql`.
+      GEMMA4_SQL_SHOW_CONFIDENCE (bool): Whether token log-probability confidence annotations are emitted.
+      GEMMA4_SQL_ENABLE_DUCKDB_UDF (bool): Whether the `gemma4_sql(...)` scalar UDF is registered in DuckDB.
+      OPENAI_API_KEY (str | None): Optional OpenAI API key for cloud Arena models.
+      OPENAI_MODELS (str): Comma-separated OpenAI model identifiers enabled in `LLM_SWARM`.
+      GEMINI_API_KEY (str | None): Optional Google Gemini API key.
+      GOOGLE_API_KEY (str | None): Optional fallback Google API key alias for Gemini models.
+      GOOGLE_GEMINI_BASE_URL (str | None): Optional custom Gemini API base URL override.
+      GEMINI_MODELS (str): Comma-separated Google Gemini model identifiers enabled in `LLM_SWARM`.
+      MISTRAL_API_KEY (str | None): Optional Mistral AI API key.
+      MISTRAL_MODELS (str): Comma-separated Mistral model identifiers enabled in `LLM_SWARM`.
+      ANTHROPIC_API_KEY (str | None): Optional Anthropic API key.
+      ANTHROPIC_MODELS (str): Comma-separated Anthropic Claude model identifiers enabled in `LLM_SWARM`.
+  """
 
   PROJECT_NAME: str = "Hospital Analytics Platform"
   API_V1_STR: str = "/api/v1"
   ENVIRONMENT: str = "local"
+  ALLOW_SYNTHETIC_LLM_FALLBACK: bool = False
+
+  def is_synthetic_llm_fallback_allowed(self) -> bool:
+    """
+    Determines whether synthetic `FallbackMockProvider` SQL responses may be returned
+
+    when no live cloud or local LLM provider is configured. Always `False` in `prod` / `production`.
+
+    Returns:
+        bool: `True` only when `ALLOW_SYNTHETIC_LLM_FALLBACK` is enabled in a non-production environment.
+    """
+    return bool(self.ALLOW_SYNTHETIC_LLM_FALLBACK) and self.ENVIRONMENT.strip().lower() not in {
+      "prod",
+      "production",
+    }
 
   # Security
   SECRET_KEY: str = "CHANGEME_IN_PROD_SUPER_SECRET_KEY"
@@ -181,15 +271,13 @@ class Settings(BaseSettings):
         Self: Validated `Settings` instance.
 
     Raises:
-        ValueError: When `ENVIRONMENT` is `prod`, `production`, or `staging` with a default or short `SECRET_KEY`.
+        SecretKeyConfigurationError: When `ENVIRONMENT` is `prod`, `production`, or `staging` with a default or short `SECRET_KEY`.
     """
     env_norm = self.ENVIRONMENT.strip().lower()
     if env_norm in {"prod", "production", "staging"} and (
-      self.SECRET_KEY == "CHANGEME_IN_PROD_SUPER_SECRET_KEY" or len(self.SECRET_KEY.strip()) < 32
+      self.SECRET_KEY == "CHANGEME_IN_PROD_SUPER_SECRET_KEY" or len(self.SECRET_KEY.strip()) < _MIN_PROD_SECRET_KEY_LEN
     ):
-      raise ValueError(
-        "Production and staging deployments require a cryptographically strong SECRET_KEY (>= 32 characters)."
-      )
+      raise SecretKeyConfigurationError
     return self
 
   # PostgreSQL async database connection settings

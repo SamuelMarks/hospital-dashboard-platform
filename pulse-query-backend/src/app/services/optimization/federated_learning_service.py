@@ -107,37 +107,40 @@ def aggregate_federated_hospital_priors_result(
   clipped_seasonal_list: list[jax.Array] = []
   contributions: list[FederatedNodeContributionSchema] = []
 
-  for prof, weight in zip(selected_profiles, weights, strict=True):
-    loc_los, loc_seas = _derive_local_institution_priors(prof)
-    combined = jnp.concatenate([loc_los, loc_seas])
-    clipped, c_norm = _clip_vector_l2(combined, req.clip_norm)
-    clipped_los_list.append(clipped[:4])
-    clipped_seasonal_list.append(clipped[4:])
-    contributions.append(
-      FederatedNodeContributionSchema(
-        institution_id=prof.institution_id,
-        short_name=prof.short_name,
-        licensed_beds=prof.total_licensed_beds,
-        sample_weight=round(weight, 4),
-        clipped_l2_norm=c_norm,
+  with jax.enable_x64(True):
+    for prof, weight in zip(selected_profiles, weights, strict=True):
+      loc_los, loc_seas = _derive_local_institution_priors(prof)
+      combined = jnp.concatenate([loc_los, loc_seas])
+      clipped, c_norm = _clip_vector_l2(combined, req.clip_norm)
+      clipped_los_list.append(clipped[:4])
+      clipped_seasonal_list.append(clipped[4:])
+      contributions.append(
+        FederatedNodeContributionSchema(
+          institution_id=prof.institution_id,
+          short_name=prof.short_name,
+          licensed_beds=prof.total_licensed_beds,
+          sample_weight=round(weight, 4),
+          clipped_l2_norm=c_norm,
+        )
       )
+
+    weight_vec = jnp.asarray(weights, dtype=jnp.float64)[:, None]
+    mean_los = jnp.sum(jnp.stack(clipped_los_list, axis=0) * weight_vec, axis=0)
+    mean_seasonal = jnp.sum(jnp.stack(clipped_seasonal_list, axis=0) * weight_vec, axis=0)
+
+    max_weight = max(weights)
+    l2_sensitivity = req.clip_norm * max_weight * 0.05
+    sigma = (l2_sensitivity * math.sqrt(2.0 * math.log(1.25 / req.dp_delta))) / req.dp_epsilon
+
+    rng_key = jax.random.PRNGKey(len(selected_profiles) * 101 + round(req.dp_epsilon * 10))
+    k1, k2 = jax.random.split(rng_key)
+    dp_los = jnp.maximum(0.5, mean_los + sigma * jax.random.normal(k1, shape=mean_los.shape, dtype=jnp.float64))
+    dp_seasonal = jnp.maximum(
+      0.4,
+      mean_seasonal + (sigma * 0.15) * jax.random.normal(k2, shape=mean_seasonal.shape, dtype=jnp.float64),
     )
-
-  weight_vec = jnp.asarray(weights, dtype=jnp.float64)[:, None]
-  mean_los = jnp.sum(jnp.stack(clipped_los_list, axis=0) * weight_vec, axis=0)
-  mean_seasonal = jnp.sum(jnp.stack(clipped_seasonal_list, axis=0) * weight_vec, axis=0)
-
-  max_weight = max(weights)
-  l2_sensitivity = req.clip_norm * max_weight * 0.05
-  sigma = (l2_sensitivity * math.sqrt(2.0 * math.log(1.25 / req.dp_delta))) / req.dp_epsilon
-
-  rng_key = jax.random.PRNGKey(len(selected_profiles) * 101 + round(req.dp_epsilon * 10))
-  k1, k2 = jax.random.split(rng_key)
-  dp_los = jnp.maximum(0.5, mean_los + sigma * jax.random.normal(k1, shape=mean_los.shape, dtype=jnp.float64))
-  dp_seasonal = jnp.maximum(
-    0.4,
-    mean_seasonal + (sigma * 0.15) * jax.random.normal(k2, shape=mean_seasonal.shape, dtype=jnp.float64),
-  )
+    los_list = [round(float(v), 2) for v in dp_los.tolist()]
+    seasonal_list = [round(float(v), 3) for v in dp_seasonal.tolist()]
 
   return Ok(
     FederatedAggregationResponse(
@@ -146,8 +149,8 @@ def aggregate_federated_hospital_priors_result(
       dp_epsilon=req.dp_epsilon,
       dp_delta=req.dp_delta,
       noise_sigma=round(sigma, 5),
-      aggregated_los_priors_days=[round(float(v), 2) for v in dp_los.tolist()],
-      aggregated_seasonal_multipliers=[round(float(v), 3) for v in dp_seasonal.tolist()],
+      aggregated_los_priors_days=los_list,
+      aggregated_seasonal_multipliers=seasonal_list,
       zero_phi_verified=True,
       node_contributions=contributions,
     )

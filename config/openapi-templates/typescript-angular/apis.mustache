@@ -1,0 +1,13 @@
+/**
+ * @fileoverview Barrel exports and service registry for generated OpenAPI Angular services.
+ */
+{{#apiInfo}}
+{{#apis}}
+export * from './{{ classFilename }}';
+import { {{ classname }} } from './{{ classFilename }}';
+{{/apis}}
+/**
+ * Registry of all generated OpenAPI Angular `@Service()` classes.
+ */
+export const APIS = [{{#apis}}{{ classname }}{{^-last}}, {{/-last}}{{/apis}}];
+{{/apiInfo}}

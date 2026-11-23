@@ -90,9 +90,9 @@ data class LiteRtRuntimeState(
     }
 }
 
-/** Valid hex chars property. */
+/** Compile-time constant defining valid hex chars (`"0123456789abcdefABCDEF"`). */
 private const val VALID_HEX_CHARS = "0123456789abcdefABCDEF"
-/** Sha256 hex len property. */
+/** Compile-time constant defining sha256 hex len (`64`). */
 private const val SHA256_HEX_LEN = 64
 
 /**
@@ -100,7 +100,7 @@ private const val SHA256_HEX_LEN = 64
  * LiteRT models across Kotlin Multiplatform targets (Android, Chrome/Wasm, Desktop JVM, iOS).
  */
 class LiteRtModelManager {
-    /** State property. */
+    /** Backing mutable state flow broadcasting updates for state. */
     private val _state = MutableStateFlow(LiteRtRuntimeState())
 
     /** Reactive [StateFlow] of the current [LiteRtRuntimeState]. */
@@ -222,8 +222,8 @@ class LiteRtModelManager {
     /**
      * Executes record error and fail.
      *
-     * @param error Error input.
-     * @return Resulting record error and fail value.
+     * @param error Target error (`PulseQueryError.Ml`) supplied to this operation.
+     * @return Computed `Result<T>` produced by record error and fail.
      */
     private fun <T> recordErrorAndFail(error: PulseQueryError.Ml): Result<T> {
         _state.update { current ->

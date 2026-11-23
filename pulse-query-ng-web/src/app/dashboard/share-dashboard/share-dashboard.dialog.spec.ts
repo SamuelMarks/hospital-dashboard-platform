@@ -9,7 +9,6 @@ import { HttpClient } from '@angular/common/http';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { of, Subject, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createMockInputEvent } from '../../../test-utils/mock-factories';
 
 describe('ShareDashboardDialog', () => {
   let component: ShareDashboardDialog;
@@ -80,7 +79,12 @@ describe('ShareDashboardDialog', () => {
     };
     mockHttp.post.mockReturnValue(of(newShare));
 
-    component.onEmailInput(createMockInputEvent('doctor@hospital.org'));
+    const emailInputEl = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="input-share-email"]',
+    ) as HTMLInputElement;
+    emailInputEl.value = 'doctor@hospital.org';
+    emailInputEl.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
     component.roleInput.set('EDIT');
     component.addShare();
 

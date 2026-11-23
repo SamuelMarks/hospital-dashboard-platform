@@ -25,15 +25,21 @@ class JsonSchemaProperty(BaseModel):
       description (str | None): Field helper text.
       default (JsonPrimitive): Default parameter value.
       enum (list[JsonPrimitive] | None): Optional enumerated allowed values.
+      minimum (float | None): Optional inclusive numeric lower bound.
+      maximum (float | None): Optional inclusive numeric upper bound.
   """
 
-  type: str = "string"
-  title: str | None = None
-  description: str | None = None
-  default: JsonPrimitive = None
-  enum: list[JsonPrimitive] | None = None
-
   model_config = ConfigDict(extra="allow")
+
+  type: str = Field(
+    default="string", description="JSON Schema primitive type ('string', 'number', 'integer', 'boolean')."
+  )
+  title: str | None = Field(default=None, description="Human-readable field label.")
+  description: str | None = Field(default=None, description="Field helper text explaining the parameter.")
+  default: JsonPrimitive = Field(default=None, description="Default parameter value when omitted.")
+  enum: list[JsonPrimitive] | None = Field(default=None, description="Optional enumerated allowed values.")
+  minimum: float | None = Field(default=None, description="Optional inclusive numeric lower bound.")
+  maximum: float | None = Field(default=None, description="Optional inclusive numeric upper bound.")
 
 
 class JsonSchemaDefinition(BaseModel):
@@ -42,25 +48,50 @@ class JsonSchemaDefinition(BaseModel):
 
   Attributes:
       type (str): Schema root type, defaulting to `'object'`.
-      properties (dict[str, JsonSchemaProperty | JsonObject]): Map of parameter names to property schemas.
+      properties (dict[str, JsonSchemaProperty] | None): Map of parameter names to property schemas.
       required (list[str]): List of required parameter names.
   """
 
-  type: str = "object"
-  properties: dict[str, JsonSchemaProperty | JsonObject] = Field(default_factory=dict)
-  required: list[str] = Field(default_factory=list)
-
   model_config = ConfigDict(extra="allow")
 
+  type: str = Field(default="object", description="JSON Schema root container type, defaulting to 'object'.")
+  properties: dict[str, JsonSchemaProperty] | None = Field(
+    default_factory=dict,
+    description="Map of Handlebars parameter names to typed JSON Schema property definitions.",
+  )
+  required: list[str] = Field(
+    default_factory=list,
+    description="List of required parameter names.",
+  )
 
-def _default_parameters_schema() -> JsonObject:
-  """
-  Returns the default empty JSON Schema Draft-7 object dictionary.
+  def to_json_dict(self) -> JsonObject:
+    """
+    Serializes the JSON Schema definition into a plain `JsonObject` dictionary for JSONB storage.
 
-  Returns:
-      JsonObject: Default JSON Schema dictionary `{"type": "object", "properties": {}}`.
-  """
-  return {"type": "object", "properties": {}}
+    Returns:
+        JsonObject: Plain JSON dictionary representation of the schema.
+    """
+    dumped = self.model_dump(exclude_unset=True)
+    result: JsonObject = {
+      "type": self.type,
+      "properties": dumped.get("properties", {}),
+    }
+    if self.required:
+      result["required"] = list(self.required)
+    return result
+
+
+class TemplateParameterPlaceholderError(ValueError):
+  """Raised when `parameters_schema` declares properties missing from `sql_template`."""
+
+  def __init__(self, missing_str: str) -> None:
+    """
+    Initializes the error with the comma-separated missing placeholder names.
+
+    Args:
+        missing_str (str): Sorted missing placeholder names.
+    """
+    super().__init__(f"Parameters schema defines properties not found as {{{{placeholder}}}} in SQL: {missing_str}")
 
 
 class TemplateBase(BaseModel):
@@ -68,39 +99,39 @@ class TemplateBase(BaseModel):
   Shared properties for Widget Templates.
 
   Attributes:
-      title (str): Display name.
-      description (str | None): Helper text for the user.
-      sql_template (str): The raw DuckDB SQL logic with Handlebars {{variables}}.
-      category (str): The thematic grouping tag.
-      parameters_schema (JsonObject): A valid JSON Schema object defining
-          the expected inputs. This schema drives the frontend dynamic form.
+      title (str): Display name of the clinical analytics template.
+      description (str | None): Helper text explaining the analytic metric.
+      sql_template (str): Raw DuckDB SQL query with Handlebars `{{variables}}`.
+      category (str): Thematic grouping tag (e.g., `'Predictive Availability'`).
+      parameters_schema (JsonSchemaDefinition): Strongly typed JSON Schema Draft-7 object
+          defining the expected template inputs for dynamic form generation.
   """
 
-  title: str = Field(..., min_length=3, max_length=100)
-  description: str | None = None
-  sql_template: str = Field(..., description="SQL with {{handlebars}} placeholders")
-  category: str = Field(..., min_length=2)
+  title: str = Field(..., min_length=3, max_length=100, description="Display name of the clinical analytics template.")
+  description: str | None = Field(default=None, description="Helper text explaining what the template measures.")
+  sql_template: str = Field(..., description="Raw DuckDB SQL query with {{handlebars}} placeholders.")
+  category: str = Field(..., min_length=2, description="Thematic grouping tag for marketplace filtering.")
 
-  parameters_schema: JsonObject = Field(
-    default_factory=_default_parameters_schema,
-    description="JSON Schema definition for dynamic form generation.",
+  parameters_schema: JsonSchemaDefinition = Field(
+    default_factory=JsonSchemaDefinition,
+    description="JSON Schema Draft-7 object definition driving dynamic parameter forms.",
   )
 
   @model_validator(mode="after")
   def validate_handlebars_match_schema(self) -> "TemplateBase":
     """
-    Validates that every variable in the JSON schema 'properties' exists
+    Validates that every variable in `parameters_schema.properties` exists
 
-    as a placeholder in the `sql_template`.
+    as a `{{placeholder}}` in `sql_template`.
 
     Returns:
         TemplateBase: The validated template instance.
 
     Raises:
-        ValueError: If a parameter defined in `parameters_schema['properties']`
+        TemplateParameterPlaceholderError: If a parameter defined in `parameters_schema.properties`
             is not present as a `{{placeholder}}` in `sql_template`.
     """
-    properties = self.parameters_schema.get("properties")
+    properties = self.parameters_schema.properties
     if not isinstance(properties, dict) or not properties:
       return self
 
@@ -110,7 +141,7 @@ class TemplateBase(BaseModel):
     missing_in_sql = defined_props - placeholders
     if missing_in_sql:
       missing_str = ", ".join(sorted(missing_in_sql))
-      raise ValueError(f"Parameters schema defines properties not found as {{{{placeholder}}}} in SQL: {missing_str}")
+      raise TemplateParameterPlaceholderError(missing_str)
     return self
 
 
@@ -118,32 +149,41 @@ class TemplateCreate(TemplateBase):
   """
   Payload for creating a new template.
 
-  Inherits validation from TemplateBase.
+  Inherits all attributes and Handlebars validation from `TemplateBase`.
   """
 
 
 class TemplateUpdate(BaseModel):
   """
-  Payload for updating an existing template.
+  Payload for updating an existing template with partial fields.
 
-  Partial fields allowed.
+  Attributes:
+      title (str | None): Optional updated template display title.
+      description (str | None): Optional updated template description.
+      sql_template (str | None): Optional updated DuckDB SQL query template.
+      category (str | None): Optional updated marketplace category tag.
+      parameters_schema (JsonSchemaDefinition | None): Optional updated JSON Schema parameter definition.
   """
 
-  title: str | None = None
-  description: str | None = None
-  sql_template: str | None = None
-  category: str | None = None
-  parameters_schema: JsonObject | None = None
+  title: str | None = Field(default=None, description="Optional updated template display title.")
+  description: str | None = Field(default=None, description="Optional updated template description.")
+  sql_template: str | None = Field(default=None, description="Optional updated DuckDB SQL query template.")
+  category: str | None = Field(default=None, description="Optional updated marketplace category tag.")
+  parameters_schema: JsonSchemaDefinition | None = Field(
+    default=None,
+    description="Optional updated JSON Schema Draft-7 parameter definition.",
+  )
 
 
 class TemplateResponse(TemplateBase):
   """
-  API Response model for a Template.
+  API Response model for a persisted Widget Template.
 
-  Include database ID.
+  Attributes:
+      id (UUID): Unique database identifier of the template.
   """
 
-  id: UUID
+  id: UUID = Field(..., description="Unique database UUID of the persisted widget template.")
 
   model_config = ConfigDict(from_attributes=True)
 
@@ -153,27 +193,27 @@ class TemplateInstantiateRequest(BaseModel):
   Request payload for instantiating a SQL template with user-supplied parameters.
 
   Attributes:
-      parameters (dict[str, JsonValue]): Runtime parameter key-value overrides to inject.
+      parameters (dict[str, JsonValue]): Key-value parameter overrides to inject into `{{placeholders}}`.
   """
 
   parameters: dict[str, JsonValue] = Field(
     default_factory=dict,
-    description="Runtime parameter values keyed by placeholder name.",
+    description="Key-value parameter overrides to substitute into {{placeholders}}.",
   )
 
 
 class TemplateInstantiateResponse(BaseModel):
   """
-  Response payload returned after interpolating a SQL template on the backend.
+  Response payload containing the instantiated SQL query and metadata for widget creation.
 
   Attributes:
-      template_id (UUID): Identifier of the source template.
-      title (str): Default title of the template.
-      visualization (str): Recommended visualization type (`metric`, `bar_chart`, `pie`, `table`).
-      query (str): Interpolated, SQL-injection-safe DuckDB query string.
+      template_id (UUID): Source template ID.
+      title (str): Template title.
+      visualization (str): Recommended visualization type (`'metric'`, `'bar_chart'`, `'line_chart'`, `'table'`).
+      query (str): Interpolated SQL query string ready for execution or widget configuration.
   """
 
-  template_id: UUID
-  title: str
-  visualization: str
-  query: str
+  template_id: UUID = Field(..., description="Unique identifier of the source widget template.")
+  title: str = Field(..., description="Display title of the instantiated template.")
+  visualization: str = Field(..., description="Recommended visualization renderer type.")
+  query: str = Field(..., description="Interpolated SQL query string ready for execution.")

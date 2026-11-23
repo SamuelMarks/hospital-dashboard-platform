@@ -1,13 +1,18 @@
-"""Synthetic fallback LLM provider and response generators for offline or unconfigured environments."""
+"""Synthetic fallback LLM provider and opt-in resolution guard for offline development/test environments."""
+
+from __future__ import annotations
 
 import logging
+
+from app.core.config import settings
+from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 
 logger = logging.getLogger(__name__)
 
 
 def build_streaming_mock_sql_response() -> str:
   """
-  Builds a multi-line streaming Markdown SQL response used when no real LLM is configured.
+  Builds a multi-line streaming Markdown SQL response used when synthetic fallback is explicitly enabled.
 
   Emits strictly SQL and `--` SQL comments explaining the query.
 
@@ -46,9 +51,9 @@ def build_streaming_error_fallback_sql() -> str:
 
 class FallbackMockProvider:
   """
-  Synthetic fallback LLM provider utilized when no cloud API keys or local LLMs are active.
+  Synthetic fallback LLM provider utilized only when `ALLOW_SYNTHETIC_LLM_FALLBACK=true` in dev/test.
 
-  Produces deterministic mock SQL analysis responses to preserve platform availability.
+  Produces deterministic mock SQL analysis responses to preserve offline test harness execution.
 
   Attributes:
       name (str): Human-readable provider identifier.
@@ -84,3 +89,34 @@ class FallbackMockProvider:
       "SELECT 'System Mock' as source, 'No LLM Configured' as status;"
     )
     return f"```sql{nl}{mock_sql}{nl}```"
+
+
+def resolve_synthetic_fallback_result(
+  name: str = "System Mock",
+  model_name: str = "mock-model",
+) -> AppResult[FallbackMockProvider]:
+  """
+  Returns `Ok(FallbackMockProvider)` only when `settings.is_synthetic_llm_fallback_allowed()` is `True`,
+
+  otherwise returns `Err(AppError(code=ErrorCode.LLM_PROVIDER_ERROR, ...))` so clinicians never
+  mistake synthetic mock SQL for live AI analysis in unconfigured or production deployments.
+
+  Args:
+      name (str): Display name for the synthetic fallback provider.
+      model_name (str): Logical model tag for the synthetic fallback provider.
+
+  Returns:
+      AppResult[FallbackMockProvider]: `Ok(provider)` in opted-in dev/test, else `Err(AppError)`.
+  """
+  if not settings.is_synthetic_llm_fallback_allowed():
+    return Err(
+      AppError(
+        code=ErrorCode.LLM_PROVIDER_ERROR,
+        message=(
+          "No live LLM provider is configured and ALLOW_SYNTHETIC_LLM_FALLBACK is disabled. "
+          "Configure a cloud/local LLM provider or opt into ALLOW_SYNTHETIC_LLM_FALLBACK=true in development."
+        ),
+        status_code=503,
+      )
+    )
+  return Ok(FallbackMockProvider(name=name, model_name=model_name))

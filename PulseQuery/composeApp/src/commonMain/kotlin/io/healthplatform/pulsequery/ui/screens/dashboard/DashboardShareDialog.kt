@@ -55,7 +55,8 @@ import io.healthplatform.pulsequery.api.models.DashboardShareResponse
 import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,18 +100,31 @@ data class DashboardShareState(
  *
  * @property dashboardId Target dashboard UUID.
  * @property scope Coroutine scope used for asynchronous API requests.
- * @property dashboardsApi Optional explicit [DashboardsApi] client override.
+ * @property dashboardsApi Constructor-injected [DashboardsApi] client for share CRUD endpoints.
  */
 class DashboardShareViewModel(
     private val dashboardId: String,
     private val scope: CoroutineScope,
-    private val dashboardsApi: DashboardsApi? = null
+    private val dashboardsApi: DashboardsApi
 ) {
-    /** Current dashboards api property. */
-    private val currentDashboardsApi: DashboardsApi
-        get() = dashboardsApi ?: AppContainer.dashboardsApi
+    /**
+     * Secondary constructor resolving [DashboardsApi] from constructor-injected [AppDependencies].
+     *
+     * @param dashboardId Target dashboard UUID.
+     * @param scope Coroutine scope used for asynchronous API requests.
+     * @param dependencies Active [AppDependencies] container provided via composition or DI.
+     */
+    constructor(
+        dashboardId: String,
+        scope: CoroutineScope,
+        dependencies: AppDependencies
+    ) : this(
+        dashboardId = dashboardId,
+        scope = scope,
+        dashboardsApi = dependencies.dashboardsApi
+    )
 
-    /** State property. */
+    /** Backing mutable state flow holding the active [DashboardShareState]. */
     private val _state = MutableStateFlow(DashboardShareState())
 
     /** Reactive [StateFlow] of the current [DashboardShareState]. */
@@ -149,7 +163,7 @@ class DashboardShareViewModel(
     suspend fun performLoadShares() {
         _state.update { it.copy(isLoading = true, error = null) }
         runResultPulseAsync {
-            currentDashboardsApi.listDashboardSharesApiV1DashboardsDashboardIdSharesGet(dashboardId)
+            dashboardsApi.listDashboardSharesApiV1DashboardsDashboardIdSharesGet(dashboardId)
         }.fold(
             onSuccess = { list ->
                 _state.update { it.copy(shares = list, isLoading = false, error = null) }
@@ -180,7 +194,7 @@ class DashboardShareViewModel(
                     userEmail = trimmedEmail,
                     permissionLevel = current.selectedPermission
                 )
-                currentDashboardsApi.shareDashboardApiV1DashboardsDashboardIdSharesPost(
+                dashboardsApi.shareDashboardApiV1DashboardsDashboardIdSharesPost(
                     dashboardId,
                     createReq
                 )
@@ -209,7 +223,7 @@ class DashboardShareViewModel(
     fun revokeShare(shareId: String) {
         scope.launch {
             runResultPulseAsync {
-                currentDashboardsApi.deleteDashboardShareApiV1DashboardsDashboardIdSharesShareIdDelete(
+                dashboardsApi.deleteDashboardShareApiV1DashboardsDashboardIdSharesShareIdDelete(
                     dashboardId,
                     shareId
                 )
@@ -231,13 +245,19 @@ class DashboardShareViewModel(
  * @param dashboardId Target dashboard UUID.
  * @param viewModel Optional caller-supplied [DashboardShareViewModel].
  * @param scope CoroutineScope used when constructing a default [DashboardShareViewModel].
+ * @param dependencies Active [AppDependencies] container provided via composition.
  * @return Active [DashboardShareViewModel] instance.
  */
 internal fun resolveDashboardShareViewModel(
     dashboardId: String,
     viewModel: DashboardShareViewModel?,
-    scope: CoroutineScope
-): DashboardShareViewModel = viewModel ?: DashboardShareViewModel(dashboardId = dashboardId, scope = scope)
+    scope: CoroutineScope,
+    dependencies: AppDependencies
+): DashboardShareViewModel = viewModel ?: DashboardShareViewModel(
+    dashboardId = dashboardId,
+    scope = scope,
+    dependencies = dependencies
+)
 
 /**
  * Dialog allowing dashboard owners to list collaborators, invite users by email
@@ -286,8 +306,9 @@ fun DashboardShareContent(
     viewModel: DashboardShareViewModel? = null
 ) {
     val scope = rememberCoroutineScope()
-    val resolvedViewModel = remember(dashboardId, viewModel) {
-        resolveDashboardShareViewModel(dashboardId, viewModel, scope)
+    val dependencies = LocalAppDependencies.current
+    val resolvedViewModel = remember(dashboardId, viewModel, dependencies) {
+        resolveDashboardShareViewModel(dashboardId, viewModel, scope, dependencies)
     }
     val state by resolvedViewModel.state.collectAsState()
 

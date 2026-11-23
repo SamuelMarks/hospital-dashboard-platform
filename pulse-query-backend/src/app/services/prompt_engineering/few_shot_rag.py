@@ -13,14 +13,17 @@ analogy, significantly reducing syntax errors for complex queries.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 import json
 import os
 import re
 
 from app.core.config import BACKEND_ROOT
-from app.schemas.json_types import JsonObject
 from app.services.prompt_engineering.interfaces import PromptStrategy
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonObject
+  from collections.abc import Sequence
 
 DATA_FILE_PATH = str(BACKEND_ROOT / "data" / "initial_templates.json")
 _RETRIEVER_CACHE: dict[str, TemplateRetriever] = {}

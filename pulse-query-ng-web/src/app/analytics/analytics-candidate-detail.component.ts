@@ -186,7 +186,9 @@ export class AnalyticsCandidateDetailComponent {
    * @returns Human-readable selection status label.
    */
   scoreLabel(row: LlmAnalyticsRow): string {
-    return row.is_selected ? $localize`Selected` : $localize`Not selected`;
+    return row.is_selected
+      ? $localize`:@@msg_selected_88da93:Selected`
+      : $localize`:@@msg_not_selected_2d73b4:Not selected`;
   }
 
   /**
@@ -196,6 +198,8 @@ export class AnalyticsCandidateDetailComponent {
    * @returns Human-readable arena source label.
    */
   sourceLabel(row: LlmAnalyticsRow): string {
-    return row.source === 'ai' ? $localize`AI Arena` : $localize`Chat Arena`;
+    return row.source === 'ai'
+      ? $localize`:@@msg_ai_arena_a5ffa9:AI Arena`
+      : $localize`:@@msg_chat_arena_f620db:Chat Arena`;
   }
 }

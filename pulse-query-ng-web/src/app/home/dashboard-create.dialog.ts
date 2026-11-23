@@ -2,7 +2,7 @@
  * @fileoverview Modal dialog component for creating a new analytics dashboard.
  */
 import { Component, inject, signal } from '@angular/core';
-import { FormRoot, form, required, minLength } from '@angular/forms/signals';
+import { FormField, FormRoot, form, required, minLength } from '@angular/forms/signals';
 import { MatDialogRef, MatDialogModule } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -10,7 +10,6 @@ import { MatInputModule } from '@angular/material/input';
 import { MatIconModule } from '@angular/material/icon';
 import { finalize } from 'rxjs/operators';
 import { DashboardsService, DashboardCreate, DashboardResponse } from '../api-client';
-import { extractEventInputValue } from '../shared/utils/dom-event.utils';
 
 /**
  * Dialog component for creating a new Dashboard.
@@ -22,6 +21,7 @@ import { extractEventInputValue } from '../shared/utils/dom-event.utils';
   selector: 'app-dashboard-create-dialog',
   imports: [
     FormRoot,
+    FormField,
     MatDialogModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -48,18 +48,11 @@ export class DashboardCreateDialog {
 
   /** Signal Form Tree. */
   readonly createForm = form(this.formModel, (f) => {
-    required(f.name, { message: $localize`Name is required` });
-    minLength(f.name, 3, { message: $localize`Name must be at least 3 characters` });
+    required(f.name, { message: $localize`:@@msg_name_is_required_b2ad21:Name is required` });
+    minLength(f.name, 3, {
+      message: $localize`:@@msg_name_must_be_at_least_41cd05:Name must be at least 3 characters`,
+    });
   });
-
-  /**
-   * Updates the dashboard name in `formModel` when the input value changes.
-   *
-   * @param event - DOM input event from the dashboard name field.
-   */
-  onNameInput(event: Event): void {
-    this.formModel.set({ name: extractEventInputValue(event) });
-  }
 
   /**
    * Handles the form submission.
@@ -85,7 +78,9 @@ export class DashboardCreateDialog {
         },
         error: (err) => {
           console.error(err);
-          this.error.set($localize`Failed to create dashboard. Please try again.`);
+          this.error.set(
+            $localize`:@@msg_failed_to_create_dashboard_please_258d40:Failed to create dashboard. Please try again.`,
+          );
         },
       });
   }

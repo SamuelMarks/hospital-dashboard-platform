@@ -7,6 +7,9 @@ import io.healthplatform.pulsequery.api.apis.DashboardsApi
 import io.healthplatform.pulsequery.api.apis.ExecutionApi
 import io.healthplatform.pulsequery.api.models.DashboardResponse
 import io.healthplatform.pulsequery.api.models.HttpConfig
+import io.healthplatform.pulsequery.api.models.HttpWidgetConfig
+import io.healthplatform.pulsequery.api.models.SqlWidgetConfig
+import io.healthplatform.pulsequery.api.models.TextWidgetConfig
 import io.healthplatform.pulsequery.api.models.WidgetIn
 import io.healthplatform.pulsequery.api.models.WidgetResponse
 import io.healthplatform.pulsequery.awaitIdle
@@ -47,14 +50,14 @@ import kotlin.test.assertTrue
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DashboardViewModelTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `DashboardViewModelTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `DashboardViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -63,7 +66,7 @@ class DashboardViewModelTest {
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
@@ -73,7 +76,7 @@ class DashboardViewModelTest {
         }
     }
 
-    /** Dashboard json property. */
+    /** Canned JSON payload fixture representing dashboard json. */
     private val dashboardJson = """
         [
             {
@@ -103,7 +106,7 @@ class DashboardViewModelTest {
         ]
     """.trimIndent()
 
-    /** Refresh json property. */
+    /** Canned JSON payload fixture representing refresh json. */
     private val refreshJson = """
         {
             "w-sql": {
@@ -177,7 +180,7 @@ class DashboardViewModelTest {
         AppContainer.setHttpClientForTest(createClient(engine))
         AppContainer.widgetCacheStorage = cache
 
-        val vm = DashboardViewModel(scope = this)
+        val vm = DashboardViewModel(scope = this, dependencies = AppContainer)
         assertTrue(vm.collaborators.value.isEmpty())
         assertTrue(vm.cartItems.value.isEmpty())
 
@@ -213,6 +216,33 @@ class DashboardViewModelTest {
         val active = assertNotNull(vm.state.value.activeDashboard)
         vm.selectDashboard(active)
         awaitIdle()
+
+        // Encrypted cache write failure surfaces errorMessage without dropping widget payload
+        val failingCache = WidgetCacheStorage(
+            database = null,
+            vault = object : io.healthplatform.pulsequery.database.PlatformVaultProvider {
+                /** Simulates a master key retrieval failure. */
+                override fun getOrCreateMasterKeyResult(): Result<ByteArray> =
+                    Result.failure(io.healthplatform.pulsequery.core.error.PulseQueryError.Storage.WriteFailure("w-sql", "vault"))
+
+                /** Simulates an envelope encryption failure. */
+                override fun encryptValueResult(contextKey: String, plaintext: String): Result<String> =
+                    Result.failure(io.healthplatform.pulsequery.core.error.PulseQueryError.Storage.WriteFailure(contextKey, "vault"))
+
+                /** Simulates an envelope decryption failure. */
+                override fun decryptValueResult(contextKey: String, ciphertext: String): Result<String> =
+                    Result.failure(io.healthplatform.pulsequery.core.error.PulseQueryError.Storage.WriteFailure(contextKey, "vault"))
+            }
+        )
+        val vmCacheFail = DashboardViewModel(
+            scope = this,
+            dependencies = AppContainer,
+            widgetCacheProvider = { failingCache }
+        )
+        vmCacheFail.loadDashboards()
+        awaitIdle()
+        assertNotNull(vmCacheFail.state.value.errorMessage)
+        assertEquals(listOf("ICU" to 12.5f), vmCacheFail.state.value.widgetDataMap["w-sql"]?.data)
 
         vm.onCleared()
     }
@@ -259,6 +289,7 @@ class DashboardViewModelTest {
         val client = createClient(engine)
         val vm = DashboardViewModel(
             scope = this,
+            dependencies = AppContainer,
             dashboardsApi = DashboardsApi(baseUrl = "http://localhost", httpClient = client),
             executionApi = ExecutionApi(baseUrl = "http://localhost", httpClient = client)
         )
@@ -305,6 +336,7 @@ class DashboardViewModelTest {
         val client = createClient(engine)
         val vm = DashboardViewModel(
             scope = this,
+            dependencies = AppContainer,
             dashboardsApi = DashboardsApi(baseUrl = "http://localhost", httpClient = client),
             executionApi = ExecutionApi(baseUrl = "http://localhost", httpClient = client),
             widgetCacheProvider = { cache }
@@ -342,6 +374,7 @@ class DashboardViewModelTest {
         val clientNull = createClient(engineRefreshNull)
         val vmNull = DashboardViewModel(
             scope = this,
+            dependencies = AppContainer,
             dashboardsApi = DashboardsApi(baseUrl = "http://localhost", httpClient = clientNull),
             executionApi = ExecutionApi(baseUrl = "http://localhost", httpClient = clientNull),
             widgetCacheProvider = { null }
@@ -392,6 +425,7 @@ class DashboardViewModelTest {
         // List failure when widgetCacheProvider returns null while activeDashboard is non-null
         val vmNullCacheWithActive = DashboardViewModel(
             scope = this,
+            dependencies = AppContainer,
             dashboardsApi = DashboardsApi(baseUrl = "http://localhost", httpClient = client),
             executionApi = ExecutionApi(baseUrl = "http://localhost", httpClient = client),
             widgetCacheProvider = { null }
@@ -418,6 +452,7 @@ class DashboardViewModelTest {
         awaitIdle()
         val vmNoActive = DashboardViewModel(
             scope = this,
+            dependencies = AppContainer,
             dashboardsApi = DashboardsApi(
                 baseUrl = "http://localhost",
                 httpClient = createClient(createUnconfinedMockEngine { throw RuntimeException() })
@@ -432,14 +467,14 @@ class DashboardViewModelTest {
     /** Verifies parse widget execution element all branches. */
     @Test
     fun testParseWidgetExecutionElementAllBranches() = io.healthplatform.pulsequery.runAsyncTest {
-        val vm = DashboardViewModel(scope = this)
+        val vm = DashboardViewModel(scope = this, dependencies = AppContainer)
         val widgetNoKeys = WidgetResponse(
             id = "w-1",
             dashboardId = "d-1",
             title = "Chart",
             type = "SQL",
             visualization = "bar_chart",
-            config = JsonObject(emptyMap())
+            config = SqlWidgetConfig()
         )
 
         // Non-JsonObject element
@@ -461,10 +496,10 @@ class DashboardViewModelTest {
 
         // Data array with single column, missing/non-numeric/non-primitive values, and configured keys not in cols
         val widgetUnmatchedKeys = widgetNoKeys.copy(
-            config = buildJsonObject {
-                put("xKey", JsonPrimitive("missing_x"))
-                put("yKey", JsonPrimitive("   "))
-            }
+            config = SqlWidgetConfig(
+                xKey = "missing_x",
+                yKey = "   "
+            )
         )
         val singleColObj = Json.parseToJsonElement("""{"data": [{"only_col": "val"}, {"only_col": null}, {"only_col": {}}]}""")
         val singleParsed = vm.parseWidgetExecutionElement(widgetUnmatchedKeys, singleColObj)
@@ -551,9 +586,10 @@ class DashboardViewModelTest {
         }
         val client = createClient(engine)
         val wsRepo = DashboardWebSocketRepository(httpClient = client, coroutineScope = this)
-        val healthRepo = NetworkHealthRepository(scope = this)
+        val healthRepo = NetworkHealthRepository(systemApi = AppContainer.systemApi, scope = this)
         val vm = DashboardViewModel(
             scope = this,
+            dependencies = AppContainer,
             dashboardsApi = DashboardsApi(baseUrl = "http://localhost", httpClient = client),
             executionApi = ExecutionApi(baseUrl = "http://localhost", httpClient = client),
             webSocketRepository = wsRepo,
@@ -580,11 +616,13 @@ class DashboardViewModelTest {
         vm.deleteDashboard(io.healthplatform.pulsequery.core.model.DashboardId("d-1"))
         awaitIdle(excludeJob = obsJob)
 
-        // buildWidgetInFromResponse for TEXT, HTTP, and SQL variants (including non-JsonPrimitive config entries)
-        val textW1 = WidgetResponse("T", "TEXT", "markdown", buildJsonObject { put("content", JsonPrimitive("c")) }, "w1", "d1")
-        val textW2 = WidgetResponse("T", "TEXT", "markdown", buildJsonObject { put("text", JsonPrimitive("t")) }, "w2", "d1")
-        val textW3 = WidgetResponse("T", "TEXT", "markdown", JsonObject(emptyMap()), "w3", "d1")
-        val textW4 = WidgetResponse("T", "TEXT", "markdown", buildJsonObject { put("content", JsonObject(emptyMap())); put("text", JsonObject(emptyMap())) }, "w3b", "d1")
+        // buildWidgetInFromResponse for TEXT, HTTP, and SQL variants (plus extractConfigString overloads)
+        val textW1 = WidgetResponse("T", "TEXT", "markdown", TextWidgetConfig(content = "c"), "w1", "d1")
+        val textW2 = WidgetResponse("T", "TEXT", "markdown", TextWidgetConfig(content = "t"), "w2", "d1")
+        val textW3 = WidgetResponse("T", "TEXT", "markdown", TextWidgetConfig(), "w3", "d1")
+        val textW4 = WidgetResponse("T", "TEXT", "markdown", SqlWidgetConfig(), "w3b", "d1")
+        assertNull(extractConfigString(buildJsonObject { put("content", JsonObject(emptyMap())) }, "content"))
+        assertNull(extractConfigString(TextWidgetConfig(), "unknown_custom_key"))
         assertTrue(vm.buildWidgetInFromResponse(textW1) is WidgetIn.Text)
         assertTrue(vm.buildWidgetInFromResponse(textW2) is WidgetIn.Text)
         assertTrue(vm.buildWidgetInFromResponse(textW3) is WidgetIn.Text)
@@ -594,22 +632,21 @@ class DashboardViewModelTest {
             "H",
             "HTTP",
             "table",
-            buildJsonObject {
-                put("url", JsonPrimitive("https://api"))
-                put("method", JsonPrimitive("POST"))
-            },
+            HttpWidgetConfig(url = "https://api", method = "POST", xKey = "x", yKey = "y"),
             "w4",
             "d1"
         )
-        val httpW2 = WidgetResponse("H", "HTTP", "table", buildJsonObject { put("method", JsonPrimitive("UNKNOWN")) }, "w5", "d1")
-        val httpW3 = WidgetResponse("H", "HTTP", "table", buildJsonObject { put("url", JsonObject(emptyMap())); put("method", JsonObject(emptyMap())) }, "w5b", "d1")
+        val httpW2 = WidgetResponse("H", "HTTP", "table", HttpWidgetConfig(method = "UNKNOWN"), "w5", "d1")
+        val httpW3 = WidgetResponse("H", "HTTP", "table", SqlWidgetConfig(), "w5b", "d1")
+        assertEquals("x", extractConfigString(httpW1.config, "xKey"))
+        assertEquals("y", extractConfigString(httpW1.config, "yKey"))
         assertEquals(HttpConfig.Method.POST, (vm.buildWidgetInFromResponse(httpW1) as WidgetIn.Http).config.method)
         assertEquals(HttpConfig.Method.GET, (vm.buildWidgetInFromResponse(httpW2) as WidgetIn.Http).config.method)
         assertEquals(HttpConfig.Method.GET, (vm.buildWidgetInFromResponse(httpW3) as WidgetIn.Http).config.method)
 
-        val sqlW1 = WidgetResponse("S", "SQL", "table", buildJsonObject { put("query", JsonPrimitive("SELECT 2")) }, "w6", "d1")
-        val sqlW2 = WidgetResponse("S", "SQL", "table", JsonObject(emptyMap()), "w7", "d1")
-        val sqlW3 = WidgetResponse("S", "SQL", "table", buildJsonObject { put("query", JsonObject(emptyMap())) }, "w7b", "d1")
+        val sqlW1 = WidgetResponse("S", "SQL", "table", SqlWidgetConfig(query = "SELECT 2"), "w6", "d1")
+        val sqlW2 = WidgetResponse("S", "SQL", "table", SqlWidgetConfig(query = null), "w7", "d1")
+        val sqlW3 = WidgetResponse("S", "SQL", "table", TextWidgetConfig(), "w7b", "d1")
         assertEquals("SELECT 2", (vm.buildWidgetInFromResponse(sqlW1) as WidgetIn.Sql).config.query)
         assertEquals("SELECT 1", (vm.buildWidgetInFromResponse(sqlW2) as WidgetIn.Sql).config.query)
         assertEquals("SELECT 1", (vm.buildWidgetInFromResponse(sqlW3) as WidgetIn.Sql).config.query)
@@ -677,6 +714,7 @@ class DashboardViewModelTest {
         val failClient = createClient(createUnconfinedMockEngine { throw RuntimeException(errMsg) })
         val vm = DashboardViewModel(
             scope = this,
+            dependencies = AppContainer,
             dashboardsApi = DashboardsApi(baseUrl = "http://localhost", httpClient = failClient)
         )
 
@@ -697,7 +735,7 @@ class DashboardViewModelTest {
         awaitIdle()
         assertEquals("Failed to delete dashboard: Unknown error", vm.state.value.errorMessage)
 
-        val w = WidgetResponse("S", "SQL", "table", JsonObject(emptyMap()), "w1", "d1")
+        val w = WidgetResponse("S", "SQL", "table", SqlWidgetConfig(), "w1", "d1")
         vm.deleteWidgetWithUndo(w)
         awaitIdle()
         assertEquals("Failed to delete widget: Unknown error", vm.state.value.errorMessage)
@@ -740,6 +778,7 @@ class DashboardViewModelTest {
         val client = createClient(engine)
         val vm = DashboardViewModel(
             scope = this,
+            dependencies = AppContainer,
             dashboardsApi = DashboardsApi(baseUrl = "http://localhost", httpClient = client),
             executionApi = ExecutionApi(baseUrl = "http://localhost", httpClient = client)
         )
@@ -766,11 +805,11 @@ class DashboardViewModelTest {
             title = "NL Cfg",
             type = "SQL",
             visualization = "table",
-            config = buildJsonObject {
-                put("allow_natural_text", JsonPrimitive(true))
-                put("processor", JsonPrimitive("ollama:llama3"))
-                put("natural_text_prompt", JsonPrimitive("Default prompt"))
-            }
+            config = SqlWidgetConfig(
+                allowNaturalText = true,
+                processor = "ollama:llama3",
+                naturalTextPrompt = "Default prompt"
+            )
         )
         val parsedCfg = vm.parseWidgetExecutionElement(nlWidgetConfigured, JsonObject(emptyMap()))
         assertTrue(parsedCfg.allowNaturalText)
@@ -823,7 +862,7 @@ class DashboardViewModelTest {
                 name = "Exec",
                 ownerId = "u-1",
                 widgets = listOf(
-                    WidgetResponse("Unmapped", "SQL", "table", JsonObject(emptyMap()), "w-unmapped", "d-1")
+                    WidgetResponse("Unmapped", "SQL", "table", SqlWidgetConfig(), "w-unmapped", "d-1")
                 )
             )
         )
@@ -836,7 +875,7 @@ class DashboardViewModelTest {
             title = "T",
             type = "SQL",
             visualization = "table",
-            config = JsonObject(emptyMap()),
+            config = SqlWidgetConfig(),
             id = "w1",
             dashboardId = "d1",
             subtitle = "  Top Sub  "
@@ -847,7 +886,7 @@ class DashboardViewModelTest {
             title = "T",
             type = "SQL",
             visualization = "table",
-            config = buildJsonObject { put("subtitle", JsonPrimitive("  Config Sub  ")) },
+            config = SqlWidgetConfig(subtitle = "  Config Sub  "),
             id = "w2",
             dashboardId = "d1",
             subtitle = "   "
@@ -858,10 +897,7 @@ class DashboardViewModelTest {
             title = "T",
             type = "SQL",
             visualization = "table",
-            config = buildJsonObject {
-                put("subtitle", JsonPrimitive("   "))
-                put("description", JsonPrimitive("  Desc Sub  "))
-            },
+            config = SqlWidgetConfig(subtitle = "   ", description = "  Desc Sub  "),
             id = "w3",
             dashboardId = "d1",
             subtitle = null
@@ -872,7 +908,7 @@ class DashboardViewModelTest {
             title = "T",
             type = "SQL",
             visualization = "table",
-            config = buildJsonObject { put("description", JsonPrimitive("   ")) },
+            config = SqlWidgetConfig(description = "   "),
             id = "w4",
             dashboardId = "d1",
             subtitle = null
@@ -883,7 +919,7 @@ class DashboardViewModelTest {
             title = "T",
             type = "SQL",
             visualization = "table",
-            config = JsonObject(emptyMap()),
+            config = SqlWidgetConfig(),
             id = "w5",
             dashboardId = "d1",
             subtitle = null

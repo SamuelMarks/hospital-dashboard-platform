@@ -12,13 +12,11 @@ from collections.abc import Awaitable, Callable, Sequence
 import logging
 import re
 import time
-from uuid import UUID
 
 import httpx
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.models.chat import MessageCandidate
-from app.schemas.admin import AdminSettingsResponse
 from app.schemas.chat import SqlPreviewPayload
 from app.services.chat.self_correction_engine import execute_readonly_duckdb_preview
 from app.services.chat.sql_extractor import (
@@ -36,6 +34,11 @@ from app.services.llm_client import (
   SwarmCombatantDict,
   pad_arena_responses,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.admin import AdminSettingsResponse
+  from uuid import UUID
 
 logger = logging.getLogger(__name__)
 
@@ -294,7 +297,10 @@ class ChatArenaOrchestrator:
         return responses
 
       enriched_messages = enrich_messages_for_treatment_groups(messages_payload)
-      target_count = len(target_models) if (target_models and len(target_models) < 3) else 3
+      default_target_count = 3
+      target_count = (
+        len(target_models) if (target_models and len(target_models) < default_target_count) else default_target_count
+      )
       padded = await pad_fn(
         arena_client=arena_client,
         messages=enriched_messages,

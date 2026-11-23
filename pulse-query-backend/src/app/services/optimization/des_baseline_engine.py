@@ -18,7 +18,6 @@ Covers all three clinical operational use cases:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 
 import jax
 import jax.numpy as jnp
@@ -31,6 +30,10 @@ from app.schemas.optimization import (
   StaffingShiftAssignmentRow,
   SurgicalBlockAssignmentRow,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from collections.abc import Sequence
 
 
 def compute_propensity_matched_los(
@@ -73,7 +76,8 @@ def compute_propensity_matched_los(
     propensity = jax.nn.sigmoid(logits)
     observed_los = 4.35 + 0.65 * acuity + 0.42 * treated
 
-    treated_mask = treated > 0.5
+    treated_threshold = 0.5
+    treated_mask = treated > treated_threshold
     control_mask = ~treated_mask
     has_both = bool(jnp.any(treated_mask) and jnp.any(control_mask))
     if has_both:
@@ -117,12 +121,15 @@ def _compute_improvement_and_attainment(
   Returns:
       tuple[float, float]: `(improvement_vs_manual_pct, expert_attainment_pct)`.
   """
-  denom_manual = max(abs(manual_val), 1e-6)
+  zero_gain_tol = 1e-6
+  denom_manual = max(abs(manual_val), zero_gain_tol)
   improvement_pct = round(((manual_val - llm_val) / denom_manual) * 100.0, 2)
 
   expert_gain = manual_val - expert_val
   user_gain = manual_val - llm_val
-  attainment_pct = 100.0 if abs(expert_gain) < 1e-6 else round(max(0.0, min(125.0, (user_gain / expert_gain) * 100.0)), 2)
+  attainment_pct = (
+    100.0 if abs(expert_gain) < zero_gain_tol else round(max(0.0, min(125.0, (user_gain / expert_gain) * 100.0)), 2)
+  )
 
   return improvement_pct, attainment_pct
 

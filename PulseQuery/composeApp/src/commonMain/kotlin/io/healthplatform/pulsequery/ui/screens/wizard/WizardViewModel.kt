@@ -7,7 +7,9 @@ import io.healthplatform.pulsequery.api.apis.AiApi
 import io.healthplatform.pulsequery.api.apis.DashboardsApi
 import io.healthplatform.pulsequery.api.apis.TemplatesApi
 import io.healthplatform.pulsequery.api.models.HttpConfig
+import io.healthplatform.pulsequery.api.models.JsonSchemaDefinitionOutput
 import io.healthplatform.pulsequery.api.models.ModelInfo
+import io.healthplatform.pulsequery.api.models.ProcessorType
 import io.healthplatform.pulsequery.api.models.SqlConfig
 import io.healthplatform.pulsequery.api.models.TemplateResponse
 import io.healthplatform.pulsequery.api.models.TextConfig
@@ -22,62 +24,61 @@ import io.healthplatform.pulsequery.core.model.VisualizationType
 import io.healthplatform.pulsequery.core.model.WidgetSourceType
 import io.healthplatform.pulsequery.core.result.messageOrDefault
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /**
+ * Immutable catalog snapshot storing loaded marketplace templates, sorted categories, and query processors
+ * inside an atomic [StateFlow] rather than unsynchronized mutable ViewModel fields.
+ *
+ * @property templates Full list of marketplace [TemplateResponse] records returned by the backend.
+ * @property categories Distinct sorted marketplace category names derived from [templates].
+ * @property processors Selectable query execution processors (`SQL [no model]`, Ollama, and `any-llm`).
+ */
+private data class WizardCatalogSnapshot(
+    val templates: List<TemplateResponse> = emptyList(),
+    val categories: List<String> = emptyList(),
+    val processors: List<ProcessorSelectionOption> = listOf(ProcessorSelectionOption.SQL_DEFAULT)
+)
+
+/**
  * ViewModel managing state and operations for the Widget Creation Wizard and Template Marketplace.
  *
  * @property dashboardId The identifier of the dashboard to which the new widget will be attached.
  * @property scope Coroutine scope used for executing asynchronous network requests.
- * @property templatesApi API client for querying template configurations.
- * @property dashboardsApi API client for persisting newly created widgets.
- * @property aiApi Optional API client for querying available query processors (`SQL`, Ollama, `any-llm`).
+ * @property dependencies Constructor-injected [AppDependencies] container providing backend API clients.
+ * @property templatesApi API client for querying template configurations (defaults to [dependencies]).
+ * @property dashboardsApi API client for persisting newly created widgets (defaults to [dependencies]).
+ * @property aiApi API client for querying available query processors (`SQL`, Ollama, `any-llm`).
  */
 class WizardViewModel(
     val dashboardId: String,
     private val scope: CoroutineScope,
-    private val templatesApi: TemplatesApi? = null,
-    private val dashboardsApi: DashboardsApi? = null,
-    private val aiApi: AiApi? = null
+    private val dependencies: AppDependencies,
+    private val templatesApi: TemplatesApi = dependencies.templatesApi,
+    private val dashboardsApi: DashboardsApi = dependencies.dashboardsApi,
+    private val aiApi: AiApi = dependencies.aiApi
 ) {
-    /** Current templates api property. */
-    private val currentTemplatesApi: TemplatesApi
-        get() = templatesApi ?: AppContainer.templatesApi
-
-    /** Current dashboards api property. */
-    private val currentDashboardsApi: DashboardsApi
-        get() = dashboardsApi ?: AppContainer.dashboardsApi
-
-    /** Current ai api property. */
-    private val currentAiApi: AiApi
-        get() = aiApi ?: AppContainer.aiApi
-
-    /** State property. */
+    /** Backing mutable state flow holding the active [WizardState]. */
     private val _state = MutableStateFlow<WizardState>(WizardState.Loading)
 
     /** StateFlow exposing current immutable wizard state to observing UI layers. */
     val state: StateFlow<WizardState> = _state.asStateFlow()
 
-    /** All templates property. */
-    private var allTemplates: List<TemplateResponse> = emptyList()
-    /** All categories property. */
-    private var allCategories: List<String> = emptyList()
-    /** Cached processors property. */
-    private var cachedProcessors: List<ProcessorSelectionOption> = listOf(ProcessorSelectionOption.SQL_DEFAULT)
+    /** Atomic catalog snapshot flow holding loaded templates, categories, and available processors. */
+    private val catalogFlow = MutableStateFlow(WizardCatalogSnapshot())
 
     init {
         loadTemplates()
-        if (aiApi != null) {
-            loadAvailableProcessors()
-        }
+        loadAvailableProcessors()
     }
 
     /**
@@ -86,27 +87,26 @@ class WizardViewModel(
     fun loadAvailableProcessors() {
         scope.launch {
             runResultPulseAsync {
-                currentAiApi.listAvailableModelsApiV1AiModelsGet(includeSql = true, discoverOllama = true)
+                aiApi.listAvailableModelsApiV1AiModelsGet(includeSql = true, discoverOllama = true)
             }.fold(
                 onSuccess = { models ->
                     val mapped = models.map { mapModelInfoToProcessorSelection(it) }
-                    cachedProcessors = if (mapped.any { it.id == ProcessorId.SQL_NO_MODEL }) {
+                    val resolved = if (mapped.any { it.id == ProcessorId.SQL_NO_MODEL }) {
                         mapped
                     } else {
                         listOf(ProcessorSelectionOption.SQL_DEFAULT) + mapped
                     }
-                    when (val current = _state.value) {
-                        is WizardState.CustomWidgetConfiguration -> {
-                            _state.value = current.copy(availableProcessors = cachedProcessors)
+                    catalogFlow.update { it.copy(processors = resolved) }
+                    _state.update { current ->
+                        when (current) {
+                            is WizardState.CustomWidgetConfiguration -> current.copy(availableProcessors = resolved)
+                            is WizardState.ParameterConfiguration -> current.copy(availableProcessors = resolved)
+                            else -> current
                         }
-                        is WizardState.ParameterConfiguration -> {
-                            _state.value = current.copy(availableProcessors = cachedProcessors)
-                        }
-                        else -> Unit
                     }
                 },
                 onFailure = {
-                    cachedProcessors = listOf(ProcessorSelectionOption.SQL_DEFAULT)
+                    catalogFlow.update { it.copy(processors = listOf(ProcessorSelectionOption.SQL_DEFAULT)) }
                 }
             )
         }
@@ -119,17 +119,17 @@ class WizardViewModel(
         _state.value = WizardState.Loading
         scope.launch {
             runResultPulseAsync {
-                currentTemplatesApi.listTemplatesApiV1TemplatesGet(limit = 100)
+                templatesApi.listTemplatesApiV1TemplatesGet(limit = 100)
             }.fold(
                 onSuccess = { templates ->
-                    allTemplates = templates
-                    allCategories = allTemplates.map { it.category }.distinct().sorted()
+                    val categories = templates.map { it.category }.distinct().sorted()
+                    catalogFlow.update { it.copy(templates = templates, categories = categories) }
                     _state.value = WizardState.TemplateSelection(
-                        templates = allTemplates,
-                        categories = allCategories,
+                        templates = templates,
+                        categories = categories,
                         selectedCategory = null,
                         searchQuery = "",
-                        filteredTemplates = allTemplates
+                        filteredTemplates = templates
                     )
                 },
                 onFailure = { e ->
@@ -145,9 +145,11 @@ class WizardViewModel(
      * @param category The selected category to filter by, or null for all.
      */
     fun selectCategory(category: String?) {
-        val current = _state.value as? WizardState.TemplateSelection ?: return
-        val filtered = filterWizardTemplates(allTemplates, category, current.searchQuery)
-        _state.value = current.copy(selectedCategory = category, filteredTemplates = filtered)
+        _state.update { stateVal ->
+            val current = stateVal as? WizardState.TemplateSelection ?: return@update stateVal
+            val filtered = filterWizardTemplates(current.templates, category, current.searchQuery)
+            current.copy(selectedCategory = category, filteredTemplates = filtered)
+        }
     }
 
     /**
@@ -156,9 +158,11 @@ class WizardViewModel(
      * @param query Search query text to filter by.
      */
     fun updateSearchQuery(query: String) {
-        val current = _state.value as? WizardState.TemplateSelection ?: return
-        val filtered = filterWizardTemplates(allTemplates, current.selectedCategory, query)
-        _state.value = current.copy(searchQuery = query, filteredTemplates = filtered)
+        _state.update { stateVal ->
+            val current = stateVal as? WizardState.TemplateSelection ?: return@update stateVal
+            val filtered = filterWizardTemplates(current.templates, current.selectedCategory, query)
+            current.copy(searchQuery = query, filteredTemplates = filtered)
+        }
     }
 
     /**
@@ -183,7 +187,7 @@ class WizardViewModel(
             parameterFields = fields,
             parameterValues = initialValues,
             fieldErrors = emptyMap(),
-            availableProcessors = cachedProcessors
+            availableProcessors = catalogFlow.value.processors
         )
     }
 
@@ -203,7 +207,7 @@ class WizardViewModel(
             creationType = sourceType.wireValue,
             widgetTitle = "Custom $type Widget",
             visualization = defaultViz,
-            availableProcessors = cachedProcessors
+            availableProcessors = catalogFlow.value.processors
         )
     }
 
@@ -384,12 +388,13 @@ class WizardViewModel(
         } else {
             null
         }
+        val snapshot = catalogFlow.value
         _state.value = WizardState.TemplateSelection(
-            templates = allTemplates,
-            categories = allCategories,
+            templates = snapshot.templates,
+            categories = snapshot.categories,
             selectedCategory = currentCategory,
             searchQuery = "",
-            filteredTemplates = filterWizardTemplates(allTemplates, currentCategory, "")
+            filteredTemplates = filterWizardTemplates(snapshot.templates, currentCategory, "")
         )
     }
 
@@ -438,7 +443,7 @@ class WizardViewModel(
         _state.value = WizardState.Submitting()
         scope.launch {
             runResultPulseAsync {
-                currentDashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost(
+                dashboardsApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost(
                     dashboardId = dashboardId,
                     widgetIn = widgetIn
                 )
@@ -462,6 +467,15 @@ class WizardViewModel(
      */
     fun extractParameterFields(schema: JsonObject?): List<ParameterField> =
         extractSchemaParameterFields(schema)
+
+    /**
+     * Extracts structured parameter fields from a strongly-typed [JsonSchemaDefinitionOutput].
+     *
+     * @param schema Optional OpenAPI [JsonSchemaDefinitionOutput] describing template parameters.
+     * @return List of extracted [ParameterField] instances.
+     */
+    fun extractParameterFields(schema: JsonSchemaDefinitionOutput?): List<ParameterField> =
+        extractTypedSchemaParameterFields(schema)
 
     /**
      * Substitutes validated parameter values into handlebars-style placeholders within the SQL template,
@@ -554,11 +568,11 @@ private fun buildCustomWidgetPayload(
  * @return Resolved [ProcessorCategory].
  */
 private fun inferProcessorCategory(model: ModelInfo): ProcessorCategory {
-    if (model.id.equals("SQL", ignoreCase = true) || model.processorType.equals("SQL", ignoreCase = true)) {
+    if (model.id.equals("SQL", ignoreCase = true) || model.processorType == ProcessorType.SQL) {
         return ProcessorCategory.SQL
     }
     val idLower = model.id.lowercase()
-    val isOllama = model.processorType.equals("OLLAMA", ignoreCase = true) ||
+    val isOllama = model.processorType == ProcessorType.OLLAMA ||
         model.provider.equals("ollama", ignoreCase = true) ||
         idLower.startsWith("ollama:") ||
         idLower.startsWith("ollama/") ||
@@ -688,6 +702,28 @@ private fun extractSchemaParameterFields(schema: JsonObject?): List<ParameterFie
             title = extractJsonString(obj, "title", key),
             type = extractJsonString(obj, "type", "string"),
             defaultValue = extractJsonString(obj, "default", ""),
+            isRequired = requiredKeys.contains(key)
+        )
+    }
+}
+
+/**
+ * Parses a strongly-typed [JsonSchemaDefinitionOutput] into a list of [ParameterField] descriptors.
+ *
+ * @param schema Optional OpenAPI [JsonSchemaDefinitionOutput].
+ * @return List of parsed [ParameterField] definitions.
+ */
+private fun extractTypedSchemaParameterFields(schema: JsonSchemaDefinitionOutput?): List<ParameterField> {
+    if (schema == null) return emptyList()
+    val properties = schema.properties ?: return emptyList()
+    val requiredKeys = schema.required.orEmpty().toSet()
+    return properties.map { (key, prop) ->
+        val def = prop.default
+        ParameterField(
+            key = key,
+            title = prop.title ?: key,
+            type = prop.type ?: "string",
+            defaultValue = if (def != null && def !is kotlinx.serialization.json.JsonNull) def.content else "",
             isRequired = requiredKeys.contains(key)
         )
     }

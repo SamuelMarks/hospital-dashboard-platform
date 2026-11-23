@@ -25,6 +25,7 @@ import io.healthplatform.pulsequery.api.models.DataHealthSchema
 import io.healthplatform.pulsequery.api.models.DuckDbHealthSchema
 import io.healthplatform.pulsequery.api.models.LlmHealthSchema
 import io.healthplatform.pulsequery.api.models.PostgresHealthSchema
+import io.healthplatform.pulsequery.api.models.SqlWidgetConfig
 import io.healthplatform.pulsequery.api.models.SystemHealthResponse
 import io.healthplatform.pulsequery.api.models.TemplateHealthSchema
 import io.healthplatform.pulsequery.createUnconfinedMockEngine
@@ -57,7 +58,7 @@ import kotlin.test.assertTrue
  */
 class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `DashboardScreenTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
@@ -67,8 +68,8 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
     /**
      * Executes setup mock api.
      *
-     * @param successLoad Success load input.
-     * @param dashboardsJson Dashboards json input.
+     * @param successLoad Target success load (`Boolean`) supplied to this operation.
+     * @param dashboardsJson Target dashboards json (`argument`) supplied to this operation.
      */
     private fun setupMockApi(
         successLoad: Boolean = true,
@@ -78,7 +79,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
             when {
                 request.url.encodedPath.contains("system/health") -> {
                     respond(
-                        """{"overall_status":"healthy","timestamp":"2026-09-14T12:00:00Z","postgres":{"status":"connected"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":1,"has_templates":true,"missing_file":false},"llm":{"providers_count":1,"mock_mode":false,"models":[]},"warnings":[]}""",
+                        """{"overall_status":"healthy","timestamp":"2026-09-14T12:00:00Z","postgres":{"status":"connected"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"datasets":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":1,"has_templates":true,"missing_file":false},"llm":{"providers_count":1,"mock_mode":false,"models":[]},"warnings":[]}""",
                         HttpStatusCode.OK,
                         headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                     )
@@ -87,11 +88,11 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
                     if (successLoad) {
                         respond(
                             """{
-                                "w-1":{"data":[{"label":"ICU","value":15}]},
-                                "w-2":{"data":[{"label":"ER","value":22}]},
-                                "w-3":{"data":[{"label":"Ward","value":40}]},
-                                "w-4":{"data":[{"label":"Occupancy","value":85}]},
-                                "w-5":{"data":[{"label":"MedSurg","value":30}]}
+                                "w-1":{"kind":"sql","data":[{"label":"ICU","value":15}]},
+                                "w-2":{"kind":"sql","data":[{"label":"ER","value":22}]},
+                                "w-3":{"kind":"sql","data":[{"label":"Ward","value":40}]},
+                                "w-4":{"kind":"sql","data":[{"label":"Occupancy","value":85}]},
+                                "w-5":{"kind":"sql","data":[{"label":"MedSurg","value":30}]}
                             }""",
                             HttpStatusCode.OK,
                             headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
@@ -116,6 +117,11 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
                         )
                         path.contains("/shares") -> respond(
                             content = "[]",
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                        )
+                        path.contains("/reorder") -> respond(
+                            content = """{"updated":2}""",
                             status = HttpStatusCode.OK,
                             headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                         )
@@ -164,7 +170,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         AppContainer.setHttpClientForTest(client)
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `DashboardScreenTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -278,12 +284,12 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
             subtitle = "Inpatient census query caption",
             type = "SQL",
             visualization = "table",
-            config = kotlinx.serialization.json.buildJsonObject {
-                put("query", kotlinx.serialization.json.JsonPrimitive("SELECT 1"))
-                put("allow_natural_text", kotlinx.serialization.json.JsonPrimitive(true))
-                put("processor", kotlinx.serialization.json.JsonPrimitive("ollama:llama3"))
-                put("natural_text_prompt", kotlinx.serialization.json.JsonPrimitive("Count patients"))
-            }
+            config = io.healthplatform.pulsequery.api.models.SqlWidgetConfig(
+                query = "SELECT 1",
+                allowNaturalText = true,
+                processor = "ollama:llama3",
+                naturalTextPrompt = "Count patients"
+            )
         )
         var executedPrompt: String? = null
         setContent {
@@ -304,9 +310,9 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
                             id = "w-nl-busy",
                             title = "Busy NL Widget",
                             subtitle = null,
-                            config = kotlinx.serialization.json.buildJsonObject {
-                                put("allow_natural_text", kotlinx.serialization.json.JsonPrimitive(true))
-                            }
+                            config = io.healthplatform.pulsequery.api.models.SqlWidgetConfig(
+                                allowNaturalText = true
+                            )
                         ),
                         renderState = io.healthplatform.pulsequery.ui.screens.dashboard.WidgetRenderState(
                             allowNaturalText = true,
@@ -368,7 +374,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         setupMockApi(successLoad = true, dashboardsJson = twoWidgetJson)
         AppContainer.queryCartRepository.addQuery("Staged Q", "SELECT 1")
 
-        val vm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined))
+        val vm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined), dependencies = AppContainer)
         var addedDashId: String? = null
 
         setContent {
@@ -466,7 +472,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
     @Test
     fun testDashboardEmptyDashboardsState() = runComposeUiTest {
         setupMockApi(successLoad = true, dashboardsJson = "[]")
-        val emptyVm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined))
+        val emptyVm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined), dependencies = AppContainer)
         setContent {
             MaterialTheme {
                 DashboardScreen(viewModel = emptyVm)
@@ -483,7 +489,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
     fun testDashboardEmptyWidgetsState() = runComposeUiTest {
         val zeroWidgetsJson = """[{"id":"d-empty","name":"Empty Dash","owner_id":"u-1","widgets":[]}]"""
         setupMockApi(successLoad = true, dashboardsJson = zeroWidgetsJson)
-        val zeroWidgetsVm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined))
+        val zeroWidgetsVm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined), dependencies = AppContainer)
         var ctaClickedId: String? = null
         setContent {
             MaterialTheme {
@@ -504,7 +510,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
     fun testDashboardSingleWidgetTrailingCtaState() = runComposeUiTest {
         val oneWidgetJson = """[{"id":"d-one","name":"One Dash","owner_id":"u-1","widgets":[{"id":"w-1","dashboard_id":"d-one","title":"Only Widget","type":"SQL","visualization":"bar_chart","config":{"query":"SELECT 1"}}]}]"""
         setupMockApi(successLoad = true, dashboardsJson = oneWidgetJson)
-        val oneWidgetVm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined))
+        val oneWidgetVm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined), dependencies = AppContainer)
         var ctaClickedId: String? = null
         setContent {
             MaterialTheme {
@@ -527,7 +533,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         val degradedEngine = createUnconfinedMockEngine { request ->
             if (request.url.encodedPath.contains("health")) {
                 respond(
-                    content = """{"overall_status":"degraded","timestamp":"2026-09-14T12:00:00Z","postgres":{"status":"error","error":"PG Down"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":false,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":0,"has_templates":false,"missing_file":false},"llm":{"providers_count":0,"mock_mode":false,"models":[]},"warnings":[]}""",
+                    content = """{"overall_status":"degraded","timestamp":"2026-09-14T12:00:00Z","postgres":{"status":"error","error":"PG Down"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":false,"fallback_generated":false,"missing_files":[],"row_counts":{}},"datasets":{"has_default_data":false,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":0,"has_templates":false,"missing_file":false},"llm":{"providers_count":0,"mock_mode":false,"models":[]},"warnings":[]}""",
                     status = HttpStatusCode.OK,
                     headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                 )
@@ -541,7 +547,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
             }
         )
         io.healthplatform.pulsequery.checkHealthUnconfined()
-        val dbErrVm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined))
+        val dbErrVm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined), dependencies = AppContainer)
         setContent {
             MaterialTheme {
                 DashboardScreen(viewModel = dbErrVm)
@@ -556,16 +562,14 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
     @Test
     fun testDashboardLoadErrorRetryAndWidgetCardDefaultCallbacks() = runComposeUiTest {
         setupMockApi(successLoad = false)
-        val loadErrVm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined))
+        val loadErrVm = DashboardViewModel(scope = CoroutineScope(Dispatchers.Unconfined), dependencies = AppContainer)
         val defaultWidget = io.healthplatform.pulsequery.api.models.WidgetResponse(
             id = "w-def",
             dashboardId = "d-1",
             title = "Default Callbacks Card",
             type = "SQL",
             visualization = "markdown",
-            config = kotlinx.serialization.json.buildJsonObject {
-                put("query", kotlinx.serialization.json.JsonPrimitive("SELECT 1"))
-            }
+            config = SqlWidgetConfig(query = "SELECT 1")
         )
         loadErrVm.collaborators.let { _ -> }
         setContent {
@@ -611,9 +615,9 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
     @Test
     fun testDashboardScreenPureHelpers() = io.healthplatform.pulsequery.runAsyncTest {
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val provided = DashboardViewModel(scope = scope)
-        assertSame(provided, resolveDashboardViewModel(provided, scope))
-        val created = resolveDashboardViewModel(null, scope)
+        val provided = DashboardViewModel(scope = scope, dependencies = AppContainer)
+        assertSame(provided, resolveDashboardViewModel(provided, scope, AppContainer))
+        val created = resolveDashboardViewModel(null, scope, AppContainer)
         assertTrue(created !== provided)
 
         assertEquals("Default DB", resolveDashboardDatabaseErrorMessage(null, "Default DB"))
@@ -623,6 +627,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
             postgres = PostgresHealthSchema(status = "connected", error = null),
             duckdb = DuckDbHealthSchema(status = "error", path = "mem", error = "DuckDB Err"),
             data = DataHealthSchema(hasDefaultData = false, fallbackGenerated = false),
+            datasets = DataHealthSchema(hasDefaultData = false, fallbackGenerated = false),
             templates = TemplateHealthSchema(templatesLoaded = 0, hasTemplates = false, missingFile = false),
             llm = LlmHealthSchema(providersCount = 0, mockMode = false)
         )
@@ -657,6 +662,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
             dashboardId = "dash-1",
             format = "pdf",
             fallbackErrorMsg = "PDF Fallback",
+            dependencies = AppContainer,
             deviceSaver = { _, _, _ -> Result.success("/tmp/report.pdf") }
         )
         assertTrue(pdfSuccess.startsWith("Report saved to"))
@@ -665,6 +671,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
             dashboardId = "dash-1",
             format = "pdf",
             fallbackErrorMsg = "PDF Fallback",
+            dependencies = AppContainer,
             deviceSaver = { _, _, _ -> Result.failure(RuntimeException("Disk full")) }
         )
         assertTrue(pdfLocalFallback.startsWith("Report exported locally:"))
@@ -673,6 +680,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
             dashboardId = "dash-1",
             format = "csv",
             fallbackErrorMsg = "CSV Fallback",
+            dependencies = AppContainer,
             deviceSaver = { _, _, _ -> Result.success("/tmp/report.csv") }
         )
         assertTrue(csvSuccess.startsWith("CSV saved to"))
@@ -681,6 +689,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
             dashboardId = "dash-1",
             format = "csv",
             fallbackErrorMsg = "CSV Fallback",
+            dependencies = AppContainer,
             deviceSaver = { _, _, _ -> Result.failure(RuntimeException("Disk full")) }
         )
         assertTrue(csvLocalFallback.startsWith("CSV exported locally:"))
@@ -694,6 +703,7 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
             dashboardId = "dash-1",
             format = "csv",
             fallbackErrorMsg = "CSV Fallback",
+            dependencies = AppContainer,
             deviceSaver = { _, _, _ -> Result.success("/tmp/report.csv") }
         )
         assertTrue(csvCacheFailOk.startsWith("CSV saved to"))
@@ -703,7 +713,8 @@ class DashboardScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest
         val failMsg = performDashboardExportAction(
             dashboardId = "dash-1",
             format = "json",
-            fallbackErrorMsg = "JSON Fallback"
+            fallbackErrorMsg = "JSON Fallback",
+            dependencies = AppContainer
         )
         assertTrue(failMsg.isNotBlank())
 

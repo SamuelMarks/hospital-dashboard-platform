@@ -61,6 +61,66 @@ export interface CollaboratorProfile {
 }
 
 /**
+ * Outbound heartbeat ping event sent over a dashboard collaboration WebSocket.
+ */
+export interface CollaborationPingEvent {
+  /** Discriminator identifying a WebSocket keep-alive ping. */
+  readonly type: 'PING';
+}
+
+/**
+ * Outbound widget refresh notification broadcast to peers viewing the same dashboard.
+ */
+export interface CollaborationRefreshRequestEvent {
+  /** Discriminator identifying a widget refresh broadcast. */
+  readonly type: 'REFRESH_REQUEST';
+  /** Identifier of the refreshed dashboard widget. */
+  readonly widget_id: string;
+}
+
+/**
+ * Outbound collaborator cursor coordinate broadcast event.
+ */
+export interface CollaborationCursorMoveEvent {
+  /** Discriminator identifying a cursor movement update. */
+  readonly type: 'CURSOR_MOVE';
+  /** Normalized horizontal coordinate (`0..1`). */
+  readonly x: number;
+  /** Normalized vertical coordinate (`0..1`). */
+  readonly y: number;
+}
+
+/**
+ * Outbound widget editing lock or unlock event broadcast to peers.
+ */
+export interface CollaborationWidgetLockEvent {
+  /** Discriminator identifying a widget lock state transition. */
+  readonly type: 'WIDGET_LOCK' | 'WIDGET_UNLOCK';
+  /** Target widget UUID. */
+  readonly widget_id: string;
+}
+
+/**
+ * Outbound dashboard grid layout synchronization broadcast event.
+ */
+export interface CollaborationLayoutSyncEvent {
+  /** Discriminator identifying a layout synchronization broadcast. */
+  readonly type: 'LAYOUT_SYNC';
+  /** Dashboard UUID whose layout changed. */
+  readonly dashboard_id: string;
+}
+
+/**
+ * Strongly typed discriminated union of all outbound WebSocket events sent by `DashboardCollaborationService.send`.
+ */
+export type CollaborationClientEvent =
+  | CollaborationPingEvent
+  | CollaborationRefreshRequestEvent
+  | CollaborationCursorMoveEvent
+  | CollaborationWidgetLockEvent
+  | CollaborationLayoutSyncEvent;
+
+/**
  * Inbound collaboration WebSocket message structure.
  */
 export interface CollaborationMessage {
@@ -186,11 +246,11 @@ export class DashboardCollaborationService implements OnDestroy {
   }
 
   /**
-   * Broadcasts a JSON message payload to other connected collaborators.
+   * Broadcasts a strongly typed collaboration event payload to other connected collaborators.
    *
-   * @param message Message payload to send across the socket.
+   * @param message - Discriminated `CollaborationClientEvent` payload to send across the socket.
    */
-  send(message: Record<string, unknown>): void {
+  send(message: CollaborationClientEvent): void {
     if (this.socket && this.socket.readyState === WebSocket.OPEN) {
       this.socket.send(JSON.stringify(message));
     }

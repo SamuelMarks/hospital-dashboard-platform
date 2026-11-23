@@ -34,7 +34,7 @@ data class StagedQuery(
  */
 class QueryCartRepository {
 
-    /** Staged queries property. */
+    /** Backing mutable state flow broadcasting updates for staged queries. */
     private val _stagedQueries = MutableStateFlow<List<StagedQuery>>(emptyList())
     /** StateFlow emitting the currently staged queries in the cart. */
     val stagedQueries: StateFlow<List<StagedQuery>> = _stagedQueries.asStateFlow()

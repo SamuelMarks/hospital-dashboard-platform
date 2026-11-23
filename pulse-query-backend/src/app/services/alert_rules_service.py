@@ -7,16 +7,19 @@ thresholds using explicit `AppResult[T]` return values.
 
 from __future__ import annotations
 
-from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
 from app.database.unit_of_work import UnitOfWork
 from app.models.alert_rule import AlertRule
-from app.schemas.alert_rule import AlertRuleCreate, AlertRuleUpdate
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.alert_rule import AlertRuleCreate, AlertRuleUpdate
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from uuid import UUID
 
 
 class AlertRulesService:

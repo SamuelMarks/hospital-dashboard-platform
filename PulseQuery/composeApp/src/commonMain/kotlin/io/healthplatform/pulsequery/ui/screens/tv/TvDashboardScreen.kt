@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.sp
 import io.healthplatform.pulsequery.api.models.WidgetResponse
 import io.healthplatform.pulsequery.core.model.VisualizationType
 import io.healthplatform.pulsequery.core.result.runCatchingPulse
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.components.DashboardGridSkeleton
 import io.healthplatform.pulsequery.ui.components.WidgetSkeletonPlaceholder
 import io.healthplatform.pulsequery.ui.components.asComposeString
@@ -74,37 +75,37 @@ import pulsequery.composeapp.generated.resources.tv_live_view_subtitle
 import pulsequery.composeapp.generated.resources.tv_wallboard
 import pulsequery.composeapp.generated.resources.use_dpad_to_select
 
-/** Tv surface bg property. */
+/** Theme color token applied to tv surface bg. */
 private val TV_SURFACE_BG = Color(0xFF0A0E14)
-/** Tv accent green property. */
+/** Theme color token applied to tv accent green. */
 private val TV_ACCENT_GREEN = Color(0xFF4CAF50)
-/** Tv subtitle gray property. */
+/** Theme color token applied to tv subtitle gray. */
 private val TV_SUBTITLE_GRAY = Color(0xFF90A4AE)
-/** Tv chip bg property. */
+/** Theme color token applied to tv chip bg. */
 private val TV_CHIP_BG = Color(0xFF1E293B)
-/** Tv card idle bg property. */
+/** Theme color token applied to tv card idle bg. */
 private val TV_CARD_IDLE_BG = Color(0xFF131B26)
-/** Tv card idle border property. */
+/** Theme color token applied to tv card idle border. */
 private val TV_CARD_IDLE_BORDER = Color(0xFF334155)
-/** Tv card subtitle color property. */
+/** Theme color token applied to tv card subtitle color. */
 private val TV_CARD_SUBTITLE_COLOR = Color(0xFF94A3B8)
-/** Tv viz chip bg property. */
+/** Theme color token applied to tv viz chip bg. */
 private val TV_VIZ_CHIP_BG = Color(0xFF1E3A2F)
-/** Tv viz chip fg property. */
+/** Theme color token applied to tv viz chip fg. */
 private val TV_VIZ_CHIP_FG = Color(0xFF81C784)
-/** Tv feed label color property. */
+/** Theme color token applied to tv feed label color. */
 private val TV_FEED_LABEL_COLOR = Color(0xFF64748B)
-/** Tv dpad idle color property. */
+/** Theme color token applied to tv dpad idle color. */
 private val TV_DPAD_IDLE_COLOR = Color(0xFF475569)
-/** Tv header icon size property. */
+/** Layout dimension constant specifying tv header icon size. */
 private val TV_HEADER_ICON_SIZE = 40.dp
-/** Tv card width property. */
+/** Layout dimension constant specifying tv card width. */
 private val TV_CARD_WIDTH = 420.dp
-/** Tv card height property. */
+/** Layout dimension constant specifying tv card height. */
 private val TV_CARD_HEIGHT = 340.dp
-/** Tv card title font sp property. */
+/** Compile-time constant defining tv card title font sp (`22`). */
 private const val TV_CARD_TITLE_FONT_SP = 22
-/** Tv wallboard message font sp property. */
+/** Compile-time constant defining tv wallboard message font sp (`24`). */
 private const val TV_WALLBOARD_MESSAGE_FONT_SP = 24
 
 /**
@@ -161,8 +162,9 @@ fun TvDashboardScreen(
 ) {
     val resolvedExit = onExit ?: {}
     val coroutineScope = rememberCoroutineScope()
-    val vm = remember(viewModel, coroutineScope) {
-        viewModel ?: TvDashboardViewModel(scope = coroutineScope)
+    val dependencies = LocalAppDependencies.current
+    val vm = remember(viewModel, coroutineScope, dependencies) {
+        viewModel ?: TvDashboardViewModel(scope = coroutineScope, dependencies = dependencies)
     }
 
     val uiState by vm.state.collectAsState()

@@ -27,6 +27,8 @@ import io.healthplatform.pulsequery.api.models.ConversationUpdate
 import io.healthplatform.pulsequery.api.models.DashboardCreate
 import io.healthplatform.pulsequery.api.models.DashboardShareCreate
 import io.healthplatform.pulsequery.api.models.ForgotPasswordRequest
+import io.healthplatform.pulsequery.api.models.GlobalFilterParams
+import io.healthplatform.pulsequery.api.models.JsonSchemaDefinitionInput
 import io.healthplatform.pulsequery.api.models.MessageCreate
 import io.healthplatform.pulsequery.api.models.MessageVoteRequest
 import io.healthplatform.pulsequery.api.models.OptimizationIterationRequest
@@ -34,6 +36,7 @@ import io.healthplatform.pulsequery.api.models.OptimizationSessionCreate
 import io.healthplatform.pulsequery.api.models.OptimizationSolutionPayload
 import io.healthplatform.pulsequery.api.models.OptimizationSolveRequest
 import io.healthplatform.pulsequery.api.models.OptimizationSurveyCreate
+import io.healthplatform.pulsequery.api.models.OptimizationUseCase
 import io.healthplatform.pulsequery.api.models.QuickActionExecutionRequest
 import io.healthplatform.pulsequery.api.models.RefreshTokenRequest
 import io.healthplatform.pulsequery.api.models.ResetPasswordRequest
@@ -62,7 +65,6 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -161,7 +163,7 @@ class ApiTests {
         val adminRes = adminApi.readAdminSettingsApiV1AdminSettingsGet()
         assertTrue(adminRes.isSuccess)
         val adminBody = assertNotNull(adminRes.getOrNull())
-        assertEquals("sk-***", adminBody.apiKeys["openai"])
+        assertEquals("sk-***", assertNotNull(adminBody.apiKeys)["openai"])
         assertEquals(listOf("gpt-4o"), adminBody.visibleModels)
 
         val templatesApi = TemplatesApi(baseUrl = "http://localhost:8000", httpClient = client)
@@ -199,13 +201,13 @@ class ApiTests {
         val client = createMockClient(engine = engine)
         val api = ExecutionApi(baseUrl = "http://localhost:8000", httpClient = client)
 
-        val filters = mapOf(
-            "department" to JsonPrimitive("ICU"),
-            "time_range" to JsonPrimitive("7d")
+        val filters = GlobalFilterParams(
+            department = "ICU",
+            timeRange = "7d"
         )
         val response = api.refreshDashboardApiV1DashboardsDashboardIdRefreshPost(
             dashboardId = "1",
-            requestBody = filters
+            globalFilterParams = filters
         )
         assertTrue(response.isSuccess)
         assertTrue(assertNotNull(response.getOrNull()).containsKey("w1"))
@@ -234,7 +236,7 @@ class ApiTests {
 
         val optApi = OptimizationApi(baseUrl = "http://localhost:8000", httpClient = client)
         val solveReq = OptimizationSolveRequest(
-            useCase = OptimizationSolveRequest.UseCase.surgical_scheduling,
+            useCase = OptimizationUseCase.surgical_scheduling,
             institutionId = "chop",
             prompt = "Open 10 additional beds on PCU 360",
             serviceConstraints = listOf(
@@ -435,11 +437,11 @@ class ApiTests {
         ).fold(onSuccess = {}, onFailure = {})
         authApi.readUsersMeApiV1AuthMeGet().fold(onSuccess = {}, onFailure = {})
         authApi.readUsersMeApiV1AuthMeGet(token = "t").fold(onSuccess = {}, onFailure = {})
-        authApi.refreshAccessTokenApiV1AuthRefreshPost(RefreshTokenRequest(refreshToken = "rt")).fold(onSuccess = {}, onFailure = {})
+        authApi.refreshAccessTokenApiV1AuthRefreshPost(refreshTokenRequest = RefreshTokenRequest(refreshToken = "rt")).fold(onSuccess = {}, onFailure = {})
         authApi.registerUserApiV1AuthRegisterPost(UserCreate(email = "a@b.com", password = "pw")).fold(onSuccess = {}, onFailure = {})
         authApi.registerUserApiV1AuthRegisterPost(UserCreate(email = "a@b.com", password = "pw"), acceptLanguage = "es").fold(onSuccess = {}, onFailure = {})
         authApi.resetPasswordApiV1AuthResetPasswordPost(ResetPasswordRequest(token = "rt", newPassword = "npw")).fold(onSuccess = {}, onFailure = {})
-        authApi.revokeSessionApiV1AuthRevokePost(RefreshTokenRequest(refreshToken = "rt")).fold(onSuccess = {}, onFailure = {})
+        authApi.revokeSessionApiV1AuthRevokePost(refreshTokenRequest = RefreshTokenRequest(refreshToken = "rt")).fold(onSuccess = {}, onFailure = {})
 
         // 7. BenchmarksApi
         val benchmarksApi = BenchmarksApi("http://localhost:8000", client)
@@ -541,7 +543,7 @@ class ApiTests {
             token = "t",
             authorization = "Bearer x",
             acceptLanguage = "es",
-            requestBody = mapOf("k" to JsonPrimitive("v"))
+            globalFilterParams = GlobalFilterParams(department = "ICU")
         ).fold(onSuccess = {}, onFailure = {})
         executionApi.refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost("d1", "w1").fold(onSuccess = {}, onFailure = {})
         executionApi.refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost(
@@ -567,12 +569,12 @@ class ApiTests {
 
         // 12. OptimizationApi
         val optApi = OptimizationApi("http://localhost:8000", client)
-        optApi.createOptimizationSessionApiV1OptimizationSessionsPost(OptimizationSessionCreate()).fold(onSuccess = {}, onFailure = {})
-        optApi.createOptimizationSessionApiV1OptimizationSessionsPost(OptimizationSessionCreate(), token = "t").fold(onSuccess = {}, onFailure = {})
+        optApi.createOptimizationSessionApiV1OptimizationSessionsPost(OptimizationSessionCreate(useCase = OptimizationUseCase.service_unit)).fold(onSuccess = {}, onFailure = {})
+        optApi.createOptimizationSessionApiV1OptimizationSessionsPost(OptimizationSessionCreate(useCase = OptimizationUseCase.staffing_optimization), token = "t").fold(onSuccess = {}, onFailure = {})
         optApi.deleteOptimizationSessionApiV1OptimizationSessionsSessionIdDelete("s1").fold(onSuccess = {}, onFailure = {})
         optApi.deleteOptimizationSessionApiV1OptimizationSessionsSessionIdDelete("s1", token = "t").fold(onSuccess = {}, onFailure = {})
-        optApi.executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost("a1", QuickActionExecutionRequest()).fold(onSuccess = {}, onFailure = {})
-        optApi.executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost("a1", QuickActionExecutionRequest(), token = "t").fold(onSuccess = {}, onFailure = {})
+        optApi.executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost("a1", QuickActionExecutionRequest(useCase = OptimizationUseCase.service_unit)).fold(onSuccess = {}, onFailure = {})
+        optApi.executeOptimizationQuickActionApiV1OptimizationQuickActionsActionIdPost("a1", QuickActionExecutionRequest(useCase = OptimizationUseCase.surgical_scheduling), token = "t").fold(onSuccess = {}, onFailure = {})
         optApi.getOptimizationEvaluationSummaryApiV1OptimizationSurveysSummaryGet().fold(onSuccess = {}, onFailure = {})
         optApi.getOptimizationEvaluationSummaryApiV1OptimizationSurveysSummaryGet(token = "t").fold(onSuccess = {}, onFailure = {})
         optApi.getOptimizationInstitutionsApiV1OptimizationInstitutionsGet().fold(onSuccess = {}, onFailure = {})
@@ -590,7 +592,7 @@ class ApiTests {
         val solveReq = OptimizationSolveRequest(prompt = "p")
         optApi.solveOptimizationStatelessApiV1OptimizationSolvePost(solveReq).fold(onSuccess = {}, onFailure = {})
         optApi.solveOptimizationStatelessApiV1OptimizationSolvePost(solveReq, token = "t").fold(onSuccess = {}, onFailure = {})
-        val surveyReq = OptimizationSurveyCreate(scoreVsManualProcess = 5, scoreVsOtherWorkflowTech = 5, interpretabilityScore = 5)
+        val surveyReq = OptimizationSurveyCreate(useCase = OptimizationUseCase.service_unit, scoreVsManualProcess = 5, scoreVsOtherWorkflowTech = 5, interpretabilityScore = 5)
         optApi.submitOptimizationSurveyApiV1OptimizationSurveysPost(surveyReq).fold(onSuccess = {}, onFailure = {})
         optApi.submitOptimizationSurveyApiV1OptimizationSurveysPost(surveyReq, token = "t").fold(onSuccess = {}, onFailure = {})
 
@@ -611,7 +613,12 @@ class ApiTests {
 
         // 15. TemplatesApi
         val templatesApi = TemplatesApi("http://localhost:8000", client)
-        val tplCreate = TemplateCreate(title = "T", sqlTemplate = "SELECT 1", category = "C")
+        val tplCreate = TemplateCreate(
+            title = "T",
+            sqlTemplate = "SELECT 1",
+            category = "C",
+            parametersSchema = JsonSchemaDefinitionInput(type = "object")
+        )
         templatesApi.createTemplateApiV1TemplatesPost(tplCreate).fold(onSuccess = {}, onFailure = {})
         templatesApi.createTemplateApiV1TemplatesPost(tplCreate, token = "t").fold(onSuccess = {}, onFailure = {})
         templatesApi.deleteTemplateApiV1TemplatesTemplateIdDelete("t1").fold(onSuccess = {}, onFailure = {})
@@ -621,8 +628,9 @@ class ApiTests {
         templatesApi.listTemplatesApiV1TemplatesGet().fold(onSuccess = {}, onFailure = {})
         templatesApi.listTemplatesApiV1TemplatesGet(category = null, search = null, limit = null, token = null).fold(onSuccess = {}, onFailure = {})
         templatesApi.listTemplatesApiV1TemplatesGet(category = "C", search = "s", limit = 10, token = "t").fold(onSuccess = {}, onFailure = {})
-        templatesApi.updateTemplateApiV1TemplatesTemplateIdPut("t1", TemplateUpdate(title = "T2")).fold(onSuccess = {}, onFailure = {})
-        templatesApi.updateTemplateApiV1TemplatesTemplateIdPut("t1", TemplateUpdate(title = "T2"), token = "t").fold(onSuccess = {}, onFailure = {})
+        val tplUpdate = TemplateUpdate(title = "T2", parametersSchema = JsonSchemaDefinitionInput(type = "object"))
+        templatesApi.updateTemplateApiV1TemplatesTemplateIdPut("t1", tplUpdate).fold(onSuccess = {}, onFailure = {})
+        templatesApi.updateTemplateApiV1TemplatesTemplateIdPut("t1", tplUpdate, token = "t").fold(onSuccess = {}, onFailure = {})
     }
 
     /** Verifies federated learning and reproducible model comparison endpoints on [OptimizationApi]. */

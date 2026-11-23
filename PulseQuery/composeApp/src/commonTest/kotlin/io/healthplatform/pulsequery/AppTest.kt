@@ -60,4 +60,16 @@ class AppTest {
         assertEquals("optimization", AppRoute.optimizationRoute("  "))
         assertEquals("optimization?prompt=Route ICU", AppRoute.optimizationRoute("Route ICU"))
     }
+
+    /**
+     * Verifies [resolveStartDestination] across explicit overrides, unauthenticated tokens, and restored bearer tokens.
+     */
+    @Test
+    fun testResolveStartDestination() {
+        assertEquals("chat", resolveStartDestination("chat", null))
+        assertEquals("login", resolveStartDestination("login", "jwt-token"))
+        assertEquals("login", resolveStartDestination(null, null))
+        assertEquals("login", resolveStartDestination(null, "   "))
+        assertEquals("dashboard", resolveStartDestination(null, "jwt-token"))
+    }
 }

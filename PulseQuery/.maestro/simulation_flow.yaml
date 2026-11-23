@@ -9,7 +9,19 @@ appId: io.healthplatform.pulsequery
     visible: "Hospital Operations Optimization Copilot"
     timeout: 20000
 - assertVisible: "1. Service-Unit Assignments"
+- scrollUntilVisible:
+    element: "Type your message here..."
+    direction: DOWN
+    centerElement: true
 - tapOn: "Type your message here..."
 - inputText: "Cap Pediatric ICU overflow"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- scrollUntilVisible:
+    element: "Optimize with JAX & MPAX"
+    direction: DOWN
+    centerElement: true
 - tapOn: "Optimize with JAX & MPAX"

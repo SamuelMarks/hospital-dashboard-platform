@@ -18,6 +18,12 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 
 const MOCK_DASH_ID = 'temp-dash-123';
 const MOCK_WIDGET_ID = 'temp-widget-456';
+/**
+ * Builds a mock `WidgetResponse` fixture with optional field overrides.
+ *
+ * @param overrides - Partial `WidgetResponse` fields to override defaults.
+ * @returns Populated `WidgetResponse` test fixture.
+ */
 const makeWidget = (overrides: Partial<WidgetResponse> = {}): WidgetResponse => ({
   id: 'w1',
   dashboard_id: MOCK_DASH_ID,
@@ -145,12 +151,11 @@ describe('AskDataComponent', () => {
     it('should use existing scratchpad if one exists without widgets', () => {
       mockDashApi.listDashboardsApiV1DashboardsGet.mockReturnValue(
         of([
-          createMockDashboard({
+          {
             id: MOCK_DASH_ID,
             name: 'Scratchpad (Temp)',
             owner_id: 'u1',
-            widgets: [],
-          }),
+          },
         ]),
       );
       mockDashApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost.mockReturnValue(
@@ -308,6 +313,7 @@ describe('AskDataComponent', () => {
       component.scratchpadIds.set({ dashboardId: MOCK_DASH_ID, widgetId: MOCK_WIDGET_ID });
       fixture.destroy();
       expect(consoleSpy).toHaveBeenCalledWith('Failed to clean up scratchpad', 'Delete Error');
+      component.scratchpadIds.set(null);
       consoleSpy.mockRestore();
     });
   });
@@ -426,6 +432,10 @@ describe('AskDataComponent - Platform Server', () => {
 
     fixture = TestBed.createComponent(AskDataComponent);
     component = fixture.componentInstance;
+  });
+
+  afterEach(() => {
+    fixture?.destroy();
   });
 
   it('should set loadingContext to false and not initialize on server', () => {

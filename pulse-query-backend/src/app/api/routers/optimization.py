@@ -13,13 +13,15 @@ Exposes endpoints under `/api/v1/optimization` for:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api import deps
+from app.core.i18n import resolve_accept_language
 from app.core.result import unwrap_or_raise_http
 from app.database.postgres import get_db
 from app.models.user import User
@@ -91,21 +93,24 @@ async def get_optimization_model_compendium(
 
 @router.get("/quick-actions", response_model=list[QuickActionDefinitionSchema])
 async def get_optimization_quick_actions(
+  http_request: Request,
   current_user: Annotated[User, Depends(deps.get_current_user)],
   use_case: Annotated[str | None, Query(description="Optional use case filter")] = None,
 ) -> list[QuickActionDefinitionSchema]:
   """
-  Lists Quick Action buttons available in the Hospital Optimization Workspace.
+  Lists localized Quick Action buttons available in the Hospital Optimization Workspace.
 
   Args:
+      http_request (Request): Incoming HTTP request carrying optional `Accept-Language`.
       current_user (User): Authenticated hospital user.
       use_case (str | None): Optional optimization use case filter.
 
   Returns:
-      list[QuickActionDefinitionSchema]: Quick Action button definitions.
+      list[QuickActionDefinitionSchema]: Localized Quick Action button definitions.
   """
   logger.debug(f"Listing quick actions (use_case={use_case}) for user={current_user.id}")
-  return list_quick_actions(use_case=use_case)
+  lang = resolve_accept_language(http_request.headers.get("accept-language"), current_user.language_preference)
+  return list_quick_actions(use_case=use_case, accept_language=lang)
 
 
 @router.post("/quick-actions/{action_id}", response_model=QuickActionExecutionResponse)
@@ -129,12 +134,13 @@ async def execute_optimization_quick_action(
       QuickActionExecutionResponse: Tabular rows and optional solved MPAX payload.
   """
   logger.debug(f"Executing quick action '{action_id}' for user={current_user.id}")
-  res = llm_optimization_copilot.execute_quick_action_result(action_id, request)
+  res = await asyncio.to_thread(llm_optimization_copilot.execute_quick_action_result, action_id, request)
   return unwrap_or_raise_http(res)
 
 
 @router.post("/solve", response_model=OptimizationSolutionPayload)
 async def solve_optimization_stateless(
+  http_request: Request,
   request: OptimizationSolveRequest,
   current_user: Annotated[User, Depends(deps.get_current_user)],
 ) -> OptimizationSolutionPayload:
@@ -144,6 +150,7 @@ async def solve_optimization_stateless(
   against the JAX Discrete Event Simulation (DES) expert baseline.
 
   Args:
+      http_request (Request): Incoming HTTP request carrying optional `Accept-Language`.
       request (OptimizationSolveRequest): Stateless optimization solve payload.
       current_user (User): Authenticated hospital user.
 
@@ -151,12 +158,14 @@ async def solve_optimization_stateless(
       OptimizationSolutionPayload: Solved assignments/schedule and DES baseline metrics.
   """
   logger.debug(f"Stateless optimization solve ({request.use_case}) for user={current_user.id}")
-  res = llm_optimization_copilot.solve_stateless_result(request)
+  lang = resolve_accept_language(http_request.headers.get("accept-language"), current_user.language_preference)
+  res = await llm_optimization_copilot.solve_stateless_async_result(request, accept_language=lang)
   return unwrap_or_raise_http(res)
 
 
 @router.post("/sessions", response_model=OptimizationSessionResponse)
 async def create_optimization_session(
+  http_request: Request,
   payload: OptimizationSessionCreate,
   db: Annotated[AsyncSession, Depends(get_db)],
   current_user: Annotated[User, Depends(deps.get_current_user)],
@@ -165,6 +174,7 @@ async def create_optimization_session(
   Creates a new iterative Hospital Optimization session for Use Case 1, 2, or 3.
 
   Args:
+      http_request (Request): Incoming HTTP request carrying optional `Accept-Language`.
       payload (OptimizationSessionCreate): Session creation parameters.
       db (AsyncSession): Active PostgreSQL async session.
       current_user (User): Authenticated hospital user.
@@ -172,12 +182,14 @@ async def create_optimization_session(
   Returns:
       OptimizationSessionResponse: Created session state with initial MPAX baseline solution.
   """
-  res = await llm_optimization_copilot.create_session_result(payload, db, current_user)
+  lang = resolve_accept_language(http_request.headers.get("accept-language"), current_user.language_preference)
+  res = await llm_optimization_copilot.create_session_result(payload, db, current_user, accept_language=lang)
   return unwrap_or_raise_http(res)
 
 
 @router.get("/sessions", response_model=list[OptimizationSessionResponse])
 async def list_optimization_sessions(
+  http_request: Request,
   db: Annotated[AsyncSession, Depends(get_db)],
   current_user: Annotated[User, Depends(deps.get_current_user)],
 ) -> list[OptimizationSessionResponse]:
@@ -185,18 +197,21 @@ async def list_optimization_sessions(
   Lists all iterative Hospital Optimization sessions owned by the authenticated user.
 
   Args:
+      http_request (Request): Incoming HTTP request carrying optional `Accept-Language`.
       db (AsyncSession): Active PostgreSQL async session.
       current_user (User): Authenticated hospital user.
 
   Returns:
       list[OptimizationSessionResponse]: User's optimization sessions.
   """
-  res = await llm_optimization_copilot.list_sessions_result(db, current_user)
+  lang = resolve_accept_language(http_request.headers.get("accept-language"), current_user.language_preference)
+  res = await llm_optimization_copilot.list_sessions_result(db, current_user, accept_language=lang)
   return unwrap_or_raise_http(res)
 
 
 @router.get("/sessions/{session_id}", response_model=OptimizationSessionResponse)
 async def get_optimization_session(
+  http_request: Request,
   session_id: str,
   db: Annotated[AsyncSession, Depends(get_db)],
   current_user: Annotated[User, Depends(deps.get_current_user)],
@@ -205,6 +220,7 @@ async def get_optimization_session(
   Retrieves a specific Hospital Optimization session and its iteration history.
 
   Args:
+      http_request (Request): Incoming HTTP request carrying optional `Accept-Language`.
       session_id (str): Target session UUID string.
       db (AsyncSession): Active PostgreSQL async session.
       current_user (User): Authenticated hospital user.
@@ -212,7 +228,8 @@ async def get_optimization_session(
   Returns:
       OptimizationSessionResponse: Session state and chronological iteration history.
   """
-  res = await llm_optimization_copilot.get_session_result(session_id, db, current_user)
+  lang = resolve_accept_language(http_request.headers.get("accept-language"), current_user.language_preference)
+  res = await llm_optimization_copilot.get_session_result(session_id, db, current_user, accept_language=lang)
   return unwrap_or_raise_http(res)
 
 
@@ -239,6 +256,7 @@ async def delete_optimization_session(
 
 @router.post("/sessions/{session_id}/iterate", response_model=OptimizationIterationResponse)
 async def iterate_optimization_session(
+  http_request: Request,
   session_id: str,
   request: OptimizationIterationRequest,
   db: Annotated[AsyncSession, Depends(get_db)],
@@ -250,6 +268,7 @@ async def iterate_optimization_session(
   solves the updated JAX/MPAX model, and returns the clinical explanation + DES comparison.
 
   Args:
+      http_request (Request): Incoming HTTP request carrying optional `Accept-Language`.
       session_id (str): Target optimization session UUID string.
       request (OptimizationIterationRequest): Conversational turn request.
       db (AsyncSession): Active PostgreSQL async session.
@@ -258,11 +277,13 @@ async def iterate_optimization_session(
   Returns:
       OptimizationIterationResponse: Completed turn with updated MPAX solution and explanation.
   """
+  lang = resolve_accept_language(http_request.headers.get("accept-language"), current_user.language_preference)
   res = await llm_optimization_copilot.iterate_session_result(
     session_id=session_id,
     request=request,
     db=db,
     current_user=current_user,
+    accept_language=lang,
   )
   return unwrap_or_raise_http(res)
 
@@ -328,7 +349,8 @@ async def get_federated_learning_status(
       FederatedAggregationResponse: Consensus non-PHI LOS priors and seasonal multipliers.
   """
   logger.debug(f"Fetching federated learning status for user={current_user.id}")
-  return unwrap_or_raise_http(llm_optimization_copilot.get_federated_status_result())
+  res = await asyncio.to_thread(llm_optimization_copilot.get_federated_status_result)
+  return unwrap_or_raise_http(res)
 
 
 @router.post("/federated/aggregate", response_model=FederatedAggregationResponse)
@@ -347,7 +369,8 @@ async def run_federated_learning_round(
       FederatedAggregationResponse: Privacy-preserving consensus priors and node diagnostics.
   """
   logger.debug(f"Running federated DP aggregation for user={current_user.id}")
-  return unwrap_or_raise_http(llm_optimization_copilot.aggregate_federated_priors_result(request))
+  res = await asyncio.to_thread(llm_optimization_copilot.aggregate_federated_priors_result, request)
+  return unwrap_or_raise_http(res)
 
 
 @router.post("/custom-census", response_model=CustomCensusCalibrationResponse)
@@ -368,7 +391,8 @@ async def upload_and_solve_custom_census(
       CustomCensusCalibrationResponse: Calibrated profile, TPU footprint, and MPAX solution.
   """
   logger.debug(f"Calibrating custom non-PHI hospital census for user={current_user.id}")
-  return unwrap_or_raise_http(llm_optimization_copilot.calibrate_custom_census_result(request))
+  res = await asyncio.to_thread(llm_optimization_copilot.calibrate_custom_census_result, request)
+  return unwrap_or_raise_http(res)
 
 
 @router.get("/benchmarks/comparison", response_model=ModelComparisonReportResponse)
@@ -387,7 +411,8 @@ async def get_optimization_model_comparison(
       ModelComparisonReportResponse: Ranked model benchmark dataset for reproducible charts.
   """
   logger.debug(f"Fetching reproducible model comparison report for user={current_user.id}")
-  return unwrap_or_raise_http(llm_optimization_copilot.get_model_comparison_report_result())
+  res = await asyncio.to_thread(llm_optimization_copilot.get_model_comparison_report_result)
+  return unwrap_or_raise_http(res)
 
 
 __all__ = [

@@ -87,6 +87,7 @@
   <!-- Users Table Card -->
   <mat-card class="table-card">
     <table
+      #tableSort="matSort"
       mat-table
       matSort
       [dataSource]="dataSource"

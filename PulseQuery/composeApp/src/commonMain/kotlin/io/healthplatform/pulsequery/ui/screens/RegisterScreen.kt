@@ -7,6 +7,7 @@ package io.healthplatform.pulsequery.ui.screens
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,10 +40,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.screens.auth.AuthUiState
 import io.healthplatform.pulsequery.ui.screens.auth.AuthViewModel
 import org.jetbrains.compose.resources.stringResource
@@ -93,8 +99,9 @@ fun RegisterScreen(
     viewModel: AuthViewModel? = null
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val vm = remember(viewModel, coroutineScope) {
-        viewModel ?: AuthViewModel(scope = coroutineScope)
+    val dependencies = LocalAppDependencies.current
+    val vm = remember(viewModel, coroutineScope, dependencies) {
+        viewModel ?: AuthViewModel(scope = coroutineScope, dependencies = dependencies)
     }
 
     val state by vm.state.collectAsState()
@@ -144,7 +151,8 @@ private fun RegisterCardContent(
     ) {
         Text(
             text = stringResource(Res.string.create_an_account),
-            style = MaterialTheme.typography.headlineMedium
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.semantics { heading() }
         )
         Text(
             text = stringResource(Res.string.sign_up_subtitle),
@@ -198,7 +206,8 @@ private fun RegisterCardContent(
             Text(
                 text = errorMsg,
                 color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
             )
         }
 
@@ -207,7 +216,8 @@ private fun RegisterCardContent(
             Text(
                 text = successMsg,
                 color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
         }
 
@@ -225,7 +235,9 @@ private fun RegisterCardContent(
 
         TextButton(
             onClick = onNavigateToLogin,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         ) {
             Text(stringResource(Res.string.already_have_account_sign_in))
         }
@@ -261,7 +273,10 @@ private fun PasswordVisibilityToggleButton(
     passwordVisible: Boolean,
     onToggle: () -> Unit
 ) {
-    IconButton(onClick = onToggle) {
+    IconButton(
+        onClick = onToggle,
+        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+    ) {
         Icon(
             if (passwordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
             contentDescription = if (passwordVisible) {

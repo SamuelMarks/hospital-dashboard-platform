@@ -27,15 +27,15 @@ class UndoRedoManagerTest {
         private val onExecute: () -> Boolean = { true },
         private val onUndo: () -> Boolean = { true }
     ) : DashboardCommand {
-        /** Execute count property. */
+        /** Holds execute count configured for `UndoRedoManagerTest`. */
         var executeCount = 0
-        /** Undo count property. */
+        /** Holds undo count configured for `UndoRedoManagerTest`. */
         var undoCount = 0
 
         /**
          * Executes execute.
          *
-         * @return Resulting execute value.
+         * @return Computed `Result<Unit>` produced by execute.
          */
         override suspend fun execute(): Result<Unit> {
             executeCount++
@@ -45,7 +45,7 @@ class UndoRedoManagerTest {
         /**
          * Executes undo.
          *
-         * @return Resulting undo value.
+         * @return Computed `Result<Unit>` produced by undo.
          */
         override suspend fun undo(): Result<Unit> {
             undoCount++

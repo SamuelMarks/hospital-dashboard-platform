@@ -25,7 +25,7 @@ import { extractEventInputValue } from '../../shared/utils/dom-event.utils';
 
 // Component & Store Imports
 import { SqlBuilderComponent } from '../../editors/sql-builder.component';
-import { HttpConfigComponent } from '../../editors/http-config.component';
+import { HttpConfigComponent, HttpWidgetConfig } from '../../editors/http-config.component';
 import { TextEditorComponent } from '../../editors/text-editor.component';
 import { WidgetBuilderMarketplaceStepComponent } from './widget-builder-marketplace-step.component';
 import { WidgetBuilderCustomSourceStepComponent } from './widget-builder-custom-source-step.component';
@@ -33,6 +33,8 @@ import {
   VisualizationOption,
   WidgetBuilderVisualizeStepComponent,
 } from './widget-builder-visualize-step.component';
+import { extractDraftStringField, syncDraftAxisKeys } from './widget-builder-draft.utils';
+import { WidgetBuilderMarketplaceStore } from './widget-builder-marketplace.store';
 import { WidgetBuilderStore } from './widget-builder.store';
 
 /**
@@ -64,29 +66,12 @@ export interface WidgetBuilderData {
     WidgetBuilderCustomSourceStepComponent,
     WidgetBuilderVisualizeStepComponent,
   ],
-  providers: [provideNativeDateAdapter(), WidgetBuilderStore],
+  providers: [provideNativeDateAdapter(), WidgetBuilderMarketplaceStore, WidgetBuilderStore],
   host: {
     '(keydown.escape)': 'cancel()',
   },
   templateUrl: './widget-builder.component.html',
-  styles: [
-    `
-      :host {
-        display: block;
-        height: 85vh;
-        width: 100vw;
-        max-width: 1200px;
-        background-color: var(--sys-background);
-      }
-
-      /* Dialog Header Override */
-      .dialog-header {
-        background-color: var(--sys-surface);
-        color: var(--sys-text-primary);
-        border-bottom: 1px solid var(--sys-surface-border);
-      }
-    `,
-  ],
+  styleUrl: './widget-builder.component.scss',
 })
 export class WidgetBuilderComponent implements OnInit {
   /** Injected data containing dashboard context. */
@@ -181,15 +166,11 @@ export class WidgetBuilderComponent implements OnInit {
   /** Computed widget snapshot merging `draftWidget` with `vizFormModel`. */
   readonly previewWidget = this.builderStore.previewWidget;
   /** Computed SQL query string extracted safely from `draftWidget().config['query']`. */
-  readonly draftSqlQuery = computed(() => {
-    const q = this.draftWidget()?.config?.['query'];
-    return typeof q === 'string' ? q : '';
-  });
+  readonly draftSqlQuery = computed(() => extractDraftStringField(this.draftWidget(), 'query'));
   /** Computed markdown content string extracted safely from `draftWidget().config['content']`. */
-  readonly draftTextContent = computed(() => {
-    const c = this.draftWidget()?.config?.['content'];
-    return typeof c === 'string' ? c : '';
-  });
+  readonly draftTextContent = computed(() =>
+    extractDraftStringField(this.draftWidget(), 'content'),
+  );
 
   /** Loads initial widget templates and available processors. */
   ngOnInit(): void {
@@ -204,7 +185,7 @@ export class WidgetBuilderComponent implements OnInit {
    * @returns Localized ARIA label string.
    */
   getTemplateAriaLabel(t: TemplateResponse): string {
-    return $localize`Select template: ${t.title}`;
+    return $localize`:@@msg_select_template_a91fad:Select template: ${t.title}`;
   }
 
   /**
@@ -424,7 +405,7 @@ export class WidgetBuilderComponent implements OnInit {
    *
    * @param newConfig - Updated configuration dictionary from the HTTP editor.
    */
-  onConfigChange(newConfig: Record<string, unknown>): void {
+  onConfigChange(newConfig: HttpWidgetConfig): void {
     const w = this.draftWidget();
     if (w) this.draftWidget.set({ ...w, config: { ...w.config, ...newConfig } });
   }
@@ -456,16 +437,7 @@ export class WidgetBuilderComponent implements OnInit {
    * @param yKey - Selected Y-axis column name or null.
    */
   syncVizConfig(xKey: string | null, yKey: string | null): void {
-    const w = this.draftWidget();
-    if (!w) return;
-
-    if (w.config?.['xKey'] === xKey && w.config?.['yKey'] === yKey) return;
-
-    const currentConfig = { ...w.config };
-    currentConfig['xKey'] = xKey;
-    currentConfig['yKey'] = yKey;
-
-    this.draftWidget.set({ ...w, config: currentConfig });
+    this.draftWidget.update((w) => syncDraftAxisKeys(w, xKey, yKey));
   }
 
   /** Saves and closes dialog. */

@@ -1,6 +1,7 @@
 /**
- * @fileoverview Generated OpenAPI model for Hospital Analytics Platform.
+ * @fileoverview Generated OpenAPI artifact for Hospital Analytics Platform.
  */
+
 import { InstitutionProfileSchema } from './institution-profile-schema';
 import { OptimizationSolutionPayload } from './optimization-solution-payload';
 import { TpuOperationalCostEstimate } from './tpu-operational-cost-estimate';
@@ -9,9 +10,9 @@ import { TpuOperationalCostEstimate } from './tpu-operational-cost-estimate';
  * Response returned after screening, calibrating, and solving a custom non-PHI hospital census upload.
  */
 export interface CustomCensusCalibrationResponse {
-  /** Calibrated hospital name. */
+  /** Calibrated hospital display name. */
   hospital_name: string;
-  /** Guaranteed True when PHI column/pattern screening succeeds. */
+  /** True confirming automated non-PHI column and pattern screening succeeded. */
   zero_phi_screen_passed?: boolean;
   /** Derived non-PHI hospital institution profile. */
   derived_profile: InstitutionProfileSchema;

@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.components.asComposeString
 import io.healthplatform.pulsequery.ui.components.formatResolvedUiMessage
 import io.healthplatform.pulsequery.ui.components.toStringResource
@@ -131,8 +132,9 @@ fun AdminScreen(
 ) {
     val resolvedNavigateUsers = onNavigateToUserManagement ?: {}
     val coroutineScope = rememberCoroutineScope()
-    val vm = remember(viewModel, coroutineScope) {
-        viewModel ?: AdminViewModel(scope = coroutineScope)
+    val dependencies = LocalAppDependencies.current
+    val vm = remember(viewModel, coroutineScope, dependencies) {
+        viewModel ?: AdminViewModel(scope = coroutineScope, dependencies = dependencies)
     }
 
     val uiState by vm.state.collectAsState()

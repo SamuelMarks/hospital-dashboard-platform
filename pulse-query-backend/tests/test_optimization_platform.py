@@ -16,13 +16,9 @@ Verifies 100% function, line, and branch coverage across:
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator, Sequence
-from pathlib import Path
 import uuid
 
-from httpx import AsyncClient
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core.result import Err, ErrorCode, Ok
@@ -57,6 +53,13 @@ from app.services.optimization import (
 )
 from app.services.optimization.des_baseline_engine import _compute_improvement_and_attainment
 from app.services.optimization.llm_optimization_copilot import parse_llm_constraints_json_result
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from sqlalchemy.ext.asyncio import AsyncSession
+  from httpx import AsyncClient
+  from pathlib import Path
+  from collections.abc import AsyncGenerator, Sequence
 
 
 @pytest.fixture
@@ -689,7 +692,15 @@ def test_mpax_lp_runner_termination_statuses_and_solver_error_propagation(
   # 2. Fake solver stub exercising non-converged return and post-projection residual failure
   @dataclass(frozen=True)
   class _StubMPAXOutput:
-    """Minimal typed MPAX output double for residual and status testing."""
+    """
+    Minimal typed MPAX output double for residual and status testing.
+
+    Attributes:
+        termination_status (jax.Array): Scalar MPAX solver termination code array.
+        relative_optimality_gap (jax.Array): Scalar primal-dual relative optimality gap.
+        relative_primal_residual_norm (jax.Array): Scalar relative primal constraint residual norm.
+        primal_solution (jax.Array): Primal decision variable vector returned by the solver.
+    """
 
     termination_status: jax.Array
     relative_optimality_gap: jax.Array
@@ -913,11 +924,14 @@ async def test_jax_forecaster_federated_custom_census_and_model_comparison_full_
       tmp_path (Path): Temporary directory path fixture.
       monkeypatch (pytest.MonkeyPatch): Pytest monkeypatch fixture.
   """
+  import asyncio
   import struct
+  import jax
   import jax.numpy as jnp
 
-  from app.core.result import AppError
+  from app.core.result import AppError, AppResult
   from app.schemas.optimization import (
+    CustomCensusCalibrationResponse,
     CustomCensusRowInput,
     CustomCensusUploadRequest,
     FederatedAggregationRequest,
@@ -1035,21 +1049,27 @@ async def test_jax_forecaster_federated_custom_census_and_model_comparison_full_
   staff_sample = extract_staffing_constraints_from_prompt("Cap overtime at 2 and limit A-days to 2")
   svc_sample = extract_service_unit_constraints_from_prompt("Add 4 beds on PCU 350", prof)
 
-  _s1, d_surg_llama, d_staff_llama = apply_model_domain_calibration(
+  s1_llama, d_surg_llama, d_staff_llama = apply_model_domain_calibration(
     "llama-3.3-70b", "POINTS Monday A-days", svc_sample, surg_sample, staff_sample
   )
-  assert all(c.constraint_type != "prohibit_procedure_day" for c in d_surg_llama)
-  assert all(c.constraint_type != "max_a_days" for c in d_staff_llama)
+  assert s1_llama == svc_sample
+  assert d_surg_llama == surg_sample
+  assert d_staff_llama == staff_sample
 
-  _s2, _d_surg_ds, d_staff_ds = apply_model_domain_calibration(
+  s2_ds, d_surg_ds, d_staff_ds = apply_model_domain_calibration(
     "deepseek-r1", "limit A-days to 2", svc_sample, surg_sample, staff_sample
   )
-  assert all(c.constraint_type != "max_a_days" for c in d_staff_ds)
+  assert s2_ds == svc_sample
+  assert d_surg_ds == surg_sample
+  assert d_staff_ds == staff_sample
 
-  _s3, _d_surg_lt, _d_staff_lt = apply_model_domain_calibration(
+  s3_lt, _d_surg_lt, _d_staff_lt = apply_model_domain_calibration(
     "litert-medgemma-4b-int4", "Add 4 beds on PCU 350", svc_sample, surg_sample, staff_sample
   )
-  assert len(_s3) == 1
+  assert len(s3_lt) == 1
+  assert "LiteRT INT4 logit=" in (s3_lt[0].rationale or "")
+  s3_lt_empty, _, _ = apply_model_domain_calibration("litert-medgemma-4b-int4", "noop", [], [], [])
+  assert s3_lt_empty == []
 
   # 5. Specific Queries filters on Quick Actions
   qa_unit = await client.post(
@@ -1118,6 +1138,26 @@ async def test_jax_forecaster_federated_custom_census_and_model_comparison_full_
   assert cust_res.status_code == 200
   assert cust_res.json()["zero_phi_screen_passed"] is True
   assert cust_res.json()["solution"]["solver_status"] == "OPTIMAL"
+
+  def _solve_under_thread_local_x32() -> AppResult[CustomCensusCalibrationResponse]:
+    """
+    Verifies worker-thread x64 override when thread-local `jax_enable_x64` starts `False`.
+
+    Returns:
+        AppResult[CustomCensusCalibrationResponse]: Solved custom census calibration result.
+    """
+    with jax.enable_x64(False):
+      return custom_census_service.calibrate_and_solve_custom_census_result(
+        CustomCensusUploadRequest(
+          hospital_name="Children's Pilot Clinic",
+          csv_text=valid_csv,
+          prompt="Open PCU North with 4 additional beds",
+        )
+      )
+
+  x32_thread_res = await asyncio.to_thread(_solve_under_thread_local_x32)
+  assert isinstance(x32_thread_res, Ok)
+  assert x32_thread_res.value.solution.solver_status == "OPTIMAL"
 
   # Structured rows upload with adult hospital classification & missing home unit fallback
   struct_res = custom_census_service.calibrate_and_solve_custom_census_result(
@@ -1199,3 +1239,255 @@ async def test_jax_forecaster_federated_custom_census_and_model_comparison_full_
   )
   assert isinstance(err_comp, Ok)
   assert all(m.mean_composite_score == 0.0 for m in err_comp.value.models)
+
+
+@pytest.mark.asyncio
+async def test_copilot_llm_structured_json_translation_and_solver_modes(
+  db_session: AsyncSession,
+  opt_user: User,
+) -> None:
+  """
+  Verify real `LLMArenaClient` structured JSON constraint translation and `solver_mode`
+
+  tagging (`llm_structured_json`, `litert_on_device`, `explicit_constraints`,
+  and `deterministic_regex_fallback`) across stateless and iterative solves.
+
+  Args:
+      db_session (AsyncSession): Isolated async database session.
+      opt_user (User): Authenticated optimization test user.
+  """
+  from app.core.result import AppError, AppResult
+  from app.schemas.optimization import (
+    CompendiumModelId,
+    InstitutionId,
+    OptimizationIterationRequest,
+    OptimizationSessionCreate,
+    OptimizationSolveRequest,
+    to_model_id,
+  )
+  from app.services.llm.any_llm_adapter import ArenaResponse, SwarmCombatantDict
+  from app.services.optimization.constraint_parser import build_constraint_translation_messages
+  from app.services.optimization.llm_optimization_copilot import LlmOptimizationCopilotService
+  from app.services.optimization.optimization_session_service import _invoke_solve_fn
+
+  assert to_model_id("  vaultgemma-9b ") == CompendiumModelId.VAULTGEMMA_9B.value
+  assert to_model_id("   ") == CompendiumModelId.GEMINI_2_5_PRO.value
+  prof = get_institution_profile_result(InstitutionId.STANFORD_CHILDRENS).unwrap_or(list_institution_profiles()[0])
+  for uc in ("service_unit", "surgical_scheduling", "staffing_optimization"):
+    msgs = build_constraint_translation_messages(uc, "Optimize beds", prof)
+    assert len(msgs) == 2
+    assert msgs[0]["role"] == "system"
+
+  class _FakeArenaClient:
+    """Test double implementing `ConstraintArenaClientProtocol`."""
+
+    def __init__(self, responses: AppResult[list[ArenaResponse]]) -> None:
+      """
+      Initializes fake Arena client with deterministic responses.
+
+      Args:
+          responses (AppResult[list[ArenaResponse]]): Canned completion responses.
+      """
+      self.swarm: list[SwarmCombatantDict] = []
+      self._unconfigured_cloud_ids: set[str] = set()
+      self._responses = responses
+
+    async def generate_arena_competition_result(
+      self,
+      messages: list[dict[str, str]],
+      temperature: float = 0.0,
+      max_tokens: int = 512,
+      stop: list[str] | None = None,
+      target_model_ids: list[str] | None = None,
+    ) -> AppResult[list[ArenaResponse]]:
+      """
+      Returns canned `ArenaResponse` items.
+
+      Args:
+          messages (list[dict[str, str]]): Input prompt messages.
+          temperature (float): Sampling temperature.
+          max_tokens (int): Maximum response tokens.
+          stop (list[str] | None): Optional stop sequences.
+          target_model_ids (list[str] | None): Requested model IDs.
+
+      Returns:
+          AppResult[list[ArenaResponse]]: Configured `AppResult`.
+      """
+      _ = (messages, temperature, max_tokens, stop, target_model_ids)
+      return self._responses
+
+  json_svc_content = (
+    '[{"constraint_type":"unit_capacity_delta","service":null,"unit":"PCU 350","value":4,"rationale":"LLM JSON"}]'
+  )
+  copilot_json = LlmOptimizationCopilotService(
+    arena_client=_FakeArenaClient(
+      Ok(
+        [
+          ArenaResponse("ErrProv", "err", "", 1, "failed"),
+          ArenaResponse("Gemini", "gemini-2.5-pro", json_svc_content, 12, None),
+        ]
+      )
+    )
+  )
+
+  # 1. Async stateless solve via LLM structured JSON -> solver_mode == "llm_structured_json"
+  async_json_res = await copilot_json.solve_stateless_async_result(
+    OptimizationSolveRequest(use_case="service_unit", prompt="Open 4 beds on PCU 350", model_id="gemini-2.5-pro")
+  )
+  assert isinstance(async_json_res, Ok)
+  assert async_json_res.value.solver_mode == "llm_structured_json"
+  assert len(async_json_res.value.applied_service_constraints) == 1
+
+  # Unknown institution error branch in solve_stateless_async_result and solve_stateless_result
+  bad_inst = await copilot_json.solve_stateless_async_result(OptimizationSolveRequest(institution_id="nonexistent"))
+  assert isinstance(bad_inst, Err)
+  bad_inst_sync = copilot_json.solve_stateless_result(OptimizationSolveRequest(institution_id="nonexistent"))
+  assert isinstance(bad_inst_sync, Err)
+
+  # 2. Inline JSON prompt & fenced JSON prompt & sync non-event-loop LLM call via asyncio.to_thread
+  inline_res = copilot_json.solve_stateless_result(
+    OptimizationSolveRequest(use_case="service_unit", prompt=f"```json\n{json_svc_content}\n```")
+  )
+  assert isinstance(inline_res, Ok)
+  assert inline_res.value.solver_mode == "llm_structured_json"
+
+  inline_async_res = await copilot_json.solve_stateless_async_result(
+    OptimizationSolveRequest(use_case="service_unit", prompt=json_svc_content)
+  )
+  assert isinstance(inline_async_res, Ok)
+  assert inline_async_res.value.solver_mode == "llm_structured_json"
+
+  surg_json = (
+    '[{"constraint_type":"max_daily_postop_admits","program":"BEDS","recovery_unit":"PCU 380",'
+    '"procedure_group":null,"day_of_week":"Mon","value":4,"rationale":"LLM"}]'
+  )
+  surg_res = copilot_json.solve_stateless_result(
+    OptimizationSolveRequest(use_case="surgical_scheduling", prompt="Cap Mon admits"),
+    raw_llm_output=surg_json,
+  )
+  assert isinstance(surg_res, Ok)
+  assert surg_res.value.solver_mode == "llm_structured_json"
+
+  staff_json = '[{"constraint_type":"max_overtime_shifts","unit":"ALL","provider_role":"RN","value":2,"rationale":"LLM"}]'
+  staff_res = copilot_json.solve_stateless_result(
+    OptimizationSolveRequest(use_case="staffing_optimization", prompt="Cap overtime"),
+    raw_llm_output=staff_json,
+  )
+  assert isinstance(staff_res, Ok)
+  assert staff_res.value.solver_mode == "llm_structured_json"
+
+  sync_fallback_res = copilot_json.solve_stateless_result(
+    OptimizationSolveRequest(use_case="service_unit", prompt="Add 4 beds on PCU 350", model_id="gemini-2.5-pro")
+  )
+  assert isinstance(sync_fallback_res, Ok)
+  assert sync_fallback_res.value.solver_mode == "deterministic_regex_fallback"
+
+  # All-error ArenaResponse list falls back cleanly
+  copilot_all_err_cand = LlmOptimizationCopilotService(
+    arena_client=_FakeArenaClient(Ok([ArenaResponse("ErrProv", "err", "", 1, "timeout")]))
+  )
+  all_err_res = await copilot_all_err_cand.solve_stateless_async_result(
+    OptimizationSolveRequest(use_case="service_unit", prompt="Add 4 beds on PCU 350", model_id="gemini-2.5-pro")
+  )
+  assert isinstance(all_err_res, Ok)
+  assert all_err_res.value.solver_mode == "deterministic_regex_fallback"
+
+  # 3. Malformed JSON returned by LLM propagates OPTIMIZATION_INVALID_CONSTRAINT
+  copilot_bad_json = LlmOptimizationCopilotService(
+    arena_client=_FakeArenaClient(Ok([ArenaResponse("Gemini", "gemini-2.5-pro", '[{"bad_field": 1}]', 5, None)]))
+  )
+  bad_json_res = await copilot_bad_json.solve_stateless_async_result(
+    OptimizationSolveRequest(use_case="service_unit", prompt="Open beds", model_id="gemini-2.5-pro")
+  )
+  assert isinstance(bad_json_res, Err)
+
+  # 4. Arena Err fallback -> deterministic_regex_fallback, empty prompt -> explicit_constraints, LiteRT -> litert_on_device
+  copilot_offline = LlmOptimizationCopilotService(
+    arena_client=_FakeArenaClient(Err(AppError(code=ErrorCode.LLM_PROVIDER_ERROR, message="offline", status_code=503)))
+  )
+  offline_res = await copilot_offline.solve_stateless_async_result(
+    OptimizationSolveRequest(use_case="staffing_optimization", prompt="Cap overtime at 2", model_id="gemini-2.5-pro")
+  )
+  assert isinstance(offline_res, Ok)
+  assert offline_res.value.solver_mode == "deterministic_regex_fallback"
+
+  explicit_res = await copilot_offline.solve_stateless_async_result(
+    OptimizationSolveRequest(use_case="surgical_scheduling", prompt=None, model_id="")
+  )
+  assert isinstance(explicit_res, Ok)
+  assert explicit_res.value.solver_mode == "explicit_constraints"
+
+  litert_res = await copilot_json.solve_stateless_async_result(
+    OptimizationSolveRequest(
+      use_case="service_unit",
+      prompt="Add 4 beds on PCU 350",
+      model_id="litert-medgemma-4b-int4",
+    )
+  )
+  assert isinstance(litert_res, Ok)
+  assert litert_res.value.solver_mode == "litert_on_device"
+
+  # 5. Iterative session via LLM structured JSON + default client swarm combatant check
+  sess_res = await copilot_json.create_session_result(
+    OptimizationSessionCreate(use_case="service_unit", institution_id="stanford_childrens"),
+    db_session,
+    opt_user,
+  )
+  assert isinstance(sess_res, Ok)
+  assert sess_res.value.latest_solution is not None
+  assert sess_res.value.latest_solution.solver_mode == "explicit_constraints"
+
+  iter_res = await copilot_json.iterate_session_result(
+    sess_res.value.id,
+    OptimizationIterationRequest(prompt="Open 4 beds on PCU 350", model_id="gemini-2.5-pro"),
+    db_session,
+    opt_user,
+  )
+  assert isinstance(iter_res, Ok)
+  assert iter_res.value.solution.solver_mode == "llm_structured_json"
+
+  # Default singleton swarm combatant matching branches (unconfigured vs configured vs non-matching)
+  default_copilot = LlmOptimizationCopilotService()
+  assert default_copilot._has_live_combatant_for_model("") is False
+  orig_swarm = list(default_copilot.arena_client.swarm)
+  orig_unconf = set(default_copilot.arena_client._unconfigured_cloud_ids)
+  try:
+    default_copilot.arena_client.swarm = [
+      {
+        "id": "unconf-1",
+        "name": "Unconf 1",
+        "model_name": "unconf-1",
+        "provider": "openai",
+        "is_local": False,
+        "client": None,
+      },
+      {
+        "id": "conf-other",
+        "name": "Other",
+        "model_name": "conf-other",
+        "provider": "openai",
+        "is_local": False,
+        "client": None,
+      },
+      {
+        "id": "conf-match",
+        "name": "Match",
+        "model_name": "conf-match",
+        "provider": "openai",
+        "is_local": False,
+        "client": None,
+      },
+    ]
+    default_copilot.arena_client._unconfigured_cloud_ids = {"unconf-1"}
+    assert default_copilot._has_live_combatant_for_model("nonexistent-model-xyz") is False
+    assert default_copilot._has_live_combatant_for_model("conf-match") is True
+  finally:
+    default_copilot.arena_client.swarm = orig_swarm
+    default_copilot.arena_client._unconfigured_cloud_ids = orig_unconf
+
+  # Direct sync _invoke_solve_fn branch
+  sync_invoked = await _invoke_solve_fn(
+    default_copilot.solve_stateless_result,
+    OptimizationSolveRequest(use_case="service_unit"),
+  )
+  assert isinstance(sync_invoked, Ok)

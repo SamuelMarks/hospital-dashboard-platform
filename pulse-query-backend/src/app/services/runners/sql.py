@@ -9,7 +9,6 @@ We perform basic syntax checking but defer execution policy to DuckDB.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
 import logging
 
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
@@ -18,7 +17,11 @@ from app.database.duckdb_sql_guard import (
   validate_query_ast_result,
 )
 from app.schemas.execution import SqlRunnerPayload, SqlRunnerResultDict
-from app.schemas.json_types import JsonValue, SqlRow
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import JsonValue, SqlRow
+  from collections.abc import Mapping
 
 logger = logging.getLogger(__name__)
 

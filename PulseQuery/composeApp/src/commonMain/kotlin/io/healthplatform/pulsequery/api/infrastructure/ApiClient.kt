@@ -48,7 +48,7 @@ open class ApiClient(
     @PublishedApi internal val baseUrl: String
 ) {
 
-    /** Client property. */
+    /** Underlying Ktor [HttpClient] executing authenticated REST requests against [baseUrl]. */
     @PublishedApi internal lateinit var client: HttpClient
 
     /**
@@ -250,7 +250,7 @@ open class ApiClient(
      * @param authNames Security scheme names required by the endpoint.
      * @return [Result] containing deserialized [R] or a [PulseQueryError].
      */
-    protected suspend inline fun <T, reified B, reified R : Any> jsonRequestResult(
+    protected suspend inline fun <T, reified B : Any, reified R : Any> jsonRequestResult(
         requestConfig: RequestConfig<T>,
         body: B?,
         authNames: List<String>
@@ -272,7 +272,7 @@ open class ApiClient(
      * @param authNames Security scheme names required by the endpoint.
      * @return [Result] containing deserialized [R] or a [PulseQueryError].
      */
-    protected suspend inline fun <T, reified B, reified R : Any> requestResult(
+    protected suspend inline fun <T, reified B : Any, reified R : Any> requestResult(
         requestConfig: RequestConfig<T>,
         body: B?,
         authNames: List<String>
@@ -312,12 +312,15 @@ open class ApiClient(
     }
 
     /**
-     * Executes send configured ktor request.
+     * Builds the Ktor URL, query parameters, filtered headers, and serialized request body
+     * from [requestConfig] and transmits the HTTP call via [client].
      *
-     * @param requestConfig Request config input.
-     * @param body Body input.
-     * @param bodyType Body type input.
-     * @return Resulting send configured ktor request value.
+     * @param T Type of the request configuration body metadata.
+     * @param B Request body payload type.
+     * @param requestConfig Endpoint path, HTTP verb, query map, and header configuration.
+     * @param body Optional serialized or typed request body instance.
+     * @param bodyType Ktor [TypeInfo] descriptor used to serialize non-null [body] payloads.
+     * @return Raw Ktor [HttpResponse] received from the backend server.
      */
     private suspend fun <T, B> sendConfiguredKtorRequest(
         requestConfig: RequestConfig<T>,
@@ -346,7 +349,11 @@ open class ApiClient(
                     ContentType.Application.Json
                 }
                 this.contentType(contentType)
-                this.setBody(body, bodyType)
+                if (body != null) {
+                    this.setBody(body, bodyType)
+                } else {
+                    this.setBody(io.ktor.client.utils.EmptyContent)
+                }
             }
         }
     }

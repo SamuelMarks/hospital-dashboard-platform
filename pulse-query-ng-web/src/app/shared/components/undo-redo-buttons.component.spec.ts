@@ -48,9 +48,9 @@ describe('UndoRedoButtonsComponent', () => {
   afterEach(() => vi.clearAllMocks());
 
   it('should instantiate with new', () => {
-    TestBed.runInInjectionContext(() => {
-      new UndoRedoButtonsComponent();
-    });
+    const inst = TestBed.runInInjectionContext(() => new UndoRedoButtonsComponent());
+    expect(inst).toBeInstanceOf(UndoRedoButtonsComponent);
+    expect(inst.undoRedoService.canUndo()).toBe(false);
   });
 
   it('should create', () => {

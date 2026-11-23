@@ -26,7 +26,14 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { MatInputModule } from '@angular/material/input';
 
-import { WidgetResponse, DashboardsService, WidgetUpdate, DashboardResponse } from '../api-client';
+import {
+  DashboardResponse,
+  DashboardsService,
+  SqlWidgetConfig,
+  WidgetConfig,
+  WidgetResponse,
+  WidgetUpdate,
+} from '../api-client';
 import { extractApiErrorMessage } from '../core/error.utils';
 import { DashboardStore } from './dashboard.store';
 import { extractWidgetColumns } from './dashboard.models';
@@ -37,7 +44,12 @@ import {
   normalizeVisualizationType,
   validateVisualizationCompatibility,
 } from '../shared/visualizations/viz-compatibility.utils';
-import { narrowRecordPayload, parseTableDataSet } from '../widget/widget-data.guards';
+import {
+  narrowRecordPayload,
+  parseTableDataSet,
+  readWidgetConfigBoolean,
+  readWidgetConfigString,
+} from '../widget/widget-data.guards';
 import { CANONICAL_VISUALIZATIONS } from './widget-builder/widget-builder.store';
 
 /**
@@ -244,38 +256,36 @@ export class WidgetEditorDialog implements OnInit {
 
   /** Selected horizontal axis or category column key synchronized from widget configuration. */
   readonly xKey = linkedSignal<string | null>(() => {
-    const raw: unknown = this.data.widget.config['xKey'];
-    return typeof raw === 'string' && raw.length > 0 ? raw : null;
+    const raw = readWidgetConfigString(this.data.widget.config, 'xKey');
+    return raw && raw.length > 0 ? raw : null;
   });
 
   /** Selected vertical axis or metric value column key synchronized from widget configuration. */
   readonly yKey = linkedSignal<string | null>(() => {
-    const raw: unknown = this.data.widget.config['yKey'];
-    return typeof raw === 'string' && raw.length > 0 ? raw : null;
+    const raw = readWidgetConfigString(this.data.widget.config, 'yKey');
+    return raw && raw.length > 0 ? raw : null;
   });
 
   /** Whether the widget allows user natural text input on the dashboard. */
   readonly allowNaturalText = linkedSignal<boolean>(() =>
-    Boolean(this.data.widget.config['allow_natural_text']),
+    readWidgetConfigBoolean(this.data.widget.config, 'allow_natural_text'),
   );
 
   /** Selected processor ID (`'SQL'`, `'ollama:<model>'`, or `'<provider>:<model>'`). */
   readonly processor = linkedSignal<string>(() => {
-    const raw: unknown = this.data.widget.config['processor'];
-    return typeof raw === 'string' && raw.length > 0 ? raw : 'SQL';
+    const raw = readWidgetConfigString(this.data.widget.config, 'processor');
+    return raw && raw.length > 0 ? raw : 'SQL';
   });
 
   /** Default or saved natural text prompt synchronized from widget configuration. */
-  readonly naturalTextPrompt = linkedSignal<string>(() => {
-    const raw: unknown = this.data.widget.config['natural_text_prompt'];
-    return typeof raw === 'string' ? raw : '';
-  });
+  readonly naturalTextPrompt = linkedSignal<string>(
+    () => readWidgetConfigString(this.data.widget.config, 'natural_text_prompt') ?? '',
+  );
 
   /** Optional custom placeholder text synchronized from widget configuration. */
-  readonly placeholderText = linkedSignal<string>(() => {
-    const raw: unknown = this.data.widget.config['placeholder_text'];
-    return typeof raw === 'string' ? raw : '';
-  });
+  readonly placeholderText = linkedSignal<string>(
+    () => readWidgetConfigString(this.data.widget.config, 'placeholder_text') ?? '',
+  );
 
   /** Signal Form field bound to `title`. */
   readonly titleField = form(this.title);
@@ -289,7 +299,11 @@ export class WidgetEditorDialog implements OnInit {
     this.processorCatalog.loadProcessors();
   }
 
-  /** Target widget entity currently being edited in the dialog. */
+  /**
+   * Target widget entity currently being edited in the dialog.
+   *
+   * @returns Current `WidgetResponse` supplied via `MAT_DIALOG_DATA`.
+   */
   get widget(): WidgetResponse {
     return this.data.widget;
   }
@@ -316,10 +330,9 @@ export class WidgetEditorDialog implements OnInit {
   }
 
   /** Extract SQL for the editor. */
-  readonly initialSql: Signal<string> = computed(() => {
-    const query = this.widget.config['query'];
-    return typeof query === 'string' ? query : '';
-  });
+  readonly initialSql: Signal<string> = computed(
+    () => readWidgetConfigString(this.widget.config, 'query') ?? '',
+  );
 
   /**
    * Check if the current viz type needs mapping controls.
@@ -390,14 +403,16 @@ export class WidgetEditorDialog implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (dash: DashboardResponse) => {
-          const freshWidget = dash.widgets.find((w: WidgetResponse) => w.id === this.widget.id);
+          const freshWidget = (dash.widgets ?? []).find(
+            (w: WidgetResponse) => w.id === this.widget.id,
+          );
           if (!freshWidget) {
             this.isSaving.set(false);
             return;
           }
 
           const currentConfig = freshWidget.config;
-          const extraSqlConfig: Record<string, unknown> = {};
+          const extraSqlConfig: Partial<SqlWidgetConfig> = {};
           if (
             this.widget.type === 'SQL' &&
             (this.allowNaturalText() ||
@@ -405,13 +420,13 @@ export class WidgetEditorDialog implements OnInit {
               'allow_natural_text' in currentConfig ||
               'processor' in currentConfig)
           ) {
-            extraSqlConfig['allow_natural_text'] = this.allowNaturalText();
-            extraSqlConfig['processor'] = this.processor();
+            extraSqlConfig.allow_natural_text = this.allowNaturalText();
+            extraSqlConfig.processor = this.processor();
             if (this.naturalTextPrompt().trim()) {
-              extraSqlConfig['natural_text_prompt'] = this.naturalTextPrompt().trim();
+              extraSqlConfig.natural_text_prompt = this.naturalTextPrompt().trim();
             }
             if (this.placeholderText().trim()) {
-              extraSqlConfig['placeholder_text'] = this.placeholderText().trim();
+              extraSqlConfig.placeholder_text = this.placeholderText().trim();
             }
           }
 
@@ -419,17 +434,22 @@ export class WidgetEditorDialog implements OnInit {
           const trimmedSubtitle = this.subtitle().trim();
 
           // 2. Merge Updates
-          const newConfig: Record<string, unknown> = {
-            ...currentConfig,
-            xKey: this.xKey(),
-            yKey: this.yKey(),
-            ...extraSqlConfig,
-          };
-          if (trimmedSubtitle) {
-            newConfig['subtitle'] = trimmedSubtitle;
-          } else {
-            delete newConfig['subtitle'];
+          const baseConfig: WidgetConfig = { ...currentConfig };
+          if (!trimmedSubtitle) {
+            delete baseConfig.subtitle;
           }
+          const baseWithSubtitle: WidgetConfig = trimmedSubtitle
+            ? { ...baseConfig, subtitle: trimmedSubtitle }
+            : baseConfig;
+          const newConfig: WidgetConfig =
+            this.widget.type === 'TEXT'
+              ? baseWithSubtitle
+              : {
+                  ...baseWithSubtitle,
+                  xKey: this.xKey(),
+                  yKey: this.yKey(),
+                  ...extraSqlConfig,
+                };
 
           // 3. Persist
           const chosenViz = this.selectedVisualization();
@@ -451,7 +471,10 @@ export class WidgetEditorDialog implements OnInit {
               },
               error: (err: unknown) => {
                 this.errorMessage.set(
-                  extractApiErrorMessage(err, $localize`Failed to update widget configuration.`),
+                  extractApiErrorMessage(
+                    err,
+                    $localize`:@@msg_failed_to_update_widget_configuration_4025fa:Failed to update widget configuration.`,
+                  ),
                 );
               },
             });
@@ -459,7 +482,10 @@ export class WidgetEditorDialog implements OnInit {
         error: (err: unknown) => {
           this.isSaving.set(false);
           this.errorMessage.set(
-            extractApiErrorMessage(err, $localize`Failed to update widget configuration.`),
+            extractApiErrorMessage(
+              err,
+              $localize`:@@msg_failed_to_update_widget_configuration_4025fa:Failed to update widget configuration.`,
+            ),
           );
         },
       });

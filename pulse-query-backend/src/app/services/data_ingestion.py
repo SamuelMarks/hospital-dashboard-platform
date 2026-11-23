@@ -12,7 +12,7 @@ It handles:
 """
 
 import csv
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import logging
 import os
 from pathlib import Path
@@ -125,7 +125,7 @@ class DataIngestionService:
           ]
         )
 
-        base_date = datetime.now() - timedelta(days=365)
+        base_date = datetime.now(UTC) - timedelta(days=365)
 
         for i in range(rows):
           visit_id = f"VIS-{10000 + i}"
@@ -190,7 +190,7 @@ class DataIngestionService:
             "Discharge_DT",
           ]
         )
-        base_dt = datetime.now() - timedelta(days=60)
+        base_dt = datetime.now(UTC) - timedelta(days=60)
         last_discharge_by_loc: dict[str, datetime] = {}
         for i in range(rows):
           pic_sn = f"3.1415{10000 + i}"

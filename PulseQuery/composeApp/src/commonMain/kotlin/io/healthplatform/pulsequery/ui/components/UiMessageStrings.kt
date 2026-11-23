@@ -74,7 +74,7 @@ import pulsequery.composeapp.generated.resources.unknown_error
 import pulsequery.composeapp.generated.resources.widget_saved_to_dashboard_success
 import pulsequery.composeapp.generated.resources.wizard_title_required
 
-/** Core and auth error resources property. */
+/** Tracks core and auth error resources (`Map<UiErrorKey, StringResource>`) for `UiMessageStrings`. */
 private val CORE_AND_AUTH_ERROR_RESOURCES: Map<UiErrorKey, StringResource> = mapOf(
     UiErrorKey.UNKNOWN_ERROR to Res.string.unknown_error,
     UiErrorKey.NETWORK_UNREACHABLE to Res.string.backend_inaccessible,
@@ -91,7 +91,7 @@ private val CORE_AND_AUTH_ERROR_RESOURCES: Map<UiErrorKey, StringResource> = map
     UiErrorKey.AUTH_NETWORK_TIMEOUT to Res.string.auth_network_timeout
 )
 
-/** Dashboard and editor error resources property. */
+/** Tracks dashboard and editor error resources (`Map<UiErrorKey, StringResource>`) for `UiMessageStrings`. */
 private val DASHBOARD_AND_EDITOR_ERROR_RESOURCES: Map<UiErrorKey, StringResource> = mapOf(
     UiErrorKey.LOAD_WIDGET_DATA to Res.string.failed_to_load_data,
     UiErrorKey.EXECUTE_NATURAL_TEXT to Res.string.execute_natural_text_failed,
@@ -114,7 +114,7 @@ private val DASHBOARD_AND_EDITOR_ERROR_RESOURCES: Map<UiErrorKey, StringResource
     UiErrorKey.EDITOR_EXECUTE_SQL_PREFIX to Res.string.error_execute_sql_prefix
 )
 
-/** Chat and admin error resources property. */
+/** Tracks chat and admin error resources (`Map<UiErrorKey, StringResource>`) for `UiMessageStrings`. */
 private val CHAT_AND_ADMIN_ERROR_RESOURCES: Map<UiErrorKey, StringResource> = mapOf(
     UiErrorKey.RECORD_VOTE to Res.string.error_record_vote,
     UiErrorKey.CHAT_STREAM_NETWORK_ERROR to Res.string.chat_stream_network_error,
@@ -133,7 +133,7 @@ private val CHAT_AND_ADMIN_ERROR_RESOURCES: Map<UiErrorKey, StringResource> = ma
     UiErrorKey.TOGGLE_USER_STATUS to Res.string.error_toggle_user_status
 )
 
-/** Analytics and ml error resources property. */
+/** Tracks analytics and ml error resources (`Map<UiErrorKey, StringResource>`) for `UiMessageStrings`. */
 private val ANALYTICS_AND_ML_ERROR_RESOURCES: Map<UiErrorKey, StringResource> = mapOf(
     UiErrorKey.LOAD_ANALYTICS to Res.string.error_load_analytics,
     UiErrorKey.LOAD_BENCHMARKS to Res.string.error_load_benchmarks,
@@ -153,7 +153,7 @@ private val ANALYTICS_AND_ML_ERROR_RESOURCES: Map<UiErrorKey, StringResource> = 
     UiErrorKey.LITERT_DESCRIPTOR_INVALID to Res.string.litert_descriptor_invalid
 )
 
-/** Ui error key resources property. */
+/** Internal state field managed within `UiMessageStrings`. */
 private val UI_ERROR_KEY_RESOURCES: Map<UiErrorKey, StringResource> =
     CORE_AND_AUTH_ERROR_RESOURCES +
         DASHBOARD_AND_EDITOR_ERROR_RESOURCES +

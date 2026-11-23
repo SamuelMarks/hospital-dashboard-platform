@@ -17,23 +17,23 @@ import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import io.healthplatform.pulsequery.core.result.runCatchingPulse
 
-/** Default keyword hex property. */
+/** Compile-time constant defining default keyword hex (`0xFFC678DD`). */
 private const val DEFAULT_KEYWORD_HEX = 0xFFC678DD
-/** Default function hex property. */
+/** Compile-time constant defining default function hex (`0xFF61AFEF`). */
 private const val DEFAULT_FUNCTION_HEX = 0xFF61AFEF
-/** Default string hex property. */
+/** Compile-time constant defining default string hex (`0xFF98C379`). */
 private const val DEFAULT_STRING_HEX = 0xFF98C379
-/** Default number hex property. */
+/** Compile-time constant defining default number hex (`0xFFD19A66`). */
 private const val DEFAULT_NUMBER_HEX = 0xFFD19A66
-/** Default comment hex property. */
+/** Compile-time constant defining default comment hex (`0xFF9DA5B4`). */
 private const val DEFAULT_COMMENT_HEX = 0xFF9DA5B4
-/** Group comment property. */
+/** Compile-time constant defining group comment (`1`). */
 private const val GROUP_COMMENT = 1
-/** Group string property. */
+/** Compile-time constant defining group string (`2`). */
 private const val GROUP_STRING = 2
-/** Group number property. */
+/** Compile-time constant defining group number (`3`). */
 private const val GROUP_NUMBER = 3
-/** Group keyword property. */
+/** Compile-time constant defining group keyword (`4`). */
 private const val GROUP_KEYWORD = 4
 
 /**
@@ -53,7 +53,7 @@ data class SqlSyntaxPalette(
     val comment: Color = Color(DEFAULT_COMMENT_HEX)
 )
 
-/** Sql token regex property. */
+/** Compiled regular expression matching sql token regex. */
 private val SQL_TOKEN_REGEX = Regex(
     pattern = "(--[^\\n]*|/\\*[\\s\\S]*?\\*/)|('(?:''|[^'])*')|\\b(\\d+(?:\\.\\d+)?)\\b|" +
         "\\b(SELECT|FROM|WHERE|GROUP|BY|ORDER|LIMIT|OFFSET|JOIN|LEFT|RIGHT|INNER|OUTER|FULL|CROSS|" +

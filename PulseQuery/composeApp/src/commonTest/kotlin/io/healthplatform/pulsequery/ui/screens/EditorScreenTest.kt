@@ -47,8 +47,8 @@ class EditorScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() 
     /**
      * Executes setup mock api.
      *
-     * @param success Success input.
-     * @param returnErrorMsg Return error msg input.
+     * @param success Target success (`Boolean`) supplied to this operation.
+     * @param returnErrorMsg Target return error msg (`Boolean`) supplied to this operation.
      */
     private fun setupMockApi(success: Boolean = true, returnErrorMsg: Boolean = false) {
         val mockEngine = createUnconfinedMockEngine { request ->
@@ -191,7 +191,8 @@ class EditorScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() 
     fun testEditorScreenOpensDismissesAndSavesDialogAndUpdatesSqlAndStagesCart() = runComposeUiTest {
         setupMockApi(success = true)
         val customVm = io.healthplatform.pulsequery.ui.screens.editor.EditorViewModel(
-            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            dependencies = AppContainer
         )
 
         setContent {
@@ -232,9 +233,12 @@ class EditorScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() 
     @Test
     fun testResolveEditorViewModel() {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
-        val provided = io.healthplatform.pulsequery.ui.screens.editor.EditorViewModel(scope = scope)
-        assertEquals(provided, resolveEditorViewModel(provided, scope))
-        val created = resolveEditorViewModel(null, scope)
+        val provided = io.healthplatform.pulsequery.ui.screens.editor.EditorViewModel(
+            scope = scope,
+            dependencies = AppContainer
+        )
+        assertEquals(provided, resolveEditorViewModel(provided, scope, AppContainer))
+        val created = resolveEditorViewModel(null, scope, AppContainer)
         assertTrue(created !== provided)
     }
 
@@ -281,7 +285,10 @@ class EditorScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() 
 
         setupMockApi(success = true)
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
-        val vm = io.healthplatform.pulsequery.ui.screens.editor.EditorViewModel(scope = scope)
+        val vm = io.healthplatform.pulsequery.ui.screens.editor.EditorViewModel(
+            scope = scope,
+            dependencies = AppContainer
+        )
         val widgetRes = vm.saveQuery(
             io.healthplatform.pulsequery.ui.screens.editor.SaveQueryCommand(
                 destination = SaveQueryDestination.DASHBOARD_WIDGET,

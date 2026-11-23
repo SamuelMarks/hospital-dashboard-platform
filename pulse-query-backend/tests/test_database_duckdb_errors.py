@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import duckdb
-import duckdb.sqltypes as sqltypes
+from duckdb import sqltypes
 import pytest
 
 from app.core.result import Err, ErrorCode, Ok

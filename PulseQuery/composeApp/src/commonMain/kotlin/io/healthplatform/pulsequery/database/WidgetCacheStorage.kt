@@ -19,7 +19,7 @@ class WidgetCacheStorage(
     private val database: PulseQueryDatabase? = null,
     private val vault: PlatformVaultProvider = getPlatformVault()
 ) {
-    /** Memory widgets property. */
+    /** In-memory mutable lookup table storing memory widgets. */
     private val memoryWidgets: MutableMap<String, MutableMap<String, CachedWidget>> = mutableMapOf()
 
     /**

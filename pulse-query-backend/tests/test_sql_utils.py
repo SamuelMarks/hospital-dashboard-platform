@@ -42,7 +42,7 @@ def test_normalize_sql_uses_sqlglot() -> None:
 
 def test_normalize_sql_fallback_on_parse_error() -> None:
   """Fallback normalization should lowercase and collapse whitespace."""
-  with patch("app.services.sql_utils.sqlglot.parse_one", side_effect=Exception("boom")):
+  with patch("app.services.sql_utils.sqlglot.parse_one", side_effect=RuntimeError("boom")):
     normalized = sql_utils.normalize_sql("SELECT  *  FROM  t  -- comment")
   assert normalized == "select * from t"
 

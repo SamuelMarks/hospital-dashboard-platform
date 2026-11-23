@@ -1,11 +1,10 @@
 /**
- * @fileoverview Conversation thread component orchestrating message history, inline DuckDB
- * SQL previews, and single-responsibility child views (`ChatEmptyPromptsComponent`,
+ * @fileoverview Conversation thread component orchestrating message history, scroll management,
+ * `ConversationPreviewFacade`, and single-responsibility child views (`ChatEmptyPromptsComponent`,
  * `CandidateArenaGridComponent`, and `ConversationComposerComponent`).
  */
 
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
   DestroyRef,
@@ -19,41 +18,28 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatSnackBar } from '@angular/material/snack-bar';
-import { Router } from '@angular/router';
-import { retry } from 'rxjs/operators';
 
-import {
-  MessageCandidateResponse,
-  MessageResponse,
-  ModelInfo,
-  SqlPreviewPayload,
-} from '../../api-client';
-import { AskDataService } from '../../global/ask-data.service';
-import { QueryCartService } from '../../global/query-cart.service';
+import { MessageCandidateResponse, MessageResponse, ModelInfo } from '../../api-client';
 import { VizMarkdownComponent } from '../../shared/visualizations/viz-markdown/viz-markdown.component';
 import {
   TableDataSet,
   VizTableComponent,
 } from '../../shared/visualizations/viz-table/viz-table.component';
-import { ArenaSqlService } from '../arena-sql.service';
 import { ChatStore } from '../chat.store';
-import {
-  CandidateArenaGridComponent,
-  isDirectSqlCandidateItem,
-  stripFencedSqlBlocks,
-} from './candidate-arena-grid.component';
+import { CandidateArenaGridComponent } from './candidate-arena-grid.component';
 import { ChatEmptyPromptsComponent } from './chat-empty-prompts.component';
 import {
   ConversationComposerComponent,
   formatModelStatusTooltip,
   resolveModelStatusClass,
 } from './conversation-composer.component';
+import { ConversationPreviewFacade } from './conversation-preview.facade';
 import { SqlSnippetComponent } from './sql-snippet.component';
 
 /** Interactive conversation thread component displaying messages, arena candidates, and SQL previews. */
 @Component({
   selector: 'app-conversation',
+  providers: [ConversationPreviewFacade],
   imports: [
     DatePipe,
     MatCardModule,
@@ -113,11 +99,6 @@ import { SqlSnippetComponent } from './sql-snippet.component';
         border: 1px solid var(--sys-surface-border);
         background-color: var(--sys-surface);
         color: var(--sys-on-surface);
-      }
-      .message-bubble ::ng-deep .mat-mdc-card-content {
-        min-width: 0;
-        max-width: 100%;
-        overflow-x: auto;
       }
       .user-bubble {
         background-color: var(--sys-primary-container) !important;
@@ -189,16 +170,8 @@ import { SqlSnippetComponent } from './sql-snippet.component';
 export class ConversationComponent {
   /** Access the chat store. */
   public readonly store = inject(ChatStore);
-  /** Access the scratchpad service. */
-  private readonly scratchpadService = inject(AskDataService);
-  /** Access the arena SQL service. */
-  private readonly arenaSql = inject(ArenaSqlService);
-  /** Access the query cart service. */
-  private readonly cart = inject(QueryCartService);
-  /** Access the router. */
-  private readonly router = inject(Router);
-  /** Access the snackbar. */
-  private readonly snackBar = inject(MatSnackBar);
+  /** Dedicated preview table and message action facade. */
+  public readonly previewFacade = inject(ConversationPreviewFacade);
   /** Destroy reference for cancelling pending scroll timers on component teardown. */
   private readonly destroyRef = inject(DestroyRef);
   /** Active scroll timer handle, if scheduled. */
@@ -215,27 +188,27 @@ export class ConversationComponent {
   ];
 
   /** Signal map for candidate and message SQL preview results. */
-  readonly candidateResults = signal<Record<string, TableDataSet | null>>({});
+  readonly candidateResults = this.previewFacade.candidateResults;
   /** Signal map for candidate and message SQL execution errors. */
-  readonly candidateErrors = signal<Record<string, string | null>>({});
+  readonly candidateErrors = this.previewFacade.candidateErrors;
   /** Signal map for candidate and message SQL loading states. */
-  readonly candidateLoading = signal<Record<string, boolean>>({});
+  readonly candidateLoading = this.previewFacade.candidateLoading;
 
-  /** Initializes reactive auto-scroll effect and hydrates inline SQL preview results when messages arrive. */
-  constructor() {
-    effect(() => {
-      const msgs = this.store.messages();
-      if (msgs.length > 0) {
-        this.hydrateMessageSqlPreviews(msgs);
-        this.scrollToBottom();
-      }
-    });
-    this.destroyRef.onDestroy(() => {
-      if (this.scrollTimerId) {
-        clearTimeout(this.scrollTimerId);
-      }
-    });
-  }
+  /** Reactive effect hydrating inline SQL previews and scrolling to bottom when messages arrive. */
+  private readonly syncMessagesEffect = effect(() => {
+    const msgs = this.store.messages();
+    if (msgs.length > 0) {
+      this.hydrateMessageSqlPreviews(msgs);
+      this.scrollToBottom();
+    }
+  });
+
+  /** Registers scroll timer cleanup on component teardown. */
+  private readonly registerCleanup = this.destroyRef.onDestroy(() => {
+    if (this.scrollTimerId) {
+      clearTimeout(this.scrollTimerId);
+    }
+  });
 
   /**
    * Sends a starter prompt selected from `ChatEmptyPromptsComponent`.
@@ -256,69 +229,12 @@ export class ConversationComponent {
   }
 
   /**
-   * Seeds `candidateResults` and `candidateErrors` from `msg.sql_preview` and `cand.sql_preview`
-   * payloads returned by the backend.
+   * Seeds `candidateResults` and `candidateErrors` from `msg.sql_preview` and `cand.sql_preview`.
    *
    * @param msgs - Active conversation message list.
    */
   hydrateMessageSqlPreviews(msgs: readonly MessageResponse[]): void {
-    const currentResults = this.candidateResults();
-    const currentErrors = this.candidateErrors();
-    const nextResults: Record<string, TableDataSet | null> = { ...currentResults };
-    const nextErrors: Record<string, string | null> = { ...currentErrors };
-    let mutated = false;
-
-    const applyPreview = (id: string, preview: SqlPreviewPayload | null | undefined): void => {
-      if (!preview || id in currentResults || id in currentErrors) return;
-      if (preview.error) {
-        nextErrors[id] = String(preview.error);
-        nextResults[id] = null;
-      } else {
-        nextResults[id] = { columns: preview.columns, data: preview.data };
-      }
-      mutated = true;
-    };
-
-    const pendingExecutions: { readonly id: string; readonly sql: string }[] = [];
-
-    for (const msg of msgs) {
-      if (msg.sql_preview) {
-        applyPreview(msg.id, msg.sql_preview);
-      } else if (
-        msg.role === 'assistant' &&
-        msg.sql_snippet &&
-        !this.isDirectSqlMessage(msg) &&
-        !(msg.id in currentResults) &&
-        !(msg.id in currentErrors) &&
-        !this.candidateLoading()[msg.id]
-      ) {
-        pendingExecutions.push({ id: msg.id, sql: msg.sql_snippet });
-      }
-      if (msg.candidates) {
-        for (const cand of msg.candidates) {
-          if (cand.sql_preview) {
-            applyPreview(cand.id, cand.sql_preview);
-          } else if (
-            cand.sql_snippet &&
-            !this.isDirectSqlCandidate(cand) &&
-            !(cand.id in currentResults) &&
-            !(cand.id in currentErrors) &&
-            !this.candidateLoading()[cand.id]
-          ) {
-            pendingExecutions.push({ id: cand.id, sql: cand.sql_snippet });
-          }
-        }
-      }
-    }
-
-    if (mutated) {
-      this.candidateResults.set(nextResults);
-      this.candidateErrors.set(nextErrors);
-    }
-
-    for (const item of pendingExecutions) {
-      this.executeSqlByKey(item.id, item.sql);
-    }
+    this.previewFacade.hydrateMessageSqlPreviews(msgs, () => this.scrollToBottom());
   }
 
   /**
@@ -367,16 +283,7 @@ export class ConversationComponent {
    * @returns Cleaned markdown string without redundant SQL blocks.
    */
   cleanContent(msg: MessageResponse): string {
-    const content = msg.content || '';
-    if (!content.trim() && !msg.sql_snippet) {
-      return '';
-    }
-    if (!msg.sql_snippet) return content;
-    const stripped = content.replace(/```sql[\s\S]*?```/gi, '').trim();
-    if (!stripped && content.trim()) {
-      return $localize`Generated SQL query and inline result preview:`;
-    }
-    return stripped;
+    return this.previewFacade.cleanContent(msg);
   }
 
   /**
@@ -386,24 +293,17 @@ export class ConversationComponent {
    * @returns Cleaned string without fenced SQL blocks.
    */
   cleanContentSimple(txt: string | null | undefined): string {
-    return stripFencedSqlBlocks(txt);
+    return this.previewFacade.cleanContentSimple(txt);
   }
 
   /**
-   * Opens the global scratchpad drawer pre-populated with a SQL query, and optionally executes inline on DuckDB.
+   * Opens the global scratchpad drawer pre-populated with a SQL query and optionally runs inline.
    *
    * @param sql - The SQL query string to inspect.
    * @param msgId - Optional message ID to also execute an inline read-only DuckDB preview.
    */
   runQuery(sql: string, msgId?: string): void {
-    if (msgId) {
-      this.executeSqlByKey(msgId, sql);
-    }
-    if (this.scratchpadService.openWithSql) {
-      this.scratchpadService.openWithSql(sql);
-    } else {
-      this.scratchpadService.open();
-    }
+    this.previewFacade.runQuery(sql, msgId, () => this.scrollToBottom());
   }
 
   /**
@@ -412,9 +312,7 @@ export class ConversationComponent {
    * @param sql - The SQL query string to add to the cart.
    */
   saveToCart(sql: string): void {
-    if (!sql) return;
-    this.cart.add(sql);
-    this.snackBar.open($localize`Saved to Query Cart 🛒`, $localize`OK`, { duration: 2500 });
+    this.previewFacade.saveToCart(sql);
   }
 
   /**
@@ -423,8 +321,7 @@ export class ConversationComponent {
    * @param sql - The SQL query string to inspect.
    */
   simulateQuery(sql: string): void {
-    if (!sql) return;
-    this.router.navigate(['/optimization'], { queryParams: { prompt: sql } });
+    this.previewFacade.simulateQuery(sql);
   }
 
   /**
@@ -434,52 +331,7 @@ export class ConversationComponent {
    * @param rawSql - Raw SQL query string to execute.
    */
   executeSqlByKey(id: string, rawSql: string | null | undefined): void {
-    const sql = (rawSql || '').trim();
-    if (!sql) return;
-    if (this.candidateLoading()[id]) return;
-
-    this.candidateLoading.update((state) => ({ ...state, [id]: true }));
-    this.candidateErrors.update((state) => ({ ...state, [id]: null }));
-
-    this.arenaSql
-      .execute({ sql, max_rows: 200 })
-      .pipe(retry(2))
-      .subscribe({
-        next: (res) => {
-          if (res.error) {
-            const errStr = String(res.error);
-            this.candidateErrors.update((state) => ({ ...state, [id]: errStr }));
-            this.candidateResults.update((state) => ({ ...state, [id]: null }));
-          } else {
-            this.candidateResults.update((state) => ({
-              ...state,
-              [id]: { columns: res.columns, data: res.data },
-            }));
-            this.scrollToBottom();
-          }
-        },
-        error: (err: HttpErrorResponse) => {
-          let msg = err?.message || $localize`Unknown error`;
-          const errBody: unknown = err.error;
-          if (err.status === 0) {
-            msg = $localize`Network Error: Cannot reach server.`;
-          } else if (
-            errBody &&
-            typeof errBody === 'object' &&
-            'detail' in errBody &&
-            errBody.detail
-          ) {
-            msg = String(errBody.detail);
-          }
-
-          this.candidateErrors.update((state) => ({ ...state, [id]: msg }));
-          this.candidateResults.update((state) => ({ ...state, [id]: null }));
-          this.candidateLoading.update((state) => ({ ...state, [id]: false }));
-        },
-        complete: () => {
-          this.candidateLoading.update((state) => ({ ...state, [id]: false }));
-        },
-      });
+    this.previewFacade.executeSqlByKey(id, rawSql, () => this.scrollToBottom());
   }
 
   /**
@@ -509,8 +361,7 @@ export class ConversationComponent {
    * @returns Number of candidates with matching SQL hashes.
    */
   sqlGroupCount(msg: MessageResponse, cand: MessageCandidateResponse): number {
-    if (!cand.sql_hash || !msg.candidates) return 0;
-    return msg.candidates.filter((c) => c.sql_hash === cand.sql_hash).length;
+    return this.previewFacade.sqlGroupCount(msg, cand);
   }
 
   /**
@@ -520,7 +371,7 @@ export class ConversationComponent {
    * @returns True if the candidate's query is currently loading.
    */
   isCandidateLoading(id: string): boolean {
-    return !!this.candidateLoading()[id];
+    return this.previewFacade.isCandidateLoading(id);
   }
 
   /**
@@ -530,7 +381,7 @@ export class ConversationComponent {
    * @returns The error string or null.
    */
   candidateError(id: string): string | null {
-    return this.candidateErrors()[id] || null;
+    return this.previewFacade.candidateError(id);
   }
 
   /**
@@ -540,7 +391,7 @@ export class ConversationComponent {
    * @returns The table dataset or null.
    */
   candidateResult(id: string): TableDataSet | null {
-    return this.candidateResults()[id] || null;
+    return this.previewFacade.candidateResult(id);
   }
 
   /**
@@ -550,12 +401,7 @@ export class ConversationComponent {
    * @returns True if the message has unselected candidates.
    */
   hasPendingCandidates(msg: MessageResponse): boolean {
-    if (msg.role !== 'assistant' || !msg.candidates || msg.candidates.length === 0) return false;
-    const isPending = !msg.candidates.some((c) => c.is_selected);
-    if (!isPending && (!msg.content || msg.content.trim() === '')) {
-      return true;
-    }
-    return isPending;
+    return this.previewFacade.hasPendingCandidates(msg);
   }
 
   /**
@@ -565,7 +411,7 @@ export class ConversationComponent {
    * @returns True if at least one candidate has a SQL snippet.
    */
   hasSqlCandidates(msg: MessageResponse): boolean {
-    return !!msg.candidates?.some((c) => !!c.sql_snippet && !this.isDirectSqlCandidate(c));
+    return this.previewFacade.hasSqlCandidates(msg);
   }
 
   /**
@@ -575,7 +421,7 @@ export class ConversationComponent {
    * @returns True when the candidate was executed directly on DuckDB without an LLM model.
    */
   isDirectSqlCandidate(cand: MessageCandidateResponse): boolean {
-    return isDirectSqlCandidateItem(cand);
+    return this.previewFacade.isDirectSqlCandidate(cand);
   }
 
   /**
@@ -585,13 +431,7 @@ export class ConversationComponent {
    * @returns True when the message is a direct SQL execution result.
    */
   isDirectSqlMessage(msg: MessageResponse): boolean {
-    if (msg.candidates && msg.candidates.length === 1) {
-      const only = msg.candidates[0];
-      if (only && this.isDirectSqlCandidate(only)) {
-        return true;
-      }
-    }
-    return false;
+    return this.previewFacade.isDirectSqlMessage(msg);
   }
 
   /**

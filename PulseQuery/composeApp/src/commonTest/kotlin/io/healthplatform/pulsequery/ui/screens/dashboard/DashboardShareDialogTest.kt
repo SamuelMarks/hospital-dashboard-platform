@@ -42,14 +42,14 @@ import kotlin.test.assertTrue
  */
 class DashboardShareDialogTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `DashboardShareDialogTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `DashboardShareDialogTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -58,7 +58,7 @@ class DashboardShareDialogTest : io.healthplatform.pulsequery.testing.BaseCompos
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
@@ -83,7 +83,7 @@ class DashboardShareDialogTest : io.healthplatform.pulsequery.testing.BaseCompos
             when {
                 path.contains("system/health") -> {
                     respond(
-                        """{"overall_status":"healthy","timestamp":"2026-09-14T12:00:00Z","postgres":{"status":"connected"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":1,"has_templates":true,"missing_file":false},"llm":{"providers_count":1,"mock_mode":false,"models":[]},"warnings":[]}""",
+                        """{"overall_status":"healthy","timestamp":"2026-09-14T12:00:00Z","postgres":{"status":"connected"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"datasets":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":1,"has_templates":true,"missing_file":false},"llm":{"providers_count":1,"mock_mode":false,"models":[]},"warnings":[]}""",
                         HttpStatusCode.OK,
                         headersOf(HttpHeaders.ContentType, "application/json")
                     )
@@ -142,9 +142,9 @@ class DashboardShareDialogTest : io.healthplatform.pulsequery.testing.BaseCompos
         assertEquals("EDIT", initialState.selectedPermission)
 
         val scope = CoroutineScope(Dispatchers.Unconfined)
-        val existingVm = DashboardShareViewModel(dashboardId = "dash-1", scope = scope)
-        assertSame(existingVm, resolveDashboardShareViewModel("dash-1", existingVm, scope))
-        val createdVm = resolveDashboardShareViewModel("dash-1", null, scope)
+        val existingVm = DashboardShareViewModel(dashboardId = "dash-1", scope = scope, dependencies = AppContainer)
+        assertSame(existingVm, resolveDashboardShareViewModel("dash-1", existingVm, scope, AppContainer))
+        val createdVm = resolveDashboardShareViewModel("dash-1", null, scope, AppContainer)
         assertTrue(createdVm !== existingVm)
 
         // Blank email guard
@@ -181,7 +181,7 @@ class DashboardShareDialogTest : io.healthplatform.pulsequery.testing.BaseCompos
             throw IllegalStateException("Backend share failure")
         }
         AppContainer.setHttpClientForTest(createClient(failEngine))
-        val vmFail = DashboardShareViewModel(dashboardId = "dash-1", scope = this)
+        val vmFail = DashboardShareViewModel(dashboardId = "dash-1", scope = this, dependencies = AppContainer)
         vmFail.loadShares()
         awaitIdle()
         assertEquals("Backend share failure", vmFail.state.value.error)

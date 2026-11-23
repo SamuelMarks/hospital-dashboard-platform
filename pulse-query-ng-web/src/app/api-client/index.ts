@@ -1,10 +1,9 @@
 /**
- * @fileoverview Root barrel export for the generated OpenAPI Angular client.
+ * @fileoverview Public entrypoint re-exporting generated OpenAPI services, models, and standalone providers.
  */
 export * from './api/api';
 export * from './model/models';
 export * from './variables';
 export * from './configuration';
-export * from './api.module';
 export * from './provide-api';
 export * from './param';

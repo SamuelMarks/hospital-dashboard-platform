@@ -16,7 +16,7 @@ import kotlin.test.assertTrue
  */
 class AppDatabaseTest {
 
-    /** Database property. */
+    /** Tracks database (`PulseQueryDatabase`) for `AppDatabaseTest`. */
     private lateinit var database: PulseQueryDatabase
 
     /**

@@ -13,7 +13,6 @@ import os
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import BACKEND_ROOT, settings
 from app.core.diagnostics import (
@@ -26,12 +25,12 @@ from app.core.result import AppResult, Err, Ok
 from app.database.duckdb import DuckDBManager, duckdb_manager, run_in_duckdb_thread
 from app.database.postgres import AsyncSessionLocal, engine, validate_postgres_connection
 from app.models.template import WidgetTemplate
-from app.schemas.json_types import JsonObject, JsonValue
 from app.schemas.system import (
-  DatabaseSummarySchema,
   DataHealthSchema,
+  DatabaseSummarySchema,
   DiagnosticWarningSchema,
   DuckDbHealthSchema,
+  EnvironmentChecksSchema,
   LlmHealthSchema,
   PostgresHealthSchema,
   ReingestResponse,
@@ -42,6 +41,10 @@ from app.schemas.system import (
 )
 from app.services.data_ingestion import DataIngestionService, data_ingestion_service
 from app.services.template_seeder import TemplateSeeder
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from sqlalchemy.ext.asyncio import AsyncSession
 
 DEFAULT_DATA_DIR = str(BACKEND_ROOT / "data")
 REQUIRED_CLINICAL_TABLES: tuple[str, ...] = (
@@ -243,27 +246,27 @@ class SystemDiagnosticsService:
     health_summary = await self.get_health_summary(db=db, require_populated=True)
     data_dir, data_dir_exists, data_files = await asyncio.to_thread(inspect_data_directory)
 
-    csv_values: list[JsonValue] = [str(f) for f in data_files]
-    provider_values: list[JsonValue] = [str(item["provider"]) for item in settings.LLM_SWARM]
-    environment_checks: JsonObject = {
-      "postgres_server": settings.POSTGRES_SERVER,
-      "postgres_port": settings.POSTGRES_PORT,
-      "postgres_database": settings.POSTGRES_DB,
-      "postgres_user": settings.POSTGRES_USER,
-      "duckdb_path": settings.DUCKDB_PATH,
-      "jaeb_duckdb_path": health_summary.duckdb.jaeb_duckdb_path,
-      "jaeb_attached": health_summary.duckdb.jaeb_attached,
-      "data_directory": data_dir,
-      "data_directory_exists": data_dir_exists,
-      "detected_csv_files": csv_values,
-      "secret_key_is_default": settings.SECRET_KEY == "CHANGEME_IN_PROD_SUPER_SECRET_KEY",
-      "configured_llm_providers": provider_values,
-    }
+    csv_values: list[str] = [str(f) for f in data_files]
+    provider_values: list[str] = [str(item["provider"]) for item in settings.LLM_SWARM]
+    environment_checks = EnvironmentChecksSchema(
+      postgres_server=settings.POSTGRES_SERVER,
+      postgres_port=settings.POSTGRES_PORT,
+      postgres_database=settings.POSTGRES_DB,
+      postgres_user=settings.POSTGRES_USER,
+      duckdb_path=settings.DUCKDB_PATH,
+      jaeb_duckdb_path=health_summary.duckdb.jaeb_duckdb_path,
+      jaeb_attached=health_summary.duckdb.jaeb_attached,
+      data_directory=data_dir,
+      data_directory_exists=data_dir_exists,
+      detected_csv_files=csv_values,
+      secret_key_is_default=settings.SECRET_KEY == "CHANGEME_IN_PROD_SUPER_SECRET_KEY",
+      configured_llm_providers=provider_values,
+    )
 
     troubleshooting_guides: list[TroubleshootingStep] = [
       TroubleshootingStep(
         title="Start PostgreSQL Database Container",
-        command="docker compose up -d postgres",
+        command="docker compose up -d db",
         description="Starts the local PostgreSQL container using Docker Compose with standard default credentials.",
       ),
       TroubleshootingStep(

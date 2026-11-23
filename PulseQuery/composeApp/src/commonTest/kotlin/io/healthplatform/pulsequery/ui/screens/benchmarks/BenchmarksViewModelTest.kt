@@ -4,6 +4,7 @@
 package io.healthplatform.pulsequery.ui.screens.benchmarks
 
 import io.healthplatform.pulsequery.api.apis.BenchmarksApi
+import io.healthplatform.pulsequery.api.models.BenchmarkScenarioSchema
 import io.healthplatform.pulsequery.di.AppContainer
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -17,7 +18,6 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -33,14 +33,14 @@ import kotlin.test.assertNull
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class BenchmarksViewModelTest {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `BenchmarksViewModelTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `BenchmarksViewModelTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -49,7 +49,7 @@ class BenchmarksViewModelTest {
     /**
      * Executes create client.
      *
-     * @param engine Engine input.
+     * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
      * @return Configured mock [HttpClient].
      */
     private fun createClient(engine: MockEngine): HttpClient = HttpClient(engine) {
@@ -114,13 +114,14 @@ class BenchmarksViewModelTest {
         val sqlJson = """
             [
                 {
+                    "id": "sql-1",
                     "theme": "Cardiology",
-                    "sql": "SELECT * FROM admissions",
-                    "difficulty": "Hard",
-                    "description": "Explicit description"
+                    "gold_sql": "SELECT * FROM admissions",
+                    "complexity": "Hard",
+                    "question": "Explicit description"
                 },
                 {
-                    "question": "Question fallback"
+                    "scenario": "Scenario fallback"
                 },
                 {}
             ]
@@ -128,16 +129,19 @@ class BenchmarksViewModelTest {
         val mpaxJson = """
             [
                 {
-                    "title": "Ward Rebalancing",
-                    "difficulty": "Complex",
-                    "description": "Rebalance beds",
-                    "target_service": "Med-Surg"
+                    "scenario": "Ward Rebalancing",
+                    "complexity": "Complex",
+                    "prompt": "Rebalance beds",
+                    "use_case": "Med-Surg"
                 },
                 {
                     "theme": "Surgical BEDS/POINTS",
                     "complexity": "High",
-                    "prompt": "Smooth surgical blocks",
+                    "question": "Smooth surgical blocks",
                     "use_case": "surgical_scheduling"
+                },
+                {
+                    "id": "opt-id-fallback"
                 },
                 {}
             ]
@@ -153,7 +157,7 @@ class BenchmarksViewModelTest {
         }
         AppContainer.setHttpClientForTest(createClient(engine))
 
-        val vm = BenchmarksViewModel(scope = this)
+        val vm = BenchmarksViewModel(scope = this, dependencies = AppContainer)
         vm.selectTab(1)
         assertEquals(1, vm.state.value.selectedTabIndex)
 
@@ -163,22 +167,28 @@ class BenchmarksViewModelTest {
         assertNull(loadedState.errorMessage)
         assertEquals(3, loadedState.sqlBenchmarks.size)
         assertEquals("Cardiology", loadedState.sqlBenchmarks[0].theme)
+        assertEquals("SELECT * FROM admissions", loadedState.sqlBenchmarks[0].sql)
+        assertEquals("Hard", loadedState.sqlBenchmarks[0].difficulty)
         assertEquals("Explicit description", loadedState.sqlBenchmarks[0].description)
         assertEquals("General", loadedState.sqlBenchmarks[1].theme)
         assertEquals("Medium", loadedState.sqlBenchmarks[1].difficulty)
-        assertEquals("Question fallback", loadedState.sqlBenchmarks[1].description)
+        assertEquals("Scenario fallback", loadedState.sqlBenchmarks[1].description)
         assertEquals("", loadedState.sqlBenchmarks[2].description)
 
-        assertEquals(3, loadedState.mpaxBenchmarks.size)
+        assertEquals(4, loadedState.mpaxBenchmarks.size)
         assertEquals("Ward Rebalancing", loadedState.mpaxBenchmarks[0].title)
+        assertEquals("Complex", loadedState.mpaxBenchmarks[0].difficulty)
+        assertEquals("Rebalance beds", loadedState.mpaxBenchmarks[0].description)
         assertEquals("Med-Surg", loadedState.mpaxBenchmarks[0].targetService)
         assertEquals("Surgical BEDS/POINTS", loadedState.mpaxBenchmarks[1].title)
         assertEquals("High", loadedState.mpaxBenchmarks[1].difficulty)
         assertEquals("Smooth surgical blocks", loadedState.mpaxBenchmarks[1].description)
         assertEquals("surgical_scheduling", loadedState.mpaxBenchmarks[1].targetService)
-        assertEquals("Optimization Scenario", loadedState.mpaxBenchmarks[2].title)
-        assertEquals("Standard", loadedState.mpaxBenchmarks[2].difficulty)
-        assertEquals("Hospital Wide", loadedState.mpaxBenchmarks[2].targetService)
+        assertEquals("opt-id-fallback", loadedState.mpaxBenchmarks[2].title)
+        assertEquals("Optimization Scenario", loadedState.mpaxBenchmarks[3].title)
+        assertEquals("Standard", loadedState.mpaxBenchmarks[3].difficulty)
+        assertEquals("", loadedState.mpaxBenchmarks[3].description)
+        assertEquals("Hospital Wide", loadedState.mpaxBenchmarks[3].targetService)
     }
 
     /** Verifies load benchmarks with raw string values and failures. */
@@ -193,14 +203,16 @@ class BenchmarksViewModelTest {
         }
         val baseClient = createClient(engine)
 
-        // Subclass BenchmarksApi to return custom Map<String, JsonElement> values
+        // Subclass BenchmarksApi to return custom BenchmarkScenarioSchema values
         val customApi = object : BenchmarksApi(baseUrl = "http://localhost", httpClient = baseClient) {
-            override suspend fun getSqlBenchmarksApiV1BenchmarksSqlGet(): Result<List<Map<String, kotlinx.serialization.json.JsonElement>>> =
+            /** Test stub override implementation. */
+            override suspend fun getSqlBenchmarksApiV1BenchmarksSqlGet(): Result<List<BenchmarkScenarioSchema>> =
                 Result.success(
                     listOf(
-                        mapOf(
-                            "theme" to JsonPrimitive("RawTheme"),
-                            "sql" to JsonPrimitive("SELECT 2")
+                        BenchmarkScenarioSchema(
+                            id = "sql-raw",
+                            theme = "RawTheme",
+                            goldSql = "SELECT 2"
                         )
                     )
                 )
@@ -208,11 +220,12 @@ class BenchmarksViewModelTest {
         val vmCustom = BenchmarksViewModel(scope = this, benchmarksApi = customApi)
         vmCustom.performLoadBenchmarks()
         assertEquals("RawTheme", vmCustom.state.value.sqlBenchmarks.first().theme)
+        assertEquals("SELECT 2", vmCustom.state.value.sqlBenchmarks.first().sql)
 
         // SQL benchmarks succeed while optimization benchmarks fail
         val partialFailApi = object : BenchmarksApi(baseUrl = "http://localhost", httpClient = baseClient) {
             /** Test stub override implementation. */
-            override suspend fun getOptimizationBenchmarksApiV1BenchmarksOptimizationGet(): Result<List<Map<String, kotlinx.serialization.json.JsonElement>>> =
+            override suspend fun getOptimizationBenchmarksApiV1BenchmarksOptimizationGet(): Result<List<BenchmarkScenarioSchema>> =
                 Result.failure(IllegalStateException("Optimization benchmarks offline"))
         }
         val vmPartialFail = BenchmarksViewModel(scope = this, benchmarksApi = partialFailApi)

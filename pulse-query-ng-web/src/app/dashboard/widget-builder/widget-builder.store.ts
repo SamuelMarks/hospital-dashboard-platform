@@ -1,57 +1,45 @@
 /**
  * @fileoverview Signal-based store for the Widget Builder wizard (`WidgetBuilderComponent`).
  *
- * Manages template marketplace filtering, client-memory draft widget configuration,
- * single-query SQL preview execution (`/api/v1/ai/execute`), and final widget persistence.
+ * Composes `WidgetBuilderMarketplaceStore` for template marketplace discovery and
+ * `widget-builder-draft.utils` for client-memory draft initialization, preview merging,
+ * SQL compatibility evaluation, and final widget persistence.
  */
 
 import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatStepper } from '@angular/material/stepper';
-import { Subject, merge } from 'rxjs';
-import { debounceTime, distinctUntilChanged, finalize, skip } from 'rxjs/operators';
+import { finalize } from 'rxjs/operators';
 import {
   AiService,
   DashboardsService,
   TemplateResponse,
-  TemplatesService,
-  WidgetIn,
   WidgetResponse,
   WidgetUpdate,
 } from '../../api-client';
 import { LoggerService } from '../../core/logging/logger.service';
-import {
-  buildHttpWidgetConfig,
-  buildSqlWidgetConfig,
-  buildTextWidgetConfig,
-  interpolateSqlTemplate,
-} from '../dashboard-grid-layout.utils';
+import { interpolateSqlTemplate } from '../dashboard-grid-layout.utils';
 import { extractWidgetColumns } from '../dashboard.models';
 import { DashboardStore } from '../dashboard.store';
 import {
   normalizeVisualizationType,
-  validateSqlQueryForVisualization,
-  validateVisualizationCompatibility,
   VisualizationCompatibilityResult,
 } from '../../shared/visualizations/viz-compatibility.utils';
 import { parseTableDataSet, narrowRecordPayload } from '../../widget/widget-data.guards';
 import { VisualizationOption } from './widget-builder-visualize-step.component';
+import {
+  buildPreviewWidgetSnapshot,
+  buildWidgetCreatePayload,
+  CANONICAL_VISUALIZATIONS,
+  createInitialDraftWidget,
+  evaluateDraftVizCompatibility,
+  extractDraftStringField,
+  LOCAL_DRAFT_WIDGET_ID,
+  WidgetBuilderVizFormValue,
+} from './widget-builder-draft.utils';
+import { WidgetBuilderMarketplaceStore } from './widget-builder-marketplace.store';
 
-/** Sentinel ID used for client-memory draft widgets prior to final persistence. */
-export const LOCAL_DRAFT_WIDGET_ID = 'draft-local';
-
-/**
- * Canonical visualization options supported across frontend and backend.
- */
-export const CANONICAL_VISUALIZATIONS: VisualizationOption[] = [
-  { id: 'table', icon: 'table_chart', label: $localize`Table` },
-  { id: 'metric', icon: 'exposure_plus_1', label: $localize`Metric Card` },
-  { id: 'scalar', icon: 'speed', label: $localize`Scalar Gauge` },
-  { id: 'bar_chart', icon: 'bar_chart', label: $localize`Bar Chart` },
-  { id: 'pie_chart', icon: 'pie_chart', label: $localize`Pie Chart` },
-  { id: 'line_chart', icon: 'show_chart', label: $localize`Line Chart` },
-  { id: 'heatmap', icon: 'grid_on', label: $localize`Heatmap` },
-];
+export { CANONICAL_VISUALIZATIONS, LOCAL_DRAFT_WIDGET_ID } from './widget-builder-draft.utils';
 
 /**
  * Signal-based store managing `WidgetBuilderComponent` wizard state and API interactions.
@@ -62,14 +50,14 @@ export class WidgetBuilderStore {
   private readonly destroyRef = inject(DestroyRef);
   /** Dashboard CRUD API client. */
   private readonly dashboardApi = inject(DashboardsService);
-  /** Template marketplace API client. */
-  private readonly templatesApi = inject(TemplatesService);
   /** AI single-query preview execution API client. */
   private readonly aiApi = inject(AiService);
   /** Active dashboard state store. */
   private readonly dashboardStore = inject(DashboardStore);
   /** Centralized diagnostic logger. */
   private readonly logger = inject(LoggerService);
+  /** Delegated Marketplace Template discovery and filtering sub-store. */
+  private readonly marketplaceStore = inject(WidgetBuilderMarketplaceStore);
 
   /** Active wizard mode (Template vs Custom). */
   readonly activeMode = signal<'template' | 'custom' | null>(null);
@@ -88,26 +76,18 @@ export class WidgetBuilderStore {
   /** Optional custom placeholder text for the widget's natural text input. */
   readonly placeholderText = signal<string>('');
 
-  /** List of available templates. */
-  readonly templates = signal<TemplateResponse[]>([]);
-  /** Template loading state. */
-  readonly loadingTemplates = signal(false);
+  /** List of available templates delegated to `WidgetBuilderMarketplaceStore`. */
+  readonly templates = this.marketplaceStore.templates;
+  /** Template loading state delegated to `WidgetBuilderMarketplaceStore`. */
+  readonly loadingTemplates = this.marketplaceStore.loadingTemplates;
   /** Global busy/saving state. */
   readonly isBusy = signal(false);
-  /** Filter categories for templates. */
-  readonly categories = signal<string[]>([
-    'Operational',
-    'Clinical',
-    'Capacity',
-    'Financial',
-    'Flow',
-  ]);
-  /** Currently active category filter. */
-  readonly selectedCategory = signal<string | null>(null);
-  /** Debounced template search query signal. */
-  readonly searchQuery = signal<string>('');
-  /** Synchronous search input stream merged with `toObservable(searchQuery)`. */
-  private readonly searchInput$ = new Subject<string>();
+  /** Filter categories for templates delegated to `WidgetBuilderMarketplaceStore`. */
+  readonly categories = this.marketplaceStore.categories;
+  /** Currently active category filter delegated to `WidgetBuilderMarketplaceStore`. */
+  readonly selectedCategory = this.marketplaceStore.selectedCategory;
+  /** Debounced template search query signal delegated to `WidgetBuilderMarketplaceStore`. */
+  readonly searchQuery = this.marketplaceStore.searchQuery;
 
   /** ID of the selected template. */
   readonly selectedTemplateId = computed(() => this.selectedTemplate()?.id);
@@ -127,12 +107,7 @@ export class WidgetBuilderStore {
   readonly templateFormValid = signal(true);
 
   /** Signal model for visual configurations. */
-  readonly vizFormModel = signal<{
-    title: string;
-    subtitle: string;
-    xKey: string | null;
-    yKey: string | null;
-  }>({
+  readonly vizFormModel = signal<WidgetBuilderVizFormValue>({
     title: '',
     subtitle: '',
     xKey: null,
@@ -201,88 +176,20 @@ export class WidgetBuilderStore {
     return storeTable ?? { columns: [], data: [] };
   });
 
-  /**
-   * Computed SQL-to-visualization compatibility status for the active draft widget and preview dataset.
-   */
-  readonly vizCompatibility = computed<VisualizationCompatibilityResult>(() => {
-    const w = this.draftWidget();
-    if (!w) {
-      return {
-        compatible: true,
-        normalizedViz: 'table',
-        suggestedVisualizations: ['table'],
-        warnings: [],
-      };
-    }
-    const formVal = this.vizFormModel();
-    const tableData = this.previewTableData();
-    if (tableData.columns.length > 0 || w.type !== 'SQL') {
-      return validateVisualizationCompatibility(
-        w.visualization,
-        tableData,
-        {
-          xKey: formVal.xKey,
-          yKey: formVal.yKey,
-        },
-        w.type,
-      );
-    }
-    const q = w.config['query'];
-    if (typeof q === 'string' && q.trim().length > 0) {
-      return validateSqlQueryForVisualization(q, w.visualization);
-    }
-    return validateVisualizationCompatibility(w.visualization, tableData, null, w.type);
-  });
+  /** Computed SQL-to-visualization compatibility status for the active draft widget and preview dataset. */
+  readonly vizCompatibility = computed<VisualizationCompatibilityResult>(() =>
+    evaluateDraftVizCompatibility(this.draftWidget(), this.vizFormModel(), this.previewTableData()),
+  );
 
-  /**
-   * Computed widget snapshot merging the active `draftWidget` with live `vizFormModel`
-   * title and axis column mappings (`xKey`, `yKey`) without side-effect mutations.
-   */
-  readonly previewWidget = computed<WidgetResponse | null>(() => {
-    const w = this.draftWidget();
-    if (!w) {
-      return null;
-    }
-    const formVal = this.vizFormModel();
-    const extraSqlConfig: Record<string, unknown> = {};
-    if (w.type === 'SQL' && (this.allowNaturalText() || this.selectedProcessor() !== 'SQL')) {
-      extraSqlConfig['allow_natural_text'] = this.allowNaturalText();
-      extraSqlConfig['processor'] = this.selectedProcessor();
-      if (this.naturalTextPrompt().trim()) {
-        extraSqlConfig['natural_text_prompt'] = this.naturalTextPrompt().trim();
-      }
-      if (this.placeholderText().trim()) {
-        extraSqlConfig['placeholder_text'] = this.placeholderText().trim();
-      }
-    }
-    const trimmedSubtitle = formVal.subtitle.trim();
-    const mergedConfig: Record<string, unknown> = {
-      ...w.config,
-      xKey: formVal.xKey,
-      yKey: formVal.yKey,
-      ...extraSqlConfig,
-    };
-    if (trimmedSubtitle) {
-      mergedConfig['subtitle'] = trimmedSubtitle;
-    } else if ('subtitle' in mergedConfig && formVal.subtitle === '') {
-      delete mergedConfig['subtitle'];
-    }
-    return {
-      ...w,
-      title: formVal.title || w.title,
-      ...(trimmedSubtitle ? { subtitle: trimmedSubtitle } : {}),
-      config: mergedConfig,
-    };
-  });
-
-  /**
-   * Initializes the reactive `searchQuery` signal pipeline with debounce and `takeUntilDestroyed`.
-   */
-  constructor() {
-    merge(toObservable(this.searchQuery).pipe(skip(1)), this.searchInput$)
-      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
-      .subscribe((q) => this.loadTemplates(q));
-  }
+  /** Computed widget snapshot merging `draftWidget` with live `vizFormModel` and natural-text settings. */
+  readonly previewWidget = computed<WidgetResponse | null>(() =>
+    buildPreviewWidgetSnapshot(this.draftWidget(), this.vizFormModel(), {
+      allowNaturalText: this.allowNaturalText(),
+      selectedProcessor: this.selectedProcessor(),
+      naturalTextPrompt: this.naturalTextPrompt(),
+      placeholderText: this.placeholderText(),
+    }),
+  );
 
   /**
    * Loads widget templates from the backend API filtered by category and search query.
@@ -290,14 +197,7 @@ export class WidgetBuilderStore {
    * @param search - Optional search query string.
    */
   loadTemplates(search?: string): void {
-    this.loadingTemplates.set(true);
-    this.templatesApi
-      .listTemplatesApiV1TemplatesGet(this.selectedCategory() || undefined, search)
-      .pipe(
-        finalize(() => this.loadingTemplates.set(false)),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe((t) => this.templates.set(t));
+    this.marketplaceStore.loadTemplates(search);
   }
 
   /**
@@ -306,8 +206,7 @@ export class WidgetBuilderStore {
    * @param query - Search query string.
    */
   setSearchQuery(query: string): void {
-    this.searchQuery.set(query);
-    this.searchInput$.next(query);
+    this.marketplaceStore.setSearchQuery(query);
   }
 
   /**
@@ -316,8 +215,7 @@ export class WidgetBuilderStore {
    * @param cat - The category name to toggle.
    */
   toggleCategory(cat: string): void {
-    this.selectedCategory.update((c) => (c === cat ? null : cat));
-    this.loadTemplates();
+    this.marketplaceStore.toggleCategory(cat);
   }
 
   /**
@@ -351,56 +249,22 @@ export class WidgetBuilderStore {
   }
 
   /**
-   * Initializes the draft widget in client memory (without creating orphan DB records on step 1)
-   * and advances the wizard stepper.
+   * Initializes the draft widget in client memory and advances the wizard stepper.
    *
    * @param dashboardId - Active dashboard UUID.
    * @param stepper - Optional Material stepper instance to advance.
    */
   initializeDraft(dashboardId: string, stepper?: Pick<MatStepper, 'next'>): void {
-    let title = $localize`New Widget`;
-    let type: 'SQL' | 'HTTP' | 'TEXT' = this.selectedCustomType() || 'SQL';
-    let config: Record<string, unknown>;
-    let visualization = 'table';
+    const { draft, subtitle } = createInitialDraftWidget(
+      dashboardId,
+      this.selectedTemplate(),
+      this.selectedCustomType(),
+    );
 
-    const selectedTemplate = this.selectedTemplate();
-    let subtitle = '';
-    if (selectedTemplate) {
-      title = selectedTemplate.title;
-      subtitle = selectedTemplate.description?.trim() ?? '';
-      type = 'SQL';
-      config = {
-        query: selectedTemplate.sql_template,
-        ...(subtitle ? { subtitle, description: subtitle } : {}),
-      };
-    } else if (type === 'SQL') {
-      config = { query: 'SELECT * FROM hospital_data LIMIT 5' };
-    } else if (type === 'HTTP') {
-      config = { url: 'https://example.com', method: 'GET' };
-      visualization = 'metric';
-    } else {
-      config = {
-        content: $localize`### New Text Widget
-Edit this content.`,
-      };
-      visualization = 'markdown';
-      title = $localize`Text Block`;
-    }
-
-    const inMemoryDraft: WidgetResponse = {
-      id: LOCAL_DRAFT_WIDGET_ID,
-      dashboard_id: dashboardId,
-      title,
-      ...(subtitle ? { subtitle } : {}),
-      type,
-      visualization,
-      config,
-    };
-
-    this.draftWidget.set(inMemoryDraft);
+    this.draftWidget.set(draft);
     this.vizFormModel.update((m) => ({
       ...m,
-      title: inMemoryDraft.title,
+      title: draft.title,
       subtitle,
     }));
     if (stepper) {
@@ -421,8 +285,7 @@ Edit this content.`,
   }
 
   /**
-   * Executes a single-query SQL preview against `/api/v1/ai/execute` without re-executing
-   * all widgets on the dashboard.
+   * Executes a single-query SQL preview against `/api/v1/ai/execute`.
    *
    * @param sql - The compiled SQL query string to preview.
    */
@@ -490,18 +353,18 @@ Edit this content.`,
   validateDataPresence(stepper: Pick<MatStepper, 'next'>): void {
     const w = this.draftWidget();
     if (w) {
+      const sqlQuery = extractDraftStringField(w, 'query');
       if (w.id !== LOCAL_DRAFT_WIDGET_ID) {
         this.dashboardStore.refreshWidget(w.id);
-      } else if (w.type === 'SQL' && typeof w.config['query'] === 'string') {
-        this.executeDraft(w.config['query']);
+      } else if (w.type === 'SQL' && sqlQuery.length > 0) {
+        this.executeDraft(sqlQuery);
       }
     }
     stepper.next();
   }
 
   /**
-   * Persists the configured widget to the backend (creating a new widget if in-memory draft,
-   * or updating an existing persisted widget) and invokes `onSaved` on success.
+   * Persists the configured widget to the backend and invokes `onSaved` on success.
    *
    * @param dashboardId - Target dashboard UUID.
    * @param onSaved - Callback invoked after successful persistence.
@@ -515,33 +378,7 @@ Edit this content.`,
     const resolvedSubtitle = this.vizFormModel().subtitle.trim() || null;
 
     if (w.id === LOCAL_DRAFT_WIDGET_ID) {
-      let payload: WidgetIn;
-      if (w.type === 'HTTP') {
-        payload = {
-          title: resolvedTitle,
-          subtitle: resolvedSubtitle,
-          type: 'HTTP',
-          visualization: w.visualization,
-          config: buildHttpWidgetConfig(w.config),
-        };
-      } else if (w.type === 'TEXT') {
-        payload = {
-          title: resolvedTitle,
-          subtitle: resolvedSubtitle,
-          type: 'TEXT',
-          visualization: 'markdown',
-          config: buildTextWidgetConfig(w.config),
-        };
-      } else {
-        payload = {
-          title: resolvedTitle,
-          subtitle: resolvedSubtitle,
-          type: 'SQL',
-          visualization: w.visualization,
-          config: buildSqlWidgetConfig(w.config),
-        };
-      }
-
+      const payload = buildWidgetCreatePayload(w, resolvedTitle, resolvedSubtitle);
       this.dashboardApi
         .createWidgetApiV1DashboardsDashboardIdWidgetsPost(dashboardId, payload)
         .pipe(

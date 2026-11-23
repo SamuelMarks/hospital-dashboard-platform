@@ -13,6 +13,8 @@ import logging
 from pathlib import Path
 import sys
 
+import duckdb
+
 from app.core.config import settings
 from app.core.result import Err
 from app.database.duckdb import duckdb_manager
@@ -62,7 +64,7 @@ def main() -> None:
     print("----- Manual Ingestion Finished -----")
   except SystemExit:
     raise
-  except Exception as e:
+  except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as e:
     print(f"Error: {e}")
     sys.exit(1)
 

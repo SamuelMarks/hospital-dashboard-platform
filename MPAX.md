@@ -22,7 +22,7 @@ Pulse Query replaces that manual bottleneck with a **Self-Service, Interpretable
 ### Use Case 1: LLM-Enabled Service-Unit Assignments & Bed-Use Optimization (`service_unit`)
 
 - **Clinical Problem:** Hospital patient units (e.g., PCU 350, PCU 360, PCU 380, PICU, CVICU, NICU) are staffed and equipped for specific clinical services (General Pediatrics, Neurosurgery, Cardiology, Oncology, Neonatal, Pulmonary). Placing patients on "off-service" units degrades specialized care, increases Length of Stay (LOS), and triggers transfer denials (diverts).
-- **JAX + MPAX Formulation (`service_unit_solver.py`):**
+- **JAX + MPAX Formulation (`service_unit_solver.py`, `service_unit_lp_builder.py`, `census_quick_actions.py`):**
   - **Decision Variables:** Bed allocations $b_{s,u}$ and daily patient routing flows $x_{s,u,t}$ solved via `mpax.create_lp` + `mpax.r2HPDHG` in JAX with deterministic capacity-preserving integer repair.
   - **Objective:** Minimize weighted **Off-Service Patient Days** and **Denied Transfer Requests (Diverts)**.
   - **Propensity-Matched LOS Estimator:** Quantifies expected patient-days saved from increased on-service placement.
@@ -54,7 +54,7 @@ Pulse Query replaces that manual bottleneck with a **Self-Service, Interpretable
 ## 3. Quantitative & Qualitative Evaluation Framework
 
 1. **Metric 1 — Quantitative JAX Discrete Event Simulation (DES) Expert Baseline (`des_baseline_engine.py`):**
-   - Vectorized Monte Carlo DES replications (`128` replications $ imes$ `180`-day horizon) compare:
+   - Vectorized Monte Carlo DES replications (`128` replications $\times$ `180`-day horizon) compare:
      - **Manual Historical Policy**
      - **Expert-Attained Baseline** (pre-solved expert OR model)
      - **User + LLM Iterative MPAX Policy**
@@ -78,9 +78,9 @@ Pulse Query replaces that manual bottleneck with a **Self-Service, Interpretable
 
 Includes privacy-preserving JAX Federated Averaging (`FedAvg`) with $(\epsilon, \delta)$-Differential Privacy L2 clipping and Gaussian noise (`federated_learning_service.py`, `GET /api/v1/optimization/federated/status`, `POST /api/v1/optimization/federated/aggregate`) across partner hospitals without sharing row-level patient records.
 
-### Neural Forecasting, Propensity-Score Matching & Custom Non-PHI Calibration
+### Operational Forecasting, Propensity-Score Matching & Custom Non-PHI Calibration
 
-- **JAX 1D U-Net + Self-Attention Forecaster (`jax_healthcare_forecaster.py`):** Predicts long-tailed post-operative recovery carryover kernels (Use Case 2: BEDS & POINTS) and monthly/weekday seasonal demand multipliers (Use Case 3), alongside TFRC TPU annual operational data-point & spot-cost estimation (`700 beds * 365 * 10 = 2,555,000 < 3,000,000` discrete points/year).
+- **Deterministic JAX Harmonic & Seasonal Operational Forecaster (`jax_healthcare_forecaster.py`, `smooth_harmonic_seasonal_prior`):** Computes multi-scale smoothed post-operative recovery carryover kernels (Use Case 2: BEDS & POINTS) and monthly/weekday seasonal demand multipliers (Use Case 3) via pure-JAX 3-tap filters and sinusoidal self-attention priors, alongside TFRC TPU annual operational data-point & spot-cost estimation (`700 beds * 365 * 10 = 2,555,000 < 3,000,000` discrete points/year).
 - **Vectorized JAX Propensity-Score Matching (`compute_propensity_matched_los`):** Logistic propensity estimation and Gaussian kernel matching over clinical acuity and spillover covariates quantifying counterfactual inpatient bed-days saved in Use Case 1.
 - **Non-Technical Staff Custom Census Setup (`custom_census_service.py`, `POST /api/v1/optimization/custom-census`):** Screens uploaded unit-by-service CSV/JSON data for zero PHI (`mrn`, `ssn`, `patient_name`, `dob`, emails, SSNs), calibrates local JAX LoRA priors, and solves Use Case 1 in MPAX.
 

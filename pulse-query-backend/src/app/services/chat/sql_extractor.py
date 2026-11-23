@@ -8,14 +8,17 @@ assembly, and tabular Markdown formatting for conversational analytics.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 import logging
 import re
 
 import sqlglot
 
-from app.schemas.json_types import SqlRow
 from app.services.sql_utils import sql_fingerprint
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+  from app.schemas.json_types import SqlRow
+  from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 

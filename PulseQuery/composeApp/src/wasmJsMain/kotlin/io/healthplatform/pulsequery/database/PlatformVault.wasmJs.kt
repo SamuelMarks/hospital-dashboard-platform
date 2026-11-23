@@ -1,58 +1,91 @@
 /**
- * WebAssembly (`wasmJs`) browser implementation of [PlatformVaultProvider] backed by [SecureEnvelopeCipher].
+ * WebAssembly (`wasmJs`) browser implementation of [PlatformVaultProvider] backed by WebCrypto CSPRNG,
+ * browser `sessionStorage` tab-reload persistence, and `AES-256-GCM` [SecureEnvelopeCipher].
  */
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
 package io.healthplatform.pulsequery.database
 
-import io.healthplatform.pulsequery.core.result.flatMap
 import io.healthplatform.pulsequery.core.result.runCatchingPulse
-import kotlin.random.Random
-
-/** Master key bytes property. */
-private const val MASTER_KEY_BYTES = 32
+import okio.ByteString.Companion.decodeBase64
+import okio.ByteString.Companion.toByteString
 
 /**
- * WebAssembly cryptographic vault maintaining a per-session 256-bit master key in memory.
+ * Reads string item [key] from `globalThis.sessionStorage`, returning `null` if absent or unavailable.
+ *
+ * @param key `sessionStorage` slot identifier.
+ * @return Stored string value or `null`.
  */
-class WasmPlatformVault : PlatformVaultProvider {
-    /** Session master key property. */
-    private val sessionMasterKey: ByteArray by lazy {
-        Random.Default.nextBytes(MASTER_KEY_BYTES)
+@JsFun(
+    """(key) => {
+        try {
+            return (globalThis.sessionStorage) ? globalThis.sessionStorage.getItem(key) : null;
+        } catch (_e) {
+            return null;
+        }
+    }"""
+)
+private external fun wasmReadSessionStorage(key: String): String?
+
+/**
+ * Writes [value] into `globalThis.sessionStorage` under [key] when `sessionStorage` is accessible.
+ *
+ * @param key `sessionStorage` slot identifier.
+ * @param value Base64URL-encoded key string.
+ */
+@JsFun(
+    """(key, value) => {
+        if (globalThis.sessionStorage) {
+            globalThis.sessionStorage.setItem(key, value);
+        }
+    }"""
+)
+private external fun wasmWriteSessionStorage(key: String, value: String)
+
+/**
+ * Browser `sessionStorage` adapter implementing [MasterKeyBackingStore] on Kotlin/Wasm so
+ * `AES-256-GCM` encrypted tokens remain decryptable across page reloads within the same browser tab.
+ */
+class WasmSessionMasterKeyStore : MasterKeyBackingStore {
+    /** Fallback in-memory slot used in headless Node/D8 Wasm environments without `sessionStorage`. */
+    private var memoryFallback: String? = null
+
+    /**
+     * Reads the Base64URL-encoded 256-bit master key from `sessionStorage` (or [memoryFallback]).
+     *
+     * @return [Result] wrapping the decoded master key bytes or `null` when unset.
+     */
+    override fun readMasterKeyResult(): Result<ByteArray?> = Result.success(
+        (wasmReadSessionStorage(WEB_SESSION_MASTER_KEY_SLOT) ?: memoryFallback)
+            ?.decodeBase64()
+            ?.toByteArray()
+    )
+
+    /**
+     * Persists [keyBytes] as Base64URL into `sessionStorage` (and [memoryFallback] for Node/D8 environments).
+     *
+     * @param keyBytes Newly generated 32-byte WebCrypto CSPRNG master key.
+     * @return [Result] containing [Unit].
+     */
+    override fun writeMasterKeyResult(keyBytes: ByteArray): Result<Unit> {
+        val encoded = keyBytes.toByteString().base64Url()
+        memoryFallback = encoded
+        runCatchingPulse { wasmWriteSessionStorage(WEB_SESSION_MASTER_KEY_SLOT, encoded) }
+        return Result.success(Unit)
     }
-
-    /**
-     * Returns a copy of the 256-bit in-memory session master key.
-     *
-     * @return [Result] containing the 32-byte master key.
-     */
-    override fun getOrCreateMasterKeyResult(): Result<ByteArray> =
-        runCatchingPulse { sessionMasterKey.copyOf() }
-
-    /**
-     * Encrypts [plaintext] bound to [contextKey] using [SecureEnvelopeCipher].
-     *
-     * @param contextKey Logical key/domain context identifier.
-     * @param plaintext Sensitive string payload.
-     * @return [Result] containing authenticated ciphertext string.
-     */
-    override fun encryptValueResult(contextKey: String, plaintext: String): Result<String> =
-        getOrCreateMasterKeyResult().flatMap { key ->
-            SecureEnvelopeCipher.encrypt(key, contextKey, plaintext)
-        }
-
-    /**
-     * Verifies and decrypts [ciphertext] bound to [contextKey] using [SecureEnvelopeCipher].
-     *
-     * @param contextKey Logical key/domain context identifier.
-     * @param ciphertext Authenticated ciphertext string.
-     * @return [Result] containing decrypted plaintext string.
-     */
-    override fun decryptValueResult(contextKey: String, ciphertext: String): Result<String> =
-        getOrCreateMasterKeyResult().flatMap { key ->
-            SecureEnvelopeCipher.decrypt(key, contextKey, ciphertext)
-        }
 }
 
-/** Default wasm vault property. */
+/**
+ * WebAssembly cryptographic vault preserving its 256-bit WebCrypto CSPRNG master key across tab reloads
+ * via [WasmSessionMasterKeyStore] and encrypting values with `AES-256-GCM` [SecureEnvelopeCipher].
+ *
+ * @property backingStore Underlying session key store (defaults to [WasmSessionMasterKeyStore]).
+ */
+class WasmPlatformVault(
+    backingStore: MasterKeyBackingStore = WasmSessionMasterKeyStore()
+) : PlatformVaultProvider by PersistedMasterKeyVault(backingStore)
+
+/** Singleton [WasmPlatformVault] instance used across the Kotlin/Wasm browser runtime. */
 private val defaultWasmVault = WasmPlatformVault()
 
 /**

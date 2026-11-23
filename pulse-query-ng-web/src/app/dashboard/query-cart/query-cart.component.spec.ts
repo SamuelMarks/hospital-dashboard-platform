@@ -18,6 +18,12 @@ import { PromptDialogComponent } from '../../shared/components/dialogs/prompt-di
 import { ConfirmDialogComponent } from '../../shared/components/dialogs/confirm-dialog.component';
 import { vi } from 'vitest';
 
+/**
+ * Builds a mock `QueryCartItem` fixture with optional property overrides.
+ *
+ * @param overrides - Partial `QueryCartItem` properties to override defaults.
+ * @returns Populated `QueryCartItem` test fixture.
+ */
 const makeItem = (overrides: Partial<QueryCartItem> = {}): QueryCartItem => ({
   id: 'q1',
   title: 'Old',

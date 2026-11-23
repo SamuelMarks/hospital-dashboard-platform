@@ -9,7 +9,7 @@ import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.error.UiMessage
 import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,17 +34,27 @@ data class AnalyticsUiState(
  * ViewModel managing state and backend calls for the LLM Analytics screen.
  *
  * @property scope Coroutine scope used for asynchronous API requests.
- * @property analyticsApi Optional explicit [AnalyticsApi] client for analytical telemetry endpoints.
+ * @property analyticsApi Constructor-injected [AnalyticsApi] client for analytical telemetry endpoints.
  */
 class AnalyticsViewModel(
     private val scope: CoroutineScope,
-    private val analyticsApi: AnalyticsApi? = null
+    private val analyticsApi: AnalyticsApi
 ) {
-    /** Current analytics api property. */
-    private val currentAnalyticsApi: AnalyticsApi
-        get() = analyticsApi ?: AppContainer.analyticsApi
+    /**
+     * Secondary constructor resolving [AnalyticsApi] from constructor-injected [AppDependencies].
+     *
+     * @param scope Coroutine scope used for asynchronous API requests.
+     * @param dependencies Active [AppDependencies] container provided via composition or DI.
+     */
+    constructor(
+        scope: CoroutineScope,
+        dependencies: AppDependencies
+    ) : this(
+        scope = scope,
+        analyticsApi = dependencies.analyticsApi
+    )
 
-    /** State property. */
+    /** Backing mutable state flow holding the active [AnalyticsUiState]. */
     private val _state = MutableStateFlow(AnalyticsUiState())
 
     /** Reactive [StateFlow] of the current [AnalyticsUiState]. */
@@ -69,7 +79,7 @@ class AnalyticsViewModel(
     suspend fun performLoadAnalytics(fallbackKey: UiErrorKey = UiErrorKey.LOAD_ANALYTICS) {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentAnalyticsApi.listLlmOutputsApiV1AnalyticsLlmGet(limit = 100)
+            analyticsApi.listLlmOutputsApiV1AnalyticsLlmGet(limit = 100)
         }.fold(
             onSuccess = { rows ->
                 _state.update { it.copy(records = rows, isLoading = false, errorMessage = null) }

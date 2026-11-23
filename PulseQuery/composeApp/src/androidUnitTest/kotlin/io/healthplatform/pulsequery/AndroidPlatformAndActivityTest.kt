@@ -169,6 +169,47 @@ class AndroidPlatformAndActivityTest : BaseComposeTest() {
             )
             assertNotNull(createDatabaseResult(customCipherFactory).getOrNull())
 
+            val cipherPrefs = context.getSharedPreferences("pq_test_cipher_prefs", android.content.Context.MODE_PRIVATE)
+            cipherPrefs.edit().clear().commit().let {}
+            val vaultA = io.healthplatform.pulsequery.database.AndroidPlatformVault()
+            val firstPass = assertNotNull(
+                io.healthplatform.pulsequery.database.resolveOrPersistSqlCipherPassphrase(cipherPrefs, vaultA).getOrNull()
+            )
+            assertEquals(32, firstPass.size)
+            val secondPass = assertNotNull(
+                io.healthplatform.pulsequery.database.resolveOrPersistSqlCipherPassphrase(cipherPrefs, vaultA).getOrNull()
+            )
+            assertTrue(firstPass.contentEquals(secondPass))
+
+            // Invalid base64 inside valid vault envelope -> regenerates 32-byte passphrase
+            val badB64Env = assertNotNull(vaultA.encryptValueResult("sqlcipher_master_passphrase", "!!!").getOrNull())
+            cipherPrefs.edit().putString("wrapped_passphrase_v1", badB64Env).commit().let {}
+            assertEquals(
+                32,
+                assertNotNull(
+                    io.healthplatform.pulsequery.database.resolveOrPersistSqlCipherPassphrase(cipherPrefs, vaultA).getOrNull()
+                ).size
+            )
+
+            // Valid base64 but wrong length (3 bytes != 32 bytes) -> regenerates 32-byte passphrase
+            val shortKeyEnv = assertNotNull(vaultA.encryptValueResult("sqlcipher_master_passphrase", "YWJj").getOrNull())
+            cipherPrefs.edit().putString("wrapped_passphrase_v1", shortKeyEnv).commit().let {}
+            assertEquals(
+                32,
+                assertNotNull(
+                    io.healthplatform.pulsequery.database.resolveOrPersistSqlCipherPassphrase(cipherPrefs, vaultA).getOrNull()
+                ).size
+            )
+
+            // Corrupted vault ciphertext -> decrypt fails -> regenerates 32-byte passphrase
+            cipherPrefs.edit().putString("wrapped_passphrase_v1", "corrupted-envelope").commit().let {}
+            assertEquals(
+                32,
+                assertNotNull(
+                    io.healthplatform.pulsequery.database.resolveOrPersistSqlCipherPassphrase(cipherPrefs, vaultA).getOrNull()
+                ).size
+            )
+
             val rawAesBytes = ByteArray(32) { (it + 3).toByte() }
             val nonSpecSecretKey = object : javax.crypto.SecretKey {
                 /** Test stub override implementation. */

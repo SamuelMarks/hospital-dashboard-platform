@@ -2,7 +2,16 @@
  * @fileoverview Pure, stateless grid layout and bin-packing utilities for dashboard widgets.
  */
 
-import { HttpConfig, SqlConfig, TextConfig, WidgetIn, WidgetResponse } from '../api-client';
+import {
+  HttpConfig,
+  SqlConfig,
+  TextConfig,
+  WidgetConfig,
+  WidgetIn,
+  WidgetResponse,
+} from '../api-client';
+import { SkeletonVariant } from '../shared/components/skeleton-loader.component';
+import { narrowRecordPayload } from '../widget/widget-data.guards';
 
 /**
  * Sorts widgets in ascending order by their `config.order` numeric property.
@@ -85,23 +94,19 @@ export function findFirstAvailableSlot(
 /**
  * Clones a widget configuration object and offsets its `(x, y)` coordinates for duplication.
  *
- * @param config - Source widget configuration dictionary.
+ * @param config - Source widget configuration model or dictionary.
  * @param maxColIndex - Maximum allowed zero-based column index (defaults to `11`).
- * @returns Cloned configuration dictionary with offset `x` and `y` coordinates.
+ * @returns Cloned `WidgetConfig` with offset `x` and `y` coordinates.
  */
-export function offsetWidgetCoordinates(
-  config: Record<string, unknown>,
-  maxColIndex = 11,
-): Record<string, unknown> {
-  const newConfig = structuredClone(config);
-  const rawX = newConfig['x'];
-  const rawY = newConfig['y'];
-  const currentX = typeof rawX === 'number' ? rawX : 0;
-  const currentY = typeof rawY === 'number' ? rawY : 0;
-
-  newConfig['x'] = Math.min(maxColIndex, currentX + 1);
-  newConfig['y'] = currentY + 1;
-  return newConfig;
+export function offsetWidgetCoordinates(config: WidgetConfig, maxColIndex = 11): WidgetConfig {
+  const cloned = structuredClone(config);
+  const currentX = typeof cloned.x === 'number' ? cloned.x : 0;
+  const currentY = typeof cloned.y === 'number' ? cloned.y : 0;
+  return {
+    ...cloned,
+    x: Math.min(maxColIndex, currentX + 1),
+    y: currentY + 1,
+  };
 }
 
 /**
@@ -124,41 +129,101 @@ export function interpolateSqlTemplate(
 }
 
 /**
- * Constructs a strongly-typed `HttpConfig` object from a raw widget configuration dictionary.
+ * Extracts normalized `WidgetLayout` coordinates and optional caption fields from a widget configuration.
  *
- * @param config - Raw widget configuration map.
+ * @param config - Widget configuration model or raw record.
+ * @returns Tuple of narrowed record and normalized base layout fields.
+ */
+function extractBaseWidgetLayout(config: WidgetConfig | Record<string, unknown> | null): {
+  rec: Record<string, unknown>;
+  layout: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    subtitle?: string;
+    description?: string;
+  };
+} {
+  const rec = narrowRecordPayload(config) ?? {};
+  return {
+    rec,
+    layout: {
+      x: typeof rec['x'] === 'number' ? rec['x'] : 0,
+      y: typeof rec['y'] === 'number' ? rec['y'] : 0,
+      w: typeof rec['w'] === 'number' ? rec['w'] : 6,
+      h: typeof rec['h'] === 'number' ? rec['h'] : 4,
+      ...(typeof rec['subtitle'] === 'string' ? { subtitle: rec['subtitle'] } : {}),
+      ...(typeof rec['description'] === 'string' ? { description: rec['description'] } : {}),
+    },
+  };
+}
+
+/**
+ * Constructs a strongly-typed `HttpConfig` object from a widget configuration model or dictionary.
+ *
+ * @param config - Widget configuration model or map.
  * @returns Strictly typed `HttpConfig` payload.
  */
-export function buildHttpWidgetConfig(config: Record<string, unknown>): HttpConfig {
+export function buildHttpWidgetConfig(
+  config: WidgetConfig | Record<string, unknown> | null,
+): HttpConfig {
+  const { rec, layout } = extractBaseWidgetLayout(config);
   return {
-    ...config,
-    url: typeof config['url'] === 'string' ? config['url'] : '',
+    ...layout,
+    url: typeof rec['url'] === 'string' ? rec['url'] : '',
+    ...(rec['method'] === 'GET' ||
+    rec['method'] === 'POST' ||
+    rec['method'] === 'PUT' ||
+    rec['method'] === 'DELETE'
+      ? { method: rec['method'] }
+      : {}),
+    ...(typeof rec['xKey'] === 'string' ? { xKey: rec['xKey'] } : {}),
+    ...(typeof rec['yKey'] === 'string' ? { yKey: rec['yKey'] } : {}),
   };
 }
 
 /**
- * Constructs a strongly-typed `TextConfig` object from a raw widget configuration dictionary.
+ * Constructs a strongly-typed `TextConfig` object from a widget configuration model or dictionary.
  *
- * @param config - Raw widget configuration map.
+ * @param config - Widget configuration model or map.
  * @returns Strictly typed `TextConfig` payload.
  */
-export function buildTextWidgetConfig(config: Record<string, unknown>): TextConfig {
+export function buildTextWidgetConfig(
+  config: WidgetConfig | Record<string, unknown> | null,
+): TextConfig {
+  const { rec, layout } = extractBaseWidgetLayout(config);
   return {
-    ...config,
-    content: typeof config['content'] === 'string' ? config['content'] : '',
+    ...layout,
+    content: typeof rec['content'] === 'string' ? rec['content'] : '',
   };
 }
 
 /**
- * Constructs a strongly-typed `SqlConfig` object from a raw widget configuration dictionary.
+ * Constructs a strongly-typed `SqlConfig` object from a widget configuration model or dictionary.
  *
- * @param config - Raw widget configuration map.
+ * @param config - Widget configuration model or map.
  * @returns Strictly typed `SqlConfig` payload.
  */
-export function buildSqlWidgetConfig(config: Record<string, unknown>): SqlConfig {
+export function buildSqlWidgetConfig(
+  config: WidgetConfig | Record<string, unknown> | null,
+): SqlConfig {
+  const { rec, layout } = extractBaseWidgetLayout(config);
   return {
-    ...config,
-    query: typeof config['query'] === 'string' ? config['query'] : '',
+    ...layout,
+    query: typeof rec['query'] === 'string' ? rec['query'] : '',
+    ...(typeof rec['xKey'] === 'string' || rec['xKey'] === null ? { xKey: rec['xKey'] } : {}),
+    ...(typeof rec['yKey'] === 'string' || rec['yKey'] === null ? { yKey: rec['yKey'] } : {}),
+    ...(typeof rec['allow_natural_text'] === 'boolean'
+      ? { allow_natural_text: rec['allow_natural_text'] }
+      : {}),
+    ...(typeof rec['processor'] === 'string' ? { processor: rec['processor'] } : {}),
+    ...(typeof rec['natural_text_prompt'] === 'string'
+      ? { natural_text_prompt: rec['natural_text_prompt'] }
+      : {}),
+    ...(typeof rec['placeholder_text'] === 'string'
+      ? { placeholder_text: rec['placeholder_text'] }
+      : {}),
   };
 }
 
@@ -166,14 +231,14 @@ export function buildSqlWidgetConfig(config: Record<string, unknown>): SqlConfig
  * Constructs a typed `WidgetIn` duplication payload and offset configuration from a source `WidgetResponse`.
  *
  * @param source - Source widget to duplicate.
- * @returns Object containing the typed `payload` for the API and the `offsetConfig` dictionary.
+ * @returns Object containing the typed `payload` for the API and the `offsetConfig` model.
  */
 export function buildDuplicateWidgetPayload(source: WidgetResponse): {
   payload: WidgetIn;
-  offsetConfig: Record<string, unknown>;
+  offsetConfig: WidgetConfig;
 } {
   const offsetConfig = offsetWidgetCoordinates(source.config);
-  const copyTitle = $localize`Copy of ${source.title}`;
+  const copyTitle = $localize`:@@msg_copy_of_c255ad:Copy of ${source.title}`;
 
   if (source.type === 'HTTP') {
     return {
@@ -223,7 +288,7 @@ export function buildOptimisticDuplicateWidget(
   dashboardId: string,
   tempId: string,
   title: string,
-  offsetConfig: Record<string, unknown>,
+  offsetConfig: WidgetConfig,
 ): WidgetResponse {
   return {
     id: tempId,
@@ -241,6 +306,44 @@ export function buildOptimisticDuplicateWidget(
  * @param widget - Target widget being reset to safe mode.
  * @returns Safe-mode configuration dictionary (`{ query: 'SELECT 1 as SafeMode' }` for SQL, `{}` otherwise).
  */
-export function buildSafeModeWidgetConfig(widget: WidgetResponse): Record<string, unknown> {
+export function buildSafeModeWidgetConfig(widget: WidgetResponse): WidgetConfig {
   return widget.type === 'SQL' ? { query: 'SELECT 1 as SafeMode' } : {};
+}
+
+/**
+ * Clamps a widget's configured column span into the valid `[1, 12]` CSS grid range.
+ *
+ * @param widget - Widget model whose `config['w']` determines column span.
+ * @returns Column span integer between `1` and `12`.
+ */
+export function computeWidgetColSpan(widget: WidgetResponse): number {
+  const w = Number(widget.config?.['w']);
+  return Math.max(1, Math.min(12, w || 6));
+}
+
+/**
+ * Clamps a widget's configured row span into the valid `[1, 8]` CSS grid range.
+ *
+ * @param widget - Widget model whose `config['h']` determines row span.
+ * @returns Row span integer between `1` and `8`.
+ */
+export function computeWidgetRowSpan(widget: WidgetResponse): number {
+  const h = Number(widget.config?.['h']);
+  return Math.max(1, Math.min(8, h || 2));
+}
+
+/**
+ * Maps a widget's visualization type string to its corresponding `SkeletonVariant`.
+ *
+ * @param widget - Target widget being rendered or dragged.
+ * @returns Matching `SkeletonVariant` identifier.
+ */
+export function resolveWidgetSkeletonVariant(widget: WidgetResponse): SkeletonVariant {
+  const viz = (widget.visualization || 'table').toLowerCase();
+  if (viz.includes('chart') || viz.includes('graph')) return 'chart';
+  if (viz === 'pie') return 'pie';
+  if (viz === 'heatmap') return 'heatmap';
+  if (viz.includes('metric') || viz.includes('scalar')) return 'metric';
+  if (viz === 'table') return 'table';
+  return 'card';
 }

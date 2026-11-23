@@ -11,7 +11,14 @@ from app.schemas.json_types import JsonValue
 
 
 class AdminSetting(Base):
-  """SQLAlchemy model representing a system-wide setting."""
+  """
+  SQLAlchemy model representing a system-wide setting.
+
+  Attributes:
+      id (uuid.UUID): Primary-key UUID of the persisted setting row.
+      setting_key (str): Unique configuration key name.
+      setting_value (JsonValue): JSONB-encoded configuration value.
+  """
 
   __tablename__ = "admin_settings"
 

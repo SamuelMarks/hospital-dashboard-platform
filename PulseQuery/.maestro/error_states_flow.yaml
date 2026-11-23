@@ -14,15 +14,27 @@ appId: io.healthplatform.pulsequery
 - tapOn: "Server URL"
 - eraseText: 60
 - inputText: "http://127.0.0.1:19999"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn: "Save"
 
 - tapOn: "Email"
 - inputText: "maestro_clinician@stanford.edu"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn: "Password"
 - inputText: "SecurePass123!"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn: "Login / Register"
 - assertVisible:
     text: "Welcome to PulseQuery"
@@ -35,11 +47,19 @@ appId: io.healthplatform.pulsequery
     timeout: 30000
 - tapOn: "Email"
 - inputText: "maestro_clinician@stanford.edu"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn: "Password"
 - inputText: "SecurePass123!"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - tapOn: "Login / Register"
 - extendedWaitUntil:
-    visible: "Dashboards"
+    visible: "Dashboard"
     timeout: 30000

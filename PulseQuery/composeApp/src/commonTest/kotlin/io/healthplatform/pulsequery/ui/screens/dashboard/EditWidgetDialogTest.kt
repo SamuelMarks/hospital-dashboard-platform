@@ -15,7 +15,10 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import io.healthplatform.pulsequery.api.apis.AiApi
 import io.healthplatform.pulsequery.api.apis.DashboardsApi
+import io.healthplatform.pulsequery.api.models.HttpWidgetConfig
 import io.healthplatform.pulsequery.api.models.ModelInfo
+import io.healthplatform.pulsequery.api.models.SqlWidgetConfig
+import io.healthplatform.pulsequery.api.models.TextWidgetConfig
 import io.healthplatform.pulsequery.api.models.WidgetResponse
 import io.healthplatform.pulsequery.core.model.ProcessorId
 import io.healthplatform.pulsequery.core.model.ProcessorSelectionOption
@@ -32,13 +35,11 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -48,7 +49,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class EditWidgetDialogTest : BaseComposeTest() {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `EditWidgetDialogTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
@@ -82,9 +83,7 @@ class EditWidgetDialogTest : BaseComposeTest() {
             subtitle = "Hourly",
             type = "SQL",
             visualization = "table",
-            config = buildJsonObject {
-                put("query", JsonPrimitive("SELECT 1"))
-            }
+            config = SqlWidgetConfig(query = "SELECT 1")
         )
         val textWidget = WidgetResponse(
             id = "w-txt",
@@ -92,9 +91,7 @@ class EditWidgetDialogTest : BaseComposeTest() {
             title = "Notes",
             type = "TEXT",
             visualization = "markdown",
-            config = buildJsonObject {
-                put("content", JsonPrimitive("# Header"))
-            }
+            config = TextWidgetConfig(content = "# Header")
         )
         val httpWidget = WidgetResponse(
             id = "w-http",
@@ -102,10 +99,11 @@ class EditWidgetDialogTest : BaseComposeTest() {
             title = "Webhook",
             type = "HTTP",
             visualization = "metric",
-            config = buildJsonObject {
-                put("url", JsonPrimitive("https://api.example.com/status"))
-                put("subtitle", JsonPrimitive("Old Subtitle"))
-            }
+            config = HttpWidgetConfig(
+                url = "https://api.example.com/status",
+                method = "GET",
+                subtitle = "Old Subtitle"
+            )
         )
 
         assertEquals("SELECT 1", extractInitialWidgetContent(sqlWidget))
@@ -115,8 +113,8 @@ class EditWidgetDialogTest : BaseComposeTest() {
         val vmWithSubtitle = EditWidgetViewModel(
             widget = sqlWidget,
             scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
-            dashboardsApi = null,
-            aiApi = null
+            dashboardsApi = AppContainer.dashboardsApi,
+            aiApi = AppContainer.aiApi
         )
         assertEquals("Hourly", vmWithSubtitle.state.value.subtitle)
 
@@ -157,8 +155,9 @@ class EditWidgetDialogTest : BaseComposeTest() {
         )
         assertEquals("Updated Notes", textUpdate.title)
         assertEquals("New Sub", textUpdate.subtitle)
-        assertEquals("## Updated", textUpdate.config?.get("content")?.jsonPrimitive?.content)
-        assertEquals("New Sub", textUpdate.config?.get("subtitle")?.jsonPrimitive?.content)
+        val textCfg = assertIs<TextWidgetConfig>(textUpdate.config)
+        assertEquals("## Updated", textCfg.content)
+        assertEquals("New Sub", textCfg.subtitle)
 
         val httpUpdate = buildWidgetUpdatePayload(
             widget = httpWidget,
@@ -168,8 +167,9 @@ class EditWidgetDialogTest : BaseComposeTest() {
             sqlConfig = TypedWidgetConfig.Sql(query = "https://api.example.com/v2")
         )
         assertNull(httpUpdate.subtitle)
-        assertFalse(httpUpdate.config?.containsKey("subtitle") == true)
-        assertEquals("https://api.example.com/v2", httpUpdate.config?.get("url")?.jsonPrimitive?.content)
+        val httpCfg = assertIs<HttpWidgetConfig>(httpUpdate.config)
+        assertNull(httpCfg.subtitle)
+        assertEquals("https://api.example.com/v2", httpCfg.url)
 
         // SQL without natural text or custom processor or existing key
         val sqlPlainUpdate = buildWidgetUpdatePayload(
@@ -179,8 +179,9 @@ class EditWidgetDialogTest : BaseComposeTest() {
             selectedViz = "barchart",
             sqlConfig = TypedWidgetConfig.Sql(query = "SELECT 2")
         )
-        assertEquals("SELECT 2", sqlPlainUpdate.config?.get("query")?.jsonPrimitive?.content)
-        assertFalse(sqlPlainUpdate.config?.containsKey("allow_natural_text") == true)
+        val sqlPlainCfg = assertIs<SqlWidgetConfig>(sqlPlainUpdate.config)
+        assertEquals("SELECT 2", sqlPlainCfg.query)
+        assertFalse(sqlPlainCfg.allowNaturalText)
 
         // SQL with allowNaturalText=true and non-blank prompt
         val sqlNaturalUpdate = buildWidgetUpdatePayload(
@@ -195,9 +196,10 @@ class EditWidgetDialogTest : BaseComposeTest() {
                 naturalTextPrompt = "  Count active beds  "
             )
         )
-        assertEquals("true", sqlNaturalUpdate.config?.get("allow_natural_text")?.jsonPrimitive?.content)
-        assertEquals("gemini-2.5-pro", sqlNaturalUpdate.config?.get("processor")?.jsonPrimitive?.content)
-        assertEquals("Count active beds", sqlNaturalUpdate.config?.get("natural_text_prompt")?.jsonPrimitive?.content)
+        val sqlNaturalCfg = assertIs<SqlWidgetConfig>(sqlNaturalUpdate.config)
+        assertTrue(sqlNaturalCfg.allowNaturalText)
+        assertEquals("gemini-2.5-pro", sqlNaturalCfg.processor)
+        assertEquals("Count active beds", sqlNaturalCfg.naturalTextPrompt)
 
         // SQL with allowNaturalText=false but custom processor and blank prompt
         val sqlCustomProcUpdate = buildWidgetUpdatePayload(
@@ -212,15 +214,16 @@ class EditWidgetDialogTest : BaseComposeTest() {
                 naturalTextPrompt = "   "
             )
         )
-        assertEquals("false", sqlCustomProcUpdate.config?.get("allow_natural_text")?.jsonPrimitive?.content)
-        assertFalse(sqlCustomProcUpdate.config?.containsKey("natural_text_prompt") == true)
+        val sqlCustomProcCfg = assertIs<SqlWidgetConfig>(sqlCustomProcUpdate.config)
+        assertFalse(sqlCustomProcCfg.allowNaturalText)
+        assertNull(sqlCustomProcCfg.naturalTextPrompt)
 
         // SQL with existing allow_natural_text key in config when both allowNaturalText=false and SQL_NO_MODEL
         val sqlWithExistingKey = sqlWidget.copy(
-            config = buildJsonObject {
-                put("query", JsonPrimitive("SELECT 1"))
-                put("allow_natural_text", JsonPrimitive(true))
-            }
+            config = SqlWidgetConfig(
+                query = "SELECT 1",
+                allowNaturalText = true
+            )
         )
         val sqlExistingKeyUpdate = buildWidgetUpdatePayload(
             widget = sqlWithExistingKey,
@@ -229,7 +232,8 @@ class EditWidgetDialogTest : BaseComposeTest() {
             selectedViz = "table",
             sqlConfig = TypedWidgetConfig.Sql(query = "SELECT 5")
         )
-        assertEquals("false", sqlExistingKeyUpdate.config?.get("allow_natural_text")?.jsonPrimitive?.content)
+        val sqlExistingKeyCfg = assertIs<SqlWidgetConfig>(sqlExistingKeyUpdate.config)
+        assertFalse(sqlExistingKeyCfg.allowNaturalText)
     }
 
     /** Verifies edit widget dialog ui interactions and save. */
@@ -266,9 +270,7 @@ class EditWidgetDialogTest : BaseComposeTest() {
             title = "Initial ICU Title",
             type = "SQL",
             visualization = "table",
-            config = buildJsonObject {
-                put("query", JsonPrimitive("SELECT * FROM beds"))
-            }
+            config = SqlWidgetConfig(query = "SELECT * FROM beds")
         )
 
         var updatedWidget: WidgetResponse? = null
@@ -344,9 +346,7 @@ class EditWidgetDialogTest : BaseComposeTest() {
             title = "Markdown Card",
             type = "TEXT",
             visualization = "markdown",
-            config = buildJsonObject {
-                put("content", JsonPrimitive("Hello"))
-            }
+            config = TextWidgetConfig(content = "Hello")
         )
 
         setContent {
@@ -364,5 +364,37 @@ class EditWidgetDialogTest : BaseComposeTest() {
             onAllNodesWithText("Database write rejected", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         onNodeWithText("Database write rejected", substring = true).assertIsDisplayed()
+
+        val httpFromSqlCfg = buildWidgetUpdatePayload(
+            widget = WidgetResponse(
+                id = "w-h",
+                dashboardId = "d-1",
+                title = "HTTP",
+                type = "HTTP",
+                visualization = "table",
+                config = SqlWidgetConfig(x = 1, y = 2, w = 6, h = 4)
+            ),
+            title = "HTTP Updated",
+            subtitle = "Sub",
+            selectedViz = "table",
+            sqlConfig = io.healthplatform.pulsequery.core.model.TypedWidgetConfig.Sql(query = "https://api.h.org")
+        )
+        assertEquals("HTTP Updated", httpFromSqlCfg.title)
+
+        val sqlFromTextCfg = buildWidgetUpdatePayload(
+            widget = WidgetResponse(
+                id = "w-s",
+                dashboardId = "d-1",
+                title = "SQL",
+                type = "SQL",
+                visualization = "table",
+                config = TextWidgetConfig(x = 1, y = 2, w = 6, h = 4)
+            ),
+            title = "SQL Updated",
+            subtitle = "",
+            selectedViz = "table",
+            sqlConfig = io.healthplatform.pulsequery.core.model.TypedWidgetConfig.Sql(query = "SELECT 1")
+        )
+        assertEquals("SQL Updated", sqlFromTextCfg.title)
     }
 }

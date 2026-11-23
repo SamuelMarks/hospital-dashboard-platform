@@ -46,17 +46,17 @@ import pulsequery.composeapp.generated.resources.loading_dashboard_layout
 import pulsequery.composeapp.generated.resources.loading_templates
 import pulsequery.composeapp.generated.resources.loading_widget_data
 
-/** Shimmer min alpha property. */
+/** Compile-time constant defining shimmer min alpha (`0.25f`). */
 private const val SHIMMER_MIN_ALPHA = 0.25f
-/** Shimmer max alpha property. */
+/** Compile-time constant defining shimmer max alpha (`0.65f`). */
 private const val SHIMMER_MAX_ALPHA = 0.65f
-/** Shimmer duration ms property. */
+/** Compile-time constant defining shimmer duration ms (`900`). */
 private const val SHIMMER_DURATION_MS = 900
-/** Metric primary width fraction property. */
+/** Compile-time constant defining metric primary width fraction (`0.55f`). */
 private const val METRIC_PRIMARY_WIDTH_FRACTION = 0.55f
-/** Metric subtitle width fraction property. */
+/** Compile-time constant defining metric subtitle width fraction (`0.35f`). */
 private const val METRIC_SUBTITLE_WIDTH_FRACTION = 0.35f
-/** Bar height fractions property. */
+/** Holds bar height fractions configured for `SkeletonPlaceholder`. */
 private val BAR_HEIGHT_FRACTIONS = listOf(0.45f, 0.8f, 0.6f, 0.95f, 0.7f)
 
 /**

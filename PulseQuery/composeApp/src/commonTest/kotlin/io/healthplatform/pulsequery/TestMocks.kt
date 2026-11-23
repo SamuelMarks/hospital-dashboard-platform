@@ -78,10 +78,10 @@ fun OutgoingContent.readBodyText(): String = when (this) {
  * Creates a Ktor [HttpClient] configured with JSON ContentNegotiation and optional request recording
  * or forced HTTP status error responses (e.g., 400, 401, 403, 404, 500).
  *
- * @param forcedStatus Forced status input.
- * @param forcedErrorBody Forced error body input.
- * @param recordedRequests Recorded requests input.
- * @return Resulting create inspecting mock engine value.
+ * @param forcedStatus Optional HTTP status override (`HttpStatusCode?`) injected into mock responses.
+ * @param forcedErrorBody Target forced error body (`argument`) supplied to this operation.
+ * @param recordedRequests Target recorded requests (`argument`) supplied to this operation.
+ * @return Computed `value` produced by create inspecting mock engine.
  */
 fun createInspectingMockEngine(
     forcedStatus: HttpStatusCode? = null,
@@ -218,17 +218,17 @@ fun createInspectingMockEngine(
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
             "/api/v1/dashboards/1/refresh" -> respond(
-                content = """{"w1": {"data": [{"label": "ICU", "value": 12}]}}""",
+                content = """{"w1": {"kind": "sql", "type": "sql", "data": [{"label": "ICU", "value": 12}], "columns": ["label", "value"]}}""",
                 status = HttpStatusCode.OK,
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
             "/api/v1/dashboards/1/widgets/1/refresh" -> respond(
-                content = """{"data": [{"label": "ICU", "value": 12}]}""",
+                content = """{"1": {"kind": "sql", "type": "sql", "data": [{"label": "ICU", "value": 12}], "columns": ["label", "value"]}}""",
                 status = HttpStatusCode.OK,
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
             "/api/v1/dashboards/1/widgets", "/api/v1/dashboards//widgets" -> respond(
-                content = """{"id": "w1", "dashboard_id": "1", "title": "Note", "type": "TEXT", "visualization": "markdown", "config": {"content": "# Note"}}""",
+                content = """{"id": "w1", "dashboard_id": "1", "title": "Note", "type": "TEXT", "visualization": "markdown", "config": {"widget_type": "TEXT", "content": "# Note"}}""",
                 status = HttpStatusCode.OK,
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
@@ -239,6 +239,7 @@ fun createInspectingMockEngine(
                 "postgres": {"status": "healthy"},
                 "duckdb": {"status": "ready"},
                 "data": {"has_default_data": true, "fallback_generated": false},
+                "datasets": {"has_default_data": true, "fallback_generated": false, "row_counts": {"hospital_data": 100}},
                 "llm": {"providers_count": 1, "mock_mode": false},
                 "templates": {"templates_loaded": 5, "has_templates": true, "missing_file": false},
                 "warnings": []
@@ -247,7 +248,7 @@ fun createInspectingMockEngine(
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
             "/api/v1/benchmarks/sql" -> respond(
-                content = """[{"id": "b1", "theme": "Bed Occupancy", "sql": "SELECT 1", "difficulty": "Easy", "description": "Count beds"}]""",
+                content = """[{"id": "b1", "theme": "Bed Occupancy", "gold_sql": "SELECT 1", "complexity": "Easy", "question": "Count beds"}]""",
                 status = HttpStatusCode.OK,
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
@@ -277,15 +278,15 @@ fun createInspectingMockEngine(
     }
 }
 
-/** Mock engine property. */
+/** Holds mock engine configured for `TestMocks`. */
 val mockEngine = createInspectingMockEngine()
 
 /**
  * Executes create mock client.
  *
- * @param engine Engine input.
- * @param bearerToken Bearer token input.
- * @param expectSuccess Expect success input.
+ * @param engine Ktor [HttpClientEngine] transport backing the mock HTTP client.
+ * @param bearerToken Bearer JWT credential string (`argument`) attached to outgoing requests.
+ * @param expectSuccess Target expect success (`argument`) supplied to this operation.
  */
 fun createMockClient(
     engine: MockEngine = mockEngine,

@@ -48,42 +48,48 @@
       </mat-form-field>
 
       <button
-        i18n
         type="button"
         mat-stroked-button
         (click)="toggleCompendiumPanel()"
+        [attr.aria-expanded]="showCompendiumPanel()"
+        aria-controls="optimization-compendium-panel"
         data-testid="btn-toggle-compendium"
       >
         <mat-icon aria-hidden="true">leaderboard</mat-icon>
-        <span>Compendium &amp; Federated ODML</span>
+        <span i18n>Compendium &amp; Federated ODML</span>
       </button>
 
       <button
-        i18n
         type="button"
         mat-stroked-button
         (click)="toggleSurveyPanel()"
+        [attr.aria-expanded]="showSurveyPanel()"
+        aria-controls="optimization-survey-panel"
         data-testid="btn-toggle-survey"
       >
         <mat-icon aria-hidden="true">rate_review</mat-icon>
-        <span>Evaluate Workflow UX</span>
+        <span i18n>Evaluate Workflow UX</span>
       </button>
     </form>
   </header>
 
-  <nav
+  <div
     class="use-case-tabs"
     role="tablist"
     i18n-aria-label
     aria-label="Clinical Optimization Use Cases"
   >
     <button
+      id="tab-service_unit"
       type="button"
       role="tab"
       class="use-case-pill"
       [class.active]="store.selectedUseCase() === 'service_unit'"
       [attr.aria-selected]="store.selectedUseCase() === 'service_unit'"
+      aria-controls="optimization-use-case-tabpanel"
+      [attr.tabindex]="store.selectedUseCase() === 'service_unit' ? 0 : -1"
       (click)="onSelectUseCase('service_unit')"
+      (keydown)="onUseCaseTabKeydown($event, 'service_unit')"
       data-testid="tab-use-case-service-unit"
     >
       <strong i18n>Use Case 1: Service-Unit Assignments</strong>
@@ -91,12 +97,16 @@
     </button>
 
     <button
+      id="tab-surgical_scheduling"
       type="button"
       role="tab"
       class="use-case-pill"
       [class.active]="store.selectedUseCase() === 'surgical_scheduling'"
       [attr.aria-selected]="store.selectedUseCase() === 'surgical_scheduling'"
+      aria-controls="optimization-use-case-tabpanel"
+      [attr.tabindex]="store.selectedUseCase() === 'surgical_scheduling' ? 0 : -1"
       (click)="onSelectUseCase('surgical_scheduling')"
+      (keydown)="onUseCaseTabKeydown($event, 'surgical_scheduling')"
       data-testid="tab-use-case-surgical"
     >
       <strong i18n>Use Case 2: Surgical Scheduling (BEDS &amp; POINTS)</strong>
@@ -104,159 +114,175 @@
     </button>
 
     <button
+      id="tab-staffing_optimization"
       type="button"
       role="tab"
       class="use-case-pill"
       [class.active]="store.selectedUseCase() === 'staffing_optimization'"
       [attr.aria-selected]="store.selectedUseCase() === 'staffing_optimization'"
+      aria-controls="optimization-use-case-tabpanel"
+      [attr.tabindex]="store.selectedUseCase() === 'staffing_optimization' ? 0 : -1"
       (click)="onSelectUseCase('staffing_optimization')"
+      (keydown)="onUseCaseTabKeydown($event, 'staffing_optimization')"
       data-testid="tab-use-case-staffing"
     >
       <strong i18n>Use Case 3: Physician &amp; Nurse Scheduling</strong>
       <span i18n>Reduce unexpected RN overtime, A-days &amp; staffing cost per patient day</span>
     </button>
-  </nav>
+  </div>
 
-  <app-optimization-quick-actions-bar
-    [prompt]="promptModel().prompt"
-    (promptChange)="onPromptTextChanged($event)"
-    [quickActions]="store.visibleQuickActions()"
-    [selectedModelId]="store.selectedModelId()"
-    [isLoading]="store.isLoading()"
-    [followUpSuggestions]="store.followUpSuggestions()"
-    [clarifyingQuestions]="store.clarifyingQuestions()"
-    (executeQuickAction)="onExecuteQuickAction($event)"
-    (submitPrompt)="onSubmitPrompt()"
-    (applySuggestion)="onApplySuggestion($event)"
-    (uploadCensusCsv)="onUploadCensusCsv($event)"
-  ></app-optimization-quick-actions-bar>
+  <div
+    id="optimization-use-case-tabpanel"
+    role="tabpanel"
+    [attr.aria-labelledby]="'tab-' + store.selectedUseCase()"
+  >
+    <app-optimization-quick-actions-bar
+      [prompt]="promptModel().prompt"
+      (promptChange)="onPromptTextChanged($event)"
+      [quickActions]="store.visibleQuickActions()"
+      [selectedModelId]="store.selectedModelId()"
+      [isLoading]="store.isLoading()"
+      [followUpSuggestions]="store.followUpSuggestions()"
+      [clarifyingQuestions]="store.clarifyingQuestions()"
+      (executeQuickAction)="onExecuteQuickAction($event)"
+      (submitPrompt)="onSubmitPrompt()"
+      (applySuggestion)="onApplySuggestion($event)"
+      (uploadCensusCsv)="onUploadCensusCsv($event)"
+    ></app-optimization-quick-actions-bar>
 
-  @if (showCompendiumPanel()) {
-    <app-optimization-model-comparison
-      [comparison]="store.modelComparison()"
-      [federatedStatus]="store.federatedStatus()"
-      [chromeLitertStatus]="store.chromeLitertStatus()"
-      (exportComparisonJson)="onExportPayload($event)"
-      (runFederated)="onRunFederated()"
-      (verifyChromeLitert)="onVerifyChromeLitert()"
-    ></app-optimization-model-comparison>
-  }
-
-  <app-optimization-session-sidebar
-    [session]="activeSession()"
-    (replayPrompt)="onApplySuggestion($event)"
-  ></app-optimization-session-sidebar>
-
-  @if (store.isLoading()) {
-    <div
-      class="loading-box"
-      role="status"
-      aria-live="polite"
-      [attr.aria-busy]="store.isLoading()"
-      data-testid="optimization-loading"
-    >
-      <mat-progress-bar
-        mode="indeterminate"
-        i18n-aria-label
-        aria-label="Running JAX and MPAX optimization"
-      ></mat-progress-bar>
-      <p i18n>
-        Solving mathematical program in JAX &amp; MPAX and running Discrete Event Simulation...
-      </p>
-    </div>
-  }
-
-  @if (store.error()) {
-    <div class="error-banner" role="alert" aria-live="assertive" data-testid="optimization-error">
-      <mat-icon aria-hidden="true">error_outline</mat-icon>
-      <span>{{ store.error() }}</span>
-    </div>
-  }
-
-  @if (showSurveyPanel()) {
-    <app-optimization-survey-form
-      [(surveyModel)]="surveyModel"
-      [isSubmitting]="store.isSubmittingSurvey()"
-      [successMessage]="store.surveySuccessMessage()"
-      (submitSurvey)="onSubmitSurvey()"
-    ></app-optimization-survey-form>
-  }
-
-  @if (store.quickActionResult(); as qaRes) {
-    <mat-card
-      class="results-card"
-      role="region"
-      [attr.aria-label]="qaRes.title"
-      data-testid="quick-action-result-card"
-    >
-      <div class="card-header-row">
-        <h2 class="section-title">{{ qaRes.title }}</h2>
-        <span i18n class="solver-pill">Quick Action Report</span>
+    @if (showCompendiumPanel()) {
+      <div id="optimization-compendium-panel">
+        <app-optimization-model-comparison
+          [comparison]="store.modelComparison()"
+          [federatedStatus]="store.federatedStatus()"
+          [chromeLitertStatus]="store.chromeLitertStatus()"
+          (exportComparisonJson)="onExportPayload($event)"
+          (runFederated)="onRunFederated()"
+          (verifyChromeLitert)="onVerifyChromeLitert()"
+        ></app-optimization-model-comparison>
       </div>
-      <p class="clinical-narrative">{{ qaRes.summary_markdown }}</p>
+    }
 
-      <div class="table-scroll">
-        <table class="data-table">
-          <thead>
-            <tr>
-              @for (col of qaRes.columns; track col) {
-                <th scope="col">{{ col }}</th>
-              }
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of qaRes.rows; track $index) {
+    <app-optimization-session-sidebar
+      [session]="activeSession()"
+      (replayPrompt)="onApplySuggestion($event)"
+    ></app-optimization-session-sidebar>
+
+    @if (store.isLoading()) {
+      <div
+        class="loading-box"
+        role="status"
+        aria-live="polite"
+        [attr.aria-busy]="store.isLoading()"
+        data-testid="optimization-loading"
+      >
+        <mat-progress-bar
+          mode="indeterminate"
+          i18n-aria-label
+          aria-label="Running JAX and MPAX optimization"
+        ></mat-progress-bar>
+        <p i18n>
+          Solving mathematical program in JAX &amp; MPAX and running Discrete Event Simulation...
+        </p>
+      </div>
+    }
+
+    @if (store.error()) {
+      <div class="error-banner" role="alert" aria-live="assertive" data-testid="optimization-error">
+        <mat-icon aria-hidden="true">error_outline</mat-icon>
+        <span>{{ store.error() }}</span>
+      </div>
+    }
+
+    @if (showSurveyPanel()) {
+      <div id="optimization-survey-panel">
+        <app-optimization-survey-form
+          [(surveyModel)]="surveyModel"
+          [isSubmitting]="store.isSubmittingSurvey()"
+          [successMessage]="store.surveySuccessMessage()"
+          (submitSurvey)="onSubmitSurvey()"
+        ></app-optimization-survey-form>
+      </div>
+    }
+
+    @if (store.quickActionResult(); as qaRes) {
+      <mat-card
+        class="results-card"
+        role="region"
+        [attr.aria-label]="qaRes.title"
+        data-testid="quick-action-result-card"
+      >
+        <div class="card-header-row">
+          <h2 class="section-title">{{ qaRes.title }}</h2>
+          <span i18n class="solver-pill">Quick Action Report</span>
+        </div>
+        <p class="clinical-narrative">{{ qaRes.summary_markdown }}</p>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
               <tr>
                 @for (col of qaRes.columns; track col) {
-                  <td>{{ row[col] }}</td>
+                  <th scope="col">{{ col }}</th>
                 }
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (row of qaRes.rows; track $index) {
+                <tr>
+                  @for (col of qaRes.columns; track col) {
+                    <td>{{ row[col] }}</td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </mat-card>
+    }
+
+    @if (store.latestExplanation(); as explanation) {
+      <mat-card
+        class="explanation-card"
+        role="region"
+        i18n-aria-label
+        aria-label="Copilot Clinical Interpretation"
+        data-testid="copilot-explanation-card"
+      >
+        <div class="card-header-row">
+          <h2 i18n class="section-title">Interpretable Clinical Briefing</h2>
+          <span class="solver-pill">{{ store.selectedModelId() }}</span>
+        </div>
+        <pre class="explanation-pre">{{ explanation }}</pre>
+      </mat-card>
+    }
+
+    @if (lastExportMessage(); as exportMsg) {
+      <div
+        class="loading-box"
+        role="status"
+        aria-live="polite"
+        data-testid="optimization-export-status"
+      >
+        <span>{{ exportMsg }}</span>
       </div>
-    </mat-card>
-  }
+    }
 
-  @if (store.latestExplanation(); as explanation) {
-    <mat-card
-      class="explanation-card"
-      role="region"
-      i18n-aria-label
-      aria-label="Copilot Clinical Interpretation"
-      data-testid="copilot-explanation-card"
-    >
-      <div class="card-header-row">
-        <h2 i18n class="section-title">Interpretable Clinical Briefing</h2>
-        <span class="solver-pill">{{ store.selectedModelId() }}</span>
-      </div>
-      <pre class="explanation-pre">{{ explanation }}</pre>
-    </mat-card>
-  }
-
-  @if (lastExportMessage(); as exportMsg) {
-    <div
-      class="loading-box"
-      role="status"
-      aria-live="polite"
-      data-testid="optimization-export-status"
-    >
-      <span>{{ exportMsg }}</span>
-    </div>
-  }
-
-  @if (store.latestSolution(); as sol) {
-    <section
-      class="des-baseline-section"
-      aria-labelledby="des-baseline-heading"
-      data-testid="des-baseline-section"
-    >
-      <app-optimization-des-comparison-card [solution]="sol"></app-optimization-des-comparison-card>
-      <app-optimization-assignment-table
-        [solution]="sol"
-        (resetConstraints)="onResetConstraints()"
-        (exportScheduleCsv)="onExportPayload($event)"
-      ></app-optimization-assignment-table>
-    </section>
-  }
+    @if (store.latestSolution(); as sol) {
+      <section
+        class="des-baseline-section"
+        aria-labelledby="des-baseline-heading"
+        data-testid="des-baseline-section"
+      >
+        <app-optimization-des-comparison-card
+          [solution]="sol"
+        ></app-optimization-des-comparison-card>
+        <app-optimization-assignment-table
+          [solution]="sol"
+          (resetConstraints)="onResetConstraints()"
+          (exportScheduleCsv)="onExportPayload($event)"
+        ></app-optimization-assignment-table>
+      </section>
+    }
+  </div>
 </div>

@@ -139,7 +139,7 @@
     <string name="before_after_comparison">Comparaison Avant &amp; Après</string>
     <string name="original_occupancy">Initiale</string>
     <string name="proposed_occupancy">Proposée</string>
-    <string name="delta_change">Delta</string>
+    <string name="delta_change">Variation</string>
     <string name="clinical_service">Service Clinique</string>
     <string name="ward_unit">Unité</string>
     <string name="constraint_type">Type de Contrainte</string>
@@ -195,7 +195,7 @@
     <string name="unit_category">Catégorie d’Unité</string>
     <string name="occupancy_threshold_pct">Seuil d’Occupation (%)</string>
     <string name="severity">Sévérité</string>
-    <string name="severity_info">Info</string>
+    <string name="severity_info">Information</string>
     <string name="severity_warning">Avertissement</string>
     <string name="severity_critical">Critique</string>
     <string name="active_evaluation">Évaluation Active</string>
@@ -295,7 +295,7 @@
     <string name="pulse_watch">Pulse Watch</string>
     <string name="hospital_census_upper">RECENSEMENT HOSPITALIER</string>
     <string name="wear_census_summary_desc">Recensement : %1$d% Occupé, %2$d Lits Libres</string>
-    <string name="wear_occupancy_percent">%1$d%</string>
+    <string name="wear_occupancy_percent">%1$d %</string>
     <string name="wear_open_beds">%1$d Lits Libres</string>
     <string name="wear_active_alerts">ALERTES ACTIVES (%1$d)</string>
     <string name="refresh_wear_data">Actualiser les Données Montre</string>
@@ -473,4 +473,17 @@
     <string name="error_execute_sql_prefix">Échec de l'exécution : </string>
     <string name="a11y_show_data_table">Afficher le tableau de données</string>
     <string name="a11y_hide_data_table">Masquer le tableau de données</string>
+    <string name="a11y_template_card">Modèle : %1$s</string>
+    <string name="a11y_metric_card_fmt">Métrique %1$s : %2$s</string>
+    <string name="app_window_title">PulseQuery — Opérations Hospitalières</string>
+    <string name="nav_dashboard">Tableau de bord</string>
+    <string name="nav_chat">Discussion</string>
+    <string name="nav_analytics">Analytique</string>
+    <string name="nav_editor">Éditeur SQL</string>
+    <string name="nav_optimization">Optimisation</string>
+    <string name="nav_admin">Administration</string>
+    <string name="a11y_heatmap_cell_fmt">%1$s, %2$s : %3$s</string>
+    <string name="query_cart_count_fmt">Panier de Requêtes (%1$d)</string>
+    <string name="optimization_litert_active_fmt">LiteRT ODML Actif : %1$s</string>
+    <string name="optimization_model_score_fmt">%1$s : %2$s%%</string>
 </resources>

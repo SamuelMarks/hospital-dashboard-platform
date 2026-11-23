@@ -3,7 +3,7 @@
  */
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { NO_ERRORS_SCHEMA, reflectComponentType } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { TemplateWizardComponent } from './template-wizard.component';
 import { AiService, DashboardsService, TemplatesService, TemplateResponse } from '../../api-client';
@@ -73,12 +73,14 @@ describe('TemplateWizardComponent', () => {
       ],
     }).compileComponents();
 
+    TestBed.runInInjectionContext(() => new TemplateWizardComponent());
     fixture = TestBed.createComponent(TemplateWizardComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
 
   it('does not create any draft widget on initialization', () => {
+    expect(reflectComponentType(TemplateWizardComponent)?.selector).toBe('app-template-wizard');
     expect(mockDashApi.createWidgetApiV1DashboardsDashboardIdWidgetsPost).not.toHaveBeenCalled();
   });
 

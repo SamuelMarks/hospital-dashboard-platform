@@ -32,6 +32,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { provideNativeDateAdapter } from '@angular/material/core';
+import type { TemplateResponse } from '../../api-client';
 import { extractEventInputValue } from '../../shared/utils/dom-event.utils';
 
 /**
@@ -67,7 +68,8 @@ export interface JsonSchema {
 }
 
 /** Strongly typed JSON Schema input accepted by `DynamicFormComponent`. */
-export type JsonSchemaObject = JsonSchema | Record<string, unknown>;
+export type JsonSchemaObject =
+  JsonSchema | NonNullable<TemplateResponse['parameters_schema']> | Record<string, unknown>;
 
 /**
  * Type guard verifying whether an unknown record conforms to the `JsonSchema` structure.
@@ -306,12 +308,12 @@ export class DynamicFormComponent {
   /**
    * Returns a localized accessible label for a field's help tooltip button.
    *
-   * @param key - Parameter key.
+   * @param key - JSON Schema template parameter identifier.
    * @returns Localized ARIA label string.
    */
   getHelpAriaLabel(key: string): string {
     const label = this.getProperty(key)?.title || this.formatLabel(key);
-    return $localize`Help info for ${label}`;
+    return $localize`:@@msg_help_info_for_af18be:Help info for ${label}`;
   }
 
   /**

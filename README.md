@@ -3,19 +3,20 @@ Pulse Query: Hospital Analytics Platform
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![CI Pipeline](https://github.com/SamuelMarks/hospital-dashboard-platform/actions/workflows/ci-pipeline.yml/badge.svg)](https://github.com/SamuelMarks/hospital-dashboard-platform/actions/workflows/ci-pipeline.yml)
+[![KMP Coverage](https://github.com/SamuelMarks/hospital-dashboard-platform/actions/workflows/kmp-coverage.yml/badge.svg)](https://github.com/SamuelMarks/hospital-dashboard-platform/actions/workflows/kmp-coverage.yml)
 ![Test Coverage](https://img.shields.io/badge/test_coverage-100%25-brightgreen) ![Doc Coverage](https://img.shields.io/badge/doc_coverage-100%25-brightgreen)
 
 > **Purpose:** This file serves as the main entry point for the Pulse Query repository, providing a high-level overview of the platform, its key features, and initial setup instructions for developers.
 
 **Pulse Query** is an enterprise-grade hospital analytics platform designed to bridge the gap between operational data (EHR logs) and strategic decision-making (Capacity Planning).
 
-It features a **Split-Stack Architecture** that combines the strict typing of a modern Angular frontend with the raw analytical power of DuckDB and the mathematical optimization capabilities of JAX/MPAX on the backend.
+It features a **Split-Stack Architecture** that combines strictly typed multi-platform frontends (**Angular 22** web SPA in `pulse-query-ng-web/` and **Kotlin Multiplatform / Compose** across Android, iOS, Desktop JVM, Web WasmJS/JS, TV, and Wear in `PulseQuery/`) with the raw analytical power of DuckDB and the mathematical optimization capabilities of JAX/MPAX on the FastAPI backend (`pulse-query-backend/`).
 
 ---
 
 ## 🏗️ Architecture
 
-The system uses a decoupled interaction model where the Frontend communicates exclusively via a REST API. The Backend acts as an orchestration layer, routing requests to either a transactional metadata store (PostgreSQL), an analytical engine (DuckDB), or a mathematical solver (MPAX).
+The system uses a decoupled interaction model where client applications communicate via REST, SSE, and WebSocket APIs. The Backend acts as an orchestration layer, routing requests to either a transactional metadata store (PostgreSQL), an analytical engine (DuckDB), or a mathematical solver (MPAX).
 
 ```mermaid
 flowchart TD
@@ -34,9 +35,9 @@ flowchart TD
     %% ---------------------------------------------------------
     User([End User])
 
-    subgraph Client [Frontend Angular]
-        UI[Dashboard UI]
-        SDK[Generated SDK]
+    subgraph Client [Multi-Platform Clients]
+        UI[Angular 22 Web & Compose KMP]
+        SDK[Generated OpenAPI SDKs]
     end
 
     subgraph Server [Backend FastAPI]
@@ -91,10 +92,10 @@ flowchart TD
 ### Core Components
 
 1.  **Dual-Database Strategy**:
-    - **PostgreSQL**: Manages application state (Users, Dashboards, Widgets, Templates).
-    - **DuckDB**: High-performance OLAP engine for querying hospital CSV data directly.
+    - **PostgreSQL**: Manages application state (Users, Dashboards, Widgets, Templates, Chat Arena, Alert Rules, Optimization Sessions).
+    - **DuckDB**: High-performance OLAP engine for querying hospital CSV data, enriched views, and analytical SQL macros directly.
 2.  **MPAX / JAX Solver**: Performs linear programming optimization for "What-If" capability planning scenarios (e.g., maximizing bed utilization under constraints).
-3.  **Strictly Typed Frontend**: An Angular application that generates its entire API client layer from the Backend's OpenAPI specification, ensuring contract reliability.
+3.  **Strictly Typed Multi-Platform Frontends**: Both the Angular 22 web SPA (`pulse-query-ng-web/`) and Kotlin Multiplatform Compose client (`PulseQuery/`) generate their entire API client layers from the Backend's OpenAPI specification, ensuring end-to-end contract reliability.
 
 ---
 
@@ -108,9 +109,9 @@ flowchart TD
 - **🧰 Query Cart**: Stage ad‑hoc SQL and drag it into dashboards for rapid iteration and collaboration.
 - **🧩 Template Marketplace**: Pre‑packaged analytics templates ("Utilization Spikes", "Seasonal Growth") with parameterized inputs.
 - **📐 Widget Builder**: Configure SQL widgets, HTTP‑backed widgets, and text/markdown summaries in one flow.
-- **🏥 Self-Service Hospital Operations Optimization ([MPAX.md](MPAX.md))**: Iterative natural-language optimization copilot across **Service-Unit Assignments**, **Surgical Scheduling (BEDS & POINTS)**, and **Physician & Nurse Staffing** powered by **JAX + MPAX (`r2HPDHG`)**, **JAX 1D U-Net + Transformer** operational forecasting, vectorized **JAX Discrete Event Simulation (DES)** & propensity-score matching, multi-institutional **$(\epsilon, \delta)$-Differential Privacy Federated Learning** across 7 partner hospitals, zero-PHI custom census CSV calibration, reproducible Out-of-the-Box vs. JAX/MaxText/TPU Fine-Tuned LLM benchmarks, and **LiteRT INT4** On-Device ML hot-loading on Android and Chrome/Wasm.
+- **🏥 Self-Service Hospital Operations Optimization ([MPAX.md](MPAX.md))**: Iterative natural-language optimization copilot across **Service-Unit Assignments**, **Surgical Scheduling (BEDS & POINTS)**, and **Physician & Nurse Staffing** powered by **JAX + MPAX (`r2HPDHG`)**, deterministic **JAX harmonic & seasonal operational forecasting (`smooth_harmonic_seasonal_prior`)**, vectorized **JAX Discrete Event Simulation (DES)** & propensity-score matching, multi-institutional **$(\epsilon, \delta)$-Differential Privacy Federated Learning** across 7 partner hospitals, zero-PHI custom census CSV calibration, reproducible Out-of-the-Box vs. JAX/MaxText/TPU Fine-Tuned LLM benchmarks, and **LiteRT INT4** On-Device ML hot-loading on Android and Chrome/Wasm.
 - **🛡️ Analytical Security**: AST‑based SQL validation ensures only safe `SELECT` and `CTE` queries are executed.
-- **🔗 Contract‑First Frontend**: OpenAPI‑generated Angular client ensures frontend/pulse-query-backend schema consistency.
+- **🔗 Contract‑First Clients**: OpenAPI‑generated Angular and Kotlin Multiplatform clients ensure schema consistency with `pulse-query-backend`.
 
 ---
 
@@ -315,9 +316,10 @@ This project uses **Contract-First Development**.
 - **Testing & Quality**:
   - Full Test Suite (Native): `make test_native` (or `make test`)
   - Full Test Suite (Docker): `make test_docker`
+  - Kotlin Multiplatform Lint, Docs & 100% Coverage: `cd PulseQuery && ./gradlew detekt ktlintCheck dokkaGenerate koverVerify`
   - Documentation & 100% Doc Coverage Verification: `make build_docs`
   - Code Formatting: `make fmt`
-  - E2E: `npx playwright test` (Requires running `pulse-query-backend` and `pulse-query-ng-web`)
+  - E2E: `cd e2e && npx playwright test` (Requires running `pulse-query-backend` and `pulse-query-ng-web`)
 
 See [MAINTENANCE.md](MAINTENANCE.md) for detailed contribution guides.
 

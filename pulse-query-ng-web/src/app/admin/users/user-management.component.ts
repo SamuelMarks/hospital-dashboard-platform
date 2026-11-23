@@ -123,7 +123,7 @@ export class UserManagementComponent implements OnInit {
   readonly dataSource = new MatTableDataSource<UserResponse>([]);
 
   /** Reference to the Material sort directive on the users table. */
-  readonly sort = viewChild(MatSort);
+  readonly sort = viewChild<MatSort>('tableSort');
 
   /** Signal indicating asynchronous loading state. */
   readonly isLoading = signal<boolean>(false);
@@ -159,15 +159,11 @@ export class UserManagementComponent implements OnInit {
     'DATA_ANALYST',
   ];
 
-  /**
-   * Synchronizes the Material table data source with `users()` and `sort()`.
-   */
-  constructor() {
-    effect(() => {
-      this.dataSource.data = this.users();
-      this.dataSource.sort = this.sort() ?? null;
-    });
-  }
+  /** Reactive effect synchronizing `dataSource` with `users()` and `sort()`. */
+  private readonly syncDataSourceEffect = effect(() => {
+    this.dataSource.data = this.users();
+    this.dataSource.sort = this.sort() ?? null;
+  });
 
   /**
    * Initializes component and triggers initial user list fetch.
@@ -211,7 +207,9 @@ export class UserManagementComponent implements OnInit {
         this.isLoading.set(false);
       },
       error: () => {
-        this.errorMessage.set($localize`Failed to load user list.`);
+        this.errorMessage.set(
+          $localize`:@@msg_failed_to_load_user_list_58c1b9:Failed to load user list.`,
+        );
         this.isLoading.set(false);
       },
     });
@@ -230,7 +228,10 @@ export class UserManagementComponent implements OnInit {
       .updateUserRoleApiV1AdminUsersUserIdRolePut(user.id, { role: newRole })
       .subscribe({
         next: () => this.fetchUsers(),
-        error: () => this.errorMessage.set($localize`Failed to update role for ${user.email}.`),
+        error: () =>
+          this.errorMessage.set(
+            $localize`:@@msg_failed_to_update_role_for_2c48ee:Failed to update role for ${user.email}.`,
+          ),
       });
   }
 
@@ -247,7 +248,9 @@ export class UserManagementComponent implements OnInit {
       .subscribe({
         next: () => this.fetchUsers(),
         error: (err: { error?: { detail?: string } }) => {
-          const detail = err?.error?.detail || $localize`Failed to update user status.`;
+          const detail =
+            err?.error?.detail ||
+            $localize`:@@msg_failed_to_update_user_status_2d3aac:Failed to update user status.`;
           this.errorMessage.set(detail);
         },
       });

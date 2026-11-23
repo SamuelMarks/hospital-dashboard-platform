@@ -1,0 +1,24 @@
+/**
+ * Generated OpenAPI Multiplatform model definitions for PulseQuery.
+ */
+@file:Suppress(
+    "REDUNDANT_CALL_OF_CONVERSION_METHOD",
+    "UNNECESSARY_SAFE_CALL",
+    "ArrayInDataClass",
+    "EnumEntryName",
+    "RemoveRedundantQualifierName",
+    "UnusedImport",
+    "EnumNaming"
+)
+
+package {{modelPackage}}
+
+{{#imports}}import {{import}}
+{{/imports}}
+
+{{#models}}
+{{#model}}
+{{#isEnum}}{{>enum_class}}{{/isEnum}}{{^isEnum}}{{#isAlias}}/** {{#description}}{{{.}}}{{/description}}{{^description}}Type alias for [{{classname}}].{{/description}} */
+typealias {{classname}} = {{{dataType}}}{{/isAlias}}{{^isAlias}}{{>data_class}}{{/isAlias}}{{/isEnum}}
+{{/model}}
+{{/models}}

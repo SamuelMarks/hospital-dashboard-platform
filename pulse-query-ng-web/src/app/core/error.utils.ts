@@ -16,7 +16,7 @@ import { HttpErrorResponse } from '@angular/common/http';
  */
 export function extractApiErrorMessage(
   err: unknown,
-  fallback = $localize`An unexpected error occurred`,
+  fallback = $localize`:@@msg_an_unexpected_error_occurred_d49205:An unexpected error occurred`,
 ): string {
   if (err instanceof HttpErrorResponse) {
     const errBody: unknown = err.error;

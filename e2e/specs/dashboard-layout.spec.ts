@@ -36,14 +36,16 @@ test.describe("Dashboard Layout Management", () => {
       timeout: 40000,
     });
     await expect(loggedInPage.getByTestId("dashboard-grid")).toBeVisible({
-      timeout: 40000,
+      timeout: 20000,
     });
 
     const widgets = loggedInPage.locator(".grid-item");
-    await expect(widgets).toHaveCount(await widgets.count(), {
+    await expect(widgets.first()).toBeVisible({ timeout: 15000 });
+    const initialCount = await widgets.count();
+    expect(initialCount).toBeGreaterThanOrEqual(2);
+    await expect(widgets).toHaveCount(initialCount, {
       timeout: 15000,
     });
-    expect(await widgets.count()).toBeGreaterThanOrEqual(2);
     await expect(loggedInPage.locator("app-toolbar")).toBeVisible();
   });
 

@@ -36,14 +36,14 @@ import kotlin.test.assertTrue
  */
 class BenchmarksScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `BenchmarksScreenTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.currentBaseUrl = "http://localhost"
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `BenchmarksScreenTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.resetForTest()
@@ -60,7 +60,7 @@ class BenchmarksScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
             val path = request.url.encodedPath.removeSuffix("/")
             if (path.contains("system/health")) {
                 respond(
-                    """{"overall_status":"healthy","timestamp":"2026-09-14T12:00:00Z","postgres":{"status":"connected"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":1,"has_templates":true,"missing_file":false},"llm":{"providers_count":1,"mock_mode":false,"models":[]},"warnings":[]}""",
+                    """{"overall_status":"healthy","timestamp":"2026-09-14T12:00:00Z","postgres":{"status":"connected"},"duckdb":{"status":"ready","total_tables":1,"tables":{}},"data":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"datasets":{"has_default_data":true,"fallback_generated":false,"missing_files":[],"row_counts":{}},"templates":{"templates_loaded":1,"has_templates":true,"missing_file":false},"llm":{"providers_count":1,"mock_mode":false,"models":[]},"warnings":[]}""",
                     HttpStatusCode.OK,
                     headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
                 )
@@ -70,19 +70,19 @@ class BenchmarksScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
                 val body = if (isEmpty) "[]" else """[
                     {
                         "theme": "ICU Census",
-                        "sql": "SELECT COUNT(*) FROM icu_admissions",
-                        "difficulty": "Hard",
-                        "description": "Calculate daily census of ICU admissions."
+                        "gold_sql": "SELECT COUNT(*) FROM icu_admissions",
+                        "complexity": "Hard",
+                        "question": "Calculate daily census of ICU admissions."
                     }
                 ]"""
                 respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
             } else if (path.endsWith("/benchmarks/optimization")) {
                 val body = if (isEmpty) "[]" else """[
                     {
-                        "title": "Surge Response",
-                        "difficulty": "Complex",
-                        "description": "Reallocate overflow beds to stepdown units.",
-                        "target_service": "Critical Care"
+                        "scenario": "Surge Response",
+                        "complexity": "Complex",
+                        "prompt": "Reallocate overflow beds to stepdown units.",
+                        "use_case": "Critical Care"
                     }
                 ]"""
                 respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
@@ -103,7 +103,7 @@ class BenchmarksScreenTest : io.healthplatform.pulsequery.testing.BaseComposeTes
     @Test
     fun testBenchmarksPureHelpers() {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
-        val vm = BenchmarksViewModel(scope = scope)
+        val vm = BenchmarksViewModel(scope = scope, dependencies = AppContainer)
         assertTrue(shouldAutoLoadBenchmarks(initialState = null, viewModel = null))
         assertFalse(shouldAutoLoadBenchmarks(initialState = BenchmarksUiState(), viewModel = null))
         assertFalse(shouldAutoLoadBenchmarks(initialState = null, viewModel = vm))

@@ -32,14 +32,14 @@ import kotlin.test.assertTrue
  */
 class QueryCartBottomSheetTest : io.healthplatform.pulsequery.testing.BaseComposeTest() {
 
-    /** Executes set up. */
+    /** Initializes isolated test state and mock dependencies before each `QueryCartBottomSheetTest` case. */
     @BeforeTest
     fun setUp() {
         AppContainer.resetForTest()
         AppContainer.queryCartRepository.clearCart()
     }
 
-    /** Executes tear down. */
+    /** Resets singleton containers and coroutine dispatchers after each `QueryCartBottomSheetTest` case. */
     @AfterTest
     fun tearDown() {
         AppContainer.queryCartRepository.clearCart()
@@ -49,8 +49,8 @@ class QueryCartBottomSheetTest : io.healthplatform.pulsequery.testing.BaseCompos
     /**
      * Executes install mock client.
      *
-     * @param status Status input.
-     * @param body Body input.
+     * @param status Optional HTTP status override (`HttpStatusCode`) injected into mock responses.
+     * @param body Target body (`String`) supplied to this operation.
      */
     private fun installMockClient(status: HttpStatusCode, body: String) {
         val mockEngine = createUnconfinedMockEngine {
@@ -197,14 +197,14 @@ class QueryCartBottomSheetTest : io.healthplatform.pulsequery.testing.BaseCompos
             """{"id":"w-1","dashboard_id":"dash-1","title":"Q1","type":"SQL","visualization":"table","config":{"query":"SELECT 1"}}"""
         )
         val queries = listOf(StagedQuery(id = "1", title = "Q1", sql = "SELECT 1", visualization = "table"))
-        val okRes = deployStagedQueriesToDashboard("dash-1", queries)
+        val okRes = deployStagedQueriesToDashboard("dash-1", queries, AppContainer.dashboardsApi)
         assertTrue(okRes.isSuccess)
 
         installMockClient(
             HttpStatusCode.BadRequest,
             """{"detail":"Invalid SQL"}"""
         )
-        val failRes = deployStagedQueriesToDashboard("dash-1", queries)
+        val failRes = deployStagedQueriesToDashboard("dash-1", queries, AppContainer.dashboardsApi)
         assertTrue(failRes.isFailure)
     }
 }

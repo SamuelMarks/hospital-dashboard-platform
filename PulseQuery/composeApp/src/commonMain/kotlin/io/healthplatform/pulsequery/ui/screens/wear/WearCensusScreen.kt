@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.healthplatform.pulsequery.api.models.AlertRuleResponse
+import io.healthplatform.pulsequery.di.LocalAppDependencies
 import io.healthplatform.pulsequery.ui.components.asComposeString
 import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
@@ -68,31 +69,31 @@ import pulsequery.composeapp.generated.resources.wear_occupancy_percent
 import pulsequery.composeapp.generated.resources.wear_open_beds
 import pulsequery.composeapp.generated.resources.wearable_header
 
-/** Wear card surface property. */
+/** Theme color token applied to wear card surface. */
 private val WEAR_CARD_SURFACE = Color(0xFF1A1A1A)
-/** Wear accent blue property. */
+/** Theme color token applied to wear accent blue. */
 private val WEAR_ACCENT_BLUE = Color(0xFF64B5F6)
-/** Wear header blue property. */
+/** Theme color token applied to wear header blue. */
 private val WEAR_HEADER_BLUE = Color(0xFF90CAF9)
-/** Wear occupancy amber property. */
+/** Theme color token applied to wear occupancy amber. */
 private val WEAR_OCCUPANCY_AMBER = Color(0xFFFFB74D)
-/** Wear nominal green property. */
+/** Theme color token applied to wear nominal green. */
 private val WEAR_NOMINAL_GREEN = Color(0xFF81C784)
-/** Wear alert red property. */
+/** Theme color token applied to wear alert red. */
 private val WEAR_ALERT_RED = Color(0xFFE57373)
-/** Wear alert card bg property. */
+/** Theme color token applied to wear alert card bg. */
 private val WEAR_ALERT_CARD_BG = Color(0xFF241414)
-/** Wear alert dot red property. */
+/** Theme color token applied to wear alert dot red. */
 private val WEAR_ALERT_DOT_RED = Color(0xFFE53935)
-/** Wear alert threshold pink property. */
+/** Theme color token applied to wear alert threshold pink. */
 private val WEAR_ALERT_THRESHOLD_PINK = Color(0xFFEF9A9A)
-/** Wear exit button bg property. */
+/** Theme color token applied to wear exit button bg. */
 private val WEAR_EXIT_BUTTON_BG = Color(0xFF263238)
-/** Wear caption font sp property. */
+/** Compile-time constant defining wear caption font sp (`11`). */
 private const val WEAR_CAPTION_FONT_SP = 11
-/** Wear occupancy font sp property. */
+/** Compile-time constant defining wear occupancy font sp (`28`). */
 private const val WEAR_OCCUPANCY_FONT_SP = 28
-/** Wear subcaption font sp property. */
+/** Compile-time constant defining wear subcaption font sp (`9`). */
 private const val WEAR_SUBCAPTION_FONT_SP = 9
 
 /**
@@ -129,8 +130,9 @@ fun WearCensusScreen(
     viewModel: WearCensusViewModel? = null
 ) {
     val coroutineScope = rememberCoroutineScope()
-    val vm = remember(viewModel, coroutineScope) {
-        viewModel ?: WearCensusViewModel(scope = coroutineScope)
+    val dependencies = LocalAppDependencies.current
+    val vm = remember(viewModel, coroutineScope, dependencies) {
+        viewModel ?: WearCensusViewModel(scope = coroutineScope, dependencies = dependencies)
     }
 
     val uiState by vm.state.collectAsState()

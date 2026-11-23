@@ -7,96 +7,96 @@
  */
 package io.healthplatform.pulsequery.ml
 
-/** Block bytes property. */
+/** FIPS 180-4 SHA-256 message block width in bytes (512 bits). */
 private const val BLOCK_BYTES = 64
-/** Schedule words property. */
+/** Number of 32-bit words in the expanded SHA-256 message schedule `W[0..63]`. */
 private const val SCHEDULE_WORDS = 64
-/** Initial words property. */
+/** Number of 32-bit big-endian words unpacked directly from each 64-byte block. */
 private const val INITIAL_WORDS = 16
-/** Length pad threshold property. */
+/** Maximum remainder byte offset in the final block that fits the 8-byte bit-length trailer. */
 private const val LENGTH_PAD_THRESHOLD = 56
-/** Length bytes property. */
+/** Width in bytes of the big-endian 64-bit message length trailer. */
 private const val LENGTH_BYTES = 8
-/** Max len byte idx property. */
+/** Highest zero-based byte index (`7`) when encoding the 64-bit bit-length suffix. */
 private const val MAX_LEN_BYTE_IDX = 7
-/** Bits per byte int property. */
+/** Bit shift quantum (`8` bits per byte) used for 32-bit word assembly. */
 private const val BITS_PER_BYTE_INT = 8
-/** Bits per byte property. */
+/** 64-bit multiplier (`8L` bits per byte) converting byte length to bit length. */
 private const val BITS_PER_BYTE = 8L
-/** Bytes per word property. */
+/** Byte stride (`4`) per 32-bit big-endian SHA-256 word. */
 private const val BYTES_PER_WORD = 4
-/** Byte offset 1 property. */
+/** Second byte offset (`+1`) within a 4-byte big-endian word. */
 private const val BYTE_OFFSET_1 = 1
-/** Byte offset 2 property. */
+/** Third byte offset (`+2`) within a 4-byte big-endian word. */
 private const val BYTE_OFFSET_2 = 2
-/** Byte offset 3 property. */
+/** Fourth byte offset (`+3`) within a 4-byte big-endian word. */
 private const val BYTE_OFFSET_3 = 3
-/** Word lag 16 property. */
+/** Message schedule recurrence lag `t - 16` in FIPS 180-4 §6.2.2. */
 private const val WORD_LAG_16 = 16
-/** Word lag 15 property. */
+/** Message schedule recurrence lag `t - 15` feeding `sigma0`. */
 private const val WORD_LAG_15 = 15
-/** Word lag 7 property. */
+/** Message schedule recurrence lag `t - 7` in FIPS 180-4 §6.2.2. */
 private const val WORD_LAG_7 = 7
-/** Word lag 2 property. */
+/** Message schedule recurrence lag `t - 2` feeding `sigma1`. */
 private const val WORD_LAG_2 = 2
-/** State 0 property. */
+/** Working register index `0` (`a` / `H0`) in the 8-word SHA-256 state vector. */
 private const val STATE_0 = 0
-/** State 1 property. */
+/** Working register index `1` (`b` / `H1`) in the 8-word SHA-256 state vector. */
 private const val STATE_1 = 1
-/** State 2 property. */
+/** Working register index `2` (`c` / `H2`) in the 8-word SHA-256 state vector. */
 private const val STATE_2 = 2
-/** State 3 property. */
+/** Working register index `3` (`d` / `H3`) in the 8-word SHA-256 state vector. */
 private const val STATE_3 = 3
-/** State 4 property. */
+/** Working register index `4` (`e` / `H4`) in the 8-word SHA-256 state vector. */
 private const val STATE_4 = 4
-/** State 5 property. */
+/** Working register index `5` (`f` / `H5`) in the 8-word SHA-256 state vector. */
 private const val STATE_5 = 5
-/** State 6 property. */
+/** Working register index `6` (`g` / `H6`) in the 8-word SHA-256 state vector. */
 private const val STATE_6 = 6
-/** State 7 property. */
+/** Working register index `7` (`h` / `H7`) in the 8-word SHA-256 state vector. */
 private const val STATE_7 = 7
-/** Byte mask property. */
+/** Unsigned 8-bit mask (`0xFF`) preventing sign extension when widening `Byte` to `Int`. */
 private const val BYTE_MASK = 0xFF
-/** Single bit pad property. */
+/** Leading `0x80` (`10000000b`) padding marker byte appended immediately after payload bytes. */
 private const val SINGLE_BIT_PAD = 0x80
-/** Shift 24 property. */
+/** Bit shift count (`24`) for the most-significant byte of a 32-bit big-endian word. */
 private const val SHIFT_24 = 24
-/** Shift 16 property. */
+/** Bit shift count (`16`) for the upper-middle byte of a 32-bit big-endian word. */
 private const val SHIFT_16 = 16
-/** Shift 8 property. */
+/** Bit shift count (`8`) for the lower-middle byte of a 32-bit big-endian word. */
 private const val SHIFT_8 = 8
-/** Rot 2 property. */
+/** Right-rotation bit count (`2`) in uppercase `Sigma0`. */
 private const val ROT_2 = 2
-/** Rot 6 property. */
+/** Right-rotation bit count (`6`) in uppercase `Sigma1`. */
 private const val ROT_6 = 6
-/** Rot 7 property. */
+/** Right-rotation bit count (`7`) in lowercase `sigma0`. */
 private const val ROT_7 = 7
-/** Rot 11 property. */
+/** Right-rotation bit count (`11`) in uppercase `Sigma1`. */
 private const val ROT_11 = 11
-/** Rot 13 property. */
+/** Right-rotation bit count (`13`) in uppercase `Sigma0`. */
 private const val ROT_13 = 13
-/** Rot 17 property. */
+/** Right-rotation bit count (`17`) in lowercase `sigma1`. */
 private const val ROT_17 = 17
-/** Rot 18 property. */
+/** Right-rotation bit count (`18`) in lowercase `sigma0`. */
 private const val ROT_18 = 18
-/** Rot 19 property. */
+/** Right-rotation bit count (`19`) in lowercase `sigma1`. */
 private const val ROT_19 = 19
-/** Rot 22 property. */
+/** Right-rotation bit count (`22`) in uppercase `Sigma0`. */
 private const val ROT_22 = 22
-/** Rot 25 property. */
+/** Right-rotation bit count (`25`) in uppercase `Sigma1`. */
 private const val ROT_25 = 25
-/** Shr 3 property. */
+/** Logical right-shift bit count (`3`) in lowercase `sigma0`. */
 private const val SHR_3 = 3
-/** Shr 10 property. */
+/** Logical right-shift bit count (`10`) in lowercase `sigma1`. */
 private const val SHR_10 = 10
-/** Hex nibble mask property. */
+/** Compile-time constant defining hex nibble mask (`0x0F`). */
 private const val HEX_NIBBLE_MASK = 0x0F
-/** Hex high shift property. */
+/** Compile-time constant defining hex high shift (`4`). */
 private const val HEX_HIGH_SHIFT = 4
-/** Hex alphabet property. */
+/** Compile-time constant defining hex alphabet (`"0123456789abcdef"`). */
 private const val HEX_ALPHABET = "0123456789abcdef"
 
-/** Initial hash property. */
+/** FIPS 180-4 §5.3.3 initial 256-bit hash words (`H0..H7`) from square roots of the first 8 primes. */
 @Suppress("MagicNumber")
 private val INITIAL_HASH: IntArray = intArrayOf(
     0x6a09e667,
@@ -109,7 +109,7 @@ private val INITIAL_HASH: IntArray = intArrayOf(
     0x5be0cd19
 )
 
-/** Round constants property. */
+/** FIPS 180-4 §4.2.2 64-round additive constants (`K0..K63`) from cube roots of the first 64 primes. */
 @Suppress("MagicNumber")
 private val ROUND_CONSTANTS: IntArray = intArrayOf(
     0x428a2f98, 0x71374491, -0x4a3f0431, -0x164a245b, 0x3956c25b, 0x59f111f1, -0x6dc07d5c, -0x54e3a12b,

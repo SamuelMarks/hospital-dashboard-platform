@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import pulsequery.composeapp.generated.resources.Res
@@ -182,11 +187,18 @@ private fun FilterRibbonContent(
         )
 
         // Department Selector
+        val deptLabel = activeDepartment ?: stringResource(Res.string.department_all)
         Box {
             FilterChip(
                 selected = isDepartmentFilterActive(activeDepartment),
                 onClick = { showDeptMenu = true },
-                label = { Text(activeDepartment ?: stringResource(Res.string.department_all)) }
+                label = { Text(deptLabel) },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics {
+                        role = Role.DropdownList
+                        stateDescription = deptLabel
+                    }
             )
             DropdownMenu(
                 expanded = showDeptMenu,
@@ -205,11 +217,18 @@ private fun FilterRibbonContent(
         }
 
         // Time Range Selector
+        val timeLabel = activeTimeRange ?: stringResource(Res.string.time_all)
         Box {
             FilterChip(
                 selected = isTimeRangeFilterActive(activeTimeRange),
                 onClick = { showTimeMenu = true },
-                label = { Text(activeTimeRange ?: stringResource(Res.string.time_all)) }
+                label = { Text(timeLabel) },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics {
+                        role = Role.DropdownList
+                        stateDescription = timeLabel
+                    }
             )
             DropdownMenu(
                 expanded = showTimeMenu,
@@ -231,7 +250,7 @@ private fun FilterRibbonContent(
         if (hasAnyActiveFilter(activeDepartment, activeTimeRange)) {
             IconButton(
                 onClick = onResetFilters,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.Clear,

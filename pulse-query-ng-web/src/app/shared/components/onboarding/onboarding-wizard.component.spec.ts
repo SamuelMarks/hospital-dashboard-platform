@@ -66,9 +66,8 @@ describe('OnboardingWizardComponent', () => {
   });
 
   it('should instantiate with new', () => {
-    TestBed.runInInjectionContext(() => {
-      new OnboardingWizardComponent();
-    });
+    const inst = TestBed.runInInjectionContext(() => new OnboardingWizardComponent());
+    expect(inst).toBeInstanceOf(OnboardingWizardComponent);
   });
 
   it('should create', () => {

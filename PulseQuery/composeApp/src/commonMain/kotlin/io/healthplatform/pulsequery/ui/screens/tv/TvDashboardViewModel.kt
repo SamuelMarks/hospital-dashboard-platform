@@ -10,7 +10,7 @@ import io.healthplatform.pulsequery.core.error.UiErrorKey
 import io.healthplatform.pulsequery.core.error.UiMessage
 import io.healthplatform.pulsequery.core.error.toUiMessage
 import io.healthplatform.pulsequery.core.result.runResultPulseAsync
-import io.healthplatform.pulsequery.di.AppContainer
+import io.healthplatform.pulsequery.di.AppDependencies
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,17 +35,27 @@ data class TvDashboardUiState(
  * ViewModel managing state and backend calls for the TV Wallboard screen.
  *
  * @property scope Coroutine scope used for asynchronous API requests.
- * @property dashboardsApi Optional explicit [DashboardsApi] client for fetching dashboards.
+ * @property dashboardsApi Constructor-injected [DashboardsApi] client for fetching dashboards.
  */
 class TvDashboardViewModel(
     private val scope: CoroutineScope,
-    private val dashboardsApi: DashboardsApi? = null
+    private val dashboardsApi: DashboardsApi
 ) {
-    /** Current dashboards api property. */
-    private val currentDashboardsApi: DashboardsApi
-        get() = dashboardsApi ?: AppContainer.dashboardsApi
+    /**
+     * Secondary constructor resolving [DashboardsApi] from constructor-injected [AppDependencies].
+     *
+     * @param scope Coroutine scope used for asynchronous API requests.
+     * @param dependencies Active [AppDependencies] container provided via composition or DI.
+     */
+    constructor(
+        scope: CoroutineScope,
+        dependencies: AppDependencies
+    ) : this(
+        scope = scope,
+        dashboardsApi = dependencies.dashboardsApi
+    )
 
-    /** State property. */
+    /** Backing mutable state flow holding the active [TvDashboardUiState]. */
     private val _state = MutableStateFlow(TvDashboardUiState())
 
     /** Reactive [StateFlow] of the current [TvDashboardUiState]. */
@@ -66,7 +76,7 @@ class TvDashboardViewModel(
     suspend fun performLoadDashboard() {
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         runResultPulseAsync {
-            currentDashboardsApi.listDashboardsApiV1DashboardsGet().map { it.firstOrNull() }
+            dashboardsApi.listDashboardsApiV1DashboardsGet().map { it.firstOrNull() }
         }.fold(
             onSuccess = { db ->
                 _state.update {

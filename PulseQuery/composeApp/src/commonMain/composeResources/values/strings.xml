@@ -473,4 +473,17 @@
     <string name="error_execute_sql_prefix">Execution failed: </string>
     <string name="a11y_show_data_table">Show Data Table</string>
     <string name="a11y_hide_data_table">Hide Data Table</string>
+    <string name="a11y_template_card">Template: %1$s</string>
+    <string name="a11y_metric_card_fmt">Metric %1$s: %2$s</string>
+    <string name="app_window_title">PulseQuery</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_analytics">Analytics</string>
+    <string name="nav_editor">Editor</string>
+    <string name="nav_optimization">Optimization</string>
+    <string name="nav_admin">Admin</string>
+    <string name="a11y_heatmap_cell_fmt">%1$s, %2$s: %3$s</string>
+    <string name="query_cart_count_fmt">Query Cart (%1$d)</string>
+    <string name="optimization_litert_active_fmt">LiteRT ODML Active: %1$s</string>
+    <string name="optimization_model_score_fmt">%1$s: %2$s%%</string>
 </resources>

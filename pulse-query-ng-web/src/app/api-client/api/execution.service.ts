@@ -5,35 +5,37 @@
 import { Service } from '@angular/core';
 import { HttpResponse, HttpEvent, HttpContext } from '@angular/common/http';
 import { Observable } from 'rxjs';
-
+import { GlobalFilterParams } from '../model/global-filter-params';
+import { WidgetExecutionPayload } from '../model/widget-execution-payload';
+import { WidgetRefreshRequest } from '../model/widget-refresh-request';
 import { BaseService } from '../api.base.service';
 import { OpenApiHttpParams, QueryParamStyle } from '../query.params';
 
 /**
- * Injectable OpenAPI client service.
+ * Injectable OpenAPI client service for `ExecutionService`.
  */
 @Service()
 export class ExecutionService extends BaseService {
   /**
    * Refresh Dashboard
-   * Refreshes data for ALL widgets in a specific dashboard. Injects global_params into SQL queries before execution.  Args:     dashboard_id (UUID): ID of the target dashboard to refresh.     current_user (User): Authenticated user requesting the refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (Optional[str]): Authorization header for token forwarding.     accept_language (Optional[str]): Preferred response language header.     global_params (dict[str, Any]): Global filter parameters for queries.  Returns:     dict[UUID, Any]: Map of widget UUID to execution results.  Raises:     HTTPException: 404 if dashboard not found or user lacks access.
-   * @endpoint post /api/v1/dashboards/{dashboard_id}/refresh
-   * @param dashboardId Parameter `dashboardId`.
-   * @param token JWT token query parameter for direct browser downloads
-   * @param authorization Parameter `authorization`.
-   * @param acceptLanguage Parameter `acceptLanguage`.
-   * @param requestBody Parameter `requestBody`.
+   * Refreshes data for ALL widgets in a specific dashboard.  Injects &#x60;global_params&#x60; into SQL queries before execution.  Args:     dashboard_id (UUID): ID of the target dashboard to refresh.     current_user (User): Authenticated user requesting the refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (str | None): Authorization header for token forwarding.     accept_language (str | None): Preferred response language header.     global_params (GlobalFilterParams): Global filter parameters for queries.  Returns:     dict[UUID, WidgetCachePayload]: Map of widget UUID to execution results.
+   * @endpoint post /api/v1/dashboards/${this.configuration.encodeParam({name: "dashboardId", value: dashboardId, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/refresh
+   * @param dashboardId OpenAPI request argument `dashboardId` (`string`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
+   * @param token JWT token query parameter for stream/export upgrades
+   * @param authorization OpenAPI request argument `authorization` (`string`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
+   * @param acceptLanguage OpenAPI request argument `acceptLanguage` (`string`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
+   * @param globalFilterParams OpenAPI request argument `globalFilterParams` (`GlobalFilterParams`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the API response body.
    */
   public refreshDashboardApiV1DashboardsDashboardIdRefreshPost(
     dashboardId: string,
     token?: string,
     authorization?: string,
     acceptLanguage?: string,
-    requestBody?: Record<string, unknown>,
+    globalFilterParams?: GlobalFilterParams,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
@@ -41,27 +43,27 @@ export class ExecutionService extends BaseService {
       context?: HttpContext;
       transferCache?: boolean;
     },
-  ): Observable<Record<string, unknown>>;
+  ): Observable<Record<string, WidgetExecutionPayload>>;
   /**
    * Refresh Dashboard
-   * Refreshes data for ALL widgets in a specific dashboard. Injects global_params into SQL queries before execution.  Args:     dashboard_id (UUID): ID of the target dashboard to refresh.     current_user (User): Authenticated user requesting the refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (Optional[str]): Authorization header for token forwarding.     accept_language (Optional[str]): Preferred response language header.     global_params (dict[str, Any]): Global filter parameters for queries.  Returns:     dict[UUID, Any]: Map of widget UUID to execution results.  Raises:     HTTPException: 404 if dashboard not found or user lacks access.
-   * @endpoint post /api/v1/dashboards/{dashboard_id}/refresh
-   * @param dashboardId Parameter `dashboardId`.
-   * @param token JWT token query parameter for direct browser downloads
-   * @param authorization Parameter `authorization`.
-   * @param acceptLanguage Parameter `acceptLanguage`.
-   * @param requestBody Parameter `requestBody`.
+   * Refreshes data for ALL widgets in a specific dashboard.  Injects &#x60;global_params&#x60; into SQL queries before execution.  Args:     dashboard_id (UUID): ID of the target dashboard to refresh.     current_user (User): Authenticated user requesting the refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (str | None): Authorization header for token forwarding.     accept_language (str | None): Preferred response language header.     global_params (GlobalFilterParams): Global filter parameters for queries.  Returns:     dict[UUID, WidgetCachePayload]: Map of widget UUID to execution results.
+   * @endpoint post /api/v1/dashboards/${this.configuration.encodeParam({name: "dashboardId", value: dashboardId, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/refresh
+   * @param dashboardId OpenAPI request argument `dashboardId` (`string`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
+   * @param token JWT token query parameter for stream/export upgrades
+   * @param authorization OpenAPI request argument `authorization` (`string`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
+   * @param acceptLanguage OpenAPI request argument `acceptLanguage` (`string`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
+   * @param globalFilterParams OpenAPI request argument `globalFilterParams` (`GlobalFilterParams`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the full Angular `HttpResponse`.
    */
   public refreshDashboardApiV1DashboardsDashboardIdRefreshPost(
     dashboardId: string,
     token?: string,
     authorization?: string,
     acceptLanguage?: string,
-    requestBody?: Record<string, unknown>,
+    globalFilterParams?: GlobalFilterParams,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
@@ -69,27 +71,27 @@ export class ExecutionService extends BaseService {
       context?: HttpContext;
       transferCache?: boolean;
     },
-  ): Observable<HttpResponse<Record<string, unknown>>>;
+  ): Observable<HttpResponse<Record<string, WidgetExecutionPayload>>>;
   /**
    * Refresh Dashboard
-   * Refreshes data for ALL widgets in a specific dashboard. Injects global_params into SQL queries before execution.  Args:     dashboard_id (UUID): ID of the target dashboard to refresh.     current_user (User): Authenticated user requesting the refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (Optional[str]): Authorization header for token forwarding.     accept_language (Optional[str]): Preferred response language header.     global_params (dict[str, Any]): Global filter parameters for queries.  Returns:     dict[UUID, Any]: Map of widget UUID to execution results.  Raises:     HTTPException: 404 if dashboard not found or user lacks access.
-   * @endpoint post /api/v1/dashboards/{dashboard_id}/refresh
-   * @param dashboardId Parameter `dashboardId`.
-   * @param token JWT token query parameter for direct browser downloads
-   * @param authorization Parameter `authorization`.
-   * @param acceptLanguage Parameter `acceptLanguage`.
-   * @param requestBody Parameter `requestBody`.
+   * Refreshes data for ALL widgets in a specific dashboard.  Injects &#x60;global_params&#x60; into SQL queries before execution.  Args:     dashboard_id (UUID): ID of the target dashboard to refresh.     current_user (User): Authenticated user requesting the refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (str | None): Authorization header for token forwarding.     accept_language (str | None): Preferred response language header.     global_params (GlobalFilterParams): Global filter parameters for queries.  Returns:     dict[UUID, WidgetCachePayload]: Map of widget UUID to execution results.
+   * @endpoint post /api/v1/dashboards/${this.configuration.encodeParam({name: "dashboardId", value: dashboardId, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/refresh
+   * @param dashboardId OpenAPI request argument `dashboardId` (`string`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
+   * @param token JWT token query parameter for stream/export upgrades
+   * @param authorization OpenAPI request argument `authorization` (`string`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
+   * @param acceptLanguage OpenAPI request argument `acceptLanguage` (`string`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
+   * @param globalFilterParams OpenAPI request argument `globalFilterParams` (`GlobalFilterParams`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting Angular `HttpEvent` progress updates.
    */
   public refreshDashboardApiV1DashboardsDashboardIdRefreshPost(
     dashboardId: string,
     token?: string,
     authorization?: string,
     acceptLanguage?: string,
-    requestBody?: Record<string, unknown>,
+    globalFilterParams?: GlobalFilterParams,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
@@ -97,30 +99,30 @@ export class ExecutionService extends BaseService {
       context?: HttpContext;
       transferCache?: boolean;
     },
-  ): Observable<HttpEvent<Record<string, unknown>>>;
+  ): Observable<HttpEvent<Record<string, WidgetExecutionPayload>>>;
   /**
    * Refresh Dashboard
-   * Refreshes data for ALL widgets in a specific dashboard. Injects global_params into SQL queries before execution.  Args:     dashboard_id (UUID): ID of the target dashboard to refresh.     current_user (User): Authenticated user requesting the refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (Optional[str]): Authorization header for token forwarding.     accept_language (Optional[str]): Preferred response language header.     global_params (dict[str, Any]): Global filter parameters for queries.  Returns:     dict[UUID, Any]: Map of widget UUID to execution results.  Raises:     HTTPException: 404 if dashboard not found or user lacks access.
-   * @endpoint post /api/v1/dashboards/{dashboard_id}/refresh
-   * @param dashboardId Parameter `dashboardId`.
-   * @param token JWT token query parameter for direct browser downloads
-   * @param authorization Parameter `authorization`.
-   * @param acceptLanguage Parameter `acceptLanguage`.
-   * @param requestBody Parameter `requestBody`.
+   * Refreshes data for ALL widgets in a specific dashboard.  Injects &#x60;global_params&#x60; into SQL queries before execution.  Args:     dashboard_id (UUID): ID of the target dashboard to refresh.     current_user (User): Authenticated user requesting the refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (str | None): Authorization header for token forwarding.     accept_language (str | None): Preferred response language header.     global_params (GlobalFilterParams): Global filter parameters for queries.  Returns:     dict[UUID, WidgetCachePayload]: Map of widget UUID to execution results.
+   * @endpoint post /api/v1/dashboards/${this.configuration.encodeParam({name: "dashboardId", value: dashboardId, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/refresh
+   * @param dashboardId OpenAPI request argument `dashboardId` (`string`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
+   * @param token JWT token query parameter for stream/export upgrades
+   * @param authorization OpenAPI request argument `authorization` (`string`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
+   * @param acceptLanguage OpenAPI request argument `acceptLanguage` (`string`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
+   * @param globalFilterParams OpenAPI request argument `globalFilterParams` (`GlobalFilterParams`) passed to `refreshDashboardApiV1DashboardsDashboardIdRefreshPost`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
    * @param options.context Optional context request override.
    * @param options.transferCache Optional transferCache request override.
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the requested response payload, `HttpResponse`, or `HttpEvent`.
    */
   public refreshDashboardApiV1DashboardsDashboardIdRefreshPost(
     dashboardId: string,
     token?: string,
     authorization?: string,
     acceptLanguage?: string,
-    requestBody?: Record<string, unknown>,
+    globalFilterParams?: GlobalFilterParams,
     observe: 'body' | 'events' | 'response' = 'body',
     reportProgress = false,
     options?: {
@@ -129,14 +131,7 @@ export class ExecutionService extends BaseService {
       transferCache?: boolean;
     },
   ): Observable<unknown> {
-    if (dashboardId === null || dashboardId === undefined) {
-      throw new Error(
-        'Required parameter dashboardId was null or undefined when calling refreshDashboardApiV1DashboardsDashboardIdRefreshPost.',
-      );
-    }
-
     let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
-
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
       'token',
@@ -144,223 +139,191 @@ export class ExecutionService extends BaseService {
       QueryParamStyle.Form,
       true,
     );
-
+    const localVarHttpHeaderAcceptSelected: string | undefined =
+      options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
     let localVarHeaders = this.defaultHeaders;
-    if (authorization !== undefined && authorization !== null) {
-      localVarHeaders = localVarHeaders.set('authorization', String(authorization));
-    }
-    if (acceptLanguage !== undefined && acceptLanguage !== null) {
-      localVarHeaders = localVarHeaders.set('Accept-Language', String(acceptLanguage));
-    }
-
-    // authentication (OAuth2PasswordBearer) required
+    localVarHeaders = this.setHeaderIfPresent(localVarHeaders, 'authorization', authorization);
+    localVarHeaders = this.setHeaderIfPresent(localVarHeaders, 'Accept-Language', acceptLanguage);
     localVarHeaders = this.configuration.addCredentialToHeaders(
       'OAuth2PasswordBearer',
       'Authorization',
       localVarHeaders,
       'Bearer ',
     );
-
-    const localVarHttpHeaderAcceptSelected: string | undefined =
-      options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
-    if (localVarHttpHeaderAcceptSelected !== undefined) {
-      localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
-    }
-
-    const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
-
-    const localVarTransferCache: boolean = options?.transferCache ?? true;
-
-    // to determine the Content-Type header
-    const consumes: string[] = ['application/json'];
-    const httpContentTypeSelected: string | undefined =
-      this.configuration.selectHeaderContentType(consumes);
-    if (httpContentTypeSelected !== undefined) {
-      localVarHeaders = localVarHeaders.set('Content-Type', httpContentTypeSelected);
-    }
-
-    let responseType_: 'text' | 'json' | 'blob' = 'json';
-    if (localVarHttpHeaderAcceptSelected) {
-      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
-        responseType_ = 'text';
-      } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
-        responseType_ = 'json';
-      } else {
-        responseType_ = 'blob';
-      }
-    }
-
+    localVarHeaders = this.setAcceptAndContentTypeHeaders(
+      localVarHeaders,
+      localVarHttpHeaderAcceptSelected,
+      ['application/json'],
+      false,
+    );
     const localVarPath = `/api/v1/dashboards/${this.configuration.encodeParam({ name: 'dashboardId', value: dashboardId, in: 'path', style: 'simple', explode: false, dataType: 'string', dataFormat: 'uuid' })}/refresh`;
-    const { basePath, withCredentials } = this.configuration;
-    return this.executeRequest<Record<string, unknown>>(
+
+    return this.executeRequest<Record<string, WidgetExecutionPayload>>(
       this.httpClient,
       'post',
-      `${basePath}${localVarPath}`,
+      `${this.configuration.basePath}${localVarPath}`,
       {
-        context: localVarHttpContext,
-        body: requestBody,
+        body: globalFilterParams,
+
+        context: options?.context ?? new HttpContext(),
         params: localVarQueryParameters.toHttpParams(),
-        responseType: responseType_,
-        ...(withCredentials ? { withCredentials } : {}),
+        responseType: this.resolveResponseType(localVarHttpHeaderAcceptSelected),
+        withCredentials: this.configuration.withCredentials,
         headers: localVarHeaders,
-        observe: observe,
-        transferCache: localVarTransferCache,
-        reportProgress: reportProgress,
+        observe,
+        transferCache: options?.transferCache ?? true,
+        reportProgress,
       },
     );
   }
-
   /**
    * Refresh Widget
-   * Refreshes data for a SINGLE widget. Supports ?force_refresh&#x3D;true to bypass cache.  Args:     dashboard_id (UUID): Target dashboard ID.     widget_id (UUID): Target widget ID within the dashboard.     current_user (User): Authenticated user requesting refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (Optional[str]): Optional authorization header for forwarding.     accept_language (Optional[str]): Preferred response language header.     force_refresh (bool): Whether to bypass query cache.  Returns:     dict[UUID, Any]: Dictionary mapping widget ID to query execution payload.  Raises:     HTTPException: 404 if dashboard or widget not found or access denied.
-   * @endpoint post /api/v1/dashboards/{dashboard_id}/widgets/{widget_id}/refresh
-   * @param dashboardId Parameter `dashboardId`.
-   * @param widgetId Parameter `widgetId`.
-   * @param forceRefresh Parameter `forceRefresh`.
-   * @param token JWT token query parameter for direct browser downloads
-   * @param authorization Parameter `authorization`.
-   * @param acceptLanguage Parameter `acceptLanguage`.
+   * Refreshes data for a SINGLE widget.  Supports &#x60;?force_refresh&#x3D;true&#x60; to bypass cache, optional &#x60;natural_text&#x60; and &#x60;processor&#x60; (either as query params or inside &#x60;WidgetRefreshRequest&#x60;), and optional global filter parameters.  Args:     dashboard_id (UUID): Target dashboard ID.     widget_id (UUID): Target widget ID within the dashboard.     current_user (User): Authenticated user requesting refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (str | None): Optional authorization header for forwarding.     accept_language (str | None): Preferred response language header.     force_refresh (bool): Whether to bypass query cache.     natural_text (str | None): Optional user-entered natural text or SQL query.     processor (str | None): Optional processor override (&#x60;\&#39;SQL\&#39;&#x60;, &#x60;\&#39;ollama:&lt;model&gt;\&#39;&#x60;, or &#x60;\&#39;&lt;provider&gt;:&lt;model&gt;\&#39;&#x60;).     refresh_request (WidgetRefreshRequest | None): Optional strongly typed widget refresh request body.  Returns:     dict[UUID, WidgetCachePayload]: Dictionary mapping widget ID to query execution payload.
+   * @endpoint post /api/v1/dashboards/${this.configuration.encodeParam({name: "dashboardId", value: dashboardId, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/widgets/${this.configuration.encodeParam({name: "widgetId", value: widgetId, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/refresh
+   * @param dashboardId OpenAPI request argument `dashboardId` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param widgetId OpenAPI request argument `widgetId` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param forceRefresh OpenAPI request argument `forceRefresh` (`boolean`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param naturalText OpenAPI request argument `naturalText` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param processor OpenAPI request argument `processor` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param token JWT token query parameter for stream/export upgrades
+   * @param authorization OpenAPI request argument `authorization` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param acceptLanguage OpenAPI request argument `acceptLanguage` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param widgetRefreshRequest OpenAPI request argument `widgetRefreshRequest` (`WidgetRefreshRequest`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the API response body.
    */
   public refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost(
     dashboardId: string,
     widgetId: string,
     forceRefresh?: boolean,
+    naturalText?: string,
+    processor?: string,
     token?: string,
     authorization?: string,
     acceptLanguage?: string,
+    widgetRefreshRequest?: WidgetRefreshRequest,
     observe?: 'body',
     reportProgress?: boolean,
     options?: {
       httpHeaderAccept?: 'application/json';
       context?: HttpContext;
       transferCache?: boolean;
-      naturalText?: string;
-      processor?: string;
-      requestBody?: Record<string, unknown>;
     },
-  ): Observable<Record<string, unknown>>;
+  ): Observable<Record<string, WidgetExecutionPayload>>;
   /**
    * Refresh Widget
-   * Refreshes data for a SINGLE widget. Supports ?force_refresh&#x3D;true to bypass cache.  Args:     dashboard_id (UUID): Target dashboard ID.     widget_id (UUID): Target widget ID within the dashboard.     current_user (User): Authenticated user requesting refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (Optional[str]): Optional authorization header for forwarding.     accept_language (Optional[str]): Preferred response language header.     force_refresh (bool): Whether to bypass query cache.  Returns:     dict[UUID, Any]: Dictionary mapping widget ID to query execution payload.  Raises:     HTTPException: 404 if dashboard or widget not found or access denied.
-   * @endpoint post /api/v1/dashboards/{dashboard_id}/widgets/{widget_id}/refresh
-   * @param dashboardId Parameter `dashboardId`.
-   * @param widgetId Parameter `widgetId`.
-   * @param forceRefresh Parameter `forceRefresh`.
-   * @param token JWT token query parameter for direct browser downloads
-   * @param authorization Parameter `authorization`.
-   * @param acceptLanguage Parameter `acceptLanguage`.
+   * Refreshes data for a SINGLE widget.  Supports &#x60;?force_refresh&#x3D;true&#x60; to bypass cache, optional &#x60;natural_text&#x60; and &#x60;processor&#x60; (either as query params or inside &#x60;WidgetRefreshRequest&#x60;), and optional global filter parameters.  Args:     dashboard_id (UUID): Target dashboard ID.     widget_id (UUID): Target widget ID within the dashboard.     current_user (User): Authenticated user requesting refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (str | None): Optional authorization header for forwarding.     accept_language (str | None): Preferred response language header.     force_refresh (bool): Whether to bypass query cache.     natural_text (str | None): Optional user-entered natural text or SQL query.     processor (str | None): Optional processor override (&#x60;\&#39;SQL\&#39;&#x60;, &#x60;\&#39;ollama:&lt;model&gt;\&#39;&#x60;, or &#x60;\&#39;&lt;provider&gt;:&lt;model&gt;\&#39;&#x60;).     refresh_request (WidgetRefreshRequest | None): Optional strongly typed widget refresh request body.  Returns:     dict[UUID, WidgetCachePayload]: Dictionary mapping widget ID to query execution payload.
+   * @endpoint post /api/v1/dashboards/${this.configuration.encodeParam({name: "dashboardId", value: dashboardId, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/widgets/${this.configuration.encodeParam({name: "widgetId", value: widgetId, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/refresh
+   * @param dashboardId OpenAPI request argument `dashboardId` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param widgetId OpenAPI request argument `widgetId` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param forceRefresh OpenAPI request argument `forceRefresh` (`boolean`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param naturalText OpenAPI request argument `naturalText` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param processor OpenAPI request argument `processor` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param token JWT token query parameter for stream/export upgrades
+   * @param authorization OpenAPI request argument `authorization` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param acceptLanguage OpenAPI request argument `acceptLanguage` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param widgetRefreshRequest OpenAPI request argument `widgetRefreshRequest` (`WidgetRefreshRequest`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the full Angular `HttpResponse`.
    */
   public refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost(
     dashboardId: string,
     widgetId: string,
     forceRefresh?: boolean,
+    naturalText?: string,
+    processor?: string,
     token?: string,
     authorization?: string,
     acceptLanguage?: string,
+    widgetRefreshRequest?: WidgetRefreshRequest,
     observe?: 'response',
     reportProgress?: boolean,
     options?: {
       httpHeaderAccept?: 'application/json';
       context?: HttpContext;
       transferCache?: boolean;
-      naturalText?: string;
-      processor?: string;
-      requestBody?: Record<string, unknown>;
     },
-  ): Observable<HttpResponse<Record<string, unknown>>>;
+  ): Observable<HttpResponse<Record<string, WidgetExecutionPayload>>>;
   /**
    * Refresh Widget
-   * Refreshes data for a SINGLE widget. Supports ?force_refresh&#x3D;true to bypass cache.  Args:     dashboard_id (UUID): Target dashboard ID.     widget_id (UUID): Target widget ID within the dashboard.     current_user (User): Authenticated user requesting refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (Optional[str]): Optional authorization header for forwarding.     accept_language (Optional[str]): Preferred response language header.     force_refresh (bool): Whether to bypass query cache.  Returns:     dict[UUID, Any]: Dictionary mapping widget ID to query execution payload.  Raises:     HTTPException: 404 if dashboard or widget not found or access denied.
-   * @endpoint post /api/v1/dashboards/{dashboard_id}/widgets/{widget_id}/refresh
-   * @param dashboardId Parameter `dashboardId`.
-   * @param widgetId Parameter `widgetId`.
-   * @param forceRefresh Parameter `forceRefresh`.
-   * @param token JWT token query parameter for direct browser downloads
-   * @param authorization Parameter `authorization`.
-   * @param acceptLanguage Parameter `acceptLanguage`.
+   * Refreshes data for a SINGLE widget.  Supports &#x60;?force_refresh&#x3D;true&#x60; to bypass cache, optional &#x60;natural_text&#x60; and &#x60;processor&#x60; (either as query params or inside &#x60;WidgetRefreshRequest&#x60;), and optional global filter parameters.  Args:     dashboard_id (UUID): Target dashboard ID.     widget_id (UUID): Target widget ID within the dashboard.     current_user (User): Authenticated user requesting refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (str | None): Optional authorization header for forwarding.     accept_language (str | None): Preferred response language header.     force_refresh (bool): Whether to bypass query cache.     natural_text (str | None): Optional user-entered natural text or SQL query.     processor (str | None): Optional processor override (&#x60;\&#39;SQL\&#39;&#x60;, &#x60;\&#39;ollama:&lt;model&gt;\&#39;&#x60;, or &#x60;\&#39;&lt;provider&gt;:&lt;model&gt;\&#39;&#x60;).     refresh_request (WidgetRefreshRequest | None): Optional strongly typed widget refresh request body.  Returns:     dict[UUID, WidgetCachePayload]: Dictionary mapping widget ID to query execution payload.
+   * @endpoint post /api/v1/dashboards/${this.configuration.encodeParam({name: "dashboardId", value: dashboardId, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/widgets/${this.configuration.encodeParam({name: "widgetId", value: widgetId, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/refresh
+   * @param dashboardId OpenAPI request argument `dashboardId` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param widgetId OpenAPI request argument `widgetId` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param forceRefresh OpenAPI request argument `forceRefresh` (`boolean`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param naturalText OpenAPI request argument `naturalText` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param processor OpenAPI request argument `processor` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param token JWT token query parameter for stream/export upgrades
+   * @param authorization OpenAPI request argument `authorization` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param acceptLanguage OpenAPI request argument `acceptLanguage` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param widgetRefreshRequest OpenAPI request argument `widgetRefreshRequest` (`WidgetRefreshRequest`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting Angular `HttpEvent` progress updates.
    */
   public refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost(
     dashboardId: string,
     widgetId: string,
     forceRefresh?: boolean,
+    naturalText?: string,
+    processor?: string,
     token?: string,
     authorization?: string,
     acceptLanguage?: string,
+    widgetRefreshRequest?: WidgetRefreshRequest,
     observe?: 'events',
     reportProgress?: boolean,
     options?: {
       httpHeaderAccept?: 'application/json';
       context?: HttpContext;
       transferCache?: boolean;
-      naturalText?: string;
-      processor?: string;
-      requestBody?: Record<string, unknown>;
     },
-  ): Observable<HttpEvent<Record<string, unknown>>>;
+  ): Observable<HttpEvent<Record<string, WidgetExecutionPayload>>>;
   /**
    * Refresh Widget
-   * Refreshes data for a SINGLE widget. Supports ?force_refresh&#x3D;true to bypass cache.  Args:     dashboard_id (UUID): Target dashboard ID.     widget_id (UUID): Target widget ID within the dashboard.     current_user (User): Authenticated user requesting refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (Optional[str]): Optional authorization header for forwarding.     accept_language (Optional[str]): Preferred response language header.     force_refresh (bool): Whether to bypass query cache.  Returns:     dict[UUID, Any]: Dictionary mapping widget ID to query execution payload.  Raises:     HTTPException: 404 if dashboard or widget not found or access denied.
-   * @endpoint post /api/v1/dashboards/{dashboard_id}/widgets/{widget_id}/refresh
-   * @param dashboardId Parameter `dashboardId`.
-   * @param widgetId Parameter `widgetId`.
-   * @param forceRefresh Parameter `forceRefresh`.
-   * @param token JWT token query parameter for direct browser downloads
-   * @param authorization Parameter `authorization`.
-   * @param acceptLanguage Parameter `acceptLanguage`.
+   * Refreshes data for a SINGLE widget.  Supports &#x60;?force_refresh&#x3D;true&#x60; to bypass cache, optional &#x60;natural_text&#x60; and &#x60;processor&#x60; (either as query params or inside &#x60;WidgetRefreshRequest&#x60;), and optional global filter parameters.  Args:     dashboard_id (UUID): Target dashboard ID.     widget_id (UUID): Target widget ID within the dashboard.     current_user (User): Authenticated user requesting refresh.     db (AsyncSession): PostgreSQL async database session.     authorization (str | None): Optional authorization header for forwarding.     accept_language (str | None): Preferred response language header.     force_refresh (bool): Whether to bypass query cache.     natural_text (str | None): Optional user-entered natural text or SQL query.     processor (str | None): Optional processor override (&#x60;\&#39;SQL\&#39;&#x60;, &#x60;\&#39;ollama:&lt;model&gt;\&#39;&#x60;, or &#x60;\&#39;&lt;provider&gt;:&lt;model&gt;\&#39;&#x60;).     refresh_request (WidgetRefreshRequest | None): Optional strongly typed widget refresh request body.  Returns:     dict[UUID, WidgetCachePayload]: Dictionary mapping widget ID to query execution payload.
+   * @endpoint post /api/v1/dashboards/${this.configuration.encodeParam({name: "dashboardId", value: dashboardId, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/widgets/${this.configuration.encodeParam({name: "widgetId", value: widgetId, in: "path", style: "simple", explode: false, dataType: "string", dataFormat: "uuid"})}/refresh
+   * @param dashboardId OpenAPI request argument `dashboardId` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param widgetId OpenAPI request argument `widgetId` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param forceRefresh OpenAPI request argument `forceRefresh` (`boolean`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param naturalText OpenAPI request argument `naturalText` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param processor OpenAPI request argument `processor` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param token JWT token query parameter for stream/export upgrades
+   * @param authorization OpenAPI request argument `authorization` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param acceptLanguage OpenAPI request argument `acceptLanguage` (`string`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
+   * @param widgetRefreshRequest OpenAPI request argument `widgetRefreshRequest` (`WidgetRefreshRequest`) passed to `refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost`.
    * @param observe set whether or not to return the data Observable as the body, response or events. defaults to returning the body.
    * @param reportProgress flag to report request and response progress.
    * @param options additional options
    * @param options.httpHeaderAccept Optional httpHeaderAccept request override.
    * @param options.context Optional context request override.
    * @param options.transferCache Optional transferCache request override.
-   * @param options.naturalText Optional naturalText request override.
-   * @param options.processor Optional processor request override.
-   * @param options.requestBody Optional requestBody request override.
-   * @returns Observable emitting the API response.
+   * @returns Observable emitting the requested response payload, `HttpResponse`, or `HttpEvent`.
    */
   public refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost(
     dashboardId: string,
     widgetId: string,
     forceRefresh?: boolean,
+    naturalText?: string,
+    processor?: string,
     token?: string,
     authorization?: string,
     acceptLanguage?: string,
+    widgetRefreshRequest?: WidgetRefreshRequest,
     observe: 'body' | 'events' | 'response' = 'body',
     reportProgress = false,
     options?: {
       httpHeaderAccept?: 'application/json';
       context?: HttpContext;
       transferCache?: boolean;
-      naturalText?: string;
-      processor?: string;
-      requestBody?: Record<string, unknown>;
     },
   ): Observable<unknown> {
-    if (dashboardId === null || dashboardId === undefined) {
-      throw new Error(
-        'Required parameter dashboardId was null or undefined when calling refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost.',
-      );
-    }
-    if (widgetId === null || widgetId === undefined) {
-      throw new Error(
-        'Required parameter widgetId was null or undefined when calling refreshWidgetApiV1DashboardsDashboardIdWidgetsWidgetIdRefreshPost.',
-      );
-    }
-
     let localVarQueryParameters = OpenApiHttpParams.withOptions(this.encoder);
-
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
       'force_refresh',
@@ -368,23 +331,20 @@ export class ExecutionService extends BaseService {
       QueryParamStyle.Form,
       true,
     );
-
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
       'natural_text',
-      options?.naturalText,
+      naturalText,
       QueryParamStyle.Form,
       true,
     );
-
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
       'processor',
-      options?.processor,
+      processor,
       QueryParamStyle.Form,
       true,
     );
-
     localVarQueryParameters = this.addToHttpParams(
       localVarQueryParameters,
       'token',
@@ -392,60 +352,40 @@ export class ExecutionService extends BaseService {
       QueryParamStyle.Form,
       true,
     );
-
+    const localVarHttpHeaderAcceptSelected: string | undefined =
+      options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
     let localVarHeaders = this.defaultHeaders;
-    if (authorization !== undefined && authorization !== null) {
-      localVarHeaders = localVarHeaders.set('authorization', String(authorization));
-    }
-    if (acceptLanguage !== undefined && acceptLanguage !== null) {
-      localVarHeaders = localVarHeaders.set('Accept-Language', String(acceptLanguage));
-    }
-
-    // authentication (OAuth2PasswordBearer) required
+    localVarHeaders = this.setHeaderIfPresent(localVarHeaders, 'authorization', authorization);
+    localVarHeaders = this.setHeaderIfPresent(localVarHeaders, 'Accept-Language', acceptLanguage);
     localVarHeaders = this.configuration.addCredentialToHeaders(
       'OAuth2PasswordBearer',
       'Authorization',
       localVarHeaders,
       'Bearer ',
     );
-
-    const localVarHttpHeaderAcceptSelected: string | undefined =
-      options?.httpHeaderAccept ?? this.configuration.selectHeaderAccept(['application/json']);
-    if (localVarHttpHeaderAcceptSelected !== undefined) {
-      localVarHeaders = localVarHeaders.set('Accept', localVarHttpHeaderAcceptSelected);
-    }
-
-    const localVarHttpContext: HttpContext = options?.context ?? new HttpContext();
-
-    const localVarTransferCache: boolean = options?.transferCache ?? true;
-
-    let responseType_: 'text' | 'json' | 'blob' = 'json';
-    if (localVarHttpHeaderAcceptSelected) {
-      if (localVarHttpHeaderAcceptSelected.startsWith('text')) {
-        responseType_ = 'text';
-      } else if (this.configuration.isJsonMime(localVarHttpHeaderAcceptSelected)) {
-        responseType_ = 'json';
-      } else {
-        responseType_ = 'blob';
-      }
-    }
-
+    localVarHeaders = this.setAcceptAndContentTypeHeaders(
+      localVarHeaders,
+      localVarHttpHeaderAcceptSelected,
+      ['application/json'],
+      false,
+    );
     const localVarPath = `/api/v1/dashboards/${this.configuration.encodeParam({ name: 'dashboardId', value: dashboardId, in: 'path', style: 'simple', explode: false, dataType: 'string', dataFormat: 'uuid' })}/widgets/${this.configuration.encodeParam({ name: 'widgetId', value: widgetId, in: 'path', style: 'simple', explode: false, dataType: 'string', dataFormat: 'uuid' })}/refresh`;
-    const { basePath, withCredentials } = this.configuration;
-    return this.executeRequest<Record<string, unknown>>(
+
+    return this.executeRequest<Record<string, WidgetExecutionPayload>>(
       this.httpClient,
       'post',
-      `${basePath}${localVarPath}`,
+      `${this.configuration.basePath}${localVarPath}`,
       {
-        context: localVarHttpContext,
-        ...(options?.requestBody !== undefined ? { body: options.requestBody } : {}),
+        body: widgetRefreshRequest,
+
+        context: options?.context ?? new HttpContext(),
         params: localVarQueryParameters.toHttpParams(),
-        responseType: responseType_,
-        ...(withCredentials ? { withCredentials } : {}),
+        responseType: this.resolveResponseType(localVarHttpHeaderAcceptSelected),
+        withCredentials: this.configuration.withCredentials,
         headers: localVarHeaders,
-        observe: observe,
-        transferCache: localVarTransferCache,
-        reportProgress: reportProgress,
+        observe,
+        transferCache: options?.transferCache ?? true,
+        reportProgress,
       },
     );
   }
