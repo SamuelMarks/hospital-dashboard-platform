@@ -3,13 +3,17 @@
  */
 package io.healthplatform.pulsequery
 
+import io.healthplatform.pulsequery.database.AppleKeychainBackingStore
 import io.healthplatform.pulsequery.database.IosDatabaseDriverFactory
+import io.healthplatform.pulsequery.database.IosPlatformVault
+import io.healthplatform.pulsequery.database.UNENTITLED_DEFAULTS_KEY
 import io.healthplatform.pulsequery.database.createDatabaseResult
 import io.healthplatform.pulsequery.di.AppContainer
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSURL
+import platform.Foundation.NSUserDefaults
 import platform.Foundation.NSUserDomainMask
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -172,6 +176,13 @@ class IosPlatformAndControllerTest {
 
             val viewController = MainViewController()
             assertNotNull(viewController)
+
+            NSUserDefaults.standardUserDefaults.removeObjectForKey(UNENTITLED_DEFAULTS_KEY)
+            val firstVault = IosPlatformVault(AppleKeychainBackingStore())
+            val encrypted = firstVault.encryptValueResult("session_token", "jwt-token-123").getOrNull()
+            assertNotNull(encrypted)
+            val restartedVault = IosPlatformVault(AppleKeychainBackingStore())
+            assertEquals("jwt-token-123", restartedVault.decryptValueResult("session_token", encrypted).getOrNull())
         } finally {
             AppContainer.resetForTest()
         }

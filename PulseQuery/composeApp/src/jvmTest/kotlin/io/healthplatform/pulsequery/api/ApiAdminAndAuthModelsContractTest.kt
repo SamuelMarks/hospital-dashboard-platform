@@ -14,12 +14,12 @@ import io.healthplatform.pulsequery.api.models.UserCreate
 import io.healthplatform.pulsequery.api.models.UserResponse
 import io.healthplatform.pulsequery.api.models.UserRoleUpdate
 import io.healthplatform.pulsequery.api.models.UserStatusUpdate
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 
 /**
  * Verifies `@SerialName` wire keys, distinct minimal vs full payloads, and serialization round-trips for administrative settings, authentication tokens, and user RBAC.

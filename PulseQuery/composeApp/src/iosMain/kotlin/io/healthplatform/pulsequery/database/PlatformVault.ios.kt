@@ -24,6 +24,7 @@ import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
 import platform.Foundation.CFBridgingRelease
 import platform.Foundation.CFBridgingRetain
 import platform.Foundation.NSData
+import platform.Foundation.NSUserDefaults
 import platform.Foundation.create
 import platform.Security.SecItemAdd
 import platform.Security.SecItemCopyMatching
@@ -56,17 +57,24 @@ private const val KEYCHAIN_DICT_CAPACITY = 5L
 /** Initial capacity for 3-entry Keychain update query `CFMutableDictionary` structures. */
 private const val KEYCHAIN_UPDATE_QUERY_CAPACITY = 3L
 
-/** Darwin `errSecMissingEntitlement` (`-34018`) returned for unsigned CLI `simctl spawn` test runners. */
+/** Darwin `errSecMissingEntitlement` (`-34018`) returned for unsigned simulator builds and CLI `simctl spawn` runners. */
 private const val ERR_SEC_MISSING_ENTITLEMENT = -34018
+
+/** Sandbox `NSUserDefaults` key storing the fallback master key exclusively when Keychain returns `-34018`. */
+internal const val UNENTITLED_DEFAULTS_KEY = "io.healthplatform.pulsequery.vault.unentitled_master_key_v1"
 
 /**
  * Apple Keychain Services implementation of [MasterKeyBackingStore] enforcing
  * `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, `SecItemUpdate` conflict resolution on
- * `errSecDuplicateItem`, process-scoped fallback under `errSecMissingEntitlement` (`-34018`) for
- * unentitled simulator CLI test runners, and explicit [Result] failure propagation on other `OSStatus` errors.
+ * `errSecDuplicateItem`, sandbox `NSUserDefaults` fallback under `errSecMissingEntitlement` (`-34018`) for
+ * unsigned simulator builds and CLI test runners, and explicit [Result] failure propagation on other `OSStatus` errors.
+ *
+ * @property userDefaults Sandbox `NSUserDefaults` store used strictly when Keychain entitlements are absent (`-34018`).
  */
-class AppleKeychainBackingStore : MasterKeyBackingStore {
-    /** Process-scoped fallback key used exclusively when `SecItem*` returns `errSecMissingEntitlement` (`-34018`). */
+class AppleKeychainBackingStore(
+    private val userDefaults: NSUserDefaults = NSUserDefaults.standardUserDefaults
+) : MasterKeyBackingStore {
+    /** In-memory fallback key mirror used alongside [userDefaults] when `SecItem*` returns `errSecMissingEntitlement`. */
     private var unentitledFallbackKey: ByteArray? = null
 
     /**
@@ -95,21 +103,8 @@ class AppleKeychainBackingStore : MasterKeyBackingStore {
             val resultRef = alloc<CFTypeRefVar>()
             when (val status = SecItemCopyMatching(query, resultRef.ptr)) {
                 errSecItemNotFound -> Result.success(null)
-                errSecNotAvailable, ERR_SEC_MISSING_ENTITLEMENT -> Result.success(unentitledFallbackKey?.copyOf())
-                errSecSuccess -> {
-                    val nsData = CFBridgingRelease(resultRef.value) as? NSData
-                    val len = nsData?.length?.toInt() ?: 0
-                    if (nsData == null || len <= 0) {
-                        Result.success(null)
-                    } else {
-                        val rawBytes = ByteArray(len)
-                        rawBytes.usePinned { pinned ->
-                            memcpy(pinned.addressOf(0), nsData.bytes, nsData.length)
-                            Unit
-                        }
-                        Result.success(rawBytes.decodeToString().decodeBase64()?.toByteArray())
-                    }
-                }
+                errSecNotAvailable, ERR_SEC_MISSING_ENTITLEMENT -> Result.success(readUnentitledFallbackKey())
+                errSecSuccess -> Result.success(decodeKeychainData(resultRef))
                 else -> Result.failure(
                     PulseQueryError.Storage.SerializationFailure("$KEYCHAIN_MASTER_ACCOUNT (OSStatus=$status)")
                 )
@@ -119,6 +114,37 @@ class AppleKeychainBackingStore : MasterKeyBackingStore {
             CFBridgingRelease(accountRef)
             CFBridgingRelease(query)
         }
+    }
+
+    /**
+     * Reads the unentitled simulator fallback master key from [userDefaults] or the in-memory mirror.
+     *
+     * @return Defensive copy of the 32-byte fallback master key, or `null` when not yet initialized.
+     */
+    private fun readUnentitledFallbackKey(): ByteArray? {
+        val persisted = userDefaults.stringForKey(UNENTITLED_DEFAULTS_KEY)?.decodeBase64()?.toByteArray()
+        return (persisted ?: unentitledFallbackKey)?.copyOf()
+    }
+
+    /**
+     * Releases and decodes the retained Keychain [NSData] payload from [resultRef] into raw master key bytes.
+     *
+     * @param resultRef CoreFoundation `CFTypeRefVar` populated by `SecItemCopyMatching`.
+     * @return Decoded 32-byte master key, or `null` when empty or malformed.
+     */
+    @OptIn(ExperimentalForeignApi::class)
+    private fun decodeKeychainData(resultRef: CFTypeRefVar): ByteArray? {
+        val nsData = CFBridgingRelease(resultRef.value) as? NSData ?: return null
+        val len = nsData.length.toInt()
+        if (len <= 0) {
+            return null
+        }
+        val rawBytes = ByteArray(len)
+        rawBytes.usePinned { pinned ->
+            memcpy(pinned.addressOf(0), nsData.bytes, nsData.length)
+            Unit
+        }
+        return rawBytes.decodeToString().decodeBase64()?.toByteArray()
     }
 
     /**
@@ -161,6 +187,7 @@ class AppleKeychainBackingStore : MasterKeyBackingStore {
             return when (finalStatus) {
                 errSecSuccess -> Result.success(Unit)
                 errSecNotAvailable, ERR_SEC_MISSING_ENTITLEMENT -> {
+                    userDefaults.setObject(keyBytes.toByteString().base64Url(), forKey = UNENTITLED_DEFAULTS_KEY)
                     unentitledFallbackKey = keyBytes.copyOf()
                     Result.success(Unit)
                 }

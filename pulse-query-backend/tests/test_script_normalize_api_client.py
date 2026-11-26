@@ -392,3 +392,18 @@ def test_kmp_codec_synthesis_ts_normalization_and_contract_generator(tmp_path: P
   solo_jvm = tmp_path / "soloJvm"
   solo_jvm.mkdir()
   generate_kmp_contract_tests.generate_kmp_contract_suites(solo_models, solo_jvm)
+
+  sample_imports = [
+    "import kotlin.test.Test",
+    "import kotlinx.serialization.json.Json",
+    "import io.ktor.client.HttpClient as KtorHttpClient",
+    "import java.util.UUID",
+    "import io.healthplatform.pulsequery.api.infrastructure.ApiClient",
+  ]
+  assert sorted(sample_imports, key=generate_kmp_contract_tests._kotlin_import_sort_key) == [
+    "import io.healthplatform.pulsequery.api.infrastructure.ApiClient",
+    "import kotlinx.serialization.json.Json",
+    "import java.util.UUID",
+    "import kotlin.test.Test",
+    "import io.ktor.client.HttpClient as KtorHttpClient",
+  ]

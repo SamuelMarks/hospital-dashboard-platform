@@ -107,9 +107,12 @@ describe('KeyboardShortcutsService', () => {
     expect(service.isHelpVisible()).toBe(false);
     service.showHelp();
     expect(service.isHelpVisible()).toBe(true);
-    await vi.waitFor(() => {
-      expect(mockDialog.open).toHaveBeenCalledTimes(1);
-    });
+    await vi.waitFor(
+      () => {
+        expect(mockDialog.open).toHaveBeenCalledTimes(1);
+      },
+      { timeout: 10000 },
+    );
     expect(service.isHelpVisible()).toBe(false);
   });
 

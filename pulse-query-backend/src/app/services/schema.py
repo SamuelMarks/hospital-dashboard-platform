@@ -195,138 +195,139 @@ class SchemaService:
         AppResult[str]: `Ok(schema_string)` on success, or `Err(AppError)` on DuckDB failure.
     """
     owns_conn = conn is None
-    if conn is not None:
-      active_conn = conn
-    else:
-      conn_res = self._acquire_readonly_conn_result()
-      if isinstance(conn_res, Err):
+    with duckdb_manager.read_write_lock():
+      if conn is not None:
+        active_conn = conn
+      else:
+        conn_res = self._acquire_readonly_conn_result()
+        if isinstance(conn_res, Err):
+          return Err(
+            AppError(
+              code=ErrorCode.DATABASE_UNAVAILABLE,
+              message=f"Error retrieving schema: {conn_res.error.message}",
+              status_code=500,
+            )
+          )
+        active_conn = conn_res.value
+      nl = chr(10)
+      try:
+        tables = _prioritize_hospital_tables(_list_tables_and_views(active_conn))
+        schema_lines: list[str] = []
+
+        if not tables:
+          schema_lines.append("No tables found in the database.")
+        else:
+          for (table_name,) in tables:
+            t_str = str(table_name)
+            describe_ident = _quote_describe_identifier(t_str)
+            schema_lines.append(f"Table: {t_str} [{t_str}]")
+
+            columns = active_conn.execute(f"DESCRIBE {describe_ident}").fetchall()
+            for col in columns:
+              col_name = col[0]
+              col_type = col[1]
+              schema_lines.append(f"- {col_name} ({col_type})")
+
+            schema_lines.append("")
+
+        domain_logic = (
+          f"{nl}--- STANDARD SQL RECIPES (ADAPT THESE) ---{nl}"
+          f"RECIPE 1: CAPACITY & OCCUPANCY (Mental Model: Max Historic vs Current){nl}"
+          f"Use when asked: 'Available beds', 'Capacity', 'Full units'{nl}"
+          f"WITH historic_peaks AS ({nl}"
+          f"    SELECT Location, MAX(daily_census) as capacity {nl}"
+          f"    FROM (SELECT Location, CAST(Midnight_Census_DateTime AS DATE), COUNT(*) as daily_census FROM synthetic_hospital_data GROUP BY 1,2) {nl}"
+          f"    GROUP BY 1{nl}"
+          f"),{nl}"
+          f"current_census AS ({nl}"
+          f"    SELECT Location, COUNT(*) as occupied {nl}"
+          f"    FROM synthetic_hospital_data {nl}"
+          f"    WHERE Midnight_Census_DateTime = (SELECT MAX(Midnight_Census_DateTime) FROM synthetic_hospital_data){nl}"
+          f"    GROUP BY 1{nl}"
+          f"){nl}"
+          f"SELECT p.Location, (p.capacity - COALESCE(c.occupied, 0)) as available{nl}"
+          f"FROM historic_peaks p {nl}"
+          f"LEFT JOIN current_census c ON p.Location = c.Location;{nl}"
+          f"{nl}"
+          f"RECIPE 2: BOTTLENECKS & FLOW (Mental Model: Filtered Aggregates){nl}"
+          f"Use when asked: 'Bottlenecks', 'Throughput', 'Admits vs Discharges'{nl}"
+          f"SELECT {nl}"
+          f"    Clinical_Service, {nl}"
+          f"    SUM(1) FILTER (WHERE Admit_DT IS NOT NULL) as admits,{nl}"
+          f"    SUM(1) FILTER (WHERE Discharge_DT IS NOT NULL) as discharges{nl}"
+          f"FROM synthetic_hospital_data{nl}"
+          f"GROUP BY 1;{nl}"
+          f"{nl}"
+          f"RECIPE 3: TIME WINDOWS & TRENDS (Mental Model: Window Functions){nl}"
+          f"Use when asked: 'Moving Average', 'Consecutive Days', 'Spikes'{nl}"
+          f"WITH daily AS ({nl}"
+          f"    SELECT CAST(Midnight_Census_DateTime AS DATE) as dt, COUNT(*) as val {nl}"
+          f"    FROM synthetic_hospital_data GROUP BY 1{nl}"
+          f"){nl}"
+          f"SELECT {nl}"
+          f"    dt, {nl}"
+          f"    val,{nl}"
+          f"    AVG(val) OVER (ORDER BY dt ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) as rolling_7_day{nl}"
+          f"FROM daily;{nl}"
+          f"{nl}"
+          f"--- CRITICAL RULES ---{nl}"
+          f"1. NO HALLUCINATIONS: Do not use table names like 'hospital', 'beds', or 'rooms'. Use ONLY `synthetic_hospital_data`.{nl}"
+          f"2. NO RAW MAX: Do not write `MAX(count)`. Count is a function, not a column. You must aggregate in a CTE first.{nl}"
+          f"3. PREFER MACROS: If a specific statistical macro is available (e.g. PROBABILITY), use it instead of writing raw math.{nl}"
+        )
+
+        macros_doc = (
+          f"{nl}AVAILABLE DUCKDB MACROS (Use these for statistical logic):{nl}"
+          f"- PROBABILITY(condition) -> float: Returns percentage (0-100) where condition is true.{nl}"
+          f"- IS_OUTLIER(val, mean, sd) -> bool: True if value is > 2 standard deviations from mean.{nl}"
+          f"- IS_BOTTLENECK(adm, dis) -> bool: True if admissions exceed discharges by >20%.{nl}"
+          f"- SAFE_DIV(num, den) -> float: Division handling zero denominator.{nl}"
+          f"- MOVING_AVERAGE(val, sort_col) -> float: 7-day simple moving average.{nl}"
+          f"- HOLIDAY_DIFF(date_col, m, d) -> int: Days elapsed since specific month/day.{nl}"
+          f"- IS_WEEKEND(date_col) -> bool: True if Sat/Sun.{nl}"
+          f"- WEEKEND_LAG(date_col) -> bool: True if Fri/Sat (predicting lag).{nl}"
+          f"- Z_SCORE(val, mu, sigma) -> float: Standard score calculation.{nl}"
+          f"- CORRELATION_MATRIX(x, y) -> float: Pearson correlation.{nl}"
+          f"- CONSECUTIVE_OVERLOAD(v1, v2, v3, cap) -> bool: True if 3 consecutive values > cap.{nl}"
+          f"- SHIFT_CHANGE(dt, start_hr, end_hr) -> bool: True if timestamp hour is within range.{nl}"
+          f"- GENERATE_DATES(start, end) -> TABLE: Date spine for LEFT JOINs.{nl}"
+        )
+
+        functions_doc = (
+          f"{nl}AVAILABLE ANALYTIC EXTENSIONS (User Defined Functions & Census Macros):{nl}"
+          f"1. OPTIMIZE_SERVICE_UNIT_BEDS(institution_id, constraints_json) -> JSON String{nl}"
+          f"   - Description: Solves Use Case 1 JAX/MPAX Service-Unit Assignment optimization.{nl}"
+          f"   - Arguments:{nl}"
+          "       - institution_id (VARCHAR): Partner hospital identifier (e.g., 'stanford_childrens')."
+          f"{nl}"
+          '       - constraints_json (VARCHAR): JSON list of ServiceUnitConstraint objects (e.g., \'[{"constraint_type": "unit_capacity_delta", "unit": "PCU 360", "value": 10}]\').'
+          f"{nl}"
+          f"   - Output: A JSON String representing solved Service x Unit bed allocations.{nl}"
+          f"2. CENSUS_PATIENT_DAYS_BY_UNIT(), CENSUS_PATIENT_DAYS_BY_SERVICE(), CENSUS_COMBINED_BREAKDOWN(), CENSUS_SUMMARY_STATISTICS() -> TABLE{nl}"
+        )
+
+        examples_doc = (
+          f"{nl}EXAMPLE QUERIES:{nl}"
+          f"1. Calculate Utilization Probability:{nl}"
+          f"   SELECT PROBABILITY(cnt > 20) FROM (SELECT CAST(Midnight_Census_DateTime AS DATE), COUNT(*) as cnt FROM synthetic_hospital_data GROUP BY 1);{nl}"
+          f"{nl}"
+          f"2. Identify Bottlenecks:{nl}"
+          f"   SELECT Clinical_Service FROM synthetic_hospital_data GROUP BY 1 HAVING IS_BOTTLENECK(SUM(1), SUM(1));{nl}"
+        )
+
+        return Ok(nl.join(schema_lines) + domain_logic + macros_doc + functions_doc + examples_doc)
+
+      except (duckdb.Error, RuntimeError, ValueError, TypeError, OSError) as e:
         return Err(
           AppError(
             code=ErrorCode.DATABASE_UNAVAILABLE,
-            message=f"Error retrieving schema: {conn_res.error.message}",
+            message=f"Error retrieving schema: {e!s}",
             status_code=500,
           )
         )
-      active_conn = conn_res.value
-    nl = chr(10)
-    try:
-      tables = _prioritize_hospital_tables(_list_tables_and_views(active_conn))
-      schema_lines: list[str] = []
-
-      if not tables:
-        schema_lines.append("No tables found in the database.")
-      else:
-        for (table_name,) in tables:
-          t_str = str(table_name)
-          describe_ident = _quote_describe_identifier(t_str)
-          schema_lines.append(f"Table: {t_str} [{t_str}]")
-
-          columns = active_conn.execute(f"DESCRIBE {describe_ident}").fetchall()
-          for col in columns:
-            col_name = col[0]
-            col_type = col[1]
-            schema_lines.append(f"- {col_name} ({col_type})")
-
-          schema_lines.append("")
-
-      domain_logic = (
-        f"{nl}--- STANDARD SQL RECIPES (ADAPT THESE) ---{nl}"
-        f"RECIPE 1: CAPACITY & OCCUPANCY (Mental Model: Max Historic vs Current){nl}"
-        f"Use when asked: 'Available beds', 'Capacity', 'Full units'{nl}"
-        f"WITH historic_peaks AS ({nl}"
-        f"    SELECT Location, MAX(daily_census) as capacity {nl}"
-        f"    FROM (SELECT Location, CAST(Midnight_Census_DateTime AS DATE), COUNT(*) as daily_census FROM synthetic_hospital_data GROUP BY 1,2) {nl}"
-        f"    GROUP BY 1{nl}"
-        f"),{nl}"
-        f"current_census AS ({nl}"
-        f"    SELECT Location, COUNT(*) as occupied {nl}"
-        f"    FROM synthetic_hospital_data {nl}"
-        f"    WHERE Midnight_Census_DateTime = (SELECT MAX(Midnight_Census_DateTime) FROM synthetic_hospital_data){nl}"
-        f"    GROUP BY 1{nl}"
-        f"){nl}"
-        f"SELECT p.Location, (p.capacity - COALESCE(c.occupied, 0)) as available{nl}"
-        f"FROM historic_peaks p {nl}"
-        f"LEFT JOIN current_census c ON p.Location = c.Location;{nl}"
-        f"{nl}"
-        f"RECIPE 2: BOTTLENECKS & FLOW (Mental Model: Filtered Aggregates){nl}"
-        f"Use when asked: 'Bottlenecks', 'Throughput', 'Admits vs Discharges'{nl}"
-        f"SELECT {nl}"
-        f"    Clinical_Service, {nl}"
-        f"    SUM(1) FILTER (WHERE Admit_DT IS NOT NULL) as admits,{nl}"
-        f"    SUM(1) FILTER (WHERE Discharge_DT IS NOT NULL) as discharges{nl}"
-        f"FROM synthetic_hospital_data{nl}"
-        f"GROUP BY 1;{nl}"
-        f"{nl}"
-        f"RECIPE 3: TIME WINDOWS & TRENDS (Mental Model: Window Functions){nl}"
-        f"Use when asked: 'Moving Average', 'Consecutive Days', 'Spikes'{nl}"
-        f"WITH daily AS ({nl}"
-        f"    SELECT CAST(Midnight_Census_DateTime AS DATE) as dt, COUNT(*) as val {nl}"
-        f"    FROM synthetic_hospital_data GROUP BY 1{nl}"
-        f"){nl}"
-        f"SELECT {nl}"
-        f"    dt, {nl}"
-        f"    val,{nl}"
-        f"    AVG(val) OVER (ORDER BY dt ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) as rolling_7_day{nl}"
-        f"FROM daily;{nl}"
-        f"{nl}"
-        f"--- CRITICAL RULES ---{nl}"
-        f"1. NO HALLUCINATIONS: Do not use table names like 'hospital', 'beds', or 'rooms'. Use ONLY `synthetic_hospital_data`.{nl}"
-        f"2. NO RAW MAX: Do not write `MAX(count)`. Count is a function, not a column. You must aggregate in a CTE first.{nl}"
-        f"3. PREFER MACROS: If a specific statistical macro is available (e.g. PROBABILITY), use it instead of writing raw math.{nl}"
-      )
-
-      macros_doc = (
-        f"{nl}AVAILABLE DUCKDB MACROS (Use these for statistical logic):{nl}"
-        f"- PROBABILITY(condition) -> float: Returns percentage (0-100) where condition is true.{nl}"
-        f"- IS_OUTLIER(val, mean, sd) -> bool: True if value is > 2 standard deviations from mean.{nl}"
-        f"- IS_BOTTLENECK(adm, dis) -> bool: True if admissions exceed discharges by >20%.{nl}"
-        f"- SAFE_DIV(num, den) -> float: Division handling zero denominator.{nl}"
-        f"- MOVING_AVERAGE(val, sort_col) -> float: 7-day simple moving average.{nl}"
-        f"- HOLIDAY_DIFF(date_col, m, d) -> int: Days elapsed since specific month/day.{nl}"
-        f"- IS_WEEKEND(date_col) -> bool: True if Sat/Sun.{nl}"
-        f"- WEEKEND_LAG(date_col) -> bool: True if Fri/Sat (predicting lag).{nl}"
-        f"- Z_SCORE(val, mu, sigma) -> float: Standard score calculation.{nl}"
-        f"- CORRELATION_MATRIX(x, y) -> float: Pearson correlation.{nl}"
-        f"- CONSECUTIVE_OVERLOAD(v1, v2, v3, cap) -> bool: True if 3 consecutive values > cap.{nl}"
-        f"- SHIFT_CHANGE(dt, start_hr, end_hr) -> bool: True if timestamp hour is within range.{nl}"
-        f"- GENERATE_DATES(start, end) -> TABLE: Date spine for LEFT JOINs.{nl}"
-      )
-
-      functions_doc = (
-        f"{nl}AVAILABLE ANALYTIC EXTENSIONS (User Defined Functions & Census Macros):{nl}"
-        f"1. OPTIMIZE_SERVICE_UNIT_BEDS(institution_id, constraints_json) -> JSON String{nl}"
-        f"   - Description: Solves Use Case 1 JAX/MPAX Service-Unit Assignment optimization.{nl}"
-        f"   - Arguments:{nl}"
-        "       - institution_id (VARCHAR): Partner hospital identifier (e.g., 'stanford_childrens')."
-        f"{nl}"
-        '       - constraints_json (VARCHAR): JSON list of ServiceUnitConstraint objects (e.g., \'[{"constraint_type": "unit_capacity_delta", "unit": "PCU 360", "value": 10}]\').'
-        f"{nl}"
-        f"   - Output: A JSON String representing solved Service x Unit bed allocations.{nl}"
-        f"2. CENSUS_PATIENT_DAYS_BY_UNIT(), CENSUS_PATIENT_DAYS_BY_SERVICE(), CENSUS_COMBINED_BREAKDOWN(), CENSUS_SUMMARY_STATISTICS() -> TABLE{nl}"
-      )
-
-      examples_doc = (
-        f"{nl}EXAMPLE QUERIES:{nl}"
-        f"1. Calculate Utilization Probability:{nl}"
-        f"   SELECT PROBABILITY(cnt > 20) FROM (SELECT CAST(Midnight_Census_DateTime AS DATE), COUNT(*) as cnt FROM synthetic_hospital_data GROUP BY 1);{nl}"
-        f"{nl}"
-        f"2. Identify Bottlenecks:{nl}"
-        f"   SELECT Clinical_Service FROM synthetic_hospital_data GROUP BY 1 HAVING IS_BOTTLENECK(SUM(1), SUM(1));{nl}"
-      )
-
-      return Ok(nl.join(schema_lines) + domain_logic + macros_doc + functions_doc + examples_doc)
-
-    except (duckdb.Error, RuntimeError, ValueError, TypeError, OSError) as e:
-      return Err(
-        AppError(
-          code=ErrorCode.DATABASE_UNAVAILABLE,
-          message=f"Error retrieving schema: {e!s}",
-          status_code=500,
-        )
-      )
-    finally:
-      if owns_conn:
-        active_conn.close()
+      finally:
+        if owns_conn:
+          active_conn.close()
 
   def get_schema_context_string(self, conn: DuckDBConnectionProtocol | None = None) -> str:
     """

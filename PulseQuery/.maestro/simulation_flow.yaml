@@ -15,11 +15,7 @@ appId: io.healthplatform.pulsequery
     centerElement: true
 - tapOn: "Type your message here..."
 - inputText: "Cap Pediatric ICU overflow"
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - hideKeyboard
+- hideKeyboard
 - scrollUntilVisible:
     element: "Optimize with JAX & MPAX"
     direction: DOWN

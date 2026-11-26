@@ -2,7 +2,7 @@
  * @fileoverview Home landing page component displaying the user's dashboards grid
  * with actions to create, clone, rename, delete, or restore default dashboards.
  */
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ApplicationRef, Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { finalize } from 'rxjs/operators';
 
@@ -150,6 +150,8 @@ import { SkeletonLoaderComponent } from '../shared/components/skeleton-loader.co
   ],
 })
 export class HomeComponent implements OnInit {
+  /** Angular application reference for synchronously flushing initial dialog bindings. */
+  private readonly appRef = inject(ApplicationRef);
   /** Backend dashboards API service. */
   private readonly dashboardsApi = inject(DashboardsService);
   /** Material dialog service for modals. */
@@ -224,6 +226,7 @@ export class HomeComponent implements OnInit {
       width: '400px',
       autoFocus: 'first-tabbable',
     });
+    this.appRef.tick();
     dialogRef.afterClosed().subscribe((result: DashboardResponse | undefined) => {
       if (result) {
         this.dashboards.update((current) => [...current, result]);

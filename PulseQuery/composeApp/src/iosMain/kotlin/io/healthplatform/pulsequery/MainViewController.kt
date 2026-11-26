@@ -25,7 +25,9 @@ fun initializeIosApplication(driverFactory: DatabaseDriverFactory = IosDatabaseD
  * @return Configured [UIViewController] embedding the Compose root [App].
  */
 @Suppress("FunctionNaming", "ktlint:standard:function-naming")
-fun MainViewController(): UIViewController = ComposeUIViewController {
+fun MainViewController(): UIViewController {
     initializeIosApplication()
-    App()
+    return ComposeUIViewController {
+        App()
+    }
 }

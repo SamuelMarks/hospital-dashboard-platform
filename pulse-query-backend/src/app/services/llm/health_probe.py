@@ -63,15 +63,16 @@ def check_duckdb_readonly_ready() -> bool:
       bool: True if `SELECT 1` succeeds on `duckdb_manager.get_readonly_connection_result()`, False otherwise.
   """
   try:
-    conn_res = duckdb_manager.get_readonly_connection_result()
-    if isinstance(conn_res, Err):
-      return False
-    conn = conn_res.value
-    try:
-      row = conn.execute("SELECT 1").fetchone()
-      return row is not None and row[0] == 1
-    finally:
-      conn.close()
+    with duckdb_manager.read_write_lock():
+      conn_res = duckdb_manager.get_readonly_connection_result()
+      if isinstance(conn_res, Err):
+        return False
+      conn = conn_res.value
+      try:
+        row = conn.execute("SELECT 1").fetchone()
+        return row is not None and row[0] == 1
+      finally:
+        conn.close()
   except (OSError, RuntimeError, ValueError, TypeError):
     return False
 

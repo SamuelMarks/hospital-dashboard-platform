@@ -39,14 +39,14 @@ import io.healthplatform.pulsequery.api.models.TemplateUpdate
 import io.healthplatform.pulsequery.api.models.TpuOperationalCostEstimate
 import io.healthplatform.pulsequery.api.models.TroubleshootingStep
 import io.healthplatform.pulsequery.api.models.ValidationError
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Instant
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
 
 /**
  * Verifies `@SerialName` wire keys, distinct minimal vs full payloads, and serialization round-trips for system health diagnostics, schema metadata, templates, and validation errors.

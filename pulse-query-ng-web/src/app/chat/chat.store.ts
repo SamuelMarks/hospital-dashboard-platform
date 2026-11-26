@@ -12,7 +12,7 @@ import { createSignalStateContainer } from '../core/state/signal-store.utils';
 import { DestroyRef, computed, inject, OnDestroy, Service } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, timer } from 'rxjs';
-import { filter, finalize, retry, switchMap, take, takeUntil } from 'rxjs/operators';
+import { exhaustMap, filter, finalize, retry, switchMap, take, takeUntil } from 'rxjs/operators';
 import {
   applyOptimisticCandidateVote,
   buildStreamFinalMessage,
@@ -230,7 +230,7 @@ export class ChatStore implements OnDestroy {
   pollPendingMessage(conversationId: string, pendingMsgId: string): void {
     timer(600, 800)
       .pipe(
-        switchMap(() => {
+        exhaustMap(() => {
           if (this.chatApi.getMessageApiV1ConversationsConversationIdMessagesMessageIdGet) {
             return this.chatApi.getMessageApiV1ConversationsConversationIdMessagesMessageIdGet(
               conversationId,

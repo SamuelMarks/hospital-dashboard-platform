@@ -110,30 +110,31 @@ def _query_duckdb_empirical_counts(
   if profile.institution_id != "stanford_childrens":
     return None
 
-  if connection_factory is None:
-    mgr = _duckdb_mgr_mod.duckdb_manager
-    if mgr.db_path == ":memory:" or not Path(mgr.db_path).exists():
+  with _duckdb_mgr_mod.duckdb_manager.read_write_lock():
+    if connection_factory is None:
+      mgr = _duckdb_mgr_mod.duckdb_manager
+      if mgr.db_path == ":memory:" or not Path(mgr.db_path).exists():
+        return None
+      conn_res = mgr.get_readonly_connection_result(use_pool=False)
+    else:
+      conn_res = connection_factory()
+
+    if isinstance(conn_res, Err):
       return None
-    conn_res = mgr.get_readonly_connection_result(use_pool=False)
-  else:
-    conn_res = connection_factory()
 
-  if isinstance(conn_res, Err):
-    return None
-
-  conn = conn_res.value
-  try:
-    cursor = conn.execute(
-      "SELECT Clinical_Service, Location, COUNT(*) AS patient_days "
-      "FROM Synthetic_hospital_data "
-      "WHERE Clinical_Service IS NOT NULL AND Location IS NOT NULL "
-      "GROUP BY Clinical_Service, Location"
-    )
-    fetched = cursor.fetchall()
-  except duckdb.Error:
-    return None
-  finally:
-    conn.close()
+    conn = conn_res.value
+    try:
+      cursor = conn.execute(
+        "SELECT Clinical_Service, Location, COUNT(*) AS patient_days "
+        "FROM Synthetic_hospital_data "
+        "WHERE Clinical_Service IS NOT NULL AND Location IS NOT NULL "
+        "GROUP BY Clinical_Service, Location"
+      )
+      fetched = cursor.fetchall()
+    except duckdb.Error:
+      return None
+    finally:
+      conn.close()
 
   counts: dict[tuple[str, str], float] = {}
   for raw_svc, raw_loc, raw_cnt in fetched:

@@ -689,6 +689,22 @@ def _write_if_changed(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
+def _kotlin_import_sort_key(imp: str) -> tuple[int, str]:
+  """
+  Computes the `ktlint` `standard:import-ordering` sort key placing `java.*`, `javax.*`, `kotlin.*`, and aliases last.
+
+  Args:
+      imp (str): Full Kotlin `import ...` statement.
+
+  Returns:
+      tuple[int, str]: `(bucket, imp)` ordering general packages (`0`), JDK/Kotlin stdlib (`1`), and aliases (`2`).
+  """
+  is_alias = " as " in imp
+  is_jdk_or_kotlin = imp.startswith(("import java.", "import javax.", "import kotlin."))
+  bucket = 2 if is_alias else (1 if is_jdk_or_kotlin else 0)
+  return (bucket, imp)
+
+
 def _write_enum_contract_suite(enums: list[KtEnumSpec], jvm_api_test_dir: Path) -> None:
   """
   Synthesizes `ApiModelsEnumsCoverageTest.kt` verifying all OpenAPI enum wire values and `Companion` codecs.
@@ -725,13 +741,14 @@ def _write_enum_contract_suite(enums: list[KtEnumSpec], jvm_api_test_dir: Path) 
       )
 
   enum_imports = sorted(
-    [
+    {
       "import io.healthplatform.pulsequery.api.infrastructure.ApiClient",
       *(f"import io.healthplatform.pulsequery.api.models.{r}" for r in used_enum_roots),
       "import kotlin.test.Test",
       "import kotlin.test.assertEquals",
       "import kotlin.test.assertNull",
-    ]
+    },
+    key=_kotlin_import_sort_key,
   )
   enum_content = (
     f"/**{_NL}"
@@ -822,7 +839,7 @@ def generate_kmp_contract_suites(models_dir: Path, jvm_api_test_dir: Path) -> No
       f" * Domain-grouped OpenAPI JSON contract tests for {desc}.{_NL}"
       f" */{_NL}"
       f"package io.healthplatform.pulsequery.api{_NL}{_NL}"
-      f"{_NL.join(sorted(extra_std_imports))}{_NL}{_NL}"
+      f"{_NL.join(sorted(set(extra_std_imports), key=_kotlin_import_sort_key))}{_NL}{_NL}"
       f"/**{_NL}"
       f" * Verifies `@SerialName` wire keys, distinct minimal vs full payloads, and serialization round-trips for {desc}.{_NL}"
       f" */{_NL}"
@@ -964,7 +981,7 @@ def _generate_kmp_api_endpoints_test(
   combined_body = _NL.join(all_body_chunks)
   used_models = sorted(t for t in all_top_model_types if re.search(rf"\b{re.escape(t)}\b", combined_body))
   imports = sorted(
-    [
+    {
       *api_imports,
       "import io.healthplatform.pulsequery.api.infrastructure.ApiClient",
       *(f"import io.healthplatform.pulsequery.api.models.{t}" for t in used_models),
@@ -983,7 +1000,8 @@ def _generate_kmp_api_endpoints_test(
       "import kotlin.test.Test",
       "import kotlin.test.assertTrue",
       *(imp for sym, imp in (("Instant.parse", "import kotlin.time.Instant"),) if sym in combined_body),
-    ]
+    },
+    key=_kotlin_import_sort_key,
   )
   api_test_content = (
     f"/**{_NL}"

@@ -27,13 +27,13 @@ import io.healthplatform.pulsequery.api.models.ServiceUnitConstraint
 import io.healthplatform.pulsequery.api.models.StaffingConstraint
 import io.healthplatform.pulsequery.api.models.SurgicalScheduleConstraint
 import io.healthplatform.pulsequery.api.models.TpuOperationalCostEstimate
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Instant
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 
 /**
  * Verifies `@SerialName` wire keys, distinct minimal vs full payloads, and serialization round-trips for bed-capacity alert rules, KPI metrics, anomalies, and benchmarking.

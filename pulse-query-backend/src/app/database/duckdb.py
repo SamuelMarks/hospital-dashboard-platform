@@ -47,11 +47,12 @@ def get_olap_db() -> Generator[duckdb.DuckDBPyConnection, None, None]:
   Yields:
       duckdb.DuckDBPyConnection: Active Read-Write DuckDB connection.
   """
-  conn = unwrap_or_raise_http(duckdb_manager.get_connection_result())
-  try:
-    yield conn
-  finally:
-    conn.close()
+  with duckdb_manager.read_write_lock():
+    conn = unwrap_or_raise_http(duckdb_manager.get_connection_result())
+    try:
+      yield conn
+    finally:
+      conn.close()
 
 
 def get_readonly_olap_db() -> Generator[DuckDBReadableConnectionProtocol, None, None]:
@@ -63,11 +64,12 @@ def get_readonly_olap_db() -> Generator[DuckDBReadableConnectionProtocol, None, 
   Yields:
       DuckDBReadableConnectionProtocol: Active Read-Only DuckDB connection.
   """
-  conn = unwrap_or_raise_http(duckdb_manager.get_readonly_connection_result())
-  try:
-    yield conn
-  finally:
-    conn.close()
+  with duckdb_manager.read_write_lock():
+    conn = unwrap_or_raise_http(duckdb_manager.get_readonly_connection_result())
+    try:
+      yield conn
+    finally:
+      conn.close()
 
 
 def get_readonly_olap_cursor() -> Generator[DuckDBCursorProtocol, None, None]:

@@ -27,15 +27,15 @@ import io.healthplatform.pulsequery.api.models.WidgetReorderRequest
 import io.healthplatform.pulsequery.api.models.WidgetResponse
 import io.healthplatform.pulsequery.api.models.WidgetUpdate
 import io.healthplatform.pulsequery.api.models.toWidgetConfig
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
-import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * Verifies `@SerialName` wire keys, distinct minimal vs full payloads, and serialization round-trips for dashboards, sharing ACLs, global filters, and widget configurations.

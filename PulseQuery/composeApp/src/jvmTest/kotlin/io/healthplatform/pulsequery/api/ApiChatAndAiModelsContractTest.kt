@@ -23,14 +23,14 @@ import io.healthplatform.pulsequery.api.models.SQLExecutionRequest
 import io.healthplatform.pulsequery.api.models.SQLExecutionResponse
 import io.healthplatform.pulsequery.api.models.SQLGenerationRequest
 import io.healthplatform.pulsequery.api.models.SqlPreviewPayload
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Instant
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
 
 /**
  * Verifies `@SerialName` wire keys, distinct minimal vs full payloads, and serialization round-trips for conversations, arena candidates, LLM discovery, and SQL execution.

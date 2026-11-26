@@ -123,70 +123,71 @@ class DashboardExportService:
     """
     safe_title = sanitize_filename_title(dashboard.name)
     factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection_result
-    conn_res = resolve_duckdb_connection_result(factory())
-    if isinstance(conn_res, Err):
-      return Err(conn_res.error)
+    with duckdb_manager.read_write_lock():
+      conn_res = resolve_duckdb_connection_result(factory())
+      if isinstance(conn_res, Err):
+        return Err(conn_res.error)
 
-    with contextlib.closing(conn_res.value) as conn:
-      cursor = conn.cursor()
-      if export_format == "json":
-        exported_widgets: list[dict[str, str | JsonObject | list[SqlRow] | None]] = []
+      with contextlib.closing(conn_res.value) as conn:
+        cursor = conn.cursor()
+        if export_format == "json":
+          exported_widgets: list[dict[str, str | JsonObject | list[SqlRow] | None]] = []
+          for widget in dashboard.widgets:
+            data_records: list[SqlRow] = []
+            if widget.type == "SQL":
+              run_cfg = self.prepare_sql_run_config(widget.config, global_params)
+              res = sql_runner_fn(cursor, run_cfg)
+              data_records = res.get("data", [])
+
+            exported_widgets.append(
+              {
+                "id": str(widget.id),
+                "title": widget.title,
+                "subtitle": widget.subtitle,
+                "type": widget.type,
+                "visualization": widget.visualization,
+                "config": widget.config,
+                "data": data_records,
+              }
+            )
+          export_payload = {
+            "dashboard_id": str(dashboard.id),
+            "name": dashboard.name,
+            "exported_at": datetime.now(UTC).isoformat(),
+            "widgets": exported_widgets,
+          }
+          return Ok(
+            (
+              json.dumps(export_payload, indent=2, default=str),
+              "application/json",
+              f"{safe_title}_export.json",
+            )
+          )
+
+        output = io.StringIO()
+        writer = csv.writer(output, quoting=csv.QUOTE_MINIMAL)
+        writer.writerow(["# Dashboard Export", sanitize_csv_value(dashboard.name)])
+        writer.writerow(["# Exported At", datetime.now(UTC).isoformat()])
+        writer.writerow([])
+
         for widget in dashboard.widgets:
-          data_records: list[SqlRow] = []
+          writer.writerow([f"## Widget: {widget.title} ({widget.type})"])
           if widget.type == "SQL":
             run_cfg = self.prepare_sql_run_config(widget.config, global_params)
             res = sql_runner_fn(cursor, run_cfg)
-            data_records = res.get("data", [])
+            records = res.get("data", [])
+            if records and isinstance(records, list):
+              headers = list(records[0].keys())
+              writer.writerow([sanitize_csv_value(h) for h in headers])
+              for row in records:
+                writer.writerow([sanitize_csv_value(row.get(h)) for h in headers])
+            elif res.get("error"):
+              writer.writerow([f"Error: {res['error']}"])
+            else:
+              writer.writerow(["No data"])
+          writer.writerow([])
 
-          exported_widgets.append(
-            {
-              "id": str(widget.id),
-              "title": widget.title,
-              "subtitle": widget.subtitle,
-              "type": widget.type,
-              "visualization": widget.visualization,
-              "config": widget.config,
-              "data": data_records,
-            }
-          )
-        export_payload = {
-          "dashboard_id": str(dashboard.id),
-          "name": dashboard.name,
-          "exported_at": datetime.now(UTC).isoformat(),
-          "widgets": exported_widgets,
-        }
-        return Ok(
-          (
-            json.dumps(export_payload, indent=2, default=str),
-            "application/json",
-            f"{safe_title}_export.json",
-          )
-        )
-
-      output = io.StringIO()
-      writer = csv.writer(output, quoting=csv.QUOTE_MINIMAL)
-      writer.writerow(["# Dashboard Export", sanitize_csv_value(dashboard.name)])
-      writer.writerow(["# Exported At", datetime.now(UTC).isoformat()])
-      writer.writerow([])
-
-      for widget in dashboard.widgets:
-        writer.writerow([f"## Widget: {widget.title} ({widget.type})"])
-        if widget.type == "SQL":
-          run_cfg = self.prepare_sql_run_config(widget.config, global_params)
-          res = sql_runner_fn(cursor, run_cfg)
-          records = res.get("data", [])
-          if records and isinstance(records, list):
-            headers = list(records[0].keys())
-            writer.writerow([sanitize_csv_value(h) for h in headers])
-            for row in records:
-              writer.writerow([sanitize_csv_value(row.get(h)) for h in headers])
-          elif res.get("error"):
-            writer.writerow([f"Error: {res['error']}"])
-          else:
-            writer.writerow(["No data"])
-        writer.writerow([])
-
-      return Ok((output.getvalue(), "text/csv", f"{safe_title}_export.csv"))
+        return Ok((output.getvalue(), "text/csv", f"{safe_title}_export.csv"))
 
   def build_widget_export_content(
     self,
@@ -215,14 +216,15 @@ class DashboardExportService:
     data_records: list[SqlRow] = []
     if widget.type == "SQL":
       factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection_result
-      conn_res = resolve_duckdb_connection_result(factory())
-      if isinstance(conn_res, Err):
-        return Err(conn_res.error)
-      with contextlib.closing(conn_res.value) as conn:
-        cursor = conn.cursor()
-        run_cfg = self.prepare_sql_run_config(widget.config, global_params)
-        res = sql_runner_fn(cursor, run_cfg)
-        data_records = res.get("data", [])
+      with duckdb_manager.read_write_lock():
+        conn_res = resolve_duckdb_connection_result(factory())
+        if isinstance(conn_res, Err):
+          return Err(conn_res.error)
+        with contextlib.closing(conn_res.value) as conn:
+          cursor = conn.cursor()
+          run_cfg = self.prepare_sql_run_config(widget.config, global_params)
+          res = sql_runner_fn(cursor, run_cfg)
+          data_records = res.get("data", [])
 
     if export_format == "json":
       payload = {
@@ -290,27 +292,28 @@ class DashboardExportService:
       """
       widgets_data: list[WidgetPdfSnapshot] = []
       factory = conn_factory if conn_factory is not None else duckdb_manager.get_readonly_connection_result
-      conn_res = resolve_duckdb_connection_result(factory())
-      if isinstance(conn_res, Err):
-        return Err(conn_res.error)
-      with contextlib.closing(conn_res.value) as conn:
-        cursor = conn.cursor()
-        for w_title, w_sub, w_type, w_cfg in widget_snapshots:
-          rows: list[SqlRow] = []
-          err: str | None = None
-          if w_type == "SQL":
-            res = sql_runner_fn(cursor, w_cfg)
-            rows = res.get("data", [])
-            err = res.get("error")
-          widgets_data.append(
-            WidgetPdfSnapshot(
-              title=w_title,
-              subtitle=w_sub,
-              type=w_type,
-              data=rows,
-              error=err,
+      with duckdb_manager.read_write_lock():
+        conn_res = resolve_duckdb_connection_result(factory())
+        if isinstance(conn_res, Err):
+          return Err(conn_res.error)
+        with contextlib.closing(conn_res.value) as conn:
+          cursor = conn.cursor()
+          for w_title, w_sub, w_type, w_cfg in widget_snapshots:
+            rows: list[SqlRow] = []
+            err: str | None = None
+            if w_type == "SQL":
+              res = sql_runner_fn(cursor, w_cfg)
+              rows = res.get("data", [])
+              err = res.get("error")
+            widgets_data.append(
+              WidgetPdfSnapshot(
+                title=w_title,
+                subtitle=w_sub,
+                type=w_type,
+                data=rows,
+                error=err,
+              )
             )
-          )
 
       return Ok(
         generate_clinical_pdf_report(

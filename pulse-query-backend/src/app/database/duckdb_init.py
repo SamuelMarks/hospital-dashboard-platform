@@ -579,8 +579,9 @@ def init_duckdb_on_startup() -> None:
 
   Called by main.py during FastAPI startup event.
   """
-  conn = unwrap_or_raise_http(duckdb_manager.get_connection_result())
-  try:
-    create_hospital_macros(conn)
-  finally:
-    conn.close()
+  with duckdb_manager.read_write_lock():
+    conn = unwrap_or_raise_http(duckdb_manager.get_connection_result())
+    try:
+      create_hospital_macros(conn)
+    finally:
+      conn.close()

@@ -344,45 +344,46 @@ class DuckDBManager:
     Returns:
         AppResult[duckdb.DuckDBPyConnection]: `Ok(conn)` on success, or `Err(AppError)` on failure.
     """
-    self.close_readonly_pool()
-    for attempt in range(max_retries):
-      try:
-        conn = duckdb.connect(database=self.db_path, read_only=False)
-        register_duckdb_udfs(conn)
-        return Ok(conn)
-      except (duckdb.IOException, duckdb.ConnectionException) as exc:
-        err_lower = str(exc).lower()
-        if ("lock" in err_lower or "different configuration" in err_lower) and attempt < max_retries - 1:
-          logger.warning(f"DuckDB locked, retrying read-write connection ({attempt + 1}/{max_retries})...")
-          time.sleep(0.05 * (attempt + 1))
-          continue
-        logger.exception(f"Failed to connect to DuckDB at {self.db_path}")
-        return Err(
-          AppError(
-            code=ErrorCode.DUCKDB_STORAGE_ERROR,
-            message=f"Failed to open DuckDB read-write connection: {exc}",
-            status_code=503,
-            details={"path": self.db_path},
+    with self._write_lock:
+      self.close_readonly_pool()
+      for attempt in range(max_retries):
+        try:
+          conn = duckdb.connect(database=self.db_path, read_only=False)
+          register_duckdb_udfs(conn)
+          return Ok(conn)
+        except (duckdb.IOException, duckdb.ConnectionException) as exc:
+          err_lower = str(exc).lower()
+          if ("lock" in err_lower or "different configuration" in err_lower) and attempt < max_retries - 1:
+            logger.warning(f"DuckDB locked, retrying read-write connection ({attempt + 1}/{max_retries})...")
+            time.sleep(0.05 * (attempt + 1))
+            continue
+          logger.exception(f"Failed to connect to DuckDB at {self.db_path}")
+          return Err(
+            AppError(
+              code=ErrorCode.DUCKDB_STORAGE_ERROR,
+              message=f"Failed to open DuckDB read-write connection: {exc}",
+              status_code=503,
+              details={"path": self.db_path},
+            )
           )
-        )
-      except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as exc:
-        logger.exception(f"Failed to connect to DuckDB at {self.db_path}")
-        return Err(
-          AppError(
-            code=ErrorCode.DUCKDB_STORAGE_ERROR,
-            message=f"Failed to open DuckDB read-write connection: {exc}",
-            status_code=503,
-            details={"path": self.db_path},
+        except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as exc:
+          logger.exception(f"Failed to connect to DuckDB at {self.db_path}")
+          return Err(
+            AppError(
+              code=ErrorCode.DUCKDB_STORAGE_ERROR,
+              message=f"Failed to open DuckDB read-write connection: {exc}",
+              status_code=503,
+              details={"path": self.db_path},
+            )
           )
+      return Err(
+        AppError(
+          code=ErrorCode.DUCKDB_STORAGE_ERROR,
+          message=f"Failed to open DuckDB connection after {max_retries} retries.",
+          status_code=503,
+          details={"path": self.db_path},
         )
-    return Err(
-      AppError(
-        code=ErrorCode.DUCKDB_STORAGE_ERROR,
-        message=f"Failed to open DuckDB connection after {max_retries} retries.",
-        status_code=503,
-        details={"path": self.db_path},
       )
-    )
 
   def get_readonly_connection_result(
     self,
@@ -402,69 +403,70 @@ class DuckDBManager:
     Returns:
         AppResult[DuckDBReadableConnectionProtocol]: `Ok(conn)` on success, or `Err(AppError)` on failure.
     """
-    if use_pool and max_retries > 0 and self.pool_size > 0:
-      try:
-        pooled_inner = self._readonly_pool.get_nowait()
-        return Ok(PooledReadOnlyDuckDBConnectionProxy(pooled_inner, self._release_readonly_connection))
-      except queue.Empty:
-        pass
+    with self._write_lock:
+      if use_pool and max_retries > 0 and self.pool_size > 0:
+        try:
+          pooled_inner = self._readonly_pool.get_nowait()
+          return Ok(PooledReadOnlyDuckDBConnectionProxy(pooled_inner, self._release_readonly_connection))
+        except queue.Empty:
+          pass
 
-    for attempt in range(max_retries):
-      try:
-        resolved_jaeb = settings.resolve_jaeb_duckdb_path()
-        if self.db_path == ":memory:":
-          raw_conn = duckdb.connect(database=":memory:", read_only=False)
-          attach_jaeb_readonly(raw_conn, jaeb_path=resolved_jaeb, db_path=self.db_path)
-          raw_conn.execute("SET enable_external_access = false;")
-          register_duckdb_udfs(raw_conn)
-          mem_proxy: DuckDBReadableConnectionProtocol = ReadOnlyDuckDBConnectionProxy(raw_conn)
+      for attempt in range(max_retries):
+        try:
+          resolved_jaeb = settings.resolve_jaeb_duckdb_path()
+          if self.db_path == ":memory:":
+            raw_conn = duckdb.connect(database=":memory:", read_only=False)
+            attach_jaeb_readonly(raw_conn, jaeb_path=resolved_jaeb, db_path=self.db_path)
+            raw_conn.execute("SET enable_external_access = false;")
+            register_duckdb_udfs(raw_conn)
+            mem_proxy: DuckDBReadableConnectionProtocol = ReadOnlyDuckDBConnectionProxy(raw_conn)
+            return Ok(
+              PooledReadOnlyDuckDBConnectionProxy(mem_proxy, self._release_readonly_connection)
+              if use_pool and self.pool_size > 0
+              else mem_proxy
+            )
+          conn = duckdb.connect(database=self.db_path, read_only=True)
+          attach_jaeb_readonly(conn, jaeb_path=resolved_jaeb, db_path=self.db_path)
+          conn.execute("SET enable_external_access = false;")
+          register_duckdb_udfs(conn)
           return Ok(
-            PooledReadOnlyDuckDBConnectionProxy(mem_proxy, self._release_readonly_connection)
+            PooledReadOnlyDuckDBConnectionProxy(conn, self._release_readonly_connection)
             if use_pool and self.pool_size > 0
-            else mem_proxy
+            else conn
           )
-        conn = duckdb.connect(database=self.db_path, read_only=True)
-        attach_jaeb_readonly(conn, jaeb_path=resolved_jaeb, db_path=self.db_path)
-        conn.execute("SET enable_external_access = false;")
-        register_duckdb_udfs(conn)
-        return Ok(
-          PooledReadOnlyDuckDBConnectionProxy(conn, self._release_readonly_connection)
-          if use_pool and self.pool_size > 0
-          else conn
-        )
-      except (duckdb.IOException, duckdb.ConnectionException) as exc:
-        err_lower = str(exc).lower()
-        if ("lock" in err_lower or "different configuration" in err_lower) and attempt < max_retries - 1:
-          logger.warning(f"DuckDB locked, retrying readonly connection ({attempt + 1}/{max_retries})...")
-          time.sleep(0.05 * (attempt + 1))
-          continue
-        logger.exception("Failed to open Read-Only DuckDB connection")
-        return Err(
-          AppError(
-            code=ErrorCode.DUCKDB_STORAGE_ERROR,
-            message=f"Failed to open DuckDB read-only connection: {exc}",
-            status_code=503,
-            details={"path": self.db_path},
+        except (duckdb.IOException, duckdb.ConnectionException) as exc:
+          err_lower = str(exc).lower()
+          if ("lock" in err_lower or "different configuration" in err_lower) and attempt < max_retries - 1:
+            logger.warning(f"DuckDB locked, retrying readonly connection ({attempt + 1}/{max_retries})...")
+            time.sleep(0.05 * (attempt + 1))
+            continue
+          logger.exception("Failed to open Read-Only DuckDB connection")
+          return Err(
+            AppError(
+              code=ErrorCode.DUCKDB_STORAGE_ERROR,
+              message=f"Failed to open DuckDB read-only connection: {exc}",
+              status_code=503,
+              details={"path": self.db_path},
+            )
           )
-        )
-      except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as exc:
-        logger.exception("Failed to open Read-Only DuckDB connection")
-        return Err(
-          AppError(
-            code=ErrorCode.DUCKDB_STORAGE_ERROR,
-            message=f"Failed to open DuckDB read-only connection: {exc}",
-            status_code=503,
-            details={"path": self.db_path},
+        except (duckdb.Error, OSError, RuntimeError, ValueError, TypeError) as exc:
+          logger.exception("Failed to open Read-Only DuckDB connection")
+          return Err(
+            AppError(
+              code=ErrorCode.DUCKDB_STORAGE_ERROR,
+              message=f"Failed to open DuckDB read-only connection: {exc}",
+              status_code=503,
+              details={"path": self.db_path},
+            )
           )
+      return Err(
+        AppError(
+          code=ErrorCode.DUCKDB_STORAGE_ERROR,
+          message=f"Failed to open DuckDB connection after {max_retries} retries.",
+          status_code=503,
+          details={"path": self.db_path},
         )
-    return Err(
-      AppError(
-        code=ErrorCode.DUCKDB_STORAGE_ERROR,
-        message=f"Failed to open DuckDB connection after {max_retries} retries.",
-        status_code=503,
-        details={"path": self.db_path},
       )
-    )
 
   def get_pooled_readonly_connection_result(
     self,
@@ -547,11 +549,12 @@ class DuckDBManager:
     Yields:
         ReadOnlyDuckDBCursorProxy: Active sandboxed read-only DuckDB cursor.
     """
-    cursor = unwrap_or_raise_http(self.get_readonly_cursor_result(max_retries=max_retries, use_pool=use_pool))
-    try:
-      yield cursor
-    finally:
-      cursor.close()
+    with self._write_lock:
+      cursor = unwrap_or_raise_http(self.get_readonly_cursor_result(max_retries=max_retries, use_pool=use_pool))
+      try:
+        yield cursor
+      finally:
+        cursor.close()
 
 
 duckdb_manager = DuckDBManager(settings.DUCKDB_PATH)

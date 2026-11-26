@@ -141,7 +141,7 @@ jobs:
       - name: Start Python Backend
         run: |
           . "$GITHUB_WORKSPACE"/venv/bin/activate
-          USE_SQLITE_ALEMBIC=1 ALLOW_SYNTHETIC_LLM_FALLBACK=true DUCKDB_PATH="data/hospital_analytics.duckdb" uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+          RUNNER_TRACKING_ID="" USE_SQLITE_ALEMBIC=1 ALLOW_SYNTHETIC_LLM_FALLBACK=true DUCKDB_PATH="data/hospital_analytics.duckdb" nohup uvicorn app.main:app --host 0.0.0.0 --port 8000 > "$GITHUB_WORKSPACE"/uvicorn-android.log 2>&1 < /dev/null &
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:8000/api/v1/system/health >/dev/null; then
               break
@@ -156,11 +156,11 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
-          java-version: "17"
-          distribution: "zulu"
+          java-version: "21"
+          distribution: "temurin"
           cache: "gradle"
 
       - name: Build Android APK
@@ -180,9 +180,23 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
+            adb shell settings put global hide_error_dialogs 1 || true
+            adb shell wm dismiss-keyguard || true
+            adb shell input keyevent KEYCODE_HOME || true
             adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
-            adb install ./PulseQuery/composeApp/build/outputs/apk/debug/composeApp-debug.apk
-            MAESTRO_CLI_NO_ANALYTICS=1 ${HOME}/.maestro/bin/maestro test ./PulseQuery/.maestro/
+            adb install -r ./PulseQuery/composeApp/build/outputs/apk/debug/composeApp-debug.apk
+            ANDROID_SERIAL=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')
+            MAESTRO_CLI_NO_ANALYTICS=1 ${HOME}/.maestro/bin/maestro --device "${ANDROID_SERIAL:-emulator-5554}" test ./PulseQuery/.maestro/
+
+      - name: Upload Maestro Android Diagnostic Artifacts
+        uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: maestro-android-diagnostics
+          path: |
+            ~/.maestro/tests/
+            uvicorn-android.log
+          retention-days: 14
 
   maestro_ios:
     name: Maestro E2E iOS
@@ -212,7 +226,7 @@ jobs:
       - name: Start Python Backend
         run: |
           . "$GITHUB_WORKSPACE"/venv/bin/activate
-          USE_SQLITE_ALEMBIC=1 ALLOW_SYNTHETIC_LLM_FALLBACK=true DUCKDB_PATH="data/hospital_analytics.duckdb" uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+          RUNNER_TRACKING_ID="" USE_SQLITE_ALEMBIC=1 ALLOW_SYNTHETIC_LLM_FALLBACK=true DUCKDB_PATH="data/hospital_analytics.duckdb" nohup uvicorn app.main:app --host 0.0.0.0 --port 8000 > "$GITHUB_WORKSPACE"/uvicorn-ios.log 2>&1 < /dev/null &
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:8000/api/v1/system/health >/dev/null; then
               break
@@ -221,31 +235,46 @@ jobs:
           done
         working-directory: pulse-query-backend
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21
         uses: actions/setup-java@v6
         with:
-          java-version: "17"
-          distribution: "zulu"
+          java-version: "21"
+          distribution: "temurin"
           cache: "gradle"
 
       - name: Build iOS App
         working-directory: ./PulseQuery
         run: |
           ./gradlew :composeApp:iosSimulatorArm64Test
-          xcodebuild build -project iosApp/iosApp.xcodeproj -scheme iosApp -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' -configuration Debug -derivedDataPath build/ios_simulator
+          xcrun simctl shutdown all || true
+          SIM_UDID=$(python3 -c 'import json, re, subprocess; data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])); ver = lambda r: [int(x) for x in re.findall(r"\d+", r)]; c = [(ver(r), d["udid"]) for r, ds in data.get("devices", {}).items() if "iOS" in r for d in ds if d.get("isAvailable") and d.get("name") == "iPhone 17"] or [(ver(r), d["udid"]) for r, ds in data.get("devices", {}).items() if "iOS" in r for d in ds if d.get("isAvailable") and "iPhone" in d.get("name", "")]; print(sorted(c)[-1][1])')
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          xcodebuild build -project iosApp/iosApp.xcodeproj -scheme iosApp -destination "id=$SIM_UDID" -configuration Debug -derivedDataPath build/ios_simulator
 
       - name: Install Maestro
         run: curl -Ls "https://get.maestro.mobile.dev" | bash
 
       - name: Start iOS Simulator and Run Maestro
         run: |
-          xcrun simctl boot "iPhone 17" || true
-          xcrun simctl bootstatus "iPhone 17" -b
+          xcrun simctl shutdown all || true
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool true || true
+          xcrun simctl boot "$SIM_UDID" || true
+          xcrun simctl bootstatus "$SIM_UDID" -b
           APP_PATH=$(find ./PulseQuery/build/ios_simulator/Build/Products/Debug-iphonesimulator -name "*.app" | head -n 1)
-          xcrun simctl install "iPhone 17" "$APP_PATH"
+          xcrun simctl install "$SIM_UDID" "$APP_PATH"
           export PATH="${HOME}/.maestro/bin:${PATH}"
           export MAESTRO_DRIVER_STARTUP_TIMEOUT=900000
-          MAESTRO_CLI_NO_ANALYTICS=1 ${HOME}/.maestro/bin/maestro test ./PulseQuery/.maestro/
+          MAESTRO_CLI_NO_ANALYTICS=1 ${HOME}/.maestro/bin/maestro --device "$SIM_UDID" test ./PulseQuery/.maestro/
+
+      - name: Upload Maestro iOS Diagnostic Artifacts
+        uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: maestro-ios-diagnostics
+          path: |
+            ~/.maestro/tests/
+            uvicorn-ios.log
+          retention-days: 14
 
   playwright_e2e:
     name: Playwright E2E Tests

@@ -447,3 +447,61 @@ def test_jaeb_readonly_attach_and_cursor_enforcement(
   monkeypatch.setattr(settings, "T1D_DB_SEARCH_DIR", "")
   with mgr.readonly_cursor_scope() as no_jaeb_cur:
     assert no_jaeb_cur.execute("SELECT COUNT(*) FROM hospital_data").fetchone() == (2,)
+
+
+def test_concurrent_storage_validation_and_readonly_queries(tmp_path: Path) -> None:
+  """
+  Verifies concurrent `validate_duckdb_storage` and read-only queries serialize without configuration mismatch errors.
+
+  Args:
+      tmp_path (Path): Temporary filesystem directory unique to the current test invocation.
+  """
+  from concurrent.futures import ThreadPoolExecutor
+
+  db_file = str(tmp_path / "concurrent_sync.duckdb")
+  mgr = DuckDBManager(db_file)
+  seed_res = mgr.get_connection_result()
+  assert isinstance(seed_res, Ok)
+  seed_conn = seed_res.value
+  seed_conn.execute("CREATE TABLE census (id INT); INSERT INTO census SELECT range FROM range(500);")
+  seed_conn.close()
+
+  def _writer_task(_idx: int) -> str:
+    """
+    Runs storage validation acquiring a read-write DuckDB connection under `_write_lock`.
+
+    Args:
+        _idx (int): Worker iteration index.
+
+    Returns:
+        str: Reported DuckDB storage status string.
+    """
+    return mgr.validate_duckdb_storage()["status"]
+
+  def _reader_task(_idx: int) -> int:
+    """
+    Runs a read-only query under `read_write_lock` concurrently with storage validation.
+
+    Args:
+        _idx (int): Worker iteration index.
+
+    Returns:
+        int: Queried row count from `census`.
+    """
+    with mgr.read_write_lock():
+      ro_res = mgr.get_readonly_connection_result()
+      assert isinstance(ro_res, Ok)
+      ro_conn = ro_res.value
+      try:
+        row = ro_conn.execute("SELECT COUNT(*) FROM census").fetchone()
+        assert row is not None
+        assert isinstance(row[0], int)
+        return row[0]
+      finally:
+        ro_conn.close()
+
+  with ThreadPoolExecutor(max_workers=6) as pool:
+    writer_futs = [pool.submit(_writer_task, i) for i in range(8)]
+    reader_futs = [pool.submit(_reader_task, i) for i in range(16)]
+    assert all(f.result() == "ready" for f in writer_futs)
+    assert all(f.result() == 500 for f in reader_futs)

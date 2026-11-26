@@ -308,7 +308,7 @@ dev = [
     { name = "pytest-cov" },
     { name = "respx" },
     { name = "ruff" },
-    { name = "sqlalchemy", extra = ["mypy"] },
+    { name = "sqlalchemy" },
 ]
 
 [package.dev-dependencies]
@@ -322,7 +322,7 @@ dev = [
     { name = "pytest-cov" },
     { name = "respx" },
     { name = "ruff" },
-    { name = "sqlalchemy", extra = ["mypy"] },
+    { name = "sqlalchemy" },
 ]
 
 [package.metadata]
@@ -349,8 +349,8 @@ requires-dist = [
     { name = "python-multipart", specifier = ">=0.0.9" },
     { name = "respx", marker = "extra == 'dev'", specifier = ">=0.22.0" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.16.0" },
+    { name = "sqlalchemy", marker = "extra == 'dev'", specifier = ">=2.0.25" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.25" },
-    { name = "sqlalchemy", extras = ["mypy"], marker = "extra == 'dev'", specifier = ">=2.0.25" },
     { name = "sqlglot", specifier = ">=28.6.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.27.0" },
 ]
@@ -367,7 +367,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=5.0.0" },
     { name = "respx", specifier = ">=0.22.0" },
     { name = "ruff", specifier = ">=0.16.0" },
-    { name = "sqlalchemy", extras = ["mypy"], specifier = ">=2.0.25" },
+    { name = "sqlalchemy", specifier = ">=2.0.25" },
 ]
 
 [[package]]
@@ -3522,9 +3522,6 @@ wheels = [
 [package.optional-dependencies]
 asyncio = [
     { name = "greenlet" },
-]
-mypy = [
-    { name = "mypy" },
 ]
 
 [[package]]
