@@ -1,6 +1,33 @@
 appId: io.healthplatform.pulsequery
 ---
-- launchApp
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Home
+      - stopApp
+      - repeat:
+          times: 3
+          commands:
+            - pressKey: Home
+            - waitForAnimationToEnd:
+                timeout: 5000
+      - launchApp
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - launchApp
+- extendedWaitUntil:
+    visible: "Chat"
+    timeout: 15000
+    optional: true
+- runFlow:
+    when:
+      notVisible: "Chat"
+    commands:
+      - stopApp
+      - launchApp
 - extendedWaitUntil:
     visible: "Chat"
     timeout: 20000

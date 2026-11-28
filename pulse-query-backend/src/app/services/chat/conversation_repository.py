@@ -10,7 +10,7 @@ from __future__ import annotations
 
 
 from sqlalchemy import and_, desc, select, update
-from sqlalchemy.orm import noload, selectinload
+from sqlalchemy.orm import lazyload, selectinload
 
 from app.core.i18n import get_translated_message
 from app.core.result import AppError, AppResult, Err, ErrorCode, Ok
@@ -58,7 +58,7 @@ class ConversationRepository:
     stmt = (
       select(Conversation)
       .where(Conversation.user_id == current_user.id)
-      .options(noload(Conversation.messages))
+      .options(lazyload(Conversation.messages))
       .order_by(desc(Conversation.updated_at))
       .offset(offset)
       .limit(limit)

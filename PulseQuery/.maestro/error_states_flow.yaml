@@ -1,7 +1,35 @@
 appId: io.healthplatform.pulsequery
 ---
-- launchApp:
-    clearState: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Home
+      - stopApp
+      - clearState
+      - repeat:
+          times: 3
+          commands:
+            - pressKey: Home
+            - waitForAnimationToEnd:
+                timeout: 5000
+      - launchApp
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - launchApp:
+          clearState: true
+- extendedWaitUntil:
+    visible: "Welcome to PulseQuery"
+    timeout: 15000
+    optional: true
+- runFlow:
+    when:
+      notVisible: "Welcome to PulseQuery"
+    commands:
+      - stopApp
+      - launchApp
 - extendedWaitUntil:
     visible: "Welcome to PulseQuery"
     timeout: 30000
@@ -40,8 +68,36 @@ appId: io.healthplatform.pulsequery
     text: "Welcome to PulseQuery"
 
 # Restore default server URL via clean launch and re-authenticate for subsequent flows
-- launchApp:
-    clearState: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - pressKey: Home
+      - stopApp
+      - clearState
+      - repeat:
+          times: 3
+          commands:
+            - pressKey: Home
+            - waitForAnimationToEnd:
+                timeout: 5000
+      - launchApp
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - launchApp:
+          clearState: true
+- extendedWaitUntil:
+    visible: "Welcome to PulseQuery"
+    timeout: 15000
+    optional: true
+- runFlow:
+    when:
+      notVisible: "Welcome to PulseQuery"
+    commands:
+      - stopApp
+      - launchApp
 - extendedWaitUntil:
     visible: "Welcome to PulseQuery"
     timeout: 30000
