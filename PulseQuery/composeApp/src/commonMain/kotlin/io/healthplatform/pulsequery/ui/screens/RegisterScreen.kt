@@ -168,7 +168,10 @@ private fun RegisterCardContent(
             label = { Text(stringResource(Res.string.email_address)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                autoCorrectEnabled = false
+            )
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -180,7 +183,10 @@ private fun RegisterCardContent(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             visualTransformation = visualTransformation,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false
+            ),
             trailingIcon = {
                 PasswordVisibilityToggleButton(
                     passwordVisible = state.passwordVisible,
@@ -198,7 +204,10 @@ private fun RegisterCardContent(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             visualTransformation = visualTransformation,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                autoCorrectEnabled = false
+            )
         )
 
         state.errorMessage?.let { errorMsg ->

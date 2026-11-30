@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.healthplatform.pulsequery.di.LocalAppDependencies
@@ -152,7 +154,11 @@ fun LoginScreen(
                 onValueChange = { vm.updateEmail(it) },
                 label = { Text(stringResource(Res.string.email)) },
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                singleLine = true
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    autoCorrectEnabled = false
+                )
             )
 
             OutlinedTextField(
@@ -161,7 +167,11 @@ fun LoginScreen(
                 label = { Text(stringResource(Res.string.password)) },
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
-                singleLine = true
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false
+                )
             )
 
             uiState.errorMessage?.let { msg ->
@@ -306,7 +316,11 @@ private fun LoginSettingsDialogBody(
             onValueChange = onUrlChange,
             label = { Text(stringResource(Res.string.server_url)) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Uri,
+                autoCorrectEnabled = false
+            )
         )
         Text(
             text = stringResource(Res.string.server_url_hint),

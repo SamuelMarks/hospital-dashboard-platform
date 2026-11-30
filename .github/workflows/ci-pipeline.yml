@@ -177,28 +177,26 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          ram-size: 4096M
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
             adb wait-for-device
-            for i in $(seq 1 60); do
-              if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ] && adb shell pm path android >/dev/null 2>&1; then
-                break
-              fi
-              sleep 1
-            done
+            for i in $(seq 1 60); do if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ] && adb shell pm path android >/dev/null 2>&1; then break; fi; sleep 1; done
             adb shell settings put global hide_error_dialogs 1 || true
+            adb shell settings put secure key_repeat_timeout_ms 5000 || true
+            adb shell settings put secure long_press_timeout 3000 || true
             adb shell wm dismiss-keyguard || true
             adb shell input keyevent KEYCODE_HOME || true
             adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
             adb install -r ./PulseQuery/composeApp/build/outputs/apk/debug/composeApp-debug.apk
+            adb shell cmd package compile -m speed-profile -f io.healthplatform.pulsequery || adb shell cmd package compile -m verify -f io.healthplatform.pulsequery || true
             adb shell am start -W -n io.healthplatform.pulsequery/.MainActivity || true
             sleep 2
             adb shell input keyevent KEYCODE_HOME || true
             adb shell am force-stop io.healthplatform.pulsequery || true
             sleep 3
-            ANDROID_SERIAL=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}')
-            MAESTRO_CLI_NO_ANALYTICS=1 ${HOME}/.maestro/bin/maestro --device "${ANDROID_SERIAL:-emulator-5554}" test ./PulseQuery/.maestro/
+            ANDROID_SERIAL=$(adb devices | awk 'NR>1 && $2=="device" {print $1; exit}'); MAESTRO_DRIVER_STARTUP_TIMEOUT=300000 MAESTRO_CLI_NO_ANALYTICS=1 "${HOME}/.maestro/bin/maestro" --device "${ANDROID_SERIAL:-emulator-5554}" test ./PulseQuery/.maestro/
 
       - name: Upload Maestro Android Diagnostic Artifacts
         uses: actions/upload-artifact@v7

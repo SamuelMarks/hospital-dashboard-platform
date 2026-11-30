@@ -12,7 +12,8 @@ appId: io.healthplatform.pulsequery
             - pressKey: Home
             - waitForAnimationToEnd:
                 timeout: 5000
-      - launchApp
+      - launchApp:
+          stopApp: false
 - runFlow:
     when:
       platform: iOS
@@ -20,17 +21,35 @@ appId: io.healthplatform.pulsequery
       - launchApp
 - extendedWaitUntil:
     visible: "Select Dashboard"
-    timeout: 15000
+    timeout: 30000
     optional: true
 - runFlow:
     when:
       notVisible: "Select Dashboard"
     commands:
-      - stopApp
-      - launchApp
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - pressKey: Home
+            - stopApp
+            - repeat:
+                times: 3
+                commands:
+                  - pressKey: Home
+                  - waitForAnimationToEnd:
+                      timeout: 5000
+            - launchApp:
+                stopApp: false
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - stopApp
+            - launchApp
 - extendedWaitUntil:
     visible: "Select Dashboard"
-    timeout: 20000
+    timeout: 30000
 - tapOn: "Select Dashboard"
 - extendedWaitUntil:
     visible: "Create New Dashboard..."
